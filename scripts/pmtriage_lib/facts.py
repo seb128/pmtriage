@@ -1,0 +1,197 @@
+"""The base-facts builder: excuses entry -> normalized ``facts.yaml`` payload.
+
+This is the highest-value deterministic seam in Phase 1. Given a parsed
+``package-in-proposed`` excuses entry plus the development series name (resolved
+from Launchpad), it produces a stable, human-pokeable dict that the orchestrator
+classifies against the playbook. Optional bug rechecking enriches linked bugs
+with their current Launchpad status.
+"""
+
+from __future__ import annotations
+
+import datetime
+import re
+from typing import Any, Callable
+
+from . import excuses
+from .launchpad import BugSummary, bug_show as _default_bug_show
+
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _strip_html(text: str) -> str:
+    return _TAG_RE.sub("", text).strip()
+
+
+def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
+    """Summarize the per-trigger/arch autopkgtest results.
+
+    ``autopkgtest`` maps ``"trigger/version"`` -> ``{arch: [RESULT, log, ...]}``.
+    We count results and list anything that isn't a clean PASS as a regression.
+    """
+    counts: dict[str, int] = {}
+    regressions: list[dict[str, str]] = []
+    for trigger, arches in sorted(autopkgtest.items()):
+        if not isinstance(arches, dict):
+            continue
+        for arch, payload in sorted(arches.items()):
+            result = None
+            log = None
+            if isinstance(payload, list) and payload:
+                result = str(payload[0])
+                if len(payload) > 1 and payload[1]:
+                    log = str(payload[1])
+            elif payload is not None:
+                result = str(payload)
+            if result is None:
+                continue
+            counts[result] = counts.get(result, 0) + 1
+            if result.upper() != "PASS":
+                item = {"trigger": trigger, "arch": arch, "result": result}
+                if log:
+                    item["log"] = log
+                regressions.append(item)
+    return {"counts": counts, "regressions": regressions}
+
+
+def _linked_bugs(
+    policy_info: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Extract bugs linked on the excuse (tagged ``update-excuses`` upstream)."""
+    bugs: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    update_excuse = policy_info.get("update-excuse")
+    if isinstance(update_excuse, dict):
+        for bug_id in update_excuse:
+            sid = str(bug_id)
+            if sid not in seen:
+                seen.add(sid)
+                bugs.append({"id": sid, "source": "update-excuse"})
+
+    rc = policy_info.get("rc-bugs")
+    if isinstance(rc, dict):
+        for key in ("unique-source-bugs", "shared-bugs", "unique-target-bugs"):
+            for bug_id in rc.get(key) or []:
+                sid = str(bug_id)
+                if sid not in seen:
+                    seen.add(sid)
+                    bugs.append({"id": sid, "source": f"rc-bugs/{key}"})
+    return bugs
+
+
+_DESCRIPTION_EXCERPT = 600
+
+
+def _recheck_evidence(
+    summary: BugSummary,
+    *,
+    candidate_version: str | None,
+    devel_series: str | None,
+) -> dict[str, Any]:
+    """Build deterministic evidence for the agent to judge bug relevance.
+
+    We gather the bug title + a description excerpt and cheap substring flags;
+    the *decision* of whether the bug still covers the current blockers is left
+    to the orchestrator (see ``playbook/bug-already-linked.md``). Bug status is
+    omitted because the excuses report only links open bugs.
+    """
+    title = summary.title or ""
+    description = summary.description or ""
+    haystack = f"{title}\n{description}".lower()
+
+    evidence: dict[str, Any] = {
+        "title": summary.title,
+        "mentions-candidate-version": bool(
+            candidate_version and candidate_version.lower() in haystack
+        ),
+        "mentions-devel-series": bool(
+            devel_series and devel_series.lower() in haystack
+        ),
+    }
+    if description:
+        excerpt = description.strip()
+        if len(excerpt) > _DESCRIPTION_EXCERPT:
+            excerpt = excerpt[:_DESCRIPTION_EXCERPT].rstrip() + "…"
+        evidence["description-excerpt"] = excerpt
+    return evidence
+
+
+def build_facts(
+    entry: dict[str, Any],
+    *,
+    devel_series: str,
+    recheck_bugs: bool = False,
+    bug_show: Callable[[str], BugSummary] = _default_bug_show,
+    now: datetime.datetime | None = None,
+) -> dict[str, Any]:
+    """Build the normalized base-facts dict for one excuses entry.
+
+    The blockage data is team-independent, so no team is part of the facts.
+    """
+    items = excuses.entry_dictitems(entry)
+    policy_info = items.get("policy_info") or {}
+
+    package = entry.get("package_in_proposed") or items.get("source")
+
+    raw_excuses = items.get("excuses") or []
+    excuse_lines = [_strip_html(line) for line in raw_excuses if line]
+
+    facts: dict[str, Any] = {
+        "package": package,
+        "devel-series": devel_series,
+        "current-version": items.get("old-version"),
+        "candidate-version": items.get("new-version"),
+        "is-candidate": bool(items.get("is-candidate")),
+        "reasons": list(items.get("reason") or []),
+        "verdict": items.get("migration-policy-verdict"),
+        "excuses": excuse_lines,
+    }
+
+    missing = items.get("missing-builds")
+    if missing:
+        facts["missing-builds"] = {
+            "on-architectures": list(missing.get("on-architectures") or []),
+            "on-unimportant-architectures": list(
+                missing.get("on-unimportant-architectures") or []
+            ),
+        }
+
+    deps = items.get("dependencies")
+    if deps:
+        facts["dependencies"] = {
+            "blocked-by": list(deps.get("blocked-by") or []),
+            "migrate-after": list(deps.get("migrate-after") or []),
+        }
+
+    autopkgtest = policy_info.get("autopkgtest")
+    if isinstance(autopkgtest, dict) and autopkgtest:
+        facts["autopkgtest"] = _autopkgtest_summary(autopkgtest)
+
+    age = policy_info.get("age")
+    if isinstance(age, dict) and age:
+        facts["age"] = {
+            "current-age": age.get("current-age"),
+            "age-requirement": age.get("age-requirement"),
+        }
+
+    linked = _linked_bugs(policy_info)
+    if recheck_bugs and linked:
+        candidate_version = items.get("new-version")
+        for bug in linked:
+            try:
+                summary = bug_show(bug["id"])
+                bug["recheck"] = _recheck_evidence(
+                    summary,
+                    candidate_version=candidate_version,
+                    devel_series=devel_series,
+                )
+            except Exception as exc:  # surface, don't crash the run
+                bug["recheck"] = {"error": str(exc)}
+    if linked:
+        facts["linked-bugs"] = linked
+    facts["recheck-bugs"] = bool(recheck_bugs)
+
+    moment = now or datetime.datetime.now(datetime.timezone.utc)
+    facts["generated-at"] = moment.replace(microsecond=0).isoformat()
+    return facts

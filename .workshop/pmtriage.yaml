@@ -1,0 +1,10 @@
+name: pmtriage
+base: ubuntu@24.04
+sdks:
+  - name: opencode
+  - name: vscode
+  - name: project-dev-tools
+  
+actions:
+  build: |
+    make "${@:-all}"

@@ -1,0 +1,102 @@
+# Synthetic excuses fixture for tests. Mirrors the structure of
+# update_excuses_by_team.yaml but trimmed to the fields pmtriage consumes.
+# Three package-in-proposed entries exercise the Phase-1 cases:
+#   - widget        : bug-already-linked (clean skip)
+#   - gadget        : dependencies-only (nothing-to-do)
+#   - sprocket      : linked bug + real blockers (autopkgtest), the "hidden work" case
+# Plus a regressing-other entry that must be ignored.
+test-team:
+  - kind: package-in-proposed
+    package_in_proposed: widget
+    data:
+      dictitems:
+        source: widget
+        old-version: 1.0-1
+        new-version: 1.0-2
+        is-candidate: false
+        item-name: widget
+        reason:
+          - autopkgtest
+        migration-policy-verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+        excuses:
+          - 'Migration status for widget (1.0-1 to 1.0-2): BLOCKED'
+          - 'autopkgtest for widget: failure'
+        policy_info:
+          age:
+            age-requirement: 0
+            current-age: 5.0
+            verdict: PASS
+          update-excuse:
+            '987654': 1700000000
+          autopkgtest:
+            'helper/2.0':
+              amd64:
+                - REGRESSION
+                - https://autopkgtest.example/widget/amd64/log.gz
+                - https://autopkgtest.example/widget/amd64
+                - null
+                - null
+              arm64:
+                - PASS
+                - https://autopkgtest.example/widget/arm64/log.gz
+                - https://autopkgtest.example/widget/arm64
+                - null
+                - null
+
+  - kind: package-in-proposed
+    package_in_proposed: gadget
+    data:
+      dictitems:
+        source: gadget
+        old-version: 2.1-3
+        new-version: 2.1-4
+        is-candidate: true
+        item-name: gadget
+        reason:
+          - depends
+        migration-policy-verdict: REJECTED_BLOCKED_BY_ANOTHER_ITEM
+        dependencies:
+          blocked-by:
+            - libfoo
+        excuses:
+          - 'Migration status for gadget (2.1-3 to 2.1-4): BLOCKED'
+          - 'Depends: gadget libfoo (not considered)'
+        policy_info:
+          age:
+            age-requirement: 0
+            current-age: 1.0
+            verdict: PASS
+          autopkgtest: {}
+
+  - kind: package-in-proposed
+    package_in_proposed: sprocket
+    data:
+      dictitems:
+        source: sprocket
+        old-version: 3.0-1
+        new-version: 3.0-2
+        is-candidate: false
+        item-name: sprocket
+        reason:
+          - autopkgtest
+        migration-policy-verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+        excuses:
+          - 'Migration status for sprocket (3.0-1 to 3.0-2): BLOCKED'
+        policy_info:
+          update-excuse:
+            '111222': 1600000000
+          autopkgtest:
+            'sprocket/3.0-2':
+              amd64:
+                - REGRESSION
+                - https://autopkgtest.example/sprocket/amd64/log.gz
+                - https://autopkgtest.example/sprocket/amd64
+                - null
+                - null
+
+  - kind: regressing-other
+    regressions:
+      - somethingelse
+    data:
+      dictitems:
+        source: somethingelse

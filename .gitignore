@@ -1,0 +1,11 @@
+# Ephemeral / fetched working state — never committed.
+/data/
+/reports/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+.venv/

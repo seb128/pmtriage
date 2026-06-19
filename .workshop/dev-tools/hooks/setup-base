@@ -1,0 +1,13 @@
+set -ex
+
+export DEBIAN_FRONTEND=noninteractive
+
+pkgs=(
+  ubuntu-dev-tools
+  git
+  shellcheck
+  jq
+)
+
+apt-get update
+apt-get install -y --no-install-recommends "${pkgs[@]}"
