@@ -260,53 +260,34 @@ operation as cases are added and refined.
 
 ## Implementation Status (2026-06-22)
 
-**Phase 1 is COMPLETE.** The end-to-end thin slice is built, fully tested, and
-**proven on the real `acl` package with a real LLM**: deterministic prep →
-`facts.yaml` → opencode classified `bug-already-linked` → `report.md` +
-`action.yaml` written → `pmtriage execute acl` replayed cleanly.
+**Phases 1–3 are COMPLETE** (`make all`: ruff + 84 tests green).
 
-**Phase 2 (FTBFS) is FUNCTIONALLY COMPLETE and end-to-end validated** on the
-**premium** orchestrator model (`github-copilot/claude-sonnet-4.6`). The
-deterministic slice is built, tested, and wired end-to-end (`make all`: ruff + 73
-tests):
-- **`missingbuild` is ambiguous** and is disambiguated only by the candidate's
-  real Launchpad `buildstate`. `builds.py` gathers per-arch build records (via
-  `launchpadlib`) for **both** the candidate and the release version and classifies
-  them. Only a **regressing** `Failed to build` is a reportable FTBFS. Look-alikes
-  are routed apart: `failed-to-upload`, `chroot-problem` (retry), `transient`,
-  `nbs`, `dependency-wait`, `superseded`.
-- `buildlog.py` (the deterministic matcher) is **wired in**: `prep.write_builds`
-  runs it over the regressing arches and records `classification.diagnosis` in
-  `builds.yaml`, which the orchestrator uses verbatim (LLM sub-agent is the
-  documented fallback when `diagnosis.label == unknown`).
-- **Reportability gate:** an `unmet-build-dependency` build failure is *not* a code
-  FTBFS — `reportable-ftbfs: false` + `blocked-build-deps` route it to
-  `nothing-to-do`, never a wrongful bug.
-- **Recheck enrichment:** a linked bug's Launchpad *task* targeting the devel series
-  (`targets-devel-series`) is the authoritative "already covered" signal, outranking
-  description text-matching — so `bug-already-linked` skip is model-independent.
+**Phase 1 (foundation):** scaffold, fetch, base-facts builder, `pmtriage` wrapper, seeded
+playbook, `AGENTS.md`, test suite — proven end-to-end on `acl`.
 
-**Validation outcome (stories 22–24).** Three real packages, premium model, live
-opencode + Launchpad:
-- `acl` → **`op: skip`** (bug 2138215 has a `stonking` task → `targets-devel-series`).
-- `bubblewrap` → **`op: file-bug`** (genuine `compiler-error` FTBFS, ppc64el-only;
-  title names the arch; `pmtriage execute` validates the payload and defers the
-  writer — strictly propose-only).
-- `libchewing` → **`op: nothing-to-do`** (build blocked on the uninstallable
-  build-dep `cargo`).
-Earlier the local 4B model proved too weak (it garbled a buildlog URL it had correct
-in `builds.yaml`, and needed playbook hand-holding) → decision: **run on a premium
-online model, design for a working model rather than around a broken one.**
+**Phase 2 (FTBFS):** deterministic build-state disambiguator (`builds.py`) + error-signature
+matcher (`buildlog.py`) + reportability gate (unmet-build-dep → nothing-to-do, never
+file-bug) + recheck enrichment (`targets-devel-series` from LP series tasks). Validated:
+acl→skip, bubblewrap→file-bug, libchewing→nothing-to-do.
 
-**Backlog (agreed): a build-dependency-wait watcher.** When a build fails on an
-uninstallable build-dep, go beyond "wait": record the blocking dep(s) (*done*),
-optionally reproduce in a container (schroot/lxd; qemu for foreign arches) mirroring
-the build pocket+arch, run a background job that polls installability over time
-(tracking whether the blocking dep migrated/rebuilt — it may itself be FTBFS/NBS, so
-trace the chain), and when it clears **propose a new gated `op: retry-build`**
-(Launchpad build give-back), recorded propose-only for human approval.
+**Phase 3 (autopkgtest):** playbook/autopkgtest.md with full decision tree. No new deep-fact
+gatherer needed — `facts.yaml` already carries `autopkgtest.counts` + `autopkgtest.regressions`
+with log URLs. Validated on `libpsl`: 1 REGRESSION (curl/armhf) correctly identified as a
+transient LXD infrastructure fluke (`copyup source failed`, TLS cert mismatch) → `op:
+nothing-to-do` with retry hint for human reviewer. Did not misfile.
 
-**Deferred / remaining (agreed):** commit Phase 2; the LLM build-log sub-agent; the
-authenticated `launchpadlib` `file-bug` (and future `retry-build`) writers — so the
-tool stays strictly **propose-only** for now. See `CONTEXT.md` for the full handoff.
-Next: commit, then autopkgtest regressions.
+**Design decisions from this work:**
+- **Premium model required** (local 4B too weak — garbled log URLs). Design for a working
+  model, not around a broken one.
+- **Token stats** visible in `-v` mode: `in=`, `out=`, `cache_read=`, `generated=`,
+  `processed=`, `cost=` at run end (opencode `--format json` event stream).
+- **Propose-only** throughout: `execute` validates but never writes to Launchpad.
+
+**Backlog (agreed, not yet built):**
+- Build-dependency-wait watcher → `op: retry-build` (Launchpad give-back).
+- Reduce cache_read token cost (front-load context in initial prompt).
+- LLM build-log sub-agent (fallback on `diagnosis.label == unknown`).
+- Authenticated `launchpadlib` writer for `file-bug` (and future `retry-build`).
+
+**Next:** Phase 4 = NBS (binary dropped → archive-admin removal), then
+`failed-to-upload`, dropped-arch, MIR.

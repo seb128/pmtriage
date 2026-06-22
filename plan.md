@@ -231,94 +231,61 @@ Fetched only when a case calls for them, cached under `reports/<pkg>/`:
 
 ## Phasing
 
-### Phase 1 — Foundation (next build target)
+### Phase 1 — Foundation (COMPLETE)
 
-**Implementation status (COMPLETE — Phase 1 done):** scaffold, fetch, base-facts builder,
-`pmtriage` wrapper (`package`/`team`/`execute`), seeded playbook (`rules.md` +
-`bug-already-linked` + `dependencies-only`), `AGENTS.md`, and the test suite
-(21 tests) are **built and green** (`make all`). The full thin slice has been proven
-**end-to-end on the real `acl` package with a real LLM** (opencode): prep → `facts.yaml`
-(live `devel-series` = `stonking`) → opencode classified it `bug-already-linked`, correctly
-applied the *outdated linked bug* rule (bug 2138215, 122 days old, no mention flags) and
-emitted `op: nothing-to-do` **with a human-review flag** rather than silently skipping →
-`report.md` + `action.yaml` written → `pmtriage execute acl` replayed the action cleanly.
-`package <name>` is **not team-scoped** (finds the first matching entry anywhere; team is
-not a base fact). See `CONTEXT.md` for the full session handoff.
+Scaffold, fetch, base-facts builder, `pmtriage` wrapper (`package`/`team`/`execute`),
+seeded playbook (`rules.md` + `bug-already-linked` + `dependencies-only`), `AGENTS.md`,
+and the test suite are **built and green**. End-to-end proven on `acl` with a real LLM.
 
-**Dive-session kickoff (do first):**
-0. Run `list_team_packages.py` against fresh data and **pick one guinea-pig package
-   together** (ideally one that lands in a trivial case).
-   *Prereq:* `lpcli` built/installed and authenticated in the container (`lpcli status`).
-1. **Scaffold:** create `scripts/`, `playbook/`, `.gitignore` (ignore `data/` + `reports/`);
-   move `list_team_packages.py` in; add `AGENTS.md` (orchestrator role).
-2. **Fetch + base-facts script:** fetch excuses yaml into `data/` (skip if fresh); emit
-   `reports/<pkg>/facts.yaml` for the chosen package (`launchpadlib` for the live devel series).
-3. **`pmtriage` wrapper:** `package` / `team` / `execute` dispatch → deterministic prep →
-   `opencode run`.
-4. **Seed playbook:** `rules.md` + `bug-already-linked` + `dependencies-only`.
-5. **Prove the loop:** classify → `report.md` + `action.yaml` → human gate.
-6. **Tests:** the two confirmed seams (fixture base-facts builder with `launchpadlib` reads
-   stubbed; CLI dispatch/replay with the executor stubbed — no real Launchpad calls).
+### Phase 2 — FTBFS deep dive (COMPLETE)
 
-End-to-end **thin slice** on one real package:
-- Project scaffold (`scripts/`, `playbook/`, `reports/`, `AGENTS.md`, `pmtriage`
-  `package|team` wrapper).
-- Fetch excuses yaml + **base-facts script** producing `facts.yaml`.
-- Orchestrator that classifies against a near-empty playbook, writes `report.md` +
-  `action.yaml`, and stops at the human gate.
-- Handle only the **trivial, no-deep-gathering cases**: `bug-already-linked` → skip,
-  `dependencies-only` → nothing to do.
-- Prove the full loop: `gather → classify → propose → gate → (interactive/execute)`.
+`missingbuild` is ambiguous — disambiguated via the candidate's real Launchpad
+`buildstate`. Only a **regressing** `Failed to build` is a reportable FTBFS.
 
-### Phase 2+ — One deep-dive session per hard case (design then implement)
+Key pieces built:
+- `scripts/pmtriage_lib/builds.py` — per-arch build records + regression detection.
+- `scripts/pmtriage_lib/buildlog.py` — deterministic error-signature matcher;
+  wired into `prep.write_builds` → `classification.diagnosis` in `builds.yaml`.
+- **Reportability gate:** `unmet-build-dependency` → `reportable-ftbfs: false` +
+  `blocked-build-deps` → nothing-to-do (not file-bug).
+- **Recheck enrichment:** `targets-devel-series` (linked bug's LP series task)
+  outranks text flags → model-independent skip signal.
+- `playbook/ftbfs.md`, `AGENTS.md` scope update, full test coverage.
 
-#### FTBFS — IN PROGRESS (deterministic slice built; validation + writer pending)
+Validated on 3 real packages: acl→skip, bubblewrap→file-bug, libchewing→nothing-to-do.
 
-**Core decision: `missingbuild` is ambiguous and must be confirmed via the
-Launchpad build API for the candidate version.** The same excuses line —
-`missing build on <arch>: <bin> (from <oldver>)` — covers a genuine FTBFS, an NBS
-(binary dropped by the new source), and a still-building package. Only the
-candidate's real `buildstate` disambiguates them.
+### Phase 3 — autopkgtest regressions (COMPLETE)
 
-Build-state taxonomy (only one is a reportable FTBFS):
-- **`Failed to build`** → reportable FTBFS — *but only if it's a regression*.
-- **Regression check vs the release pocket:** fetch build records for BOTH the
-  candidate and the current (release) version. An arch already failing with the
-  release version is **not a regression** → mention, don't file. `classify_builds`
-  splits `regressions` (reportable) from `pre-existing-failures`.
-- **`Failed to upload`** → packaging problem, needs the *upload* log not the build
-  log → own case (route to `unknown` for now).
-- **`Chroot problem`** → infra flake → **retry**, don't report (`nothing-to-do`).
-- **Needs/Currently building / Uploading** → transient → `nothing-to-do`.
-- **all built OK but binary still missing** → **NBS** → archive-admin removal
-  (`ubuntu-archive`); own case → `unknown` for now (do not misfile as FTBFS).
-- **`Dependency wait`** / **`Build for superseded Source`** → `nothing-to-do`.
+Facts already in `facts.yaml` (`autopkgtest.counts` + `autopkgtest.regressions` with
+log URLs) — no new deep-fact gatherer needed.
 
-Precedence: a covering **linked bug still wins** (skip); FTBFS applies only when
-there's no linked bug or `--recheck-bugs` judges it outdated.
+Key pieces built:
+- `playbook/autopkgtest.md` — full decision tree: no REGRESSION → nothing-to-do;
+  each REGRESSION → fetch log → real behavioral change or infra fluke?
+- `AGENTS.md` updated with autopkgtest case.
+- 7 unit tests for `_autopkgtest_summary`.
 
-Escalation ladder: deterministic build-state classifier → deterministic build-log
-error-signature matcher (`buildlog.py`) → **LLM build-log diagnosis sub-agent** on
-`unknown`/low-confidence (documented, deferred). The label is never required to
-file — an FTBFS bug always carries the build-log links.
+Validated on `libpsl`: 1 REGRESSION (curl/armhf) identified as a transient LXD infra
+fluke (TLS cert mismatch, `copyup source failed`) → `op: nothing-to-do` with retry
+hint. Not misfiled as a bug.
 
-Action: `op: file-bug`, target `ubuntu/+source/<pkg>`, tags
-`<devel-series> update-excuses ftbfs`, title names arches only when the failure is
-arch-specific. **Propose-only:** the authenticated `launchpadlib` writer is a gated
-follow-up; `execute` validates the payload but does not file.
+`make all` green: ruff + **84 tests**.
 
-Built this session: `scripts/pmtriage_lib/builds.py`, `scripts/pmtriage_lib/buildlog.py`,
-`prep.write_builds` (writes `reports/<pkg>/builds.yaml` when `missingbuild`),
-`actions.validate_action`, `playbook/ftbfs.md`, `AGENTS.md` scope update, and tests
-(`test_builds.py`, `test_buildlog.py`, file-bug validation). `make all` green
-(ruff + 53 tests). **Pending:** end-to-end validation on `acl` + a fresh clean
-FTBFS; the LLM sub-agent; the authenticated file-bug writer.
+### Phase 4+ — Next cases (one per session)
 
-#### Remaining order (cases may be added/reordered as we learn):
-1. **autopkgtest regressions** (classifier ladder).
-2. **NBS** (binary dropped → archive-admin removal; gatherer already detects it).
-3. **failed-to-upload** (upload-log bug).
-4. Dropped-architecture, `main`-depends-`universe` / MIR, and new cases as encountered.
+#### NBS (binary dropped → archive-admin removal)
+
+The FTBFS gatherer already detects `sub-verdict: nbs` (all arches built OK but a binary
+is missing — the source dropped it). Needs its own playbook case and action:
+- Confirm via debdiff that the binary was intentionally dropped.
+- Action: `op: file-bug`, subscribe `ubuntu-archive`, tag `<series> update-excuses nbs`.
+
+#### Remaining order (may be reordered as we learn):
+1. **NBS** (see above).
+2. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in builds.yaml.
+3. **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
+4. **`main`-depends-on-`universe` / MIR** — change deps or pursue MIR process.
+5. New cases as encountered in the wild.
 
 ---
 
