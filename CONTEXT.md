@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-06-20._
+_Last updated: 2026-06-22.
 
 ---
 
@@ -17,53 +17,41 @@ classifies each blockage against a markdown **playbook** and writes a human-read
 `report.md` plus a structured, replayable `action.yaml`. Nothing is written to Launchpad
 without a human gate.
 
-## Status: Phase 2 (FTBFS) — FUNCTIONALLY COMPLETE, ready to commit ✅🚧
+## Status: Phase 3 (autopkgtest) — COMPLETE ✅
 
-Phase 1 (foundation + the two trivial cases) is **complete** (see history below).
-Phase 2 is the **FTBFS deep dive**. The deterministic slice is **built, tested,
-and wired end-to-end** (`make all` green: ruff + **73 pytest tests**, up from 26),
-and has been **validated end-to-end on three real packages** with the **premium**
-orchestrator model (`github-copilot/claude-sonnet-4.6`; the local 4B was too weak —
-decision: design for a working model, not around a broken one):
+Phase 1 (foundation + trivial cases), Phase 2 (FTBFS deep dive), and Phase 3
+(autopkgtest regressions) are all **committed and validated**.
 
-- **acl** → `op: skip` — bug 2138215 carries a `stonking` series *task*, surfaced
-  deterministically as `targets-devel-series: true` (no LLM dedupe needed).
-- **bubblewrap** → `op: file-bug` — a genuine `compiler-error` FTBFS on ppc64el only
-  (title names the arch); `pmtriage execute` validates the payload and reports the
-  writer is a gated follow-up (no write).
-- **libchewing** → `op: nothing-to-do` — a `Failed to build` whose real cause is an
-  **unmet build-dependency** (`cargo`), gated out of file-bug; `blocked-build-deps:
-  [cargo]` recorded.
+`make all` green: ruff + **84 pytest tests**.
 
-Remaining before Phase 2 is "done": **commit**, plus the two intentionally-deferred
-pieces (LLM build-log sub-agent + the authenticated write path) and the agreed
-**build-dependency-wait watcher** backlog feature (below).
+### Phase 3 validated: libpsl → `op: nothing-to-do` (infrastructure fluke)
 
-### Two design improvements this session (found via live validation; implemented + tested)
-1. **Recheck enrichment — authoritative series-task signal.** The deterministic
-   recheck only text-matched the bug *description* (the acl description predates the
-   series, so both `mentions-*` flags were false) — it missed the real signal. Now
-   `facts._recheck_evidence` records **`targets-devel-series`** + **`series-tasks`**
-   (package-filtered, deduped) from the linked bug's Launchpad *bug tasks*
-   (`launchpad.BugSummary.series_tasks`, via `_extract_series_tasks` / `_parse_target`).
-   `rules.md` + `bug-already-linked.md`: a task targeting the devel series **outranks**
-   the text flags → skip. Model-independent.
-2. **Unmet-build-dependency gating.** A regressing `Failed to build` whose log shows
-   `Depends: <x> but it is not going to be installed` is **not** a code FTBFS — it is
-   waiting on an uninstallable build-dep. `buildlog.NON_CODE_FTBFS_LABELS` +
-   `extract_unmet_build_deps`; `prep.write_builds` sets
-   `classification.reportable-ftbfs` + `blocked-build-deps`; `ftbfs.md` decision
-   **step 0** routes it to **nothing-to-do** (naming the blocking dep), never file-bug.
+- `autopkgtest.counts`: 1 `REGRESSION`, 17 `ALWAYSFAIL`, 9 `OLD_PASS`, 24 `PASS`.
+- The single `REGRESSION` is `curl/8.18.0-1ubuntu2` on `armhf`. The model fetched
+  the gzip log, identified the failure as an **LXD infrastructure fluke** (TLS
+  cert mismatch on `remote-armhf-67`; `copyup source failed` after the test
+  completed — not a test failure), and correctly proposed `nothing-to-do` with a
+  retry hint for the human reviewer. **Not** `file-bug`.
+- All 17 `ALWAYSFAIL` correctly dismissed as pre-existing / non-blocking.
+- No existing LP bug; none needed.
 
-### BACKLOG (agreed, not this session): build-dependency-wait watcher
-Be smart about the unmet-build-dep case instead of just waiting: (1) record the
-blocking dep(s) — *done* (`blocked-build-deps`); (2) optionally verify reproduction in
-a container (schroot/lxd; qemu for foreign arches) mirroring the build pocket
-(release+proposed) and arch; (3) a background job (e.g. daily) that re-checks
-installability over time — really tracking whether the blocking dep migrated/rebuilt
-(ties into NBS + dependencies-only; the dep may itself be FTBFS/NBS — trace the chain);
-(4) when it clears, propose a **new gated `op: retry-build`** (Launchpad build
-give-back) — recorded propose-only, human approves, executor performs it.
+### Phase 2 validated (three packages, all committed)
+
+- **acl** → `op: skip` (bug 2138215 has a `stonking` series task → `targets-devel-series`).
+- **bubblewrap** → `op: file-bug` (genuine `compiler-error` FTBFS, ppc64el only).
+- **libchewing** → `op: nothing-to-do` (unmet build-dep `cargo`).
+
+### Design improvements (implemented + tested)
+1. **Recheck enrichment** — `targets-devel-series` (LP series task) outranks text flags.
+2. **Unmet-build-dep gating** — `reportable-ftbfs: false` + `blocked-build-deps` → nothing-to-do.
+3. **Token stats** — `opencode run --format json` streams events; verbose mode shows
+   `in=`, `out=`, `cache_read=`, `generated=`, `processed=`, `cost=` at run end.
+
+### BACKLOG
+- **Build-dependency-wait watcher** (`op: retry-build`) — see below.
+- **Reduce cache_read token cost** — front-load context, slim playbook/AGENTS.md.
+- **LLM build-log sub-agent** — fallback when `diagnosis.label == unknown`.
+- **Authenticated `launchpadlib` writer** — `file-bug` (and `retry-build`).
 
 ### Earlier validation findings (session 2, acl) — all FIXED
 1. **Matcher was dead code.** `buildlog.py` (the deterministic error-signature
@@ -246,34 +234,20 @@ both). Implemented in `prep.outputs_up_to_date()`, checked in the CLI's `_triage
 before prep/opencode. Override with **`-f`/`--force`**. So editing a playbook rule
 correctly invalidates cached results and forces a re-triage on the next run.
 
-## Next steps — resume here (Phase 2 FTBFS, then beyond)
+## Next steps — resume here (Phase 4 and beyond)
 
-**Finish Phase 2 FTBFS (end-to-end validated; ready to commit):**
-1. **Commit Phase 2** (with the `Co-authored-by: Copilot` trailer). Everything below
-   is validated and `make all` is green (73 tests). Untracked Phase-2 files +
-   modified Phase-1 files are all uncommitted.
-2. **Build-log diagnosis sub-agent** — implement the LLM fallback once the matcher's
-   real gaps show up (currently just documented in `ftbfs.md`; cue = `diagnosis.label
-   == unknown`).
-3. **Authenticated `launchpadlib` `file-bug` writer** — the gated write path. Decide
-   auth (lpcli login / LP creds), wire it as the `writer` passed to `execute_action`.
-4. **Build-dependency-wait watcher** (backlog feature, agreed) — see the status
-   section above: verify-in-container + daily installability poll + a new gated
-   `op: retry-build` (Launchpad give-back) when the blocking dep clears.
-
-Validation is **done** (acl→skip, bubblewrap→file-bug, libchewing→nothing-to-do; the
-stale `acl`/`bubblewrap`/`libchewing` reports in `reports/` are the live outputs).
-
-**Then later deep dives (one per session):**
-- **autopkgtest regressions** — classifier ladder.
+**Phase 3 (autopkgtest) is complete. Next deep dives (one per session):**
 - **NBS** (binary dropped → archive-admin removal) — the FTBFS gatherer already
   *detects* `sub-verdict: nbs`; this case adds the removal action (`ubuntu-archive`).
 - **`failed-to-upload`** — packaging problem; bug carrying the *upload* log.
 - Dropped-architecture, `main`-depends-on-`universe` / MIR, new cases as encountered.
 
-Deferred (see `plan.md` "Open / deferred topics"): whole-`team` run batching/parallelism;
-error handling when a gather script can't fetch; exact mechanics of the agent proposing new
-playbook signatures back into the scripts; report templates for dropped-arch / other filings.
+**Deferred backlog (intentional):**
+1. **Build-dependency-wait watcher** — verify-in-container + daily installability poll +
+   `op: retry-build` (Launchpad give-back).
+2. **Reduce cache_read token cost** — front-load context in the initial prompt.
+3. **LLM build-log sub-agent** — fallback on `diagnosis.label == unknown`.
+4. **Authenticated `launchpadlib` writer** — `file-bug` (and future `retry-build`).
 
 ## Wishlist / small UX improvements
 
