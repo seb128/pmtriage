@@ -9,6 +9,7 @@ opencode is invoked directly; tests stub this module's functions.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 
@@ -47,17 +48,56 @@ def run_orchestrator(
 ) -> subprocess.CompletedProcess[str]:
     """Run opencode to triage ``package``. Artifacts are written under reports/."""
     log = resolve(status)
-    cmd = [OPENCODE_BIN, "run", build_prompt(package)]
+    cmd = [OPENCODE_BIN, "run", "--format", "json", build_prompt(package)]
     log(f"dispatching to opencode: {OPENCODE_BIN} run (this may take a while)")
     try:
-        proc = subprocess.run(cmd, cwd=cwd, text=True, check=False)
+        proc = subprocess.Popen(
+            cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=None
+        )
     except FileNotFoundError as exc:
         raise OrchestratorError(
             f"opencode command not found: {cmd[0]!r}. Is opencode installed?"
         ) from exc
+
+    in_tok = out_tok = reason_tok = cache_read = cache_write = 0
+    cost = 0.0
+    assert proc.stdout is not None
+    for raw in proc.stdout:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            event = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") == "step_finish":
+            part = event.get("part", {})
+            t = part.get("tokens", {})
+            in_tok += t.get("input", 0)
+            out_tok += t.get("output", 0)
+            reason_tok += t.get("reasoning", 0)
+            c = t.get("cache", {})
+            cache_read += c.get("read", 0)
+            cache_write += c.get("write", 0)
+            cost += part.get("cost", 0.0)
+
+    proc.wait()
+
+    parts = [f"in={in_tok:,}", f"out={out_tok:,}"]
+    if reason_tok:
+        parts.append(f"reasoning={reason_tok:,}")
+    if cache_read:
+        parts.append(f"cache_read={cache_read:,}")
+    generated = in_tok + out_tok + reason_tok
+    parts.append(f"generated={generated:,}")
+    processed = generated + cache_read + cache_write
+    if processed != generated:
+        parts.append(f"processed={processed:,}")
+    parts.append(f"cost=${cost:.4f}")
+    log(f"opencode finished (exit {proc.returncode}) — tokens: {', '.join(parts)}")
+
     if check and proc.returncode != 0:
         raise OrchestratorError(
             f"orchestrator failed for {package!r} (exit {proc.returncode})"
         )
-    log(f"opencode finished (exit {proc.returncode})")
-    return proc
+    return subprocess.CompletedProcess(cmd, proc.returncode)
