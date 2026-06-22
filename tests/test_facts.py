@@ -258,3 +258,95 @@ def test_recheck_no_series_tasks(data):
     recheck = facts["linked-bugs"][0]["recheck"]
     assert recheck["targets-devel-series"] is False
     assert "series-tasks" not in recheck
+
+
+# ---------------------------------------------------------------------------
+# Direct unit tests for _autopkgtest_summary (pure function)
+# ---------------------------------------------------------------------------
+
+
+def _atp_summary(raw: dict):
+    """Call the internal summary function directly."""
+    import sys
+    import os
+
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
+    from pmtriage_lib.facts import _autopkgtest_summary
+
+    return _autopkgtest_summary(raw)
+
+
+def test_atp_all_pass():
+    raw = {"widget/1.0": {"amd64": ["PASS", "https://example/log.gz"]}}
+    s = _atp_summary(raw)
+    assert s["counts"] == {"PASS": 1}
+    assert s["regressions"] == []
+
+
+def test_atp_alwaysfail_only():
+    raw = {
+        "curl/unknown": {
+            "i386": ["ALWAYSFAIL", "https://example/log.gz"],
+            "riscv64": ["ALWAYSFAIL", "https://example/log2.gz"],
+        }
+    }
+    s = _atp_summary(raw)
+    assert s["counts"].get("REGRESSION", 0) == 0
+    assert s["counts"]["ALWAYSFAIL"] == 2
+    assert all(r["result"] == "ALWAYSFAIL" for r in s["regressions"])
+
+
+def test_atp_genuine_regression():
+    raw = {
+        "curl/8.18.0-1ubuntu2": {
+            "armhf": ["REGRESSION", "https://example/armhf/log.gz"],
+            "arm64": ["PASS", "https://example/arm64/log.gz"],
+        }
+    }
+    s = _atp_summary(raw)
+    assert s["counts"]["REGRESSION"] == 1
+    assert s["counts"]["PASS"] == 1
+    regs = [r for r in s["regressions"] if r["result"] == "REGRESSION"]
+    assert len(regs) == 1
+    assert regs[0]["trigger"] == "curl/8.18.0-1ubuntu2"
+    assert regs[0]["arch"] == "armhf"
+    assert regs[0]["log"] == "https://example/armhf/log.gz"
+
+
+def test_atp_mixed_libpsl_like():
+    """Mirrors the libpsl case: 1 REGRESSION + multiple ALWAYSFAIL."""
+    raw = {
+        "curl/8.18.0-1ubuntu2": {
+            "armhf": ["REGRESSION", "https://example/r.gz"],
+            "amd64v3": ["ALWAYSFAIL", "https://example/a.gz"],
+        },
+        "libsoup2.4/unknown": {
+            "amd64": ["ALWAYSFAIL", "https://example/b.gz"],
+        },
+    }
+    s = _atp_summary(raw)
+    assert s["counts"]["REGRESSION"] == 1
+    assert s["counts"]["ALWAYSFAIL"] == 2
+    regs = [r for r in s["regressions"] if r["result"] == "REGRESSION"]
+    assert regs[0]["trigger"] == "curl/8.18.0-1ubuntu2"
+
+
+def test_atp_running_not_in_regression_counts():
+    raw = {
+        "widget/1.0": {
+            "amd64": ["RUNNING", None],
+        }
+    }
+    s = _atp_summary(raw)
+    assert s["counts"].get("REGRESSION", 0) == 0
+    assert s["counts"]["RUNNING"] == 1
+    # RUNNING is not PASS, so it appears in regressions list (as a pending item)
+    assert s["regressions"][0]["result"] == "RUNNING"
+
+
+def test_atp_no_log_url():
+    """Entries with no log URL are still counted."""
+    raw = {"pkg/1.0": {"amd64": "REGRESSION"}}
+    s = _atp_summary(raw)
+    assert s["counts"]["REGRESSION"] == 1
+    assert "log" not in s["regressions"][0]

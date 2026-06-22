@@ -347,3 +347,20 @@ FTBFS; the LLM sub-agent; the authenticated file-bug writer.
 ---
 
 *This plan is a living document — we iterate on it as we build and learn.*
+
+---
+
+## Backlog / later optimisations
+
+- **Reduce cache_read token cost** — each tool call during an opencode run re-sends the
+  full accumulated context (AGENTS.md + playbook + conversation history). With ~20–40
+  tool calls per run this drives `cache_read` to 300–400k tokens at ~$0.30/MTok (observed:
+  libpsl = 390k cache_read, $0.37 total). Levers: (1) front-load more context in the
+  initial prompt so the model reads fewer files mid-run; (2) slim AGENTS.md + playbook;
+  (3) investigate opencode system-context scoping.
+
+- **Build-dependency-wait watcher** (`op: retry-build`) — see SESSION 3 notes above.
+
+- **LLM build-log sub-agent** — fallback when `diagnosis.label == unknown`.
+
+- **Authenticated `launchpadlib` writer** — `file-bug` (and future `retry-build`).

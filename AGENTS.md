@@ -67,5 +67,14 @@ The deterministic prep step has already run and produced
   `transient`, `nbs`, `dependency-wait`, `superseded`) route to `nothing-to-do`
   or `unknown` per `playbook/ftbfs.md` — do **not** misfile them. A covering
   linked bug still takes precedence (skip).
+- `autopkgtest` → read `autopkgtest.counts` and `autopkgtest.regressions` from
+  `facts.yaml`. Only a genuine **`REGRESSION`** result blocks migration;
+  `ALWAYSFAIL` is pre-existing and non-blocking. For each `REGRESSION` entry,
+  fetch the log URL (gzip; use `curl -sL <url> | zcat | tail -200`) and analyse
+  why the test fails. If it is a real behavioral change introduced by the
+  candidate → `op: file-bug` (after a dedupe search); if pre-existing fragility
+  or not caused by this candidate → `op: nothing-to-do`. See
+  `playbook/autopkgtest.md` for the full decision tree. A covering linked bug
+  still takes precedence (skip).
 
 Anything else → `unknown` with an explanation.
