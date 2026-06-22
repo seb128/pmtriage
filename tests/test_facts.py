@@ -164,3 +164,97 @@ def test_recheck_bug_error_is_captured(data):
 
     facts = _facts(data, "widget", recheck_bugs=True, bug_show=boom)
     assert facts["linked-bugs"][0]["recheck"]["error"] == "launchpad down"
+
+
+def test_recheck_devel_series_task_outranks_text_flags(data):
+    # The acl case: description predates the series (text flags false), but the
+    # bug carries a Launchpad task on the devel series -> authoritative coverage.
+    def fake_bug_show(bug_id):
+        return BugSummary(
+            bug_id=bug_id,
+            title="sprocket: FTBFS in resolute",
+            description="sprocket 1.0-1 FTBFS in resolute due to a testsuite issue.",
+            series_tasks=[
+                {
+                    "package": "sprocket",
+                    "series": "resolute",
+                    "status": "Confirmed",
+                    "assignee": "jdoe",
+                },
+                {
+                    "package": "sprocket",
+                    "series": "stonking",
+                    "status": "Confirmed",
+                    "assignee": "jdoe",
+                },
+            ],
+        )
+
+    facts = _facts(data, "sprocket", recheck_bugs=True, bug_show=fake_bug_show)
+    recheck = facts["linked-bugs"][0]["recheck"]
+    assert recheck["mentions-devel-series"] is False
+    assert recheck["targets-devel-series"] is True
+    assert recheck["devel-series-task"]["series"] == "stonking"
+    assert len(recheck["series-tasks"]) == 2
+
+
+def test_recheck_series_task_for_other_package_does_not_cover(data):
+    # The bug has a devel-series task, but for a *different* package -> not covered.
+    def fake_bug_show(bug_id):
+        return BugSummary(
+            bug_id=bug_id,
+            title="shared bug",
+            description="affects two packages",
+            series_tasks=[
+                {
+                    "package": "other-pkg",
+                    "series": "stonking",
+                    "status": "Confirmed",
+                    "assignee": "jdoe",
+                },
+            ],
+        )
+
+    facts = _facts(data, "sprocket", recheck_bugs=True, bug_show=fake_bug_show)
+    recheck = facts["linked-bugs"][0]["recheck"]
+    assert recheck["targets-devel-series"] is False
+    assert "series-tasks" not in recheck
+
+
+def test_recheck_series_tasks_without_devel_series(data):
+    def fake_bug_show(bug_id):
+        return BugSummary(
+            bug_id=bug_id,
+            title="sprocket: FTBFS in resolute",
+            description="old failure",
+            series_tasks=[
+                {
+                    "package": "sprocket",
+                    "series": "resolute",
+                    "status": "New",
+                    "assignee": None,
+                }
+            ],
+        )
+
+    facts = _facts(data, "sprocket", recheck_bugs=True, bug_show=fake_bug_show)
+    recheck = facts["linked-bugs"][0]["recheck"]
+    assert recheck["targets-devel-series"] is False
+    assert recheck["series-tasks"] == [
+        {
+            "package": "sprocket",
+            "series": "resolute",
+            "status": "New",
+            "assignee": None,
+        }
+    ]
+
+
+def test_recheck_no_series_tasks(data):
+    def fake_bug_show(bug_id):
+        return BugSummary(bug_id=bug_id, title="t", description="d")
+
+    facts = _facts(data, "sprocket", recheck_bugs=True, bug_show=fake_bug_show)
+    recheck = facts["linked-bugs"][0]["recheck"]
+    assert recheck["targets-devel-series"] is False
+    assert "series-tasks" not in recheck

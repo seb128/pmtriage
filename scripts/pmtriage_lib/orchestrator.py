@@ -28,8 +28,10 @@ def build_prompt(package: str) -> str:
     action = os.path.relpath(config.action_path(package), config.PROJECT_ROOT)
     return (
         f"Triage the package '{package}' stuck in Ubuntu proposed-migration. "
-        f"Read its base facts at {facts} and classify the blockage against the "
-        f"cases in playbook/ (apply playbook/rules.md). "
+        f"Read its base facts at {facts} (and the deep facts in "
+        f"reports/{package}/builds.yaml if present, for missing-build/FTBFS cases) "
+        f"and classify the blockage against the cases in playbook/ (apply "
+        f"playbook/rules.md). "
         f"Write a human-readable triage to {report} and a structured, replayable "
         f"action to {action}. Stop at the human gate: do not perform any Launchpad "
         f"write. Follow the standing instructions in AGENTS.md."

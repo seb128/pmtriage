@@ -29,20 +29,31 @@ These rules apply to **every** case. Read them before classifying any package.
   failure).
 - By default, a linked bug means **skip** (avoid re-doing triage).
 - When run with `--recheck-bugs`, `facts.yaml` carries per-bug **evidence** under
-  `linked-bugs[].recheck` (the bug `title`, a `description-excerpt`, and the flags
-  `mentions-candidate-version` / `mentions-devel-series`). **Judge** whether the bug actually
-  describes the *current* blockers:
-  - If the evidence clearly matches the current version/series and failure → keep **skip**.
-  - If it looks outdated (e.g. describes an older version or a different series, neither
-    mention flag set, failure type differs) → **do not silently skip**; report it as "linked
-    bug may be outdated — needs human review" so real work isn't hidden.
+  `linked-bugs[].recheck`: the bug `title`, a `description-excerpt`, the text flags
+  `mentions-candidate-version` / `mentions-devel-series`, and — most importantly — the
+  **authoritative coverage signal** `targets-devel-series` (with `devel-series-task` /
+  `series-tasks` detail). **Judge** whether the bug actually covers the *current* blockers:
+  - **`targets-devel-series: true`** — the bug has a Launchpad *task* explicitly targeting
+    the devel series (e.g. `acl (Ubuntu Stonking)`, with its own status/assignee). Launchpad
+    is authoritative, so this means the bug **already tracks the current blockage** → keep
+    **skip**, *even when the text flags are false* (descriptions are often older than the
+    series task). Cite the task (series/status/assignee) in `report.md`.
+  - Else, fall back to the text flags. If they clearly match the current version/series and
+    failure → keep **skip**.
+  - If it looks outdated (no devel-series task, older version / different series, neither
+    mention flag set, failure type differs) → **do not silently skip**. Flag it for human
+    review (note "linked bug may be outdated") **and proceed** to classify the underlying
+    blockage from its case playbook, proposing that case's real action. The human-review
+    note rides along with the proposed action (e.g. an FTBFS `file-bug` carrying a
+    `superseded-bug`/review note); it does **not** replace it with `nothing-to-do`.
 
 ## Human gate (never write without approval)
 - Always record a human-readable `report.md` and a structured, replayable `action.yaml`.
 - `action.yaml` is **op-based**. Phase-1 ops:
   - `op: skip` — already covered; include a `reason`.
   - `op: nothing-to-do` — no action warranted; include a `reason`.
-  - (Write ops such as `op: file-bug` arrive in later phases.)
+  - `op: file-bug` — propose a fully-specified, replayable bug (e.g. a genuine FTBFS);
+    propose-only, validated and recorded, never filed by the agent (see the FTBFS case).
 - Never perform a Launchpad write directly; the deterministic executor performs approved
   writes via `launchpadlib`.
 

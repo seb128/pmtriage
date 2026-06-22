@@ -120,6 +120,7 @@ pmtriage/
   reports/              # per-package working state (GITIGNORED, ephemeral)
     <package>/
       facts.yaml        # base facts bundle
+      builds.yaml       # deep facts: per-arch build records + classification (FTBFS)
       report.md         # human-readable triage + proposal
       action.yaml       # machine-readable, replayable action
   config: NONE
@@ -270,10 +271,54 @@ End-to-end **thin slice** on one real package:
 - Prove the full loop: `gather → classify → propose → gate → (interactive/execute)`.
 
 ### Phase 2+ — One deep-dive session per hard case (design then implement)
-Order (first thinking; cases may be added/reordered as we learn):
-1. **FTBFS** (most scriptable, clear bug-filing payoff).
-2. **autopkgtest regressions** (classifier ladder).
-3. Dropped-architecture, `main`-depends-`universe` / MIR, and new cases as encountered.
+
+#### FTBFS — IN PROGRESS (deterministic slice built; validation + writer pending)
+
+**Core decision: `missingbuild` is ambiguous and must be confirmed via the
+Launchpad build API for the candidate version.** The same excuses line —
+`missing build on <arch>: <bin> (from <oldver>)` — covers a genuine FTBFS, an NBS
+(binary dropped by the new source), and a still-building package. Only the
+candidate's real `buildstate` disambiguates them.
+
+Build-state taxonomy (only one is a reportable FTBFS):
+- **`Failed to build`** → reportable FTBFS — *but only if it's a regression*.
+- **Regression check vs the release pocket:** fetch build records for BOTH the
+  candidate and the current (release) version. An arch already failing with the
+  release version is **not a regression** → mention, don't file. `classify_builds`
+  splits `regressions` (reportable) from `pre-existing-failures`.
+- **`Failed to upload`** → packaging problem, needs the *upload* log not the build
+  log → own case (route to `unknown` for now).
+- **`Chroot problem`** → infra flake → **retry**, don't report (`nothing-to-do`).
+- **Needs/Currently building / Uploading** → transient → `nothing-to-do`.
+- **all built OK but binary still missing** → **NBS** → archive-admin removal
+  (`ubuntu-archive`); own case → `unknown` for now (do not misfile as FTBFS).
+- **`Dependency wait`** / **`Build for superseded Source`** → `nothing-to-do`.
+
+Precedence: a covering **linked bug still wins** (skip); FTBFS applies only when
+there's no linked bug or `--recheck-bugs` judges it outdated.
+
+Escalation ladder: deterministic build-state classifier → deterministic build-log
+error-signature matcher (`buildlog.py`) → **LLM build-log diagnosis sub-agent** on
+`unknown`/low-confidence (documented, deferred). The label is never required to
+file — an FTBFS bug always carries the build-log links.
+
+Action: `op: file-bug`, target `ubuntu/+source/<pkg>`, tags
+`<devel-series> update-excuses ftbfs`, title names arches only when the failure is
+arch-specific. **Propose-only:** the authenticated `launchpadlib` writer is a gated
+follow-up; `execute` validates the payload but does not file.
+
+Built this session: `scripts/pmtriage_lib/builds.py`, `scripts/pmtriage_lib/buildlog.py`,
+`prep.write_builds` (writes `reports/<pkg>/builds.yaml` when `missingbuild`),
+`actions.validate_action`, `playbook/ftbfs.md`, `AGENTS.md` scope update, and tests
+(`test_builds.py`, `test_buildlog.py`, file-bug validation). `make all` green
+(ruff + 53 tests). **Pending:** end-to-end validation on `acl` + a fresh clean
+FTBFS; the LLM sub-agent; the authenticated file-bug writer.
+
+#### Remaining order (cases may be added/reordered as we learn):
+1. **autopkgtest regressions** (classifier ladder).
+2. **NBS** (binary dropped → archive-admin removal; gatherer already detects it).
+3. **failed-to-upload** (upload-log bug).
+4. Dropped-architecture, `main`-depends-`universe` / MIR, and new cases as encountered.
 
 ---
 

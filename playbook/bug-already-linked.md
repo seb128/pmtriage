@@ -14,17 +14,22 @@ verdict: skip
 
 ## Facts to gather
 - Base facts only, by default — the presence of `linked-bugs` is enough to classify.
-- When `--recheck-bugs` is set, each linked bug also carries `recheck` evidence (title,
-  description excerpt, `mentions-candidate-version` / `mentions-devel-series`). Use it per the
-  *Outdated linked bugs* rule in `rules.md`.
+- When `--recheck-bugs` is set, each linked bug also carries `recheck` evidence: title,
+  description excerpt, the text flags `mentions-candidate-version` / `mentions-devel-series`,
+  and the authoritative `targets-devel-series` signal (plus `devel-series-task` /
+  `series-tasks`). Use it per the *Outdated linked bugs* rule in `rules.md`.
 
 ## Decision logic
 1. **Default (no recheck):** classify as **skip** — already being worked on.
-2. **With `--recheck-bugs`:** look at each bug's `recheck` evidence:
-   - Evidence matches the current candidate version / devel series / failure → **skip**.
-   - Evidence looks outdated (older version, different series, different failure, neither
-     mention flag set) → classify as **needs-human-review**; explain in `report.md` that the
-     linked bug may not cover the current blockers, so there may be real work to do.
+2. **With `--recheck-bugs`:** look at each bug's `recheck` evidence, strongest signal first:
+   - **`targets-devel-series: true`** (the bug has a task on the devel series) → **skip**;
+     the bug already tracks the current blockage. Cite the task in `report.md`. This holds
+     even if the text flags are false (the description may predate the series task).
+   - Else, text flags match the current candidate version / devel series / failure → **skip**.
+   - Else (no devel-series task, outdated text: older version, different series, different
+     failure, neither mention flag set) → **do not silently skip**. Flag for human review
+     **and proceed** to classify the underlying blockage from its case playbook, proposing
+     that case's real action (per *Outdated linked bugs* in `rules.md`).
 
 ## Action template
 - Skip:

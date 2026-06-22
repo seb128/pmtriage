@@ -1,0 +1,73 @@
+"""Tests for prep.write_builds — the deep-facts (builds.yaml) writer.
+
+Launchpad reads and the build-log matcher are injected, so no network is used.
+"""
+
+import yaml
+
+from pmtriage_lib import prep
+from pmtriage_lib.builds import BuildRecord
+
+
+def _facts():
+    return {
+        "candidate-version": "1.0-2",
+        "current-version": "1.0-1",
+        "devel-series": "stonking",
+        "missing-builds": {"on-architectures": ["amd64"]},
+    }
+
+
+def _get_builds_factory(candidate_state, release_state="Successfully built"):
+    def get_builds(package, version, *, series=None, **_):
+        if version == "1.0-2":
+            return [BuildRecord("amd64", candidate_state, "http://log/amd64")]
+        return [BuildRecord("amd64", release_state, "http://old/amd64")]
+
+    return get_builds
+
+
+def test_write_builds_unmet_dep_is_not_reportable(tmp_path):
+    diagnosis = {
+        "label": "unmet-build-dependency",
+        "confidence": 0.9,
+        "evidence": "Depends: cargo but it is not going to be installed",
+        "per-arch": {
+            "amd64": {
+                "label": "unmet-build-dependency",
+                "confidence": 0.9,
+                "evidence": "Depends: cargo but it is not going to be installed",
+            }
+        },
+    }
+    out = prep.write_builds(
+        "widget",
+        _facts(),
+        reports_dir=str(tmp_path),
+        get_builds=_get_builds_factory("Failed to build"),
+        diagnose=lambda urls, arches, **_: diagnosis,
+    )
+    payload = yaml.safe_load(open(out))
+    classification = payload["classification"]
+    assert classification["sub-verdict"] == "ftbfs"
+    assert classification["reportable-ftbfs"] is False
+    assert classification["blocked-build-deps"] == ["cargo"]
+
+
+def test_write_builds_code_failure_is_reportable(tmp_path):
+    diagnosis = {
+        "label": "compiler-error",
+        "confidence": 0.6,
+        "evidence": "foo.c:1: error: boom",
+        "per-arch": {},
+    }
+    out = prep.write_builds(
+        "widget",
+        _facts(),
+        reports_dir=str(tmp_path),
+        get_builds=_get_builds_factory("Failed to build"),
+        diagnose=lambda urls, arches, **_: diagnosis,
+    )
+    classification = yaml.safe_load(open(out))["classification"]
+    assert classification["reportable-ftbfs"] is True
+    assert "blocked-build-deps" not in classification

@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import datetime
 import glob
 import os
+from typing import Any, Callable
 
 import yaml
 
-from . import config, excuses, launchpad
+from . import builds, buildlog, config, excuses, launchpad
 from .facts import build_facts
 from .status import Status, resolve
 
@@ -87,4 +89,102 @@ def write_facts(
     with open(out, "w") as handle:
         yaml.safe_dump(facts, handle, sort_keys=False, default_flow_style=False)
     log(f"wrote base facts -> {out}")
+
+    if "missingbuild" in (facts.get("reasons") or []):
+        try:
+            write_builds(package, facts, reports_dir=reports_dir, status=status)
+        except Exception as exc:  # surface, don't crash the run
+            log(f"build-records gather failed: {exc}")
+
+    return out
+
+
+def builds_path(package: str, reports_dir: str = config.REPORTS_DIR) -> str:
+    return os.path.join(config.package_dir(package, reports_dir), "builds.yaml")
+
+
+def write_builds(
+    package: str,
+    facts: dict[str, Any],
+    *,
+    reports_dir: str = config.REPORTS_DIR,
+    get_builds: Callable[..., list[builds.BuildRecord]] = builds.get_builds,
+    diagnose: Callable[..., dict[str, Any]] = buildlog.diagnose_failures,
+    status: Status | None = None,
+) -> str:
+    """Gather candidate + release build records and write ``builds.yaml``.
+
+    This is the deep fact that disambiguates the ambiguous ``missingbuild``
+    excuse. Both the candidate and the current (release) version are fetched so
+    ``classify_builds`` can run the regression check (a pre-existing failure is
+    not reported). ``get_builds`` is injectable for tests (no real Launchpad).
+    """
+    log = resolve(status)
+    candidate = facts.get("candidate-version")
+    current = facts.get("current-version")
+    series = facts.get("devel-series")
+    missing = (facts.get("missing-builds") or {}).get("on-architectures") or []
+
+    log(f"gathering build records for {package!r} (candidate {candidate})")
+    # Candidate: scope to the devel series. The same version can be published in
+    # several series (a package carried across release cycles); scoping avoids
+    # duplicate per-arch records and reflects the current migration attempt.
+    candidate_records = (
+        get_builds(package, candidate, series=series) if candidate else []
+    )
+    # Release baseline: query UNSCOPED. The prior version is often inherited into
+    # the devel series by binary copy and last actually built in an earlier series,
+    # so it has no devel-series build records. Unscoped + newest-per-arch dedupe
+    # (in get_builds) yields the right "did the old version build here" baseline
+    # for the regression check.
+    release_records = get_builds(package, current) if current else []
+
+    classification = builds.classify_builds(
+        candidate_records,
+        missing_arches=missing,
+        release_records=release_records,
+    )
+    log(f"build sub-verdict: {classification['sub-verdict']}")
+
+    # Tier-1 deterministic diagnosis: when it's a genuine FTBFS, label *why* each
+    # regressing arch failed from its build log, so the orchestrator drops a real
+    # matcher verdict into the bug body instead of inventing one (a headline
+    # ``unknown`` is the documented cue to escalate to the LLM diagnosis sub-agent).
+    if classification.get("sub-verdict") == "ftbfs":
+        regressions = classification.get("regressions") or []
+        urls = classification.get("buildlog-urls") or {}
+        diagnosis = diagnose(urls, regressions)
+        classification["diagnosis"] = diagnosis
+        label = diagnosis.get("label")
+        # Gate: an unmet-build-dependency failure is not a reportable code FTBFS —
+        # the build is waiting on its (uninstallable) build-deps. Route it to
+        # nothing-to-do and record the blocking dep(s) (per playbook/ftbfs.md).
+        reportable = label not in buildlog.NON_CODE_FTBFS_LABELS
+        classification["reportable-ftbfs"] = reportable
+        if label == "unmet-build-dependency":
+            classification["blocked-build-deps"] = buildlog.extract_unmet_build_deps(
+                diagnosis
+            )
+        log(
+            f"build-log diagnosis: {label} ({diagnosis['confidence']}); "
+            f"reportable-ftbfs={reportable}"
+        )
+
+    payload: dict[str, Any] = {
+        "package": package,
+        "candidate-version": candidate,
+        "current-version": current,
+        "candidate-builds": builds.records_to_yaml(candidate_records),
+        "release-builds": builds.records_to_yaml(release_records),
+        "classification": classification,
+        "generated-at": datetime.datetime.now(datetime.timezone.utc)
+        .replace(microsecond=0)
+        .isoformat(),
+    }
+
+    out = builds_path(package, reports_dir)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, "w") as handle:
+        yaml.safe_dump(payload, handle, sort_keys=False, default_flow_style=False)
+    log(f"wrote build records -> {out}")
     return out

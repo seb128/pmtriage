@@ -16,8 +16,15 @@ import yaml
 
 # Verdicts that require no Launchpad write.
 NOOP_OPS = {"skip", "nothing-to-do", "none"}
-# Verdicts that mutate Launchpad (implemented in Phase 2).
+# Verdicts that mutate Launchpad (the authenticated writer is a gated follow-up).
 WRITE_OPS = {"file-bug", "subscribe"}
+
+# Required fields per write op, validated at the human gate so a malformed
+# proposal is caught before it could ever be executed.
+REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
+    "file-bug": ("target", "title", "body", "tags"),
+    "subscribe": ("target", "subscriber"),
+}
 
 
 class ActionError(RuntimeError):
@@ -41,6 +48,26 @@ def load_action(path: str) -> dict[str, Any]:
     return action
 
 
+def validate_action(action: dict[str, Any]) -> None:
+    """Validate a structured action's shape (used at the human gate).
+
+    No-op verdicts only need an ``op``. Write ops must carry their required
+    fields so a human reviews — and ``execute`` later replays — a fully-specified
+    proposal. Raises ``ActionError`` on a missing field.
+    """
+    op = action.get("op")
+    if op in NOOP_OPS:
+        return
+    if op in WRITE_OPS:
+        missing = [f for f in REQUIRED_FIELDS.get(op, ()) if not action.get(f)]
+        if missing:
+            raise ActionError(
+                f"action op {op!r} is missing required field(s): {', '.join(missing)}"
+            )
+        return
+    raise ActionError(f"unknown action op {op!r}")
+
+
 def execute_action(
     action: dict[str, Any],
     *,
@@ -49,8 +76,9 @@ def execute_action(
     """Perform a structured action.
 
     No-op verdicts are reported without touching Launchpad. Write ops are
-    delegated to ``writer`` (the ``launchpadlib`` executor); without one they
-    raise, since Phase 1 ships no writer.
+    delegated to ``writer`` (the ``launchpadlib`` executor). The authenticated
+    writer is a gated Phase-2 follow-up, so without one a write op raises and the
+    tool stays strictly propose-only.
     """
     op = action.get("op")
     if op in NOOP_OPS:
@@ -59,9 +87,12 @@ def execute_action(
         return ExecuteResult(op=op, performed=False, message=f"{op}{suffix}")
 
     if op in WRITE_OPS:
+        validate_action(action)
         if writer is None:
             raise ActionError(
-                f"write op {op!r} is not supported yet (Launchpad writer arrives in Phase 2)"
+                f"write op {op!r} is recorded but not executed: the authenticated "
+                f"launchpadlib writer is a gated follow-up. The proposal is valid "
+                f"and replayable once the writer lands."
             )
         message = writer(action)
         return ExecuteResult(op=op, performed=True, message=message)

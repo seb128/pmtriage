@@ -88,6 +88,7 @@ def _recheck_evidence(
     *,
     candidate_version: str | None,
     devel_series: str | None,
+    package: str | None = None,
 ) -> dict[str, Any]:
     """Build deterministic evidence for the agent to judge bug relevance.
 
@@ -109,6 +110,34 @@ def _recheck_evidence(
             devel_series and devel_series.lower() in haystack
         ),
     }
+
+    # Authoritative coverage signal: a bug *task* explicitly targeting the devel
+    # series means the bug already tracks the current blockage, even when the
+    # (older) description never names the series. This outranks the text flags.
+    # Restrict to tasks for the package being triaged — a single bug can affect
+    # several packages, and a series task on a *different* package does not cover
+    # this one.
+    series_tasks = summary.series_tasks or []
+    if package:
+        series_tasks = [
+            t
+            for t in series_tasks
+            if (t.get("package") or "").lower() == package.lower()
+        ]
+    if series_tasks:
+        evidence["series-tasks"] = series_tasks
+    devel_task = next(
+        (
+            t
+            for t in series_tasks
+            if devel_series and (t.get("series") or "").lower() == devel_series.lower()
+        ),
+        None,
+    )
+    evidence["targets-devel-series"] = devel_task is not None
+    if devel_task:
+        evidence["devel-series-task"] = devel_task
+
     if description:
         excerpt = description.strip()
         if len(excerpt) > _DESCRIPTION_EXCERPT:
@@ -185,6 +214,7 @@ def build_facts(
                     summary,
                     candidate_version=candidate_version,
                     devel_series=devel_series,
+                    package=package,
                 )
             except Exception as exc:  # surface, don't crash the run
                 bug["recheck"] = {"error": str(exc)}

@@ -86,7 +86,11 @@ operation as cases are added and refined.
     so that I never create duplicate bugs.
 22. As a packaging-team member, for an FTBFS/missing-build case, I want the system to help
     confirm whether the new version actually fails to build and to look for an existing
-    `ftbfs`-tagged report, so that I only file when warranted.
+    `ftbfs`-tagged report, so that I only file when warranted. **Because `missingbuild` is
+    ambiguous, this is confirmed via the candidate version's Launchpad build state, and a
+    failure that already existed in the release pocket is treated as a non-regression (not
+    filed); look-alikes (still-building, chroot flake, NBS, failed-to-upload, superseded,
+    dependency-wait) are routed apart, not misfiled as FTBFS.**
 23. As a packaging-team member, for a genuine FTBFS, I want a bug proposed and tagged
     `<series> update-excuses ftbfs`, so that the failure is tracked correctly.
 24. As a packaging-team member, for a dropped-architecture case, I want the
@@ -117,6 +121,15 @@ operation as cases are added and refined.
 34. As a packaging-team member, I want the durable knowledge (playbook, scripts,
     orchestrator instructions) version-controlled, so that the team's triage expertise is
     shared and reviewable.
+35. As a packaging-team member, for a build that fails only because a **build-dependency is
+    uninstallable** (`Depends: <x> but it is not going to be installed`), I do NOT want a
+    spurious FTBFS bug filed; instead the system records the blocking dep(s) and proposes
+    `nothing-to-do`, because the build is waiting on another package, not broken code.
+36. As a packaging-team member, for such a build-dependency-wait, I (eventually) want the
+    system to watch whether the blocking dep becomes installable (it migrated or got
+    rebuilt) and then propose a gated `op: retry-build` (Launchpad give-back), so that the
+    package re-enters the queue automatically once unblocked — still propose-only, with a
+    human approving the give-back. *(Backlog.)*
 
 ## Implementation Decisions
 
@@ -245,11 +258,55 @@ operation as cases are added and refined.
 - A companion living design document exists at `plan.md`; this PRD is the
   user-story/decision view of that same plan. A session handoff lives in `CONTEXT.md`.
 
-## Implementation Status (2026-06-19)
+## Implementation Status (2026-06-22)
 
-**Phase 1 is COMPLETE.** The end-to-end thin slice is built, fully tested (21 tests +
-ruff green via `make all`), and **proven on the real `acl` package with a real LLM**:
-deterministic prep → `facts.yaml` → opencode classified `bug-already-linked`, applied the
-*outdated linked bug* rule (bug 2138215, 122 days old) and recorded `op: nothing-to-do`
-with a human-review flag → `report.md` + `action.yaml` written → `pmtriage execute acl`
-replayed cleanly. Next session starts **Phase 2 (FTBFS deep dive)**. See `CONTEXT.md`.
+**Phase 1 is COMPLETE.** The end-to-end thin slice is built, fully tested, and
+**proven on the real `acl` package with a real LLM**: deterministic prep →
+`facts.yaml` → opencode classified `bug-already-linked` → `report.md` +
+`action.yaml` written → `pmtriage execute acl` replayed cleanly.
+
+**Phase 2 (FTBFS) is FUNCTIONALLY COMPLETE and end-to-end validated** on the
+**premium** orchestrator model (`github-copilot/claude-sonnet-4.6`). The
+deterministic slice is built, tested, and wired end-to-end (`make all`: ruff + 73
+tests):
+- **`missingbuild` is ambiguous** and is disambiguated only by the candidate's
+  real Launchpad `buildstate`. `builds.py` gathers per-arch build records (via
+  `launchpadlib`) for **both** the candidate and the release version and classifies
+  them. Only a **regressing** `Failed to build` is a reportable FTBFS. Look-alikes
+  are routed apart: `failed-to-upload`, `chroot-problem` (retry), `transient`,
+  `nbs`, `dependency-wait`, `superseded`.
+- `buildlog.py` (the deterministic matcher) is **wired in**: `prep.write_builds`
+  runs it over the regressing arches and records `classification.diagnosis` in
+  `builds.yaml`, which the orchestrator uses verbatim (LLM sub-agent is the
+  documented fallback when `diagnosis.label == unknown`).
+- **Reportability gate:** an `unmet-build-dependency` build failure is *not* a code
+  FTBFS — `reportable-ftbfs: false` + `blocked-build-deps` route it to
+  `nothing-to-do`, never a wrongful bug.
+- **Recheck enrichment:** a linked bug's Launchpad *task* targeting the devel series
+  (`targets-devel-series`) is the authoritative "already covered" signal, outranking
+  description text-matching — so `bug-already-linked` skip is model-independent.
+
+**Validation outcome (stories 22–24).** Three real packages, premium model, live
+opencode + Launchpad:
+- `acl` → **`op: skip`** (bug 2138215 has a `stonking` task → `targets-devel-series`).
+- `bubblewrap` → **`op: file-bug`** (genuine `compiler-error` FTBFS, ppc64el-only;
+  title names the arch; `pmtriage execute` validates the payload and defers the
+  writer — strictly propose-only).
+- `libchewing` → **`op: nothing-to-do`** (build blocked on the uninstallable
+  build-dep `cargo`).
+Earlier the local 4B model proved too weak (it garbled a buildlog URL it had correct
+in `builds.yaml`, and needed playbook hand-holding) → decision: **run on a premium
+online model, design for a working model rather than around a broken one.**
+
+**Backlog (agreed): a build-dependency-wait watcher.** When a build fails on an
+uninstallable build-dep, go beyond "wait": record the blocking dep(s) (*done*),
+optionally reproduce in a container (schroot/lxd; qemu for foreign arches) mirroring
+the build pocket+arch, run a background job that polls installability over time
+(tracking whether the blocking dep migrated/rebuilt — it may itself be FTBFS/NBS, so
+trace the chain), and when it clears **propose a new gated `op: retry-build`**
+(Launchpad build give-back), recorded propose-only for human approval.
+
+**Deferred / remaining (agreed):** commit Phase 2; the LLM build-log sub-agent; the
+authenticated `launchpadlib` `file-bug` (and future `retry-build`) writers — so the
+tool stays strictly **propose-only** for now. See `CONTEXT.md` for the full handoff.
+Next: commit, then autopkgtest regressions.

@@ -44,7 +44,19 @@ def test_execute_unknown_op_raises(tmp_path):
 
 def test_execute_write_op_without_writer_raises():
     with pytest.raises(actions.ActionError):
-        actions.execute_action({"op": "file-bug", "title": "t"})
+        actions.execute_action(_file_bug_payload())
+
+
+def _file_bug_payload(**overrides):
+    payload = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/widget",
+        "title": "widget 1.0-2 FTBFS",
+        "body": "fails to build",
+        "tags": ["stonking", "update-excuses", "ftbfs"],
+    }
+    payload.update(overrides)
+    return payload
 
 
 def test_execute_write_op_delegates_to_writer():
@@ -54,9 +66,34 @@ def test_execute_write_op_delegates_to_writer():
         seen.update(action)
         return "filed bug 42"
 
-    result = actions.execute_action(
-        {"op": "file-bug", "title": "t"}, writer=writer
-    )
+    result = actions.execute_action(_file_bug_payload(), writer=writer)
     assert result.performed is True
     assert result.message == "filed bug 42"
-    assert seen["title"] == "t"
+    assert seen["title"] == "widget 1.0-2 FTBFS"
+
+
+def test_validate_file_bug_missing_fields_raises():
+    with pytest.raises(actions.ActionError) as exc:
+        actions.validate_action({"op": "file-bug", "title": "t"})
+    msg = str(exc.value)
+    assert "target" in msg and "body" in msg and "tags" in msg
+
+
+def test_validate_file_bug_complete_ok():
+    actions.validate_action(_file_bug_payload())  # does not raise
+
+
+def test_validate_noop_needs_only_op():
+    actions.validate_action({"op": "skip"})  # does not raise
+
+
+def test_execute_invalid_file_bug_raises_before_writer():
+    called = []
+
+    def writer(action):
+        called.append(action)
+        return "should not happen"
+
+    with pytest.raises(actions.ActionError):
+        actions.execute_action({"op": "file-bug", "title": "t"}, writer=writer)
+    assert called == []

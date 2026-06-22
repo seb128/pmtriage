@@ -11,7 +11,8 @@ A single anonymous ``Launchpad`` client is created lazily and reused for reads.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, field
 from functools import lru_cache
 from typing import Any
 
@@ -65,13 +66,88 @@ def devel_series(distro: str = "ubuntu") -> str:
 class BugSummary:
     """Minimal view of a Launchpad bug used for the recheck-bugs path.
 
-    Status is intentionally omitted: the excuses report only links *open* bugs,
-    so a status fetch would be a redundant round-trip.
+    Status is intentionally omitted at the top level: the excuses report only
+    links *open* bugs, so a bug-level status fetch would be redundant. Per-task
+    status *is* captured in ``series_tasks`` because a task explicitly targeting
+    the devel series (e.g. ``acl (Ubuntu Stonking)``) is the authoritative signal
+    that the bug already tracks the current blockage — stronger than text-matching
+    the (often older) description.
     """
 
     bug_id: str
     title: str | None
     description: str | None
+    series_tasks: list[dict[str, Any]] = field(default_factory=list)
+
+
+# "acl (Ubuntu Stonking)" -> ("acl", "stonking"); "acl (Ubuntu)" -> ("acl", None).
+_TARGET_RE = re.compile(r"^(?P<pkg>\S+)\s*\(([^)]+)\)\s*$")
+
+
+def _parse_target(bug_target_name: str | None) -> tuple[str | None, str | None]:
+    """Parse a Launchpad ``bug_target_name`` into ``(package, series)``.
+
+    A series task renders as ``<src> (<Distro> <Series>)``; a distro-wide task as
+    ``<src> (<Distro>)`` (no series). The series is returned lowercased; either
+    component may be ``None`` when it cannot be parsed.
+    """
+    if not bug_target_name:
+        return None, None
+    match = _TARGET_RE.search(bug_target_name)
+    if not match:
+        return None, None
+    pkg = match.group("pkg")
+    tokens = match.group(2).split()
+    # [Distro] -> distro-wide (no series); [Distro, Series] -> a series task.
+    series = tokens[-1].lower() if len(tokens) >= 2 else None
+    return pkg, series
+
+
+def _parse_series(bug_target_name: str | None) -> str | None:
+    """Series name from a ``bug_target_name`` (``None`` for a distro-wide task)."""
+    return _parse_target(bug_target_name)[1]
+
+
+def _assignee_name(task: Any) -> str | None:
+    """Best-effort assignee login for a bug task, without extra round-trips."""
+    link = getattr(task, "assignee_link", None)
+    if link:
+        return str(link).rstrip("/").rsplit("/~", 1)[-1]
+    assignee = getattr(task, "assignee", None)
+    return getattr(assignee, "name", None) if assignee else None
+
+
+def _extract_series_tasks(bug: Any) -> list[dict[str, Any]]:
+    """Series-targeted bug tasks: ``[{package, series, status, assignee}, …]``.
+
+    Only tasks that target a specific series are kept (the distro-wide task is not
+    series-specific). ``package`` is preserved so the caller can tell which
+    package a series task covers — a single bug can affect several packages.
+    Duplicate entries are collapsed; failures are swallowed so a recheck never
+    crashes a run.
+    """
+    tasks: list[dict[str, Any]] = []
+    seen: set[tuple] = set()
+    try:
+        bug_tasks = list(bug.bug_tasks)
+    except Exception:  # noqa: BLE001 - never fail the run on task enumeration
+        return tasks
+    for task in bug_tasks:
+        package, series = _parse_target(getattr(task, "bug_target_name", None))
+        if not series:
+            continue
+        entry = {
+            "package": package,
+            "series": series,
+            "status": getattr(task, "status", None),
+            "assignee": _assignee_name(task),
+        }
+        key = (entry["package"], entry["series"], entry["status"], entry["assignee"])
+        if key in seen:
+            continue
+        seen.add(key)
+        tasks.append(entry)
+    return tasks
 
 
 def bug_show(bug_id: str) -> BugSummary:
@@ -82,6 +158,7 @@ def bug_show(bug_id: str) -> BugSummary:
             bug_id=str(bug_id),
             title=bug.title,
             description=bug.description,
+            series_tasks=_extract_series_tasks(bug),
         )
     except LaunchpadError:
         raise

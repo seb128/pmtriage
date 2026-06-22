@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-06-19._
+_Last updated: 2026-06-20._
 
 ---
 
@@ -17,22 +17,140 @@ classifies each blockage against a markdown **playbook** and writes a human-read
 `report.md` plus a structured, replayable `action.yaml`. Nothing is written to Launchpad
 without a human gate.
 
-## Status: Phase 1 COMPLETE ✅
+## Status: Phase 2 (FTBFS) — FUNCTIONALLY COMPLETE, ready to commit ✅🚧
 
-The end-to-end thin slice is built, tested, and **proven on the real `acl` package with a
-real LLM**:
+Phase 1 (foundation + the two trivial cases) is **complete** (see history below).
+Phase 2 is the **FTBFS deep dive**. The deterministic slice is **built, tested,
+and wired end-to-end** (`make all` green: ruff + **73 pytest tests**, up from 26),
+and has been **validated end-to-end on three real packages** with the **premium**
+orchestrator model (`github-copilot/claude-sonnet-4.6`; the local 4B was too weak —
+decision: design for a working model, not around a broken one):
 
-1. `./pmtriage package acl` → deterministic prep wrote `reports/acl/facts.yaml`
-   (live `devel-series` = `stonking`, candidate `2.3.2-3`, missing builds on all arches,
-   linked bug `2138215`).
-2. opencode read the facts + playbook, classified it **`bug-already-linked`**, correctly
-   applied the *outdated linked bug* rule (bug is 122 days old, no mention flags) and chose
-   **`op: nothing-to-do` with a human-review flag** instead of silently skipping — exactly
-   the "hidden work behind a stale bug" guard we designed.
-3. It wrote `reports/acl/report.md` + `reports/acl/action.yaml`.
-4. `./pmtriage execute acl` replayed the action cleanly (no write needed).
+- **acl** → `op: skip` — bug 2138215 carries a `stonking` series *task*, surfaced
+  deterministically as `targets-devel-series: true` (no LLM dedupe needed).
+- **bubblewrap** → `op: file-bug` — a genuine `compiler-error` FTBFS on ppc64el only
+  (title names the arch); `pmtriage execute` validates the payload and reports the
+  writer is a gated follow-up (no write).
+- **libchewing** → `op: nothing-to-do` — a `Failed to build` whose real cause is an
+  **unmet build-dependency** (`cargo`), gated out of file-bug; `blocked-build-deps:
+  [cargo]` recorded.
 
-`make all` is green: **ruff + 26 pytest tests**.
+Remaining before Phase 2 is "done": **commit**, plus the two intentionally-deferred
+pieces (LLM build-log sub-agent + the authenticated write path) and the agreed
+**build-dependency-wait watcher** backlog feature (below).
+
+### Two design improvements this session (found via live validation; implemented + tested)
+1. **Recheck enrichment — authoritative series-task signal.** The deterministic
+   recheck only text-matched the bug *description* (the acl description predates the
+   series, so both `mentions-*` flags were false) — it missed the real signal. Now
+   `facts._recheck_evidence` records **`targets-devel-series`** + **`series-tasks`**
+   (package-filtered, deduped) from the linked bug's Launchpad *bug tasks*
+   (`launchpad.BugSummary.series_tasks`, via `_extract_series_tasks` / `_parse_target`).
+   `rules.md` + `bug-already-linked.md`: a task targeting the devel series **outranks**
+   the text flags → skip. Model-independent.
+2. **Unmet-build-dependency gating.** A regressing `Failed to build` whose log shows
+   `Depends: <x> but it is not going to be installed` is **not** a code FTBFS — it is
+   waiting on an uninstallable build-dep. `buildlog.NON_CODE_FTBFS_LABELS` +
+   `extract_unmet_build_deps`; `prep.write_builds` sets
+   `classification.reportable-ftbfs` + `blocked-build-deps`; `ftbfs.md` decision
+   **step 0** routes it to **nothing-to-do** (naming the blocking dep), never file-bug.
+
+### BACKLOG (agreed, not this session): build-dependency-wait watcher
+Be smart about the unmet-build-dep case instead of just waiting: (1) record the
+blocking dep(s) — *done* (`blocked-build-deps`); (2) optionally verify reproduction in
+a container (schroot/lxd; qemu for foreign arches) mirroring the build pocket
+(release+proposed) and arch; (3) a background job (e.g. daily) that re-checks
+installability over time — really tracking whether the blocking dep migrated/rebuilt
+(ties into NBS + dependencies-only; the dep may itself be FTBFS/NBS — trace the chain);
+(4) when it clears, propose a **new gated `op: retry-build`** (Launchpad build
+give-back) — recorded propose-only, human approves, executor performs it.
+
+### Earlier validation findings (session 2, acl) — all FIXED
+1. **Matcher was dead code.** `buildlog.py` (the deterministic error-signature
+   matcher) was wired into *nothing* — only used by tests — so its diagnosis never
+   reached the bug body. **Fixed:** added `buildlog.diagnose_failures()` (runs the
+   matcher over the regressing arches' logs, returns a headline + per-arch block);
+   `prep.write_builds` now records `classification.diagnosis` in `builds.yaml` when
+   `sub-verdict == ftbfs`. `ftbfs.md` updated so the agent **uses that label
+   verbatim** instead of inventing one. Live-checked on acl → all 7 arches
+   `testsuite-failure` (0.8), evidence = the `dh_auto_test` line.
+2. **Stale playbook line.** `rules.md` still said `op: file-bug` "arrives in later
+   phases" (Phase-1 text) — it literally told the orchestrator file-bug was
+   unavailable, so the weak model fell back to `nothing-to-do`. **Fixed:** the op
+   list now includes `file-bug` (propose-only).
+3. **Outdated-linked-bug rule dead-ended.** It said "needs human review" but never
+   told the agent to *proceed* to classify the underlying blockage. **Fixed:** now
+   "flag for human review **and** proceed to the case's real action" (the review
+   note rides along with e.g. the FTBFS `file-bug`). After the fix the (local 4B)
+   re-run did the `lpcli` dedupe search, judged bug 2138215 outdated, and proposed
+   `op: file-bug` correctly.
+
+**Model decision:** the local 4B (`Qwen3.5-4B-GGUF`) also *garbled* the armhf
+buildlog URL when transcribing `builds.yaml` → `action.yaml` (the source fact was
+correct). Rather than add defensive deterministic URL-templating, we **switch the
+orchestrator to a premium online model** — design for a working model, not around
+a broken one. The stale `report.md`/`action.yaml` for acl are from the 4B run;
+editing the playbook invalidates the skip-if-fresh cache, so the next run
+regenerates them.
+
+### What's built this session (FTBFS)
+- **`scripts/pmtriage_lib/builds.py`** — deep-facts gatherer + pure classifier.
+  `get_builds(pkg, version)` reads per-arch Launchpad build records via
+  `launchpadlib` (injectable client for tests). `classify_builds(candidate,
+  missing_arches, release)` returns a `sub-verdict`. **Key domain facts learned:**
+  - `missingbuild` in the excuses is **ambiguous** — the same excuse line covers a
+    real FTBFS, an NBS, and a still-building package. **Only the candidate's actual
+    Launchpad `buildstate` disambiguates them.** (`acl 2.3.2-3` IS a genuine FTBFS.)
+  - Only **`Failed to build`** is a reportable FTBFS. The look-alikes are split out:
+    `Failed to upload` = packaging problem (needs the *upload* log, own case),
+    `Chroot problem` = infra flake (**retry**, don't report), `Needs/Currently
+    building` = transient, all-built-but-binary-missing = **NBS** (archive-admin
+    removal, own case), `Dependency wait`, `Build for superseded Source`.
+  - **Regression check vs the release pocket:** an arch that *already* failed to
+    build with the current version and still fails is **not a regression** — mention
+    it, don't file. So prep fetches builds for **both** candidate and release
+    versions; `classify_builds` splits `regressions` (reportable) from
+    `pre-existing-failures` (mention only). Sub-verdict `ftbfs` needs a regression;
+    all-pre-existing → `ftbfs-not-regression` (nothing-to-do).
+- **`scripts/pmtriage_lib/buildlog.py`** — deterministic error-signature matcher
+  (escalation-ladder tier 1): `fetch_log`/`trim`/`classify_log` with an ordered
+  regex `SIGNATURES` table (testsuite-failure, unmet-build-dependency,
+  dpkg-gensymbols-mismatch, dh-missing-files, missing-library-or-header,
+  configure-error, compiler-error). `trim` is **teardown-aware** (windows around
+  the failure *conclusion*, dropping launchpad-buildd teardown noise that trails
+  the real error). `diagnose_failures(buildlog_urls, arches)` runs the matcher over
+  the regressing arches and returns a headline (strongest match) + `per-arch`
+  block. `unknown` is the cue to escalate to the LLM.
+- **`prep.write_builds`** — when `missingbuild` is in `reasons`, gathers candidate
+  + release builds and writes **`reports/<pkg>/builds.yaml`** (per-arch records +
+  `classification`). When `sub-verdict == ftbfs` it also records a
+  `classification.diagnosis` block (the deterministic matcher's verdict). Called
+  from `write_facts`; failures are surfaced, not fatal.
+- **`actions.py`** — `validate_action()` checks write-op payload shape
+  (`file-bug` requires `target`/`title`/`body`/`tags`); `execute_action` validates
+  before any write. Without an authenticated writer a `file-bug` raises a clear
+  "recorded but not executed (gated follow-up)" — strictly **propose-only**.
+- **`playbook/ftbfs.md`** — full case doc: signature, precedence (linked-bug skip
+  wins), the build-state taxonomy, the regression check, decision logic, and the
+  `op: file-bug` action template (tags `<devel-series> update-excuses ftbfs`;
+  title only names arches when failure is arch-specific).
+- **`AGENTS.md`** updated: FTBFS in scope, `builds.yaml` deep fact, `lpcli` dedupe.
+- Tests (73 total, all stubbed — no real Launchpad): `tests/test_builds.py`,
+  `tests/test_buildlog.py`, `tests/test_launchpad.py` (series-task parsing),
+  `tests/test_prep.py` (reportable-ftbfs / blocked-build-deps gating), plus
+  `targets-devel-series` cases in `test_facts.py` and file-bug validation in
+  `tests/test_actions.py`.
+
+### Deferred (intentional, agreed) — pick up next
+- **End-to-end validation** on real packages: `acl` (with `--recheck-bugs`, to
+  exercise the linked-bug→outdated→FTBFS precedence handoff) **and** a fresh clean
+  FTBFS with no linked bug (to exercise the `file-bug` path directly). Needs a
+  live run (opencode + Launchpad reads).
+- **Build-log diagnosis sub-agent** (LLM fallback on matcher `unknown`): only
+  *documented* in `ftbfs.md`; implement once real matcher gaps appear.
+- **Authenticated `launchpadlib` `file-bug` writer** (the real bug-creation write):
+  gated follow-up. This session records + validates the payload and has `execute`
+  recognize it, but does not file.
 
 ## How to run
 
@@ -78,15 +196,21 @@ local model stalls.
 
 - `pmtriage` — main CLI (`package` / `team` / `execute`).
 - `scripts/pmtriage_lib/` — `config`, `excuses` (YAML loader + finders), `launchpad`
-  (launchpadlib reads), `facts` (base-facts builder), `fetch` (excuses cache), `prep`
-  (excuses+LP → `facts.yaml`), `actions` (op-based executor), `orchestrator` (opencode call),
-  `status` (opt-in `-v` progress reporter).
+  (launchpadlib reads), `facts` (base-facts builder), `builds` (per-arch build-records
+  gatherer + FTBFS/NBS/regression classifier), `buildlog` (deterministic error-signature
+  matcher), `fetch` (excuses cache), `prep` (excuses+LP → `facts.yaml`, and `builds.yaml`
+  when `missingbuild`), `actions` (op-based executor + payload validation), `orchestrator`
+  (opencode call), `status` (opt-in `-v` progress reporter).
 - `scripts/{fetch_excuses,build_facts,list_team_packages}.py` — thin CLI wrappers.
-- `playbook/` — `rules.md` (cross-cutting), `bug-already-linked.md`, `dependencies-only.md`.
+- `playbook/` — `rules.md` (cross-cutting), `bug-already-linked.md`, `dependencies-only.md`,
+  `ftbfs.md`.
 - `AGENTS.md` — opencode orchestrator standing instructions.
+- `reports/<pkg>/` working files: `facts.yaml` (base), `builds.yaml` (deep, FTBFS only),
+  `report.md`, `action.yaml` — all **gitignored**.
 - `tests/` — fixture-driven (`fixtures/excuses_sample.yaml`); launchpadlib + executor stubbed,
-  so **no real Launchpad calls in tests**. The LLM step is intentionally untested.
-- `data/` (excuses cache) and `reports/<pkg>/` (facts/report/action) are **gitignored**.
+  so **no real Launchpad calls in tests** (`test_builds.py` uses a stub LP client chain).
+  The LLM step is intentionally untested.
+- `data/` (excuses cache) and `reports/<pkg>/` are **gitignored**.
 
 ## Notes / gotchas
 
@@ -122,14 +246,30 @@ both). Implemented in `prep.outputs_up_to_date()`, checked in the CLI's `_triage
 before prep/opencode. Override with **`-f`/`--force`**. So editing a playbook rule
 correctly invalidates cached results and forces a re-triage on the next run.
 
-## Next steps — Phase 2+ (one deep-dive session per hard case)
+## Next steps — resume here (Phase 2 FTBFS, then beyond)
 
-Order (subject to change as we learn):
-1. **FTBFS** — most scriptable, clear bug-filing payoff. Likely first deep dive: design the
-   evidence-gathering (build logs), an error-signature matcher (cheap deterministic tier),
-   and the `file-bug` action payload (tag, subscribers e.g. `ubuntu-archive` for some cases).
-2. **autopkgtest regressions** — classifier ladder.
-3. Dropped-architecture, `main`-depends-on-`universe` / MIR, then new cases as encountered.
+**Finish Phase 2 FTBFS (end-to-end validated; ready to commit):**
+1. **Commit Phase 2** (with the `Co-authored-by: Copilot` trailer). Everything below
+   is validated and `make all` is green (73 tests). Untracked Phase-2 files +
+   modified Phase-1 files are all uncommitted.
+2. **Build-log diagnosis sub-agent** — implement the LLM fallback once the matcher's
+   real gaps show up (currently just documented in `ftbfs.md`; cue = `diagnosis.label
+   == unknown`).
+3. **Authenticated `launchpadlib` `file-bug` writer** — the gated write path. Decide
+   auth (lpcli login / LP creds), wire it as the `writer` passed to `execute_action`.
+4. **Build-dependency-wait watcher** (backlog feature, agreed) — see the status
+   section above: verify-in-container + daily installability poll + a new gated
+   `op: retry-build` (Launchpad give-back) when the blocking dep clears.
+
+Validation is **done** (acl→skip, bubblewrap→file-bug, libchewing→nothing-to-do; the
+stale `acl`/`bubblewrap`/`libchewing` reports in `reports/` are the live outputs).
+
+**Then later deep dives (one per session):**
+- **autopkgtest regressions** — classifier ladder.
+- **NBS** (binary dropped → archive-admin removal) — the FTBFS gatherer already
+  *detects* `sub-verdict: nbs`; this case adds the removal action (`ubuntu-archive`).
+- **`failed-to-upload`** — packaging problem; bug carrying the *upload* log.
+- Dropped-architecture, `main`-depends-on-`universe` / MIR, new cases as encountered.
 
 Deferred (see `plan.md` "Open / deferred topics"): whole-`team` run batching/parallelism;
 error handling when a gather script can't fetch; exact mechanics of the agent proposing new
