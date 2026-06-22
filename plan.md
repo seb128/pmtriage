@@ -284,13 +284,54 @@ NBS handling:
   rather than `unknown`.
 - 5 new tests; `make all` green: ruff + **89 tests**.
 
-### Phase 5+ — Next cases (one per session)
+Validated on cracklib2: NBS → `op: file-bug` (ubuntu-archive).
+
+### Phase 5 — retry-build + autopkgtest history (COMPLETE)
+
+- `op: retry-build` added to `actions.py` (requires `target`/`arches`/`reason`).
+- **No-build-logs gate** in `prep.py`: regressions with null `buildlog_url` →
+  `reportable-ftbfs: False` + `no-build-logs: True` → `op: retry-build`.
+- `playbook/ftbfs.md`: `no-build-logs` case → `retry-build` action template.
+- **autopkgtest history URL**: captured as `regressions[].history` from payload
+  index 2 in `facts.py`; playbook Step 2b: check history before fetching logs.
+- `facts.py` `_component_mismatches()`: parses `"<binary> in main cannot depend
+  on <dep> in universe"` excuses lines → structured `component-mismatches` list.
+- 3 new tests (retry-build, no-build-logs, history URL); 92→99 tests.
+
+Validated on pcsc-lite: no-build-logs → `op: retry-build`; autopkgtest regressions
+(openjdk-27 flaky, wpa self-regression) correctly dismissed.
+
+### Phase 6 — MIR / component-mismatches (COMPLETE)
+
+- `playbook/mir.md` — signature (`component-mismatches` present), decision tree:
+  1. Check for existing MIR bug on LP.
+  2. If binary is new + `reverse-depends` returns nothing → move to universe
+     (`op: file-bug` against source, `subscribers: [ubuntu-archive]`).
+  3. Otherwise: investigate changelog → MIR filing
+     (`op: file-bug` against universe dep, `subscribers: [ubuntu-mir]`).
+- `AGENTS.md` updated with MIR case.
+
+Validated on:
+- manpages: new binary `manpages-utils` → move-to-universe (not full MIR).
+- fonts-font-awesome: pre-existing binary, many rdeps → MIR against `fonts-font-awesome-legacy`.
+
+### Phase 7 — dependency-wait-deps improvement (COMPLETE)
+
+- `BuildRecord.dependencies` captures LP's `dependencies` field directly.
+- `classify_builds` deduplicates into `dependency-wait-deps` in `builds.yaml`.
+- `playbook/ftbfs.md` case 7: use `dependency-wait-deps`, do not parse build logs
+  (apt output shows cascade failures, not just the root cause).
+- 2 new tests; `make all` green: ruff + **100 tests**.
+
+Validated on libportal: `dependency-wait-deps: ["debhelper-compat (= 14)"]`.
+
+### Phase 8+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
-1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in builds.yaml.
+1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in
+   builds.yaml. Rare — no live example yet; implement when one appears.
 2. **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
-3. **`main`-depends-on-`universe` / MIR** — change deps or pursue MIR process.
-4. New cases as encountered in the wild.
+3. New cases as encountered in the wild.
 
 ---
 

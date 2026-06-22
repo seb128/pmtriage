@@ -17,12 +17,11 @@ classifies each blockage against a markdown **playbook** and writes a human-read
 `report.md` plus a structured, replayable `action.yaml`. Nothing is written to Launchpad
 without a human gate.
 
-## Status: Phase 4 (NBS) — COMPLETE ✅
+## Status: Phase 4–6 (NBS, retry-build, MIR) — COMPLETE ✅
 
-Phase 1 (foundation + trivial cases), Phase 2 (FTBFS deep dive), Phase 3
-(autopkgtest regressions), and Phase 4 (NBS) are all **committed and validated**.
+Phases 1–4 plus the retry-build and MIR cases are all **committed and validated**.
 
-`make all` green: ruff + **89 pytest tests**.
+`make all` green: ruff + **100 pytest tests**.
 
 ### Phase 4 validated: cracklib2 → `op: file-bug` (NBS) ✅
 
@@ -36,6 +35,40 @@ Phase 1 (foundation + trivial cases), Phase 2 (FTBFS deep dive), Phase 3
 - LP dedupe via `lpcli`: 11 existing bugs, none an NBS report for this version →
   `op: file-bug` with `subscribers: [ubuntu-archive]`, tags `stonking update-excuses nbs`.
 - Did **not** misfile as FTBFS.  Cost: $0.36 (430k cache_read tokens).
+
+### retry-build validated: pcsc-lite → `op: retry-build` (no build logs) ✅
+
+- pcsc-lite had `sub-verdict: ftbfs` with regressions on i386/ppc64el but **null
+  `buildlog_url`** on those arches — main-archive logs never expire so a null URL
+  means a builder infrastructure crash before any output was produced.
+- `prep.py` gate: `regressions non-empty but buildlog-urls empty` →
+  `reportable-ftbfs: False` + `no-build-logs: True`.
+- Orchestrator followed `playbook/ftbfs.md` `no-build-logs` case →
+  `op: retry-build` (not `file-bug`).
+- Two autopkgtest REGRESSION entries correctly dismissed: openjdk-27/s390x (flaky
+  hotspot timeout), wpa/arm64 (self-regression — history page showed subsequent
+  pass; `regressions[].history` URL now captured in facts.yaml).
+
+### MIR validated: manpages → move to universe; fonts-font-awesome → MIR ✅
+
+- **manpages**: `component-mismatches` present (`manpages-utils` in universe blocks
+  main). `manpages-utils` is a new binary (not in current version) and
+  `reverse-depends -r stonking manpages-utils` returns "not published" → nothing
+  depends on it → `op: file-bug` against `ubuntu/+source/manpages` to move the
+  binary to universe. **Not** a full MIR.
+- **fonts-font-awesome**: `fonts-font-awesome-legacy` in universe blocks main.
+  `fonts-font-awesome` binary is pre-existing in main with many rdeps → cannot
+  move to universe. No existing MIR bug found → `op: file-bug` against
+  `ubuntu/+source/fonts-font-awesome-legacy` to pursue MIR, `subscribers: [ubuntu-mir]`.
+
+### dependency-wait improvement: libportal ✅
+
+- libportal had `sub-verdict: dependency-wait` on all arches. Orchestrator correctly
+  chose `nothing-to-do`, but listed apt cascade failures from the build log rather
+  than the real missing dep (`debhelper-compat (= 14)` only).
+- **Fix**: `BuildRecord` now captures LP's `dependencies` field directly; `classify_builds`
+  deduplicates them into `classification.dependency-wait-deps` in `builds.yaml`.
+  Orchestrator instructed (playbook) to use this field, not parse build logs.
 
 ### Phase 3 validated: libpsl → `op: nothing-to-do` (infrastructure fluke)
 
@@ -61,7 +94,9 @@ Phase 1 (foundation + trivial cases), Phase 2 (FTBFS deep dive), Phase 3
    `in=`, `out=`, `cache_read=`, `generated=`, `processed=`, `cost=` at run end.
 
 ### BACKLOG
-- **Build-dependency-wait watcher** (`op: retry-build`) — see below.
+- **`failed-to-upload`** — `sub-verdict: failed-to-upload` in builds.yaml; rare but
+  needs a playbook case + bug with the upload log. No live example found yet.
+- **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
 - **Reduce cache_read token cost** — front-load context, slim playbook/AGENTS.md.
 - **LLM build-log sub-agent** — fallback when `diagnosis.label == unknown`.
 - **Authenticated `launchpadlib` writer** — `file-bug` (and `retry-build`).
@@ -204,7 +239,7 @@ local model stalls.
   (opencode call), `status` (opt-in `-v` progress reporter).
 - `scripts/{fetch_excuses,build_facts,list_team_packages}.py` — thin CLI wrappers.
 - `playbook/` — `rules.md` (cross-cutting), `bug-already-linked.md`, `dependencies-only.md`,
-  `ftbfs.md`.
+  `ftbfs.md`, `nbs.md`, `autopkgtest.md`, `mir.md`.
 - `AGENTS.md` — opencode orchestrator standing instructions.
 - `reports/<pkg>/` working files: `facts.yaml` (base), `builds.yaml` (deep, FTBFS only),
   `report.md`, `action.yaml` — all **gitignored**.
@@ -215,8 +250,8 @@ local model stalls.
 
 ## Notes / gotchas
 
-- **Nothing is committed yet** — the whole tree is untracked in git. A future session may
-  want to make the first commit (remember the Co-authored-by trailer).
+- **Nothing is committed yet** — NOTE: now committed. Two commits on `main` cover all
+  session work (NBS, retry-build, MIR, dependency-wait-deps, 100 tests).
 - The parent-dir `../list_team_packages.py` and `../update_excuses_by_team.yaml` are the
   user's personal experiment scratch copies — **leave them alone** (intentionally not the
   repo's source of truth; the repo has its own copies under `scripts/` and `data/`).

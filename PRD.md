@@ -235,9 +235,10 @@ operation as cases are added and refined.
 
 - Autonomous, unattended operation (no human gate) — a later goal, not this PRD.
 - The build-environment system and AI-driven FTBFS *fix* delegation.
-- Full implementation/design of the hard cases (FTBFS, autopkgtest regressions,
-  dropped-architecture, `main`→`universe`/MIR) — each is its own later deep-dive session;
-  only `bug-already-linked` and `dependencies-only` are in the initial build.
+- Full implementation/design of the hard cases — each is its own later deep-dive session.
+  Implemented so far: `bug-already-linked`, `dependencies-only`, FTBFS, autopkgtest,
+  NBS, retry-build (no-build-logs), and MIR/component-mismatches. Remaining:
+  `failed-to-upload`, dropped-architecture.
 - Any heavier orchestration framework (langchain/langgraph/temporal).
 - A database or long-term record-keeping of triaged packages.
 - Asserting on / evaluating LLM output quality in automated tests.
@@ -250,8 +251,10 @@ operation as cases are added and refined.
   time.
 - Phasing: **Phase 1** delivers the end-to-end thin slice (scaffold + fetch + base-facts +
   orchestrator + human gate + the two trivial cases) on one real package; **Phase 2+**
-  tackles one hard case per session, starting with **FTBFS**, then **autopkgtest
-  regressions**, then others as encountered.
+  tackles one hard case per session. Completed: FTBFS (Phase 2), autopkgtest (Phase 3),
+  NBS (Phase 4), retry-build + autopkgtest-history (Phase 5), MIR/component-mismatches
+  (Phase 6), dependency-wait-deps improvement (Phase 7). Next: `failed-to-upload`,
+  dropped-architecture.
 - Deferred topics to revisit: whole-team run batching/parallelism, error handling when a
   gather script can't fetch, the exact mechanics of proposing new signatures back into
   scripts, and report content/templates for dropped-architecture and other filings.
