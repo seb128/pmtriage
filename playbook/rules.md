@@ -54,6 +54,8 @@ These rules apply to **every** case. Read them before classifying any package.
   - `op: nothing-to-do` — no action warranted; include a `reason`.
   - `op: file-bug` — propose a fully-specified, replayable bug (e.g. a genuine FTBFS);
     propose-only, validated and recorded, never filed by the agent (see the FTBFS case).
+  - `op: retry-build` — propose a build retry (e.g. builder infra problem, no log);
+    propose-only, validated and recorded; requires `target`, `arches`, `reason`.
 - Never perform a Launchpad write directly; the deterministic executor performs approved
   writes via `launchpadlib`.
 

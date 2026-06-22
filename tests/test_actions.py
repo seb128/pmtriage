@@ -97,3 +97,71 @@ def test_execute_invalid_file_bug_raises_before_writer():
     with pytest.raises(actions.ActionError):
         actions.execute_action({"op": "file-bug", "title": "t"}, writer=writer)
     assert called == []
+
+
+def _nbs_file_bug_payload(**overrides):
+    payload = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/widget",
+        "title": "widget 1.0-2: NBS — remove stale binary package(s) from the archive",
+        "body": "widget 1.0-2 no longer builds widget-data",
+        "tags": ["stonking", "update-excuses", "nbs"],
+        "subscribers": ["ubuntu-archive"],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_validate_nbs_file_bug_ok():
+    """NBS file-bug with subscribers validates without error."""
+    actions.validate_action(_nbs_file_bug_payload())  # does not raise
+
+
+def test_nbs_file_bug_subscribers_passed_to_writer():
+    """The subscribers list is forwarded verbatim to the writer."""
+    seen = {}
+
+    def writer(action):
+        seen.update(action)
+        return "filed bug 99"
+
+    result = actions.execute_action(_nbs_file_bug_payload(), writer=writer)
+    assert result.performed is True
+    assert seen["subscribers"] == ["ubuntu-archive"]
+    assert "nbs" in seen["tags"]
+
+
+def test_validate_nbs_file_bug_missing_required_field_raises():
+    """subscribers is optional, but the core required fields are still enforced."""
+    payload = _nbs_file_bug_payload()
+    del payload["body"]
+    with pytest.raises(actions.ActionError) as exc:
+        actions.validate_action(payload)
+    assert "body" in str(exc.value)
+
+
+def _retry_build_payload(**overrides):
+    payload = {
+        "op": "retry-build",
+        "target": "ubuntu/+source/widget",
+        "arches": ["i386", "ppc64el"],
+        "reason": "No build log — builder infra problem",
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_validate_retry_build_ok():
+    actions.validate_action(_retry_build_payload())  # does not raise
+
+
+def test_validate_retry_build_missing_fields_raises():
+    with pytest.raises(actions.ActionError) as exc:
+        actions.validate_action({"op": "retry-build", "target": "ubuntu/+source/x"})
+    msg = str(exc.value)
+    assert "arches" in msg and "reason" in msg
+
+
+def test_execute_retry_build_without_writer_raises():
+    with pytest.raises(actions.ActionError):
+        actions.execute_action(_retry_build_payload())

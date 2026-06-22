@@ -17,12 +17,25 @@ classifies each blockage against a markdown **playbook** and writes a human-read
 `report.md` plus a structured, replayable `action.yaml`. Nothing is written to Launchpad
 without a human gate.
 
-## Status: Phase 3 (autopkgtest) — COMPLETE ✅
+## Status: Phase 4 (NBS) — COMPLETE ✅
 
-Phase 1 (foundation + trivial cases), Phase 2 (FTBFS deep dive), and Phase 3
-(autopkgtest regressions) are all **committed and validated**.
+Phase 1 (foundation + trivial cases), Phase 2 (FTBFS deep dive), Phase 3
+(autopkgtest regressions), and Phase 4 (NBS) are all **committed and validated**.
 
-`make all` green: ruff + **84 pytest tests**.
+`make all` green: ruff + **89 pytest tests**.
+
+### Phase 4 validated: cracklib2 → `op: file-bug` (NBS) ✅
+
+- `cracklib2` 2.9.6-5.3: all 8 arches built successfully including riscv64, but 4
+  binary packages (`cracklib-runtime`, `libcrack2`, `libcrack2-dev`, `python3-cracklib`)
+  still listed as missing from the old version on riscv64 in the excuses snapshot.
+  `builds.yaml` `sub-verdict: nbs`.
+- Orchestrator correctly matched `playbook/nbs.md`, extracted the 4 NBS binary
+  names from the excuse lines, dismissed the autopkgtest blockage as transient
+  (48 RUNNING, 0 REGRESSION — riscv64 build landed after the excuses snapshot).
+- LP dedupe via `lpcli`: 11 existing bugs, none an NBS report for this version →
+  `op: file-bug` with `subscribers: [ubuntu-archive]`, tags `stonking update-excuses nbs`.
+- Did **not** misfile as FTBFS.  Cost: $0.36 (430k cache_read tokens).
 
 ### Phase 3 validated: libpsl → `op: nothing-to-do` (infrastructure fluke)
 
@@ -236,9 +249,7 @@ correctly invalidates cached results and forces a re-triage on the next run.
 
 ## Next steps — resume here (Phase 4 and beyond)
 
-**Phase 3 (autopkgtest) is complete. Next deep dives (one per session):**
-- **NBS** (binary dropped → archive-admin removal) — the FTBFS gatherer already
-  *detects* `sub-verdict: nbs`; this case adds the removal action (`ubuntu-archive`).
+**Phase 3 (autopkgtest regressions) is complete. Next deep dives (one per session):**
 - **`failed-to-upload`** — packaging problem; bug carrying the *upload* log.
 - Dropped-architecture, `main`-depends-on-`universe` / MIR, new cases as encountered.
 

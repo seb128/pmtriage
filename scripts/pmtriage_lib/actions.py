@@ -3,8 +3,8 @@
 An action is a small op-based record the orchestrator writes at the human gate.
 ``pmtriage execute`` loads it and performs it deterministically. Phase 1 only
 exercises the no-op verdicts (``skip`` / ``nothing-to-do``); the write ops
-(``file-bug``, ``subscribe``) are recorded by the schema but executed by the
-``launchpadlib`` writer added in Phase 2.
+(``file-bug``, ``subscribe``, ``retry-build``) are recorded by the schema but
+executed by the ``launchpadlib`` writer added in a later phase.
 """
 
 from __future__ import annotations
@@ -17,13 +17,14 @@ import yaml
 # Verdicts that require no Launchpad write.
 NOOP_OPS = {"skip", "nothing-to-do", "none"}
 # Verdicts that mutate Launchpad (the authenticated writer is a gated follow-up).
-WRITE_OPS = {"file-bug", "subscribe"}
+WRITE_OPS = {"file-bug", "subscribe", "retry-build"}
 
 # Required fields per write op, validated at the human gate so a malformed
 # proposal is caught before it could ever be executed.
 REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "file-bug": ("target", "title", "body", "tags"),
     "subscribe": ("target", "subscriber"),
+    "retry-build": ("target", "arches", "reason"),
 }
 
 

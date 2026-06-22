@@ -56,8 +56,29 @@ For each note:
 - `arch` — which architecture(s).
 - `log` — the log URL (gzip-compressed).
 
-Fetch the log: `curl -sL <log_url> | zcat | tail -200` (or adjust length as
-needed). Read the relevant failure output.
+### Step 2b: Check the test history for more recent results
+
+**Before fetching the log**, check whether the regression has already been
+resolved by a more recent run. The excuses YAML is a snapshot; a retry or a
+subsequent upload may have already produced a passing result since then.
+
+**The history URL is already in `facts.yaml`** under
+`autopkgtest.regressions[].history`. Use it directly — no URL construction needed.
+(The URL follows the Debian archive prefix convention — first letter for most
+packages, `lib<c>` for `lib*` ones — but since it is captured verbatim from the
+excuses data you never need to compute it.)
+
+Fetch it with `curl -sL <history-url>` and look at the most recent entry for
+a run triggered by this candidate (or any newer run).
+
+- **Most recent relevant result is PASS** → the regression is already
+  resolved; no action needed for this entry →
+  `op: nothing-to-do` (note: "resolved by subsequent run").
+- **Most recent result is RUNNING** → a retry is already in progress; wait
+  for it to complete → `op: nothing-to-do` (note: "retry in progress, check
+  again later").
+- **Most recent result is still FAIL** → the regression persists; continue to
+  Step 3.
 
 ### Step 3: Self-regression vs consumer regression
 
@@ -71,7 +92,8 @@ Both are genuine regressions that need investigation.
 
 ### Step 4: Analyse the log
 
-Determine:
+Fetch the log: `curl -sL <log_url> | zcat | tail -200` (or adjust length as
+needed). Read the relevant failure output. Determine:
 - What specific test failed and what was the error message?
 - Is this a real behavioral change introduced by the new version (API removed,
   output format changed, file moved, library behavior changed)?

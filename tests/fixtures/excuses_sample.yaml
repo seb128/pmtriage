@@ -100,3 +100,27 @@ test-team:
     data:
       dictitems:
         source: somethingelse
+
+  - kind: package-in-proposed
+    package_in_proposed: univpkg
+    data:
+      dictitems:
+        source: univpkg
+        old-version: 1.0-1
+        new-version: 1.1-1
+        is-candidate: false
+        item-name: univpkg
+        reason:
+          - depends
+        migration-policy-verdict: REJECTED_PERMANENTLY
+        excuses:
+          - 'Migration status for univpkg (1.0-1 to 1.1-1): BLOCKED'
+          - 'univpkg-utils/amd64 in main cannot depend on newlib in universe'
+          - 'univpkg-utils/arm64 in main cannot depend on newlib in universe'
+          - 'Impossible Depends: univpkg -> newlib/2.0-1/amd64'
+        policy_info:
+          age:
+            age-requirement: 0
+            current-age: 3.0
+            verdict: PASS
+          autopkgtest: {}

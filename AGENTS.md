@@ -43,6 +43,8 @@ The deterministic prep step has already run and produced
      replayable bug proposal (e.g. a genuine FTBFS). **Propose-only:** the
      authenticated writer is a gated follow-up, so this is recorded and validated,
      never filed by you.
+   - `op: retry-build` + `target`/`arches`/`reason` — a build retry proposal (e.g.
+     builder infra problem, no log). **Propose-only.**
 
 ## Rules of engagement
 
@@ -64,17 +66,31 @@ The deterministic prep step has already run and produced
 - `ftbfs` → read `builds.yaml`'s `sub-verdict`. Only a **regressing**
   `Failed to build` is a reportable FTBFS (`op: file-bug` after a dedupe search);
   the look-alikes (`ftbfs-not-regression`, `failed-to-upload`, `chroot-problem`,
-  `transient`, `nbs`, `dependency-wait`, `superseded`) route to `nothing-to-do`
+  `transient`, `dependency-wait`, `superseded`) route to `nothing-to-do`
   or `unknown` per `playbook/ftbfs.md` — do **not** misfile them. A covering
-  linked bug still takes precedence (skip).
+  linked bug still takes precedence (skip). `nbs` is its own case (see below).
+- `nbs` → `sub-verdict: nbs` means all builds succeeded but the new source no
+  longer produces one or more binaries that existed before. This is an
+  **archive-admin** removal task, not an FTBFS. See `playbook/nbs.md` for the
+  full decision tree: dedupe, then `op: file-bug` with `subscribers:
+  [ubuntu-archive]` and tags `<devel-series> update-excuses nbs`.
 - `autopkgtest` → read `autopkgtest.counts` and `autopkgtest.regressions` from
   `facts.yaml`. Only a genuine **`REGRESSION`** result blocks migration;
   `ALWAYSFAIL` is pre-existing and non-blocking. For each `REGRESSION` entry,
-  fetch the log URL (gzip; use `curl -sL <url> | zcat | tail -200`) and analyse
-  why the test fails. If it is a real behavioral change introduced by the
-  candidate → `op: file-bug` (after a dedupe search); if pre-existing fragility
+  **first** check the history URL (`regressions[].history` in `facts.yaml`) for a
+  more recent run — if the latest result is PASS or RUNNING the regression is
+  already resolved/in-progress. If still failing, fetch the log (`curl -sL <log> |
+  zcat | tail -200`) and analyse. If it is a real behavioral change introduced by
+  the candidate → `op: file-bug` (after a dedupe search); if pre-existing fragility
   or not caused by this candidate → `op: nothing-to-do`. See
   `playbook/autopkgtest.md` for the full decision tree. A covering linked bug
   still takes precedence (skip).
+- `mir` → `facts.yaml` `component-mismatches` lists universe deps that block a
+  main package. First check LP for an existing MIR bug
+  (`lpcli bug search --target ubuntu --package <dep> --tag mir`). If none, fetch
+  the changelog between `current-version` and `candidate-version` to understand
+  why the dep was added, then propose `op: file-bug` against the universe package
+  with `subscribers: [ubuntu-mir]` and tags `<devel-series> update-excuses mir`.
+  See `playbook/mir.md`.
 
 Anything else → `unknown` with an explanation.

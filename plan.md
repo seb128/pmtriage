@@ -271,21 +271,26 @@ hint. Not misfiled as a bug.
 
 `make all` green: ruff + **84 tests**.
 
-### Phase 4+ — Next cases (one per session)
+### Phase 4 — NBS (COMPLETE)
 
-#### NBS (binary dropped → archive-admin removal)
+The FTBFS gatherer already detects `sub-verdict: nbs`. Phase 4 adds the full
+NBS handling:
 
-The FTBFS gatherer already detects `sub-verdict: nbs` (all arches built OK but a binary
-is missing — the source dropped it). Needs its own playbook case and action:
-- Confirm via debdiff that the binary was intentionally dropped.
-- Action: `op: file-bug`, subscribe `ubuntu-archive`, tag `<series> update-excuses nbs`.
+- `playbook/nbs.md` — signature, decision logic, action template (`op: file-bug`,
+  `subscribers: [ubuntu-archive]`, tags `<devel-series> update-excuses nbs`).
+- Binary names extracted from `facts.yaml` `excuses` lines
+  (`"missing build on <arch>: <binary> (from <ver>)"`).
+- `AGENTS.md` and `ftbfs.md` updated: `nbs` now routes to `playbook/nbs.md`
+  rather than `unknown`.
+- 5 new tests; `make all` green: ruff + **89 tests**.
+
+### Phase 5+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
-1. **NBS** (see above).
-2. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in builds.yaml.
-3. **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
-4. **`main`-depends-on-`universe` / MIR** — change deps or pursue MIR process.
-5. New cases as encountered in the wild.
+1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in builds.yaml.
+2. **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
+3. **`main`-depends-on-`universe` / MIR** — change deps or pursue MIR process.
+4. New cases as encountered in the wild.
 
 ---
 

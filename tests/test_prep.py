@@ -54,7 +54,32 @@ def test_write_builds_unmet_dep_is_not_reportable(tmp_path):
     assert classification["blocked-build-deps"] == ["cargo"]
 
 
-def test_write_builds_code_failure_is_reportable(tmp_path):
+def test_write_builds_no_build_log_is_not_reportable(tmp_path):
+    """Failed-to-build with no log URL → builder infra problem, not a code FTBFS."""
+    diagnose_called = []
+
+    def get_builds(package, version, *, series=None, **_):
+        if version == "1.0-2":
+            # No buildlog_url: builder crashed before producing output.
+            return [BuildRecord("amd64", "Failed to build")]
+        return [BuildRecord("amd64", "Successfully built")]
+
+    out = prep.write_builds(
+        "widget",
+        _facts(),
+        reports_dir=str(tmp_path),
+        get_builds=get_builds,
+        diagnose=lambda *a, **kw: diagnose_called.append(1) or {},
+    )
+    classification = yaml.safe_load(open(out))["classification"]
+    assert classification["sub-verdict"] == "ftbfs"
+    assert classification["reportable-ftbfs"] is False
+    assert classification["no-build-logs"] is True
+    assert "diagnosis" not in classification
+    assert diagnose_called == []  # matcher must not be invoked when there are no logs
+
+
+
     diagnosis = {
         "label": "compiler-error",
         "confidence": 0.6,

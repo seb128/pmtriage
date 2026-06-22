@@ -153,22 +153,31 @@ def write_builds(
     if classification.get("sub-verdict") == "ftbfs":
         regressions = classification.get("regressions") or []
         urls = classification.get("buildlog-urls") or {}
-        diagnosis = diagnose(urls, regressions)
-        classification["diagnosis"] = diagnosis
-        label = diagnosis.get("label")
-        # Gate: an unmet-build-dependency failure is not a reportable code FTBFS —
-        # the build is waiting on its (uninstallable) build-deps. Route it to
-        # nothing-to-do and record the blocking dep(s) (per playbook/ftbfs.md).
-        reportable = label not in buildlog.NON_CODE_FTBFS_LABELS
-        classification["reportable-ftbfs"] = reportable
-        if label == "unmet-build-dependency":
-            classification["blocked-build-deps"] = buildlog.extract_unmet_build_deps(
-                diagnosis
+        if regressions and not urls:
+            # No build log available for any regressing arch. Main-archive build
+            # logs do not expire; a null buildlog_url means the builder crashed
+            # or the job was lost before producing output. The fix is a build
+            # retry, not a bug report.
+            classification["reportable-ftbfs"] = False
+            classification["no-build-logs"] = True
+            log("no build logs for regressing arches → builder/infra problem; propose retry-build")
+        else:
+            diagnosis = diagnose(urls, regressions)
+            classification["diagnosis"] = diagnosis
+            label = diagnosis.get("label")
+            # Gate: an unmet-build-dependency failure is not a reportable code FTBFS —
+            # the build is waiting on its (uninstallable) build-deps. Route it to
+            # nothing-to-do and record the blocking dep(s) (per playbook/ftbfs.md).
+            reportable = label not in buildlog.NON_CODE_FTBFS_LABELS
+            classification["reportable-ftbfs"] = reportable
+            if label == "unmet-build-dependency":
+                classification["blocked-build-deps"] = buildlog.extract_unmet_build_deps(
+                    diagnosis
+                )
+            log(
+                f"build-log diagnosis: {label} ({diagnosis['confidence']}); "
+                f"reportable-ftbfs={reportable}"
             )
-        log(
-            f"build-log diagnosis: {label} ({diagnosis['confidence']}); "
-            f"reportable-ftbfs={reportable}"
-        )
 
     payload: dict[str, Any] = {
         "package": package,

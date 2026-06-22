@@ -30,7 +30,7 @@ def _facts(data, package, **kwargs):
 
 
 def test_package_names_ignores_regressing_other(data):
-    assert excuses.package_names(data, TEAM) == ["widget", "gadget", "sprocket"]
+    assert excuses.package_names(data, TEAM) == ["widget", "gadget", "sprocket", "univpkg"]
 
 
 def test_find_package_anywhere_without_team(data):
@@ -103,6 +103,23 @@ def test_widget_autopkgtest_summary(data):
     assert regressions[0]["arch"] == "amd64"
     assert regressions[0]["result"] == "REGRESSION"
     assert regressions[0]["log"].endswith("log.gz")
+    assert regressions[0]["history"] == "https://autopkgtest.example/widget/amd64"
+
+
+def test_component_mismatches_extracted(data):
+    facts = _facts(data, "univpkg")
+    assert "component-mismatches" in facts
+    mismatches = facts["component-mismatches"]
+    # Two arch lines for the same binary→dep pair should be deduplicated to one.
+    assert len(mismatches) == 1
+    assert mismatches[0]["binary"] == "univpkg-utils"
+    assert mismatches[0]["dep"] == "newlib"
+    assert mismatches[0]["dep-component"] == "universe"
+
+
+def test_no_component_mismatches_when_absent(data):
+    facts = _facts(data, "widget")
+    assert "component-mismatches" not in facts
 
 
 def test_widget_linked_bugs_default_no_recheck(data):
@@ -350,3 +367,57 @@ def test_atp_no_log_url():
     s = _atp_summary(raw)
     assert s["counts"]["REGRESSION"] == 1
     assert "log" not in s["regressions"][0]
+
+
+def test_atp_history_url_captured():
+    """History URL (index 2) is captured in regression entries."""
+    raw = {
+        "pkg/1.0": {
+            "amd64": ["REGRESSION", "https://example/log.gz", "https://example/history", None, None],
+        }
+    }
+    s = _atp_summary(raw)
+    reg = s["regressions"][0]
+    assert reg["log"] == "https://example/log.gz"
+    assert reg["history"] == "https://example/history"
+
+
+def test_atp_history_url_absent_when_null():
+    """No history key when the history URL slot is null."""
+    raw = {
+        "pkg/1.0": {
+            "amd64": ["REGRESSION", "https://example/log.gz", None, None, None],
+        }
+    }
+    s = _atp_summary(raw)
+    assert "history" not in s["regressions"][0]
+
+
+# --- _component_mismatches unit tests ---
+
+def test_component_mismatches_basic():
+    from pmtriage_lib.facts import _component_mismatches
+    lines = [
+        "pkg-utils/amd64 in main cannot depend on libfoo in universe",
+        "pkg-utils/arm64 in main cannot depend on libfoo in universe",
+    ]
+    result = _component_mismatches(lines)
+    assert len(result) == 1  # deduplicated
+    assert result[0] == {"binary": "pkg-utils", "dep": "libfoo", "dep-component": "universe"}
+
+
+def test_component_mismatches_multiple_deps():
+    from pmtriage_lib.facts import _component_mismatches
+    lines = [
+        "pkg-utils/amd64 in main cannot depend on libfoo in universe",
+        "pkg-extras/amd64 in main cannot depend on libbar in universe",
+    ]
+    result = _component_mismatches(lines)
+    assert len(result) == 2
+    deps = {r["dep"] for r in result}
+    assert deps == {"libfoo", "libbar"}
+
+
+def test_component_mismatches_empty():
+    from pmtriage_lib.facts import _component_mismatches
+    assert _component_mismatches(["Migration status: BLOCKED", "0 days old"]) == []

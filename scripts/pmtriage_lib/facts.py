@@ -17,17 +17,44 @@ from . import excuses
 from .launchpad import BugSummary, bug_show as _default_bug_show
 
 _TAG_RE = re.compile(r"<[^>]+>")
+_COMPONENT_RE = re.compile(
+    r"(\S+)/\S+ in \S+ cannot depend on (\S+) in (\S+)"
+)
 
 
 def _strip_html(text: str) -> str:
     return _TAG_RE.sub("", text).strip()
 
 
+def _component_mismatches(excuse_lines: list[str]) -> list[dict[str, str]]:
+    """Extract component-mismatch entries from excuse text lines.
+
+    Each ``"<binary>/<arch> in main cannot depend on <dep> in <component>"``
+    line yields one entry. Deduplicated per ``(binary, dep)`` pair (the same
+    dep appears once per arch in the excuses).
+    """
+    seen: set[tuple[str, str]] = set()
+    result: list[dict[str, str]] = []
+    for line in excuse_lines:
+        m = _COMPONENT_RE.search(line)
+        if m:
+            binary, dep, dep_component = m.group(1), m.group(2), m.group(3)
+            key = (binary, dep)
+            if key not in seen:
+                seen.add(key)
+                result.append(
+                    {"binary": binary, "dep": dep, "dep-component": dep_component}
+                )
+    return result
+
+
 def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
     """Summarize the per-trigger/arch autopkgtest results.
 
-    ``autopkgtest`` maps ``"trigger/version"`` -> ``{arch: [RESULT, log, ...]}``.
+    ``autopkgtest`` maps ``"trigger/version"`` -> ``{arch: [RESULT, log, history, ...]}``.
     We count results and list anything that isn't a clean PASS as a regression.
+    The history URL (index 2) is captured alongside the log URL so the orchestrator
+    can check for more recent runs without constructing the URL itself.
     """
     counts: dict[str, int] = {}
     regressions: list[dict[str, str]] = []
@@ -37,10 +64,13 @@ def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
         for arch, payload in sorted(arches.items()):
             result = None
             log = None
+            history = None
             if isinstance(payload, list) and payload:
                 result = str(payload[0])
                 if len(payload) > 1 and payload[1]:
                     log = str(payload[1])
+                if len(payload) > 2 and payload[2]:
+                    history = str(payload[2])
             elif payload is not None:
                 result = str(payload)
             if result is None:
@@ -50,6 +80,8 @@ def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
                 item = {"trigger": trigger, "arch": arch, "result": result}
                 if log:
                     item["log"] = log
+                if history:
+                    item["history"] = history
                 regressions.append(item)
     return {"counts": counts, "regressions": regressions}
 
@@ -196,6 +228,10 @@ def build_facts(
     autopkgtest = policy_info.get("autopkgtest")
     if isinstance(autopkgtest, dict) and autopkgtest:
         facts["autopkgtest"] = _autopkgtest_summary(autopkgtest)
+
+    mismatches = _component_mismatches(excuse_lines)
+    if mismatches:
+        facts["component-mismatches"] = mismatches
 
     age = policy_info.get("age")
     if isinstance(age, dict) and age:

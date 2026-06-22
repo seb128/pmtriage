@@ -75,9 +75,8 @@ Read `builds.yaml`'s `sub-verdict`. The candidate's build state decides:
    it just hasn't finished yet → **nothing-to-do** (it will resolve).
 6. **`nbs`** — everything built OK, yet binaries are still reported missing: the
    new source no longer produces them. This is an **archive-admin** task to
-   remove the stale NBS binary (`ubuntu-archive`), **not** an FTBFS. The NBS
-   action is a separate later case → for now classify as **unknown** and explain
-   it looks like NBS, so it is not misfiled.
+   remove the stale NBS binary (`ubuntu-archive`), **not** an FTBFS. Stop here
+   and apply **`playbook/nbs.md`** instead — do not misfile as FTBFS.
 7. **`dependency-wait`** — `Dependency wait`: report it; treat as
    **nothing-to-do** (waiting on a build dependency) unless evidence shows a real
    failure.
@@ -85,8 +84,14 @@ Read `builds.yaml`'s `sub-verdict`. The candidate's build state decides:
 9. **`none`** / unclear → **unknown**; explain what the build states show.
 
 ## Decision logic (only for `sub-verdict: ftbfs`)
-0. **Gate on `classification.reportable-ftbfs` first.** The deterministic matcher
+0. **Gate on `classification.reportable-ftbfs` first.** The deterministic prep
    may find the build failed for a reason that is **not** the candidate's own code:
+   - **`reportable-ftbfs: false` with `no-build-logs: true`** — no build log is
+     available for any regressing architecture. Main-archive build logs **do not
+     expire**; a missing log means the builder crashed or the job was lost before
+     producing output. This is a **Launchpad builder/infra problem**, not a code
+     failure. The fix is to **retry the build** — propose `op: retry-build`; do
+     **not** file a bug.
    - **`reportable-ftbfs: false` with `diagnosis.label: unmet-build-dependency`** —
      the build is waiting on **uninstallable build-dependencies** (the package's
      source is probably fine). Do **not** file a bug against this package →
@@ -151,4 +156,17 @@ reason: >
   installable (<blocked-build-deps>), not a regression in its own source. The
   build will pass once those dependencies become installable.
 blocked-build-deps: [<dep>, ...]
+```
+
+If **no build log is available** (`reportable-ftbfs: false`, `no-build-logs: true`):
+
+```yaml
+op: retry-build
+target: ubuntu/+source/<pkg>
+arches: [<regressing-arches>]
+reason: >
+  <pkg> <candidate-version> failed to build on <arches> with no build log.
+  Main-archive logs do not expire; a missing log means the builder crashed or
+  the job was lost before producing output. This is a Launchpad infra problem,
+  not a code failure. Retrying the build should resolve it.
 ```

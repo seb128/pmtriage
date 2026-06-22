@@ -276,6 +276,12 @@ with log URLs. Validated on `libpsl`: 1 REGRESSION (curl/armhf) correctly identi
 transient LXD infrastructure fluke (`copyup source failed`, TLS cert mismatch) → `op:
 nothing-to-do` with retry hint for human reviewer. Did not misfile.
 
+**Phase 4 (NBS):** playbook/nbs.md — NBS (not built from source) case. Signature: `builds.yaml`
+`classification.sub-verdict == nbs` (all arches built OK, but binaries dropped). Action:
+`op: file-bug` with `subscribers: [ubuntu-archive]` and tags `<devel-series> update-excuses nbs`.
+AGENTS.md and ftbfs.md updated to route `nbs` to the new case instead of `unknown`.
+`make all`: ruff + **89 tests** green.
+
 **Design decisions from this work:**
 - **Premium model required** (local 4B too weak — garbled log URLs). Design for a working
   model, not around a broken one.
@@ -289,5 +295,4 @@ nothing-to-do` with retry hint for human reviewer. Did not misfile.
 - LLM build-log sub-agent (fallback on `diagnosis.label == unknown`).
 - Authenticated `launchpadlib` writer for `file-bug` (and future `retry-build`).
 
-**Next:** Phase 4 = NBS (binary dropped → archive-admin removal), then
-`failed-to-upload`, dropped-arch, MIR.
+**Next:** Phase 5 = `failed-to-upload`, then dropped-arch, MIR.

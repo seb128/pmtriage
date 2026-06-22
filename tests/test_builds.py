@@ -78,6 +78,32 @@ def test_nbs_when_built_but_binary_missing():
     assert c["sub-verdict"] == "nbs"
 
 
+def test_nbs_records_built_and_missing_arches():
+    """NBS classification preserves both built arches and the missing-arches list."""
+    candidate = [
+        _rec("amd64", "Successfully built"),
+        _rec("arm64", "Successfully built"),
+        _rec("s390x", "Successfully built"),
+    ]
+    missing = ["amd64", "arm64"]
+    c = builds.classify_builds(candidate, missing, [])
+    assert c["sub-verdict"] == "nbs"
+    assert sorted(c["built"]) == ["amd64", "arm64", "s390x"]
+    assert sorted(c["missing-arches"]) == ["amd64", "arm64"]
+    assert c["regressions"] == []
+    assert c["failed"] == []
+
+
+def test_nbs_not_triggered_when_still_building():
+    """A package still building should be transient, not NBS."""
+    candidate = [
+        _rec("amd64", "Successfully built"),
+        _rec("arm64", "Currently building"),
+    ]
+    c = builds.classify_builds(candidate, ["arm64"], [])
+    assert c["sub-verdict"] == "transient"
+
+
 def test_dependency_wait():
     candidate = [_rec("amd64", "Dependency wait")]
     c = builds.classify_builds(candidate, ["amd64"], [])
