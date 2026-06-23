@@ -3,23 +3,31 @@ name: debug-build
 description: >
   Given a failing Ubuntu source package build (FTBFS), diagnose the root cause,
   search Ubuntu/Debian/upstream for existing reports and pending fixes, and — if
-  no fix exists — attempt to produce a patch. Invoke this as a sub-agent when the
-  pmtriage FTBFS orchestrator needs to go beyond filing a report and actively
-  investigate a resolution.
+  no fix exists — attempt to produce a patch. Invoke this for every reportable
+  FTBFS — not just unknown diagnoses — so the bug body is always enriched with
+  upstream/Debian references and any available fix.
 ---
 
 # Skill: debug-build
 
 ## Purpose
 
-For a Ubuntu package stuck in proposed-migration with a **reportable FTBFS**:
+For a Ubuntu package stuck in proposed-migration with a **reportable FTBFS**,
+always run the full investigation pipeline:
 
-1. **Diagnose** — establish *exactly* what failed and why.
+1. **Diagnose** — establish *exactly* what failed and why (deepen the matcher's
+   result or classify from scratch when `unknown`).
 2. **Investigate** — check Ubuntu LP, Debian BTS, and the upstream project for
    an existing bug report and/or a committed/pending fix.
 3. **Attempt fix** — if no fix exists upstream, try to produce a minimal patch
    (best-effort; declare `unable-to-patch` cleanly when the failure is too
    complex).
+
+Steps 2 and 3 run for **every** reportable FTBFS regardless of whether the
+matcher already identified the failure type. Even a well-diagnosed
+`compiler-error` may already be fixed in Debian unstable or upstream HEAD —
+that context belongs in the bug body and may change the recommended action
+entirely (file a merge request instead of a standalone FTBFS bug).
 
 The skill is deliberately self-contained: it operates in its own clean context
 window and returns a short, structured verdict to the calling orchestrator.
@@ -31,19 +39,19 @@ window and returns a short, structured verdict to the calling orchestrator.
 The calling context must supply:
 
 ```yaml
-package:           <source package name, e.g. "libportal">
-candidate-version: <failing version, e.g. "0.10.0-1">
+package:           <source package name, e.g. "bubblewrap">
+candidate-version: <failing version, e.g. "0.11.2-2">
 series:            <Ubuntu devel series, e.g. "stonking">
-buildlog-urls:     {amd64: "https://…", arm64: "https://…"}   # regressing arches only
-diagnosis:                                                     # from builds.yaml classification.diagnosis
+buildlog-urls:     {ppc64el: "https://…"}   # regressing arches only
+diagnosis:                                   # from builds.yaml classification.diagnosis
   label:      <string or "unknown">
   confidence: <float>
   evidence:   <string or null>
-regressions: [amd64, arm64, …]
+regressions: [ppc64el, …]
 ```
 
-If `buildlog-urls` is empty (no-build-logs case), stop immediately and return
-`verdict: skip — no build logs available (infra problem, not a code failure)`.
+If `buildlog-urls` is empty (no-build-logs case), stop immediately — this is
+an infra problem handled by `op: retry-build`, not a code failure.
 
 ---
 
@@ -52,21 +60,22 @@ If `buildlog-urls` is empty (no-build-logs case), stop immediately and return
 ### Step 1 — Diagnose the failure
 
 **If `diagnosis.label` is already known** (confidence ≥ 0.6): use it as the
-starting point; skip straight to confirming the specific error from the log.
-
-**If `diagnosis.label` is `unknown`** (or low confidence): fetch and analyse the
-build log manually:
+starting point. Fetch just the tail of the build log to confirm the specific
+error line(s) and understand the precise root cause:
 
 ```bash
 curl -sL "<buildlog-url>" | zcat | tail -300
 ```
 
-Look for the *root* failure, not apt cascade noise:
+**If `diagnosis.label` is `unknown`** (or confidence < 0.6): fetch and analyse
+the build log as above. Look for the *root* failure, not apt cascade noise:
 - Search backwards from `dpkg-buildpackage: error` or `E: Build failure`
 - Identify the earliest error: compiler error, test failure, missing symbol,
   configure failure, `dpkg-gensymbols` mismatch, etc.
-- Produce a one-line plain-English description: e.g. *"C++ error: no member named
-  'foo' in 'Bar' (deprecated API removed in upstream v3)"*
+
+In both cases, produce a **one-line plain-English root-cause description** —
+e.g. *"GCC -Werror=format-overflow rejects a potentially-null %s argument on
+ppc64el (bubblewrap.c:1117)"*. This goes into the bug body.
 
 Confirm whether the failure is **arch-specific** or **all-arch**.
 

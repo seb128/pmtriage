@@ -36,10 +36,10 @@ verdict: file-bug
   the regressing arches' build logs (e.g. `testsuite-failure`,
   `unmet-build-dependency`, `dpkg-gensymbols-mismatch`, …). **Use this label and
   evidence verbatim in the bug body — do not invent a diagnosis or re-read logs.**
-  - **`unknown` / low-confidence diagnosis:** invoke the **`skills/debug-build`
-    sub-skill** (clean context window). It diagnoses the failure, searches
-    Ubuntu/Debian/upstream for an existing report or fix, and optionally proposes
-    a patch. Its structured verdict replaces the `file-bug` default:
+  - For **every** reportable FTBFS invoke the **`skills/debug-build` sub-skill**
+    (clean context window). It deepens the diagnosis, searches Ubuntu LP / Debian
+    BTS / upstream for existing reports and fixes, and optionally proposes a patch.
+    Its structured verdict drives the action:
     - `existing-ubuntu-bug` → `op: skip` (linked bug)
     - `fix-in-debian` → `op: file-bug` enriched with merge/sync suggestion
     - `fix-upstream` → `op: file-bug` enriched with cherry-pick info
@@ -47,7 +47,7 @@ verdict: file-bug
     - `unable-to-patch` → `op: file-bug` with root-cause diagnosis only
 - **Dedupe before filing** (see `rules.md`): search the Ubuntu source-package bug
   space via `lpcli bug search --target ubuntu --package <pkg>` for an existing
-  `ftbfs` report. (The `debug-build` sub-skill already does this when invoked.)
+  `ftbfs` report. (The `debug-build` sub-skill already does this.)
 
 ## Regression check (release pocket)
 - A build failure is only worth a bug if the **candidate introduced it**. Compare

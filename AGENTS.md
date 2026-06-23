@@ -67,11 +67,10 @@ The deterministic prep step has already run and produced
   `Failed to build` is a reportable FTBFS; the look-alikes route to `nothing-to-do`
   or `unknown` per `playbook/ftbfs.md` — do **not** misfile them. A covering
   linked bug still takes precedence (skip). `nbs` is its own case (see below).
-  - When `classification.diagnosis.label` is **known** (confidence ≥ 0.6): use it
-    verbatim in the bug body, then propose `op: file-bug` (after dedupe).
-  - When `diagnosis.label` is **`unknown`** or low-confidence: invoke the
-    **`skills/debug-build` sub-skill** (see below) for a full investigation before
-    deciding on the action.
+  - For every reportable FTBFS, invoke the **`skills/debug-build` sub-skill**
+    (clean context window). It deepens the diagnosis, searches Ubuntu/Debian/
+    upstream for existing reports and fixes, and optionally proposes a patch.
+    The matcher's `diagnosis.label` is the starting point, not the endpoint.
 - `nbs` → `sub-verdict: nbs` means all builds succeeded but the new source no
   longer produces one or more binaries that existed before. This is an
   **archive-admin** removal task, not an FTBFS. See `playbook/nbs.md` for the
