@@ -135,24 +135,38 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
 def retry_builds(action: dict[str, Any], *, client: Any = None) -> str:
     """Retry failed builds from a ``retry-build`` action dict.
 
-    Finds the candidate source publication and calls ``build.retry()`` on the
-    specified architectures. Returns a human-readable summary.
+    Finds the candidate source publication in Proposed (status=Published) and
+    calls ``build.retry()`` on the specified architectures. Returns a summary.
     """
     lp = client if client is not None else _auth_client()
-    # target: "ubuntu/+source/<pkg>" -> extract package name
     target = action["target"]
     pkg = target.rsplit("/", 1)[-1]
     arches: list[str] = action.get("arches") or []
+    version: str | None = action.get("version")
 
     archive = lp.distributions["ubuntu"].main_archive
-    # Find the most recent publication in proposed for this source.
-    pubs = list(
-        archive.getPublishedSources(
-            source_name=pkg, pocket="Proposed", order_by_date=True
+    kwargs: dict[str, Any] = {
+        "source_name": pkg,
+        "pocket": "Proposed",
+        "status": "Published",
+        "exact_match": True,
+    }
+    # Scope to the devel series when provided (avoids picking up stale
+    # Proposed publications from older series with the same version).
+    series_name: str | None = action.get("series")
+    if series_name:
+        kwargs["distro_series"] = lp.distributions["ubuntu"].getSeries(
+            name_or_version=series_name
         )
-    )
+    if version:
+        kwargs["version"] = version
+
+    pubs = list(archive.getPublishedSources(**kwargs))
     if not pubs:
-        raise LaunchpadError(f"no Proposed publication found for {pkg!r}")
+        raise LaunchpadError(
+            f"no Published Proposed source found for {pkg!r}"
+            + (f" {version}" if version else "")
+        )
     pub = pubs[0]
 
     retried: list[str] = []

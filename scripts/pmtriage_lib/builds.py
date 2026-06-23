@@ -51,6 +51,7 @@ class BuildRecord:
     buildlog_url: str | None = None
     datebuilt: str | None = None
     title: str | None = None
+    dependencies: str | None = None  # LP "Dependency wait" missing-deps string
 
 
 def get_builds(
@@ -109,6 +110,7 @@ def get_builds(
                     buildlog_url=getattr(build, "build_log_url", None),
                     datebuilt=str(datebuilt) if datebuilt else None,
                     title=getattr(build, "title", None),
+                    dependencies=getattr(build, "dependencies", None) or None,
                 )
             )
     return records
@@ -151,6 +153,10 @@ def classify_builds(
     building = sorted(r.arch for r in records if r.state in BUILDING_STATES)
     built = sorted(r.arch for r in records if r.state == SUCCESS_STATE)
     dep_wait = sorted(r.arch for r in records if r.state == DEPENDENCY_WAIT_STATE)
+    # Collect the LP-provided missing-dep strings for dep-wait arches (deduplicated).
+    dep_wait_deps: list[str] = sorted(
+        {r.dependencies for r in records if r.state == DEPENDENCY_WAIT_STATE and r.dependencies}
+    )
     superseded = sorted(r.arch for r in records if r.state == SUPERSEDED_STATE)
 
     # Regression check against the release pocket: an arch already failing in the
@@ -200,6 +206,7 @@ def classify_builds(
         "building": building,
         "built": built,
         "dependency-wait": dep_wait,
+        "dependency-wait-deps": dep_wait_deps,
         "superseded": superseded,
         "missing-arches": missing,
         "buildlog-urls": buildlog_urls,

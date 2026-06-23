@@ -170,6 +170,8 @@ If **no build log is available** (`reportable-ftbfs: false`, `no-build-logs: tru
 ```yaml
 op: retry-build
 target: ubuntu/+source/<pkg>
+series: <devel-series>
+version: <candidate-version>
 arches: [<regressing-arches>]
 reason: >
   <pkg> <candidate-version> failed to build on <arches> with no build log.

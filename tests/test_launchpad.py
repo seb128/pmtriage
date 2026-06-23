@@ -186,3 +186,101 @@ def test_load_lp_target_passthrough_http():
     lp = _LP()
     url = "https://api.launchpad.net/devel/ubuntu/+source/bubblewrap"
     assert _load_lp_target(lp, url) == url
+
+
+# ---------------------------------------------------------------------------
+# retry_builds tests
+# ---------------------------------------------------------------------------
+
+from pmtriage_lib.launchpad import retry_builds  # noqa: E402
+
+
+class _FakeBuild:
+    def __init__(self, arch_tag, state="Failed to build"):
+        self.arch_tag = arch_tag
+        self.buildstate = state
+        self._retried = False
+
+    def retry(self):
+        self._retried = True
+
+
+class _FakePub:
+    def __init__(self, builds):
+        self._builds = builds
+
+    def getBuilds(self):
+        return iter(self._builds)
+
+
+class _LPForRetry:
+    class _Distro:
+        def __init__(self, outer):
+            self._outer = outer
+            self.main_archive = self  # reuse as archive
+
+        def getSeries(self, *, name_or_version):
+            return f"series:{name_or_version}"
+
+        def getPublishedSources(self, **kwargs):
+            self._outer._query_kwargs = kwargs
+            return iter(self._outer._pubs)
+
+    def __init__(self, pubs):
+        self._pubs = pubs
+        self._query_kwargs = {}
+        self._distro = self._Distro(self)
+        self.distributions = {"ubuntu": self._distro}
+
+    def load(self, url):
+        return url
+
+
+def test_retry_builds_retries_matching_arches():
+    b_i386 = _FakeBuild("i386")
+    b_ppc64el = _FakeBuild("ppc64el")
+    b_amd64 = _FakeBuild("amd64")
+    lp = _LPForRetry([_FakePub([b_i386, b_ppc64el, b_amd64])])
+    action = {
+        "op": "retry-build",
+        "target": "ubuntu/+source/pcsc-lite",
+        "arches": ["i386", "ppc64el"],
+        "reason": "no log",
+    }
+    result = retry_builds(action, client=lp)
+    assert b_i386._retried
+    assert b_ppc64el._retried
+    assert not b_amd64._retried
+    assert "i386" in result
+    assert "ppc64el" in result
+
+
+def test_retry_builds_passes_version_and_series():
+    lp = _LPForRetry([_FakePub([])])
+    action = {
+        "op": "retry-build",
+        "target": "ubuntu/+source/pcsc-lite",
+        "series": "plucky",
+        "version": "2.5.1-1",
+        "arches": ["i386"],
+        "reason": "no log",
+    }
+    retry_builds(action, client=lp)
+    kw = lp._query_kwargs
+    assert kw.get("version") == "2.5.1-1"
+    assert kw.get("distro_series") == "series:plucky"
+    assert kw.get("exact_match") is True
+
+
+def test_retry_builds_no_publication_raises():
+    lp = _LPForRetry([])
+    action = {
+        "op": "retry-build",
+        "target": "ubuntu/+source/nosuchpkg",
+        "arches": ["i386"],
+        "reason": "no log",
+    }
+    import pytest
+    from pmtriage_lib.launchpad import LaunchpadError
+    with pytest.raises(LaunchpadError, match="no Published"):
+        retry_builds(action, client=lp)

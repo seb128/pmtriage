@@ -108,6 +108,19 @@ def test_dependency_wait():
     candidate = [_rec("amd64", "Dependency wait")]
     c = builds.classify_builds(candidate, ["amd64"], [])
     assert c["sub-verdict"] == "dependency-wait"
+    assert c["dependency-wait-deps"] == []
+
+
+def test_dependency_wait_deps_captured():
+    candidate = [
+        _rec("amd64", "Dependency wait", dependencies="debhelper-compat (= 14)"),
+        _rec("arm64", "Dependency wait", dependencies="debhelper-compat (= 14)"),
+        _rec("s390x", "Dependency wait", dependencies="libfoo-dev (>= 2.0)"),
+    ]
+    c = builds.classify_builds(candidate, ["amd64", "arm64", "s390x"], [])
+    assert c["sub-verdict"] == "dependency-wait"
+    # Deduplicated and sorted
+    assert c["dependency-wait-deps"] == ["debhelper-compat (= 14)", "libfoo-dev (>= 2.0)"]
 
 
 def test_superseded():
