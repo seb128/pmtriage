@@ -199,59 +199,71 @@ Only attempt this when:
   tweak). Do **not** attempt if the failure requires deep algorithmic
   understanding.
 
-#### 5a — Get the source
-
-Pull the full source only when you need to edit and build it:
+#### 5a — Pull the source
 
 ```bash
 pull-lp-source <package> <series>
 cd <package>-<version>
 ```
 
-To read individual files before committing to a full pull, use the LP git mirror:
+#### 5b — Create the patch via quilt
+
+Use `quilt new` so the patch file gets proper context and can be verified:
 
 ```bash
-curl -sL "https://git.launchpad.net/ubuntu/+source/<package>/plain/debian/patches/<patch>?h=ubuntu/<series>"
-# or browse the tree at:
-# https://git.launchpad.net/ubuntu/+source/<package>/tree/debian?h=ubuntu/<series>
+QUILT_PATCHES=debian/patches quilt push -a          # apply existing patches
+QUILT_PATCHES=debian/patches quilt new fix-<short-description>.patch
+QUILT_PATCHES=debian/patches quilt add <file-to-edit>
+# ... make the minimal edit to <file-to-edit> ...
+QUILT_PATCHES=debian/patches EDITOR=true quilt refresh   # generate the diff
 ```
 
-#### 5b — Reproduce (if possible)
+Add a DEP-3 header to the patch file (prepend before the `Index:` line).
+Use `TODO` as the LP bug-number placeholder — the executor substitutes the
+real number automatically when attaching:
 
-If a build environment is available:
+```
+Description: <one-line summary>
+ <longer description if needed>
+Author: <name> <email>
+Forwarded: not-needed   # or upstream URL if being sent upstream
+Bug-Ubuntu: https://bugs.launchpad.net/ubuntu/+source/<pkg>/+bug/TODO
+```
+
+Add `fix-<short-description>.patch` to `debian/patches/series`.
+
+#### 5c — Bump the changelog and update Maintainer
+
+Use `TODO` as the LP bug-number placeholder here too:
 
 ```bash
-dpkg-buildpackage -us -uc -d 2>&1 | tail -50
+DEBEMAIL="<email>" DEBFULLNAME="<name>" \
+  dch -i --distribution <series> "<summary> (LP: #TODO)"
+update-maintainer   # sets Ubuntu Developers as Maintainer for the Ubuntu delta
 ```
 
-Otherwise, read the failing file(s) directly from the source tree, guided by
-the error from Step 1 (file path + line number are usually in the build log).
+The executor replaces every occurrence of `TODO` in the debdiff with the real
+LP bug number before attaching it, and writes the result back to disk.
 
-#### 5c — Apply the fix
-
-Make the minimal change. Common patterns:
-
-| Root cause | Typical fix |
-|-----------|-------------|
-| Deprecated/removed C/C++ API | Replace with the new API; add `#ifdef` guard if the old API must still work on other series |
-| Missing `#include` | Add the required header |
-| `dpkg-gensymbols` mismatch | Update `debian/<pkg>.symbols` to match the new ABI |
-| `dh_missing` | Add the new file to the `.install` file |
-| Test assumes unavailable resource | Mark test as skipped in the test suite configuration |
-| Build-system version bump (`meson`, `cmake` etc.) | Relax or update version requirement in `debian/rules` or `CMakeLists.txt` |
-
-Generate the patch:
+#### 5d — Build the source package
 
 ```bash
-dpkg-source --commit . fix-<short-description>
-# or
-diff -u original.c patched.c > debian/patches/fix-<short-description>.patch
+debuild -S -nc -us -uc
 ```
 
-#### 5d — Verify
+`-nc` skips `debian/rules clean` (preserves quilt state). `-us -uc` skips
+signing. If this fails with a `dpkg-source` error about vendor changes, check
+that `update-maintainer` was run.
 
-Build locally if possible. Otherwise state clearly that the patch is
-**untested** and should be reviewed by a human before uploading.
+#### 5e — Generate the debdiff
+
+```bash
+cd ..   # parent dir containing both .dsc files
+debdiff <pkg>_<old-version>.dsc <pkg>_<new-version>.dsc > <pkg>_<new-version>.debdiff
+```
+
+`debdiff` exits 1 when there are differences (normal). Keep the `.debdiff`
+file — it will be attached to the LP bug as a patch attachment by the executor.
 
 ---
 
@@ -281,8 +293,8 @@ action: "Cherry-pick <commit> into the Ubuntu packaging"
 
 ```yaml
 verdict: patch-proposed
-patch: |
-  <unified diff or description of the change>
+debdiff-path: <absolute path to .debdiff file produced by Step 5e>
+new-version: <e.g. 0.11.2-2ubuntu1>
 tested: false   # or true if a local build was run
 confidence: <low|medium|high>
 notes: "<anything the reviewer should know>"

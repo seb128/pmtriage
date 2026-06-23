@@ -87,10 +87,12 @@ from pmtriage_lib.launchpad import _load_lp_target, file_bug  # noqa: E402
 
 class _Bug:
     def __init__(self, title, description):
+        self.id = 9999
         self.tags = []
-        self.web_link = "https://bugs.launchpad.net/ubuntu/+source/x/+bug/1"
+        self.web_link = "https://bugs.launchpad.net/ubuntu/+source/x/+bug/9999"
         self._subscribed = []
         self._saved = False
+        self._attachments = []
         self.title = title
         self.description = description
 
@@ -99,6 +101,12 @@ class _Bug:
 
     def subscribe(self, *, person):
         self._subscribed.append(person)
+
+    def addAttachment(self, *, comment, filename, data, content_type, is_patch):
+        self._attachments.append({
+            "comment": comment, "filename": filename,
+            "data": data, "is_patch": is_patch,
+        })
 
 
 class _LPForWrite:
@@ -165,6 +173,46 @@ def test_file_bug_subscribes_people():
     }
     file_bug(action, client=lp)
     assert "p:ubuntu-mir" in lp.last_bug._subscribed
+
+
+def test_file_bug_attaches_debdiff_and_substitutes_bug_id(tmp_path):
+    lp = _lp_for_write()
+    debdiff = tmp_path / "pkg_1.0-1ubuntu1.debdiff"
+    debdiff.write_bytes(b"LP: #TODO\nBug-Ubuntu: .../+bug/TODO\n+fix\n")
+    action = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/pkg",
+        "title": "pkg FTBFS",
+        "body": "body",
+        "tags": [],
+        "subscribers": [],
+        "debdiff-path": str(debdiff),
+        "new-version": "1.0-1ubuntu1",
+    }
+    file_bug(action, client=lp)
+    bug = lp.last_bug
+    assert len(bug._attachments) == 1
+    att = bug._attachments[0]
+    # TODO replaced with real bug id
+    assert b"TODO" not in att["data"]
+    assert str(bug.id).encode() in att["data"]
+    assert att["is_patch"] is True
+    # On-disk file also updated
+    assert b"TODO" not in debdiff.read_bytes()
+
+
+def test_file_bug_no_debdiff_no_attachment():
+    lp = _lp_for_write()
+    action = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/pkg",
+        "title": "pkg FTBFS",
+        "body": "body",
+        "tags": [],
+        "subscribers": [],
+    }
+    file_bug(action, client=lp)
+    assert lp.last_bug._attachments == []
 
 
 def test_load_lp_target_prepends_base():

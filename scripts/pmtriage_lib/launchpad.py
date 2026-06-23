@@ -116,6 +116,9 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
 
     Returns the web URL of the created bug (e.g.
     ``https://bugs.launchpad.net/ubuntu/+source/bubblewrap/+bug/XXXXXXX``).
+    If the action contains a ``debdiff-path`` key pointing to a readable file,
+    the debdiff is attached to the bug as a patch attachment with the real
+    LP bug number substituted for any ``TODO`` placeholders.
     """
     lp = client if client is not None else _auth_client()
     target = _load_lp_target(lp, action["target"])
@@ -135,7 +138,47 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
         except Exception as exc:  # noqa: BLE001 - best-effort subscription
             import warnings
             warnings.warn(f"could not subscribe {subscriber_name!r}: {exc}", stacklevel=2)
+
+    debdiff_path = action.get("debdiff-path")
+    if debdiff_path:
+        attach_patch(bug, debdiff_path, action)
+
     return bug.web_link
+
+
+def attach_patch(bug: Any, debdiff_path: str, action: dict[str, Any]) -> None:
+    """Attach a debdiff to a Launchpad bug as a patch attachment.
+
+    Replaces every occurrence of the string ``TODO`` with the real LP bug
+    number in the debdiff content before attaching, so that changelog entries
+    (``LP: #TODO``) and DEP-3 ``Bug-Ubuntu:`` headers get the correct reference.
+    The updated content is also written back to ``debdiff_path`` so the on-disk
+    source tree stays consistent.
+
+    ``bug`` must be a launchpadlib Bug object.
+    """
+    import os
+    bug_id = str(bug.id)
+    filename = os.path.basename(debdiff_path)
+    new_version = action.get("new-version", "")
+    comment = (
+        "Proposed debdiff for review"
+        + (f" (new version: {new_version})" if new_version else "")
+        + f" — LP: #{bug_id}. Needs test build and human review before upload."
+    )
+    with open(debdiff_path, "rb") as fh:
+        raw = fh.read()
+    data = raw.replace(b"TODO", bug_id.encode())
+    # Write back so the source tree (changelog, patch headers) is consistent.
+    with open(debdiff_path, "wb") as fh:
+        fh.write(data)
+    bug.addAttachment(
+        comment=comment,
+        filename=filename,
+        data=data,
+        content_type="text/plain",
+        is_patch=True,
+    )
 
 
 def retry_builds(action: dict[str, Any], *, client: Any = None) -> str:

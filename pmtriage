@@ -44,13 +44,15 @@ def _action_summary(action: dict) -> str:
         else:
             body_preview = "\n".join(body_lines)
         indented_body = "\n".join(f"    {line}" if line else "" for line in body_preview.splitlines())
+        debdiff = action.get("debdiff-path")
         return (
             f"  op:     file-bug\n"
             f"  target: {action.get('target', '?')}\n"
             f"  title:  {action.get('title', '?')}\n"
             f"  tags:   {', '.join(action.get('tags') or [])}\n"
             f"  subs:   {', '.join(action.get('subscribers') or []) or '(none)'}\n"
-            f"  body:\n{indented_body}"
+            + (f"  patch:  {debdiff}\n" if debdiff else "")
+            + f"  body:\n{indented_body}"
         )
     if op == "retry-build":
         return (
