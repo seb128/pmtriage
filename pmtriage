@@ -33,15 +33,24 @@ from pmtriage_lib.status import Status  # noqa: E402
 
 
 def _action_summary(action: dict) -> str:
-    """Return a human-readable one-liner for the action gate."""
+    """Return a human-readable summary for the action gate."""
     op = action.get("op", "?")
     if op == "file-bug":
+        body = action.get("body", "")
+        # Indent and truncate body preview to keep it readable
+        body_lines = body.strip().splitlines() if body else []
+        if len(body_lines) > 12:
+            body_preview = "\n".join(body_lines[:12]) + f"\n  ... ({len(body_lines) - 12} more lines)"
+        else:
+            body_preview = "\n".join(body_lines)
+        indented_body = "\n".join(f"    {line}" if line else "" for line in body_preview.splitlines())
         return (
             f"  op:     file-bug\n"
             f"  target: {action.get('target', '?')}\n"
             f"  title:  {action.get('title', '?')}\n"
             f"  tags:   {', '.join(action.get('tags') or [])}\n"
-            f"  subs:   {', '.join(action.get('subscribers') or []) or '(none)'}"
+            f"  subs:   {', '.join(action.get('subscribers') or []) or '(none)'}\n"
+            f"  body:\n{indented_body}"
         )
     if op == "retry-build":
         return (
