@@ -177,15 +177,16 @@ curl -sL "https://api.github.com/repos/<owner>/<repo>/issues?state=open&per_page
 ```
 
 If a relevant commit or PR is found, record: `fix-found: upstream-commit` /
-`fix-found: upstream-pr`, URL, and a one-line description.
+`fix-found: upstream-pr`, **full URL** (not just a short hash), and a one-line description.
 
 Look for commits or open PRs/issues that:
 - Fix the same compiler/test/API error you identified in Step 1, **or**
 - Upgrade the code to be compatible with the dependency version present in the
   Ubuntu devel series.
 
-If a fix commit exists, record: `fix-found: upstream-commit`, URL, and a
-one-line description.
+If a fix commit exists, record: `fix-found: upstream-commit`, **full URL**, and a
+one-line description. Always use the complete URL so bug readers can navigate
+directly (e.g. `https://github.com/owner/repo/commit/abc123fullhash`).
 
 ---
 
@@ -273,7 +274,7 @@ action: "Merge/sync from Debian <version> to pick up the fix"
 
 ```yaml
 verdict: fix-upstream
-upstream-url: <commit or PR URL>
+upstream-url: <full commit or PR URL, e.g. https://github.com/owner/repo/commit/abc123…>
 description: "<one-line description of the fix>"
 action: "Cherry-pick <commit> into the Ubuntu packaging"
 ```

@@ -104,10 +104,15 @@ it as a sub-agent (clean context window) when the FTBFS `diagnosis.label` is
 `unknown` or low-confidence. Pass it the inputs described in the skill's
 frontmatter and incorporate its structured verdict into `action.yaml`:
 
-| Skill verdict        | Orchestrator action                                       |
-|----------------------|-----------------------------------------------------------|
-| `existing-ubuntu-bug`| `op: skip` — linked bug id                               |
-| `fix-in-debian`      | `op: file-bug` — body includes merge/sync suggestion      |
-| `fix-upstream`       | `op: file-bug` — body includes cherry-pick info           |
-| `patch-proposed`     | `op: file-bug` — body includes the proposed patch         |
-| `unable-to-patch`    | `op: file-bug` — body includes root-cause diagnosis only  |
+| Skill verdict        | Orchestrator action                                                              |
+|----------------------|----------------------------------------------------------------------------------|
+| `existing-ubuntu-bug`| `op: skip` — linked bug id                                                      |
+| `fix-in-debian`      | `op: file-bug` — body includes merge/sync suggestion                            |
+| `fix-upstream`       | `op: file-bug` — body includes cherry-pick info **and full upstream commit URL** |
+| `patch-proposed`     | `op: file-bug` — body includes the proposed patch **and full upstream commit URL if one exists** |
+| `unable-to-patch`    | `op: file-bug` — body includes root-cause diagnosis only                        |
+
+When referencing an upstream commit or PR, always use the full URL
+(e.g. `https://github.com/containers/bubblewrap/commit/ea185f6f…`), not
+just the short hash. This lets the bug reader navigate directly without
+having to look up the upstream repository first.
