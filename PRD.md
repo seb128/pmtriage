@@ -237,8 +237,8 @@ operation as cases are added and refined.
 - The build-environment system and AI-driven FTBFS *fix* delegation.
 - Full implementation/design of the hard cases — each is its own later deep-dive session.
   Implemented so far: `bug-already-linked`, `dependencies-only`, FTBFS, autopkgtest,
-  NBS, retry-build (no-build-logs), and MIR/component-mismatches. Remaining:
-  `failed-to-upload`, dropped-architecture.
+  NBS, retry-build (no-build-logs), MIR/component-mismatches, debug-build skill +
+  debdiff attachment. Remaining: `failed-to-upload`, dropped-architecture.
 - Any heavier orchestration framework (langchain/langgraph/temporal).
 - A database or long-term record-keeping of triaged packages.
 - Asserting on / evaluating LLM output quality in automated tests.
@@ -261,9 +261,9 @@ operation as cases are added and refined.
 - A companion living design document exists at `plan.md`; this PRD is the
   user-story/decision view of that same plan. A session handoff lives in `CONTEXT.md`.
 
-## Implementation Status (2026-06-22)
+## Implementation Status (2026-06-23)
 
-**Phases 1–3 are COMPLETE** (`make all`: ruff + 84 tests green).
+**Phases 1–8 are COMPLETE** (`make all`: ruff + 116 tests green).
 
 **Phase 1 (foundation):** scaffold, fetch, base-facts builder, `pmtriage` wrapper, seeded
 playbook, `AGENTS.md`, test suite — proven end-to-end on `acl`.
@@ -276,26 +276,36 @@ acl→skip, bubblewrap→file-bug, libchewing→nothing-to-do.
 **Phase 3 (autopkgtest):** playbook/autopkgtest.md with full decision tree. No new deep-fact
 gatherer needed — `facts.yaml` already carries `autopkgtest.counts` + `autopkgtest.regressions`
 with log URLs. Validated on `libpsl`: 1 REGRESSION (curl/armhf) correctly identified as a
-transient LXD infrastructure fluke (`copyup source failed`, TLS cert mismatch) → `op:
-nothing-to-do` with retry hint for human reviewer. Did not misfile.
+transient LXD infrastructure fluke → `op: nothing-to-do` with retry hint. Did not misfile.
 
 **Phase 4 (NBS):** playbook/nbs.md — NBS (not built from source) case. Signature: `builds.yaml`
-`classification.sub-verdict == nbs` (all arches built OK, but binaries dropped). Action:
-`op: file-bug` with `subscribers: [ubuntu-archive]` and tags `<devel-series> update-excuses nbs`.
-AGENTS.md and ftbfs.md updated to route `nbs` to the new case instead of `unknown`.
-`make all`: ruff + **89 tests** green.
+`classification.sub-verdict == nbs`. Action: `op: file-bug` with `subscribers: [ubuntu-archive]`
+and tags `<devel-series> update-excuses nbs`. `make all`: ruff + **89 tests** green.
 
-**Design decisions from this work:**
-- **Premium model required** (local 4B too weak — garbled log URLs). Design for a working
-  model, not around a broken one.
-- **Token stats** visible in `-v` mode: `in=`, `out=`, `cache_read=`, `generated=`,
-  `processed=`, `cost=` at run end (opencode `--format json` event stream).
-- **Propose-only** throughout: `execute` validates but never writes to Launchpad.
+**Phase 5 (retry-build + autopkgtest history):** `op: retry-build` for no-build-logs
+FTBFS; autopkgtest history URL captured in `regressions[].history`. Validated on pcsc-lite.
+
+**Phase 6 (MIR):** playbook/mir.md — `component-mismatches` case. Validated on
+manpages (move-to-universe) and fonts-font-awesome (full MIR).
+
+**Phase 7 (dependency-wait-deps):** `BuildRecord.dependencies` captures LP's exact missing
+dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validated on libportal.
+
+**Phase 8 (LP writer + debug-build + debdiff):**
+- Authenticated LP writer (`file_bug`, `retry_builds`, `attach_patch`) via
+  `Launchpad.login_with(…, version="devel")`.
+- `skills/debug-build/SKILL.md` — 5-step FTBFS investigation: diagnose → LP search →
+  Debian BTS (`querybts`) → upstream VCS (via LP git mirror + `debian/copyright`/`watch`)
+  → patch attempt. Produces a debdiff via `pull-lp-source` / quilt / `debuild -S -nc` /
+  `debdiff`. `TODO` placeholder in changelog and DEP-3 `Bug-Ubuntu:` header is substituted
+  with the real LP bug number at attachment time.
+- Human gate shows bug body preview (12 lines) + debdiff path.
+- Validated: bubblewrap → bug filed + debdiff attached; pcsc-lite → builds retried.
+- `make all`: ruff + **116 tests** green.
 
 **Backlog (agreed, not yet built):**
-- Build-dependency-wait watcher → `op: retry-build` (Launchpad give-back).
-- Reduce cache_read token cost (front-load context in initial prompt).
+- `pmtriage team` batching/parallelism.
+- Reduce cache_read token cost.
 - LLM build-log sub-agent (fallback on `diagnosis.label == unknown`).
-- Authenticated `launchpadlib` writer for `file-bug` (and future `retry-build`).
-
-**Next:** Phase 5 = `failed-to-upload`, then dropped-arch, MIR.
+- `failed-to-upload` case (no live example yet).
+- Dropped-architecture case.

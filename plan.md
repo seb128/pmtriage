@@ -325,7 +325,69 @@ Validated on:
 
 Validated on libportal: `dependency-wait-deps: ["debhelper-compat (= 14)"]`.
 
-### Phase 8+ — Next cases (one per session)
+### Phase 8 — Authenticated LP writer + debug-build skill + debdiff attachment (COMPLETE)
+
+Three capabilities delivered this session:
+
+#### 8a — Authenticated Launchpad writer
+
+- `_auth_client()` in `launchpad.py`: `Launchpad.login_with(application_name,
+  service_root, credentials_file, launchpadlib_dir, version="devel")` — interactive
+  OAuth browser flow on first use; creds cached at `~/.cache/pmtriage/credentials`.
+- `file_bug(action, client)`: creates bug, sets tags, subscribes people.
+- `retry_builds(action, client)`: looks up the `Published` Proposed source publication
+  (filtered by `status="Published"`, `exact_match=True`, optional `series`/`version`);
+  calls `build.retry()` per arch. **Note:** `getPublishedSources` does not support a
+  `version=` filter reliably — version is filtered locally on `source_package_version`.
+- `attach_patch(bug, debdiff_path, action)`: attaches a debdiff as a patch attachment
+  (`is_patch=True`), replacing every `TODO` in the file with the real LP bug number
+  before attaching (and writing back to disk for consistency).
+- `make_lp_writer(client)` factory in `actions.py` dispatches `file-bug` →
+  `file_bug()` and `retry-build` → `retry_builds()`.
+- `cmd_execute` in CLI: human gate (show action summary, ask y/N); `--yes`/`-y` flag.
+  Summary shows bug body preview (first 12 lines, truncated) and debdiff path if present.
+- Validated: `./pmtriage execute pcsc-lite` → `retried: i386, ppc64el`.
+
+#### 8b — debug-build SKILL.md
+
+A reusable standalone skill (`skills/debug-build/SKILL.md`) for FTBFS investigation:
+
+1. **Diagnose** — read the build log; use `builds.yaml` `diagnosis.label` as the
+   starting point.
+2. **Search LP** — `lpcli bug search --target ubuntu --package <pkg> --tag ftbfs`.
+3. **Check Debian BTS** — `querybts -b <pkg>` (requires `reportbug`); check Debian
+   unstable version.
+4. **Check upstream VCS** — fetch `debian/copyright` and `debian/watch` from the LP git
+   mirror to find the upstream URL; search GitHub/GitLab for matching issues/commits.
+   Always record the **full URL** (not just a short hash) for any upstream commit/PR.
+5. **Attempt patch** — only when root cause is well-understood and no upstream fix
+   exists; use the debdiff workflow (Step 5a–5e) and produce a `debdiff-path`.
+
+Triggers for **all** reportable FTBFS (not just `unknown`) — even known failures may
+already be fixed in Debian/upstream.
+
+#### 8c — debdiff workflow (Step 5 of debug-build)
+
+Full debdiff-as-attachment pipeline validated on bubblewrap:
+
+```
+pull-lp-source <pkg> <series>
+quilt new/add/<edit>/refresh       # via QUILT_PATCHES=debian/patches
+# Add DEP-3 header with Bug-Ubuntu: .../+bug/TODO
+dch -i --distribution <series> "<summary> (LP: #TODO)"
+update-maintainer
+debuild -S -nc -us -uc
+debdiff <old>.dsc <new>.dsc > <pkg>_<new-version>.debdiff
+```
+
+`TODO` is substituted with the real LP bug number by the executor when attaching.
+
+- Validated: `./pmtriage execute bubblewrap` → bug filed + debdiff attached.
+- Validated: `./pmtriage execute pcsc-lite` → builds retried on i386/ppc64el.
+
+**116 tests green.**
+
+### Phase 9+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
 1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in
@@ -372,8 +434,13 @@ Validated on libportal: `dependency-wait-deps: ["debhelper-compat (= 14)"]`.
   initial prompt so the model reads fewer files mid-run; (2) slim AGENTS.md + playbook;
   (3) investigate opencode system-context scoping.
 
-- **Build-dependency-wait watcher** (`op: retry-build`) — see SESSION 3 notes above.
+- **`pmtriage team` batching/parallelism.**
 
 - **LLM build-log sub-agent** — fallback when `diagnosis.label == unknown`.
 
-- **Authenticated `launchpadlib` writer** — `file-bug` (and future `retry-build`).
+- **`failed-to-upload`** — `sub-verdict: failed-to-upload` in builds.yaml; rare, no
+  live example yet; implement when one appears.
+
+- **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
+
+- ~~**Authenticated `launchpadlib` writer** — `file-bug` (and future `retry-build`).~~ **DONE (Phase 8).**
