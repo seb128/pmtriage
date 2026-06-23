@@ -77,9 +77,9 @@ def execute_action(
     """Perform a structured action.
 
     No-op verdicts are reported without touching Launchpad. Write ops are
-    delegated to ``writer`` (the ``launchpadlib`` executor). The authenticated
-    writer is a gated Phase-2 follow-up, so without one a write op raises and the
-    tool stays strictly propose-only.
+    delegated to ``writer`` (the ``launchpadlib`` executor). Without an
+    authenticated writer a write op raises — the tool stays propose-only.
+    Pass ``writer=make_lp_writer()`` from the CLI to enable real writes.
     """
     op = action.get("op")
     if op in NOOP_OPS:
@@ -99,3 +99,21 @@ def execute_action(
         return ExecuteResult(op=op, performed=True, message=message)
 
     raise ActionError(f"unknown action op {op!r}")
+
+
+def make_lp_writer(*, client: Any = None) -> Callable[[dict[str, Any]], str]:
+    """Return a writer callable backed by the authenticated LP client.
+
+    Inject ``client`` in tests to avoid real Launchpad calls.
+    """
+    from pmtriage_lib.launchpad import file_bug, retry_builds
+
+    def _writer(action: dict[str, Any]) -> str:
+        op = action["op"]
+        if op == "file-bug":
+            return file_bug(action, client=client)
+        if op == "retry-build":
+            return retry_builds(action, client=client)
+        raise ActionError(f"no writer for op {op!r}")
+
+    return _writer

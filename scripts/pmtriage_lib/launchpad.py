@@ -1,4 +1,4 @@
-"""Structured Launchpad **reads** via ``launchpadlib``.
+"""Structured Launchpad **reads** and **writes** via ``launchpadlib``.
 
 Deterministic fact-gathering uses the native Launchpad API (anonymous, typed)
 for reads, and the same API performs approved writes from ``pmtriage execute``.
@@ -6,6 +6,8 @@ for reads, and the same API performs approved writes from ``pmtriage execute``.
 deterministic scripts do not shell out to it.
 
 A single anonymous ``Launchpad`` client is created lazily and reused for reads.
+An authenticated client is created on first write (OAuth flow on first use,
+credentials stored in ``~/.cache/pmtriage/credentials``).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from typing import Any
 
 _APP_NAME = "pmtriage"
 _SERVICE = os.environ.get("PMTRIAGE_LP_SERVICE", "production")
+_LP_API_BASE = "https://api.launchpad.net/devel"
 
 
 class LaunchpadError(RuntimeError):
@@ -49,6 +52,127 @@ def _client() -> Any:
         )
     except Exception as exc:  # pragma: no cover - network dependent
         raise LaunchpadError(f"could not connect to Launchpad: {exc}") from exc
+
+
+@lru_cache(maxsize=1)
+def _auth_client() -> Any:
+    """Return a cached authenticated Launchpad client (for writes).
+
+    On first use this triggers an interactive OAuth flow (opens a browser URL
+    to authorise pmtriage). Credentials are persisted in
+    ``~/.cache/pmtriage/credentials`` so subsequent calls are non-interactive.
+    """
+    try:
+        from launchpadlib.launchpad import Launchpad
+    except ImportError as exc:  # pragma: no cover
+        raise LaunchpadError(
+            "launchpadlib is required; install python3-launchpadlib"
+        ) from exc
+
+    creds_file = os.environ.get(
+        "PMTRIAGE_LP_CREDENTIALS",
+        os.path.join(os.path.expanduser("~"), ".cache", "pmtriage", "credentials"),
+    )
+    cache_dir = os.environ.get(
+        "PMTRIAGE_LP_CACHE",
+        os.path.join(os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib"),
+    )
+    os.makedirs(cache_dir, exist_ok=True)
+    try:
+        return Launchpad.login_with_credentials(
+            _APP_NAME, _SERVICE, creds_file, cache_dir, version="devel"
+        )
+    except Exception as exc:  # pragma: no cover
+        raise LaunchpadError(
+            f"could not authenticate with Launchpad: {exc}\n"
+            "Run `python3 -c \"from launchpadlib.launchpad import Launchpad; "
+            f"Launchpad.login_with_credentials('{_APP_NAME}', '{_SERVICE}', "
+            "'~/.cache/pmtriage/credentials', '~/.cache/pmtriage/launchpadlib')\"` "
+            "to authorise pmtriage."
+        ) from exc
+
+
+def _load_lp_target(lp: Any, target: str) -> Any:
+    """Load an LP target object from an action target string.
+
+    Accepts paths like ``ubuntu/+source/bubblewrap`` and converts them to
+    full LP API URLs before loading.
+    """
+    if target.startswith("http"):
+        url = target
+    else:
+        url = f"{_LP_API_BASE}/{target.lstrip('/')}"
+    return lp.load(url)
+
+
+def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
+    """File a Launchpad bug from a ``file-bug`` action dict.
+
+    Returns the web URL of the created bug (e.g.
+    ``https://bugs.launchpad.net/ubuntu/+source/bubblewrap/+bug/XXXXXXX``).
+    """
+    lp = client if client is not None else _auth_client()
+    target = _load_lp_target(lp, action["target"])
+    bug = lp.bugs.createBug(
+        target=target,
+        title=action["title"],
+        description=action["body"],
+    )
+    tags = action.get("tags") or []
+    if tags:
+        bug.tags = list(tags)
+        bug.lp_save()
+    for subscriber_name in action.get("subscribers") or []:
+        try:
+            person = lp.people[subscriber_name]
+            bug.subscribe(person=person)
+        except Exception as exc:  # noqa: BLE001 - best-effort subscription
+            import warnings
+            warnings.warn(f"could not subscribe {subscriber_name!r}: {exc}", stacklevel=2)
+    return bug.web_link
+
+
+def retry_builds(action: dict[str, Any], *, client: Any = None) -> str:
+    """Retry failed builds from a ``retry-build`` action dict.
+
+    Finds the candidate source publication and calls ``build.retry()`` on the
+    specified architectures. Returns a human-readable summary.
+    """
+    lp = client if client is not None else _auth_client()
+    # target: "ubuntu/+source/<pkg>" -> extract package name
+    target = action["target"]
+    pkg = target.rsplit("/", 1)[-1]
+    arches: list[str] = action.get("arches") or []
+
+    archive = lp.distributions["ubuntu"].main_archive
+    # Find the most recent publication in proposed for this source.
+    pubs = list(
+        archive.getPublishedSources(
+            source_name=pkg, pocket="Proposed", order_by_date=True
+        )
+    )
+    if not pubs:
+        raise LaunchpadError(f"no Proposed publication found for {pkg!r}")
+    pub = pubs[0]
+
+    retried: list[str] = []
+    skipped: list[str] = []
+    for build in pub.getBuilds():
+        arch = build.arch_tag
+        if arches and arch not in arches:
+            continue
+        try:
+            build.retry()
+            retried.append(arch)
+        except Exception as exc:  # noqa: BLE001
+            skipped.append(f"{arch} ({exc})")
+
+    parts = []
+    if retried:
+        parts.append(f"retried: {', '.join(retried)}")
+    if skipped:
+        parts.append(f"skipped: {', '.join(skipped)}")
+    return "; ".join(parts) if parts else "no builds matched"
 
 
 def devel_series(distro: str = "ubuntu") -> str:

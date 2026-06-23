@@ -165,3 +165,105 @@ def test_validate_retry_build_missing_fields_raises():
 def test_execute_retry_build_without_writer_raises():
     with pytest.raises(actions.ActionError):
         actions.execute_action(_retry_build_payload())
+
+
+# ---------------------------------------------------------------------------
+# make_lp_writer + file_bug / retry_builds integration
+# ---------------------------------------------------------------------------
+
+class _StubBug:
+    """Minimal stub mimicking a launchpadlib Bug object."""
+    def __init__(self):
+        self.tags = []
+        self.web_link = "https://bugs.launchpad.net/ubuntu/+source/bubblewrap/+bug/99999"
+        self._subscribed = []
+        self._saved = False
+
+    def lp_save(self):
+        self._saved = True
+
+    def subscribe(self, *, person):
+        self._subscribed.append(person)
+
+
+class _StubTarget:
+    pass
+
+
+class _StubPeople:
+    def __getitem__(self, name):
+        return f"person:{name}"
+
+
+class _StubBugs:
+    def __init__(self):
+        self.last_bug = None
+
+    def createBug(self, *, target, title, description):
+        bug = _StubBug()
+        bug._title = title
+        bug._description = description
+        bug._target = target
+        self.last_bug = bug
+        return bug
+
+
+class _StubLP:
+    def __init__(self):
+        self.bugs = _StubBugs()
+        self.people = _StubPeople()
+        self._loaded = {}
+
+    def load(self, url):
+        return _StubTarget()
+
+
+def _writer_file_bug_payload(**overrides):
+    payload = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/bubblewrap",
+        "title": "bubblewrap 0.11.2-2 FTBFS on ppc64el",
+        "body": "It fails.",
+        "tags": ["stonking", "update-excuses", "ftbfs"],
+        "subscribers": [],
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_make_lp_writer_file_bug_creates_bug():
+    stub_lp = _StubLP()
+    writer = actions.make_lp_writer(client=stub_lp)
+    action = _writer_file_bug_payload()
+    url = writer(action)
+    assert url == stub_lp.bugs.last_bug.web_link
+    assert stub_lp.bugs.last_bug._title == action["title"]
+
+
+def test_make_lp_writer_file_bug_sets_tags():
+    stub_lp = _StubLP()
+    writer = actions.make_lp_writer(client=stub_lp)
+    writer(_writer_file_bug_payload())
+    assert stub_lp.bugs.last_bug.tags == ["stonking", "update-excuses", "ftbfs"]
+    assert stub_lp.bugs.last_bug._saved is True
+
+
+def test_make_lp_writer_file_bug_subscribes():
+    stub_lp = _StubLP()
+    writer = actions.make_lp_writer(client=stub_lp)
+    writer(_writer_file_bug_payload(subscribers=["ubuntu-mir"]))
+    assert "person:ubuntu-mir" in stub_lp.bugs.last_bug._subscribed
+
+
+def test_make_lp_writer_file_bug_no_tags_skips_save():
+    stub_lp = _StubLP()
+    writer = actions.make_lp_writer(client=stub_lp)
+    writer(_writer_file_bug_payload(tags=[]))
+    assert stub_lp.bugs.last_bug._saved is False
+
+
+def test_make_lp_writer_unknown_op_raises():
+    stub_lp = _StubLP()
+    writer = actions.make_lp_writer(client=stub_lp)
+    with pytest.raises(actions.ActionError):
+        writer({"op": "unknown-op"})

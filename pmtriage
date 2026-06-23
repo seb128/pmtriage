@@ -32,6 +32,27 @@ from pmtriage_lib import (  # noqa: E402
 from pmtriage_lib.status import Status  # noqa: E402
 
 
+def _action_summary(action: dict) -> str:
+    """Return a human-readable one-liner for the action gate."""
+    op = action.get("op", "?")
+    if op == "file-bug":
+        return (
+            f"  op:     file-bug\n"
+            f"  target: {action.get('target', '?')}\n"
+            f"  title:  {action.get('title', '?')}\n"
+            f"  tags:   {', '.join(action.get('tags') or [])}\n"
+            f"  subs:   {', '.join(action.get('subscribers') or []) or '(none)'}"
+        )
+    if op == "retry-build":
+        return (
+            f"  op:     retry-build\n"
+            f"  target: {action.get('target', '?')}\n"
+            f"  arches: {', '.join(action.get('arches') or [])}"
+        )
+    reason = action.get("reason", "")
+    return f"  op: {op}" + (f"\n  reason: {reason}" if reason else "")
+
+
 def _triage_one(
     package: str, *, recheck_bugs: bool, force: bool, status: Status
 ) -> int:
@@ -102,12 +123,43 @@ def cmd_execute(args: argparse.Namespace) -> int:
     status(f"replaying recorded action {action_file}")
     try:
         action = actions.load_action(action_file)
-        result = actions.execute_action(action)
+        actions.validate_action(action)
     except actions.ActionError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    verb = "performed" if result.performed else "no write needed"
-    print(f"{args.name}: {result.message} ({verb})")
+
+    op = action.get("op", "?")
+    print(f"\nRecorded action for {args.name!r}:")
+    print(_action_summary(action))
+
+    # No-op verdicts need no gate and no writer.
+    if op in actions.NOOP_OPS:
+        try:
+            result = actions.execute_action(action)
+        except actions.ActionError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(f"\n{args.name}: {result.message} (no write needed)")
+        return 0
+
+    # Write ops: human gate then authenticated execute.
+    if not args.yes:
+        try:
+            answer = input("\nProceed? [y/N] ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print("\nAborted.")
+            return 1
+        if answer not in {"y", "yes"}:
+            print("Aborted.")
+            return 1
+
+    writer = actions.make_lp_writer()
+    try:
+        result = actions.execute_action(action, writer=writer)
+    except actions.ActionError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    print(f"\n{args.name}: {result.message}")
     return 0
 
 
@@ -153,10 +205,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_exec = sub.add_parser("execute", help="replay a recorded action.yaml")
     p_exec.add_argument("name", help="source package name")
     p_exec.add_argument(
-        "-v",
-        "--verbose",
-        action="store_true",
+        "-v", "--verbose", action="store_true",
         help="print progress to stderr",
+    )
+    p_exec.add_argument(
+        "-y", "--yes", action="store_true",
+        help="skip the confirmation prompt (non-interactive / scripted use)",
     )
     p_exec.set_defaults(func=cmd_execute)
 
