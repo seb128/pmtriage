@@ -206,8 +206,9 @@ class _FakeBuild:
 
 
 class _FakePub:
-    def __init__(self, builds):
+    def __init__(self, builds, version="1.0-1"):
         self._builds = builds
+        self.source_package_version = version
 
     def getBuilds(self):
         return iter(self._builds)
@@ -255,8 +256,9 @@ def test_retry_builds_retries_matching_arches():
     assert "ppc64el" in result
 
 
-def test_retry_builds_passes_version_and_series():
-    lp = _LPForRetry([_FakePub([])])
+def test_retry_builds_passes_series_not_version_in_kwargs():
+    """version is filtered locally, not passed to getPublishedSources."""
+    lp = _LPForRetry([_FakePub([], version="2.5.1-1")])
     action = {
         "op": "retry-build",
         "target": "ubuntu/+source/pcsc-lite",
@@ -267,9 +269,25 @@ def test_retry_builds_passes_version_and_series():
     }
     retry_builds(action, client=lp)
     kw = lp._query_kwargs
-    assert kw.get("version") == "2.5.1-1"
+    assert "version" not in kw  # version filter is done locally
     assert kw.get("distro_series") == "series:plucky"
     assert kw.get("exact_match") is True
+
+
+def test_retry_builds_version_mismatch_raises():
+    """If published version doesn't match the action version, raise."""
+    lp = _LPForRetry([_FakePub([], version="2.4.0-1")])
+    action = {
+        "op": "retry-build",
+        "target": "ubuntu/+source/pcsc-lite",
+        "version": "2.5.1-1",
+        "arches": ["i386"],
+        "reason": "no log",
+    }
+    import pytest
+    from pmtriage_lib.launchpad import LaunchpadError
+    with pytest.raises(LaunchpadError, match="no Published"):
+        retry_builds(action, client=lp)
 
 
 def test_retry_builds_no_publication_raises():

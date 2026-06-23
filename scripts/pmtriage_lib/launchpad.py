@@ -150,24 +150,24 @@ def retry_builds(action: dict[str, Any], *, client: Any = None) -> str:
     arches: list[str] = action.get("arches") or []
     version: str | None = action.get("version")
 
-    archive = lp.distributions["ubuntu"].main_archive
+    ubuntu = lp.distributions["ubuntu"]
+    archive = ubuntu.main_archive
     kwargs: dict[str, Any] = {
         "source_name": pkg,
         "pocket": "Proposed",
         "status": "Published",
         "exact_match": True,
     }
-    # Scope to the devel series when provided (avoids picking up stale
-    # Proposed publications from older series with the same version).
+    # Scope to the devel series when provided.
     series_name: str | None = action.get("series")
     if series_name:
-        kwargs["distro_series"] = lp.distributions["ubuntu"].getSeries(
-            name_or_version=series_name
-        )
-    if version:
-        kwargs["version"] = version
+        kwargs["distro_series"] = ubuntu.getSeries(name_or_version=series_name)
 
+    # LP's getPublishedSources does not reliably support version filtering;
+    # fetch all matching publications and filter locally if version is given.
     pubs = list(archive.getPublishedSources(**kwargs))
+    if version:
+        pubs = [p for p in pubs if p.source_package_version == version]
     if not pubs:
         raise LaunchpadError(
             f"no Published Proposed source found for {pkg!r}"
