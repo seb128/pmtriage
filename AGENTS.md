@@ -64,11 +64,14 @@ The deterministic prep step has already run and produced
   bug is outdated per `rules.md`, and flag for human review if so).
 - `dependencies-only` → `nothing-to-do`.
 - `ftbfs` → read `builds.yaml`'s `sub-verdict`. Only a **regressing**
-  `Failed to build` is a reportable FTBFS (`op: file-bug` after a dedupe search);
-  the look-alikes (`ftbfs-not-regression`, `failed-to-upload`, `chroot-problem`,
-  `transient`, `dependency-wait`, `superseded`) route to `nothing-to-do`
+  `Failed to build` is a reportable FTBFS; the look-alikes route to `nothing-to-do`
   or `unknown` per `playbook/ftbfs.md` — do **not** misfile them. A covering
   linked bug still takes precedence (skip). `nbs` is its own case (see below).
+  - When `classification.diagnosis.label` is **known** (confidence ≥ 0.6): use it
+    verbatim in the bug body, then propose `op: file-bug` (after dedupe).
+  - When `diagnosis.label` is **`unknown`** or low-confidence: invoke the
+    **`skills/debug-build` sub-skill** (see below) for a full investigation before
+    deciding on the action.
 - `nbs` → `sub-verdict: nbs` means all builds succeeded but the new source no
   longer produces one or more binaries that existed before. This is an
   **archive-admin** removal task, not an FTBFS. See `playbook/nbs.md` for the
@@ -94,3 +97,18 @@ The deterministic prep step has already run and produced
   See `playbook/mir.md`.
 
 Anything else → `unknown` with an explanation.
+
+## Sub-skill: debug-build
+
+`skills/debug-build/SKILL.md` is a self-contained investigation skill. Invoke
+it as a sub-agent (clean context window) when the FTBFS `diagnosis.label` is
+`unknown` or low-confidence. Pass it the inputs described in the skill's
+frontmatter and incorporate its structured verdict into `action.yaml`:
+
+| Skill verdict        | Orchestrator action                                       |
+|----------------------|-----------------------------------------------------------|
+| `existing-ubuntu-bug`| `op: skip` — linked bug id                               |
+| `fix-in-debian`      | `op: file-bug` — body includes merge/sync suggestion      |
+| `fix-upstream`       | `op: file-bug` — body includes cherry-pick info           |
+| `patch-proposed`     | `op: file-bug` — body includes the proposed patch         |
+| `unable-to-patch`    | `op: file-bug` — body includes root-cause diagnosis only  |

@@ -36,13 +36,18 @@ verdict: file-bug
   the regressing arches' build logs (e.g. `testsuite-failure`,
   `unmet-build-dependency`, `dpkg-gensymbols-mismatch`, …). **Use this label and
   evidence verbatim in the bug body — do not invent a diagnosis or re-read logs.**
-  - **LLM fallback:** when `diagnosis.label` is `unknown` (or low confidence),
-    delegate the *trimmed* build log to a build-log diagnosis sub-agent (clean
-    context) that returns a one-line cause. The label is never required to file —
-    it only enriches the bug body.
+  - **`unknown` / low-confidence diagnosis:** invoke the **`skills/debug-build`
+    sub-skill** (clean context window). It diagnoses the failure, searches
+    Ubuntu/Debian/upstream for an existing report or fix, and optionally proposes
+    a patch. Its structured verdict replaces the `file-bug` default:
+    - `existing-ubuntu-bug` → `op: skip` (linked bug)
+    - `fix-in-debian` → `op: file-bug` enriched with merge/sync suggestion
+    - `fix-upstream` → `op: file-bug` enriched with cherry-pick info
+    - `patch-proposed` → `op: file-bug` with the patch attached
+    - `unable-to-patch` → `op: file-bug` with root-cause diagnosis only
 - **Dedupe before filing** (see `rules.md`): search the Ubuntu source-package bug
   space via `lpcli bug search --target ubuntu --package <pkg>` for an existing
-  `ftbfs` report.
+  `ftbfs` report. (The `debug-build` sub-skill already does this when invoked.)
 
 ## Regression check (release pocket)
 - A build failure is only worth a bug if the **candidate introduced it**. Compare
@@ -77,9 +82,11 @@ Read `builds.yaml`'s `sub-verdict`. The candidate's build state decides:
    new source no longer produces them. This is an **archive-admin** task to
    remove the stale NBS binary (`ubuntu-archive`), **not** an FTBFS. Stop here
    and apply **`playbook/nbs.md`** instead — do not misfile as FTBFS.
-7. **`dependency-wait`** — `Dependency wait`: report it; treat as
-   **nothing-to-do** (waiting on a build dependency) unless evidence shows a real
-   failure.
+7. **`dependency-wait`** — `Dependency wait`: treat as **nothing-to-do** (builds
+   will proceed automatically once the missing build-deps land). The exact missing
+   packages are in `builds.yaml` under `classification.dependency-wait-deps`
+   (provided directly by Launchpad — do **not** parse build logs to find them;
+   apt output lists cascade failures, not just the root cause).
 8. **`superseded`** — a newer source has superseded this one → **nothing-to-do**.
 9. **`none`** / unclear → **unknown**; explain what the build states show.
 
