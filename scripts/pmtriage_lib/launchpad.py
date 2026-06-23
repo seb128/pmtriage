@@ -79,15 +79,21 @@ def _auth_client() -> Any:
     )
     os.makedirs(cache_dir, exist_ok=True)
     try:
-        return Launchpad.login_with_credentials(
-            _APP_NAME, _SERVICE, creds_file, cache_dir, version="devel"
+        return Launchpad.login_with(
+            application_name=_APP_NAME,
+            service_root=_SERVICE,
+            credentials_file=creds_file,
+            launchpadlib_dir=cache_dir,
+            version="devel",
         )
     except Exception as exc:  # pragma: no cover
         raise LaunchpadError(
             f"could not authenticate with Launchpad: {exc}\n"
             "Run `python3 -c \"from launchpadlib.launchpad import Launchpad; "
-            f"Launchpad.login_with_credentials('{_APP_NAME}', '{_SERVICE}', "
-            "'~/.cache/pmtriage/credentials', '~/.cache/pmtriage/launchpadlib')\"` "
+            f"Launchpad.login_with(application_name='{_APP_NAME}', "
+            "service_root='production', "
+            "credentials_file='~/.cache/pmtriage/credentials', "
+            "launchpadlib_dir='~/.cache/pmtriage/launchpadlib')\"` "
             "to authorise pmtriage."
         ) from exc
 
