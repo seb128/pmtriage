@@ -33,7 +33,8 @@ def _make_step_finish(inp, out, reasoning=0, cache_read=0, cache_write=0, cost=0
 
 
 def _run_with_events(monkeypatch, events, returncode=0):
-    """Stub Popen so run_orchestrator processes the given event lines."""
+    """Stub Popen so run_orchestrator processes the given event lines (opencode backend)."""
+    monkeypatch.delenv("PMTRIAGE_ORCHESTRATOR", raising=False)
     lines = [e + "\n" for e in events]
 
     _lines = lines
@@ -101,3 +102,43 @@ def test_bad_json_lines_skipped(monkeypatch):
     logged = _run_with_events(monkeypatch, events)
     summary = next(msg for msg in logged if "tokens:" in msg)
     assert "in=100" in summary
+
+
+def test_agy_backend_drains_stdout_and_logs_finish(monkeypatch):
+    monkeypatch.setenv("PMTRIAGE_ORCHESTRATOR", "agy")
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: _make_agy_popen(0))
+    import io
+    from pmtriage_lib.status import Status
+    buf = io.StringIO()
+    st = Status(enabled=True, stream=buf)
+    orchestrator.run_orchestrator("testpkg", check=False, status=st)
+    logged = buf.getvalue()
+    assert "agy finished" in logged
+
+
+def _make_agy_popen(returncode):
+    class FakeAgyPopen:
+        stdout = iter(["some output\n", "more output\n"])
+        def wait(self):
+            self.returncode = returncode
+    return FakeAgyPopen()
+
+
+def test_agy_backend_uses_print_flag(monkeypatch):
+    monkeypatch.setenv("PMTRIAGE_ORCHESTRATOR", "agy")
+    captured_cmd = []
+    def fake_popen(cmd, **kw):
+        captured_cmd.extend(cmd)
+        return _make_agy_popen(0)
+    monkeypatch.setattr(subprocess, "Popen", fake_popen)
+    orchestrator.run_orchestrator("testpkg", check=False)
+    assert captured_cmd[0] == "agy"
+    assert "--print" in captured_cmd
+    assert "--dangerously-skip-permissions" in captured_cmd
+
+
+def test_unknown_backend_raises(monkeypatch):
+    monkeypatch.setenv("PMTRIAGE_ORCHESTRATOR", "badtool")
+    import pytest
+    with pytest.raises(orchestrator.OrchestratorError, match="unknown PMTRIAGE_ORCHESTRATOR"):
+        orchestrator.run_orchestrator("testpkg")
