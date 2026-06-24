@@ -9,10 +9,16 @@ package the system analyses **why it is blocked** and **proposes a solution**,
 documenting the triage knowledge so it grows and becomes increasingly autonomous over
 time.
 
-Source of the package list: `update_excuses_by_team.yaml`
-(copy of <https://ubuntu-archive-team.ubuntu.com/proposed-migration/update_excuses_by_team.yaml>),
-filtered to entries with `kind: package-in-proposed` for a given team (today via
-`list_team_packages.py`).
+Data sources (fetched into `data/`, gitignored, ~100 MB combined):
+
+- **Full excuses:** `update_excuses_full.yaml` (decompressed from xz) —
+  <https://people.canonical.com/~ubuntu-archive/proposed-migration/update_excuses.yaml>
+  (served as xz despite `.yaml` extension). Contains all packages in proposed; cache TTL 6 h.
+- **Team mapping:** `package-team-mapping.json` —
+  <https://static-reports.ubuntu.com/package-team-mapping.json>.
+  Maps `{team: [source_packages]}`. Used only by `pmtriage team` to enumerate packages. Cache TTL 24 h.
+
+The by-team YAML (`update_excuses_by_team.yaml`) is no longer used.
 
 ## Runtime
 
@@ -50,8 +56,8 @@ filtered to entries with `kind: package-in-proposed` for a given team (today via
   the worklist). `package <name>` takes no team: a package's blockage data is identical
   across teams, so the tool finds the first matching `package-in-proposed` entry anywhere
   in the report. Team is **not** a base fact.
-- **Excuses URL (constant):**
-  <https://ubuntu-archive-team.ubuntu.com/proposed-migration/update_excuses_by_team.yaml>
+- **Full excuses URL:** <https://people.canonical.com/~ubuntu-archive/proposed-migration/update_excuses.yaml> (xz)
+- **Team mapping URL:** <https://static-reports.ubuntu.com/package-team-mapping.json>
 - **Launchpad per-source bug list (for the "check before filing" rule):**
   `https://launchpad.net/distros/ubuntu/+source/<pkg>/+bugs` (prefer querying via `lpcli`).
 - **MIR process doc:** <https://ubuntu.com/project/docs/MIR/main-inclusion-review>
@@ -151,11 +157,11 @@ The wrapper does deterministic prep (fetch yaml if stale → run base-facts scri
 `facts.yaml`), then calls **`opencode run`** with the orchestrator role from `AGENTS.md`,
 pointing at `reports/<pkg>/facts.yaml` + `playbook/`.
 
-**Excuses YAML caching:** the ~40 MB excuses file is **cached in `data/`, not re-downloaded
-every run.** `fetch.ensure_fresh()` reuses the local copy when it exists, is non-empty, and
-is **younger than 6 h** (`--max-age-hours`, default `6.0`); otherwise it re-downloads
-(atomic `.tmp` → `os.replace`). Force a pull with `--refresh`. Reusing one snapshot per run
-also keeps cross-team data consistent.
+**Excuses caching:** two files are cached in `data/`:
+- Full excuses (`update_excuses_full.yaml`, TTL 6 h): `fetch.ensure_fresh_full()` downloads
+  the xz from the canonical URL, decompresses via `lzma` stdlib, writes atomically.
+- Team mapping (`package-team-mapping.json`, TTL 24 h): `fetch.ensure_fresh_team_mapping()`.
+Force re-download with `--refresh`. Reusing one snapshot per run keeps data consistent.
 
 **Skip-if-fresh (analysis caching):** re-running `package`/`team` on an already-triaged
 package **skips** when `report.md` *and* `action.yaml` exist and are newer than every input
@@ -385,9 +391,22 @@ debdiff <old>.dsc <new>.dsc > <pkg>_<new-version>.debdiff
 - Validated: `./pmtriage execute bubblewrap` → bug filed + debdiff attached.
 - Validated: `./pmtriage execute pcsc-lite` → builds retried on i386/ppc64el.
 
-**116 tests green.**
+**121 tests green.**
 
-### Phase 9+ — Next cases (one per session)
+### Phase 9 — Full excuses + team-mapping (COMPLETE)
+
+- **Full excuses file** replaces by-team YAML as source of truth for all package data.
+  `pmtriage package <name>` now works for **any** package in proposed (not just team packages).
+- **Team-mapping JSON** (`package-team-mapping.json`) replaces by-team YAML for team
+  package enumeration. Much lighter (~100 KB vs ~40 MB).
+- `excuses.py` rewritten: `load_full_excuses`, `find_package_in_full`, `decompress_xz_excuses`,
+  `load_team_mapping`, `packages_for_team`; `entry_dictitems` simplified (identity).
+- `fetch.py`: `ensure_fresh_full` (xz download + decompress), `ensure_fresh_team_mapping`.
+- `prep.py`: defaults to `FULL_EXCUSES_PATH`.
+- CLI: `cmd_package` fetches full only; `cmd_team` fetches both and intersects.
+- 121 tests green.
+
+### Phase 10+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
 1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in
@@ -403,9 +422,8 @@ debdiff <old>.dsc <new>.dsc > <pkg>_<new-version>.debdiff
 - Exact mechanics of the agent proposing new playbook signatures back into scripts.
 - Report content/templates for dropped-architecture and other bug filings.
 - Build-env system + AI-driven FTBFS fix delegation (later FTBFS work).
-- Loading the 40 MB excuses YAML now takes ~3 s (was ~20 s) after switching to libyaml's
-  `yaml.CSafeLoader`; further caching of the parsed structure is possible but unnecessary
-  for now.
+- The full excuses YAML (~100 MB decompressed) loads in ~5 s with `yaml.CSafeLoader`;
+  the xz download is ~3 MB. Team-mapping JSON is ~100 KB and parses instantly.
 
 **Implemented (was deferred):**
 - **`-v` / `--verbose` status mode — DONE.** All three subcommands take `-v`/`--verbose`

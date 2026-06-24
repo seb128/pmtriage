@@ -5,7 +5,7 @@
 As a member of an Ubuntu packaging team, I am responsible for the packages we upload
 that get **stuck "in proposed"** during proposed-migration — they are *blocked* and not
 migrating to the development release. Today I find these by reading
-`update_excuses_by_team.yaml` and then, package by package, manually investigating *why*
+`update_excuses.yaml` (full proposed-migration excuses) and then, package by package, manually investigating *why*
 each one is blocked (failed/missing builds, autopkgtest regressions, unsatisfied
 dependencies, `main`→`universe` dependency problems, etc.). For each I have to gather
 evidence from Launchpad and the proposed-migration data, decide whether anything needs
@@ -253,7 +253,8 @@ operation as cases are added and refined.
   orchestrator + human gate + the two trivial cases) on one real package; **Phase 2+**
   tackles one hard case per session. Completed: FTBFS (Phase 2), autopkgtest (Phase 3),
   NBS (Phase 4), retry-build + autopkgtest-history (Phase 5), MIR/component-mismatches
-  (Phase 6), dependency-wait-deps improvement (Phase 7). Next: `failed-to-upload`,
+  (Phase 6), dependency-wait-deps improvement (Phase 7), LP writer + debug-build + debdiff
+  (Phase 8), full excuses + team-mapping JSON (Phase 9). Next: `failed-to-upload`,
   dropped-architecture.
 - Deferred topics to revisit: whole-team run batching/parallelism, error handling when a
   gather script can't fetch, the exact mechanics of proposing new signatures back into
@@ -261,9 +262,9 @@ operation as cases are added and refined.
 - A companion living design document exists at `plan.md`; this PRD is the
   user-story/decision view of that same plan. A session handoff lives in `CONTEXT.md`.
 
-## Implementation Status (2026-06-23)
+## Implementation Status (2026-06-24)
 
-**Phases 1–8 are COMPLETE** (`make all`: ruff + 116 tests green).
+**Phases 1–9 are COMPLETE** (`make all`: ruff + 121 tests green).
 
 **Phase 1 (foundation):** scaffold, fetch, base-facts builder, `pmtriage` wrapper, seeded
 playbook, `AGENTS.md`, test suite — proven end-to-end on `acl`.
@@ -302,6 +303,14 @@ dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validate
 - Human gate shows bug body preview (12 lines) + debdiff path.
 - Validated: bubblewrap → bug filed + debdiff attached; pcsc-lite → builds retried.
 - `make all`: ruff + **116 tests** green.
+
+**Phase 9 (full excuses + team-mapping):**
+- `pmtriage package <name>` now works for **any** package in proposed (not just team packages)
+  by using the full `update_excuses.yaml` (xz-compressed) as the authoritative data source.
+- `pmtriage team <name>` uses `package-team-mapping.json` (lightweight JSON,
+  `{team: [packages]}`) to enumerate team packages, then intersects with the full excuses.
+- By-team YAML completely dropped. `excuses.py` rewritten; `fetch.py` updated.
+- `make all`: ruff + **121 tests** green.
 
 **Backlog (agreed, not yet built):**
 - `pmtriage team` batching/parallelism.

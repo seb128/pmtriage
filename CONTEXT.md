@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-06-22.
+_Last updated: 2026-06-24._
 
 ---
 
@@ -12,131 +12,88 @@ _Last updated: 2026-06-22.
 
 An agentic CLI that helps an Ubuntu packaging team triage packages stuck in
 **proposed-migration**. Deterministic Python gathers "base facts" from the
-proposed-migration excuses data + Launchpad; an LLM orchestrator (**opencode**)
-classifies each blockage against a markdown **playbook** and writes a human-readable
-`report.md` plus a structured, replayable `action.yaml`. Nothing is written to Launchpad
-without a human gate.
+proposed-migration excuses data + Launchpad; an LLM orchestrator classifies each
+blockage against a markdown **playbook** and writes a human-readable `report.md` plus
+a structured, replayable `action.yaml`. Nothing is written to Launchpad without a
+human gate.
 
-# pmtriage — Session Handoff / Context
+## Status: Phase 9 (full excuses + team-mapping) — COMPLETE ✅
 
-Living handoff so a future session (or person) can resume quickly. The authoritative
-design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
-this file is the **current-state snapshot + next steps**.
+`make all` green: ruff + **121 pytest tests**.
 
-_Last updated: 2026-06-23._
+### Phase 9 delivered
 
----
+#### Full excuses support — any package can now be triaged
+- `pmtriage package <name>` now uses the **full** proposed-migration excuses file
+  (`https://people.canonical.com/~ubuntu-archive/proposed-migration/update_excuses.yaml`,
+  xz-compressed despite the `.yaml` extension) rather than the by-team YAML.
+- This means **any package stuck in proposed** can be triaged, not just team packages.
+- `pmtriage team <name>` uses the **team-mapping JSON**
+  (`https://static-reports.ubuntu.com/package-team-mapping.json`, `{team: [packages]}`)
+  to get the package list, then intersects with the full excuses to find what's actually
+  in proposed.
+- The by-team YAML (`update_excuses_by_team.yaml`) is **completely dropped** — no longer
+  fetched, parsed, or referenced.
 
-## What pmtriage is
+#### Data sources (new)
+| File | URL | Cache TTL | Purpose |
+|------|-----|-----------|---------|
+| `data/update_excuses_full.yaml` | full excuses URL (xz) | 6 h | all package data |
+| `data/package-team-mapping.json` | team mapping URL | 24 h | team → package list |
 
-An agentic CLI that helps an Ubuntu packaging team triage packages stuck in
-**proposed-migration**. Deterministic Python gathers "base facts" from the
-proposed-migration excuses data + Launchpad; an LLM orchestrator (**opencode**)
-classifies each blockage against a markdown **playbook** and writes a human-readable
-`report.md` plus a structured, replayable `action.yaml`. Nothing is written to Launchpad
-without a human gate.
-
-## Status: Phase 8 (LP writer + debug-build + debdiff) — COMPLETE ✅
-
-`make all` green: ruff + **116 pytest tests**.
-
-### Phase 8 delivered
-
-#### Authenticated LP writer
-- `_auth_client()`: `Launchpad.login_with(application_name, service_root='production',
-  credentials_file, launchpadlib_dir, version='devel')`. Creds at
-  `~/.cache/pmtriage/credentials`; interactive OAuth browser on first use.
-- `file_bug(action, client)`: creates bug, sets tags, subscribes people. If action has
-  `debdiff-path`, calls `attach_patch()` to attach the debdiff.
-- `attach_patch(bug, path, action)`: reads debdiff bytes, replaces `TODO` → real LP bug
-  ID everywhere (changelog `LP: #TODO`, DEP-3 `Bug-Ubuntu: .../+bug/TODO`), attaches
-  with `is_patch=True`, writes updated content back to disk.
-- `retry_builds(action, client)`: looks up the `Published` Proposed source publication
-  using `status='Published'`, `exact_match=True`, optional `series` (for
-  `distro_series` scope). LP's `getPublishedSources` does not support `version=`
-  filtering — version is compared locally on `source_package_version`. Calls
-  `build.retry()` per arch.
-- `make_lp_writer(client)` factory in `actions.py`.
-- Human gate in CLI: prints op summary (body preview ≤12 lines, debdiff path) and asks
-  y/N. `--yes`/`-y` skips prompt.
-- **Validated**: `./pmtriage execute pcsc-lite` → `retried: i386, ppc64el`.
-  `./pmtriage execute bubblewrap` → bug filed + debdiff attached.
-
-#### debug-build SKILL.md (`skills/debug-build/SKILL.md`)
-Standalone reusable FTBFS investigation skill invoked by the orchestrator for every
-reportable FTBFS. Five steps:
-
-1. **Diagnose** — use `builds.yaml` `diagnosis.label` + build log.
-2. **Search LP** — `lpcli bug search --target ubuntu --package <pkg> --tag ftbfs`.
-3. **Debian BTS** — `querybts -b <pkg>` (requires `reportbug` package); check Debian
-   unstable version.
-4. **Upstream VCS** — fetch `debian/copyright` (DEP-5 `Source:` field) and/or
-   `debian/watch` from LP git mirror without pulling full source:
-   `curl -sL "https://git.launchpad.net/ubuntu/+source/<pkg>/plain/debian/copyright?h=debian/sid"`.
-   Then search GitHub/GitLab for issues/commits. **Always record the full URL** (not just
-   a short hash).
-5. **Patch attempt** — quilt workflow → debdiff → `action.yaml` `debdiff-path`.
-
-Outputs one of: `existing-ubuntu-bug`, `fix-in-debian`, `fix-upstream`,
-`patch-proposed`, `unable-to-patch`.
-
-#### Debdiff workflow (Step 5 of debug-build)
-```
-pull-lp-source <pkg> <series>
-QUILT_PATCHES=debian/patches quilt push -a
-QUILT_PATCHES=debian/patches quilt new fix-<desc>.patch
-QUILT_PATCHES=debian/patches quilt add <file>
-# ... edit ...
-QUILT_PATCHES=debian/patches EDITOR=true quilt refresh
-# Add DEP-3 header with Bug-Ubuntu: .../+bug/TODO
-dch -i --distribution <series> "<summary> (LP: #TODO)"
-update-maintainer
-debuild -S -nc -us -uc
-cd .. && debdiff <old>.dsc <new>.dsc > <pkg>_<new>.debdiff
-```
-Leave workdir intact so the human can do a PPA upload to verify.
+#### Key implementation details
+- Full excuses file is xz-compressed on the server; `fetch.ensure_fresh_full()` downloads
+  and decompresses via `lzma` stdlib to `data/update_excuses_full.yaml`.
+- `excuses.load_full_excuses()` uses plain `yaml.CSafeLoader` (no Python tags in full file).
+- `excuses.find_package_in_full(data, pkg)` searches `data['sources']` list by `source` field.
+- `excuses.entry_dictitems(entry)` is now trivial — full entries ARE the payload (returns entry).
+- `excuses.load_team_mapping()` + `excuses.packages_for_team()` replace the old by-team parsing.
+- `cmd_team` fetches both files then filters: `[p for p in team_packages if find_package_in_full(...)]`.
 
 ### Earlier phases validated (all committed)
+- Phase 8 (LP writer + debug-build + debdiff): bubblewrap → bug filed + debdiff attached;
+  pcsc-lite → retried i386/ppc64el.
 - Phase 4 (NBS): cracklib2 → `op: file-bug` (ubuntu-archive).
-- Phase 5 (retry-build): pcsc-lite → `op: retry-build`; autopkgtest regressions
-  (openjdk-27 flaky, wpa self-regression) correctly dismissed.
+- Phase 5 (retry-build): pcsc-lite → `op: retry-build`.
 - Phase 6 (MIR): manpages → move-to-universe; fonts-font-awesome → MIR bug.
-- Phase 7 (dependency-wait-deps): libportal → `dependency-wait-deps: ["debhelper-compat (= 14)"]`.
-- Phase 2 (FTBFS): acl→skip, bubblewrap→file-bug (with debdiff now attached), libchewing→nothing-to-do.
-- Phase 3 (autopkgtest): libpsl → `nothing-to-do` (LXD infra fluke, not misfiled).
+- Phase 7 (dependency-wait-deps): libportal → `dependency-wait-deps`.
+- Phase 2 (FTBFS): acl→skip, bubblewrap→file-bug (with debdiff), libchewing→nothing-to-do.
+- Phase 3 (autopkgtest): libpsl → `nothing-to-do` (transient LXD fluke).
 
 ## How to run
 
 ```sh
 cd pmtriage
 export PATH="$HOME/.cargo/bin:$PATH"   # only needed so the agent can reach lpcli
-./pmtriage package <name>        # triage one package
+./pmtriage package <name>        # triage any package stuck in proposed
 ./pmtriage team <team-name>      # triage every blocked package for a team
 ./pmtriage execute <name>        # replay reports/<name>/action.yaml (y/N gate)
 ./pmtriage execute <name> --yes  # skip prompt
 ./pmtriage package <name> -v     # -v/--verbose: progress to stderr
 ./pmtriage package <name> -f     # -f/--force: re-run even if up to date
+./pmtriage package <name> --refresh  # force re-download of excuses cache
 make all                         # ruff + pytest
 ```
 
 LP auth: first `./pmtriage execute` on a write op opens a browser for OAuth.
 Creds cached at `~/.cache/pmtriage/credentials`.
 
+Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigravity CLI.
+
 ## Key design decisions (already settled — don't relitigate)
 
+- **Full excuses file** is the single source of truth for all package data. By-team YAML
+  is gone. Team membership comes from the team-mapping JSON.
 - **launchpadlib for the deterministic scripts** (reads + approved writes via `pmtriage execute`).
   `lpcli` is the **LLM agent's tool only** for its own LP queries during a run.
 - **`action.yaml` is structured/op-based** (`op: skip` / `nothing-to-do` / `file-bug` /
   `retry-build`), not free text — `execute` can replay deterministically.
-- **`retry_builds` publication lookup**: `status='Published'`, `exact_match=True`, scope
-  with `distro_series` when `series` is in the action; filter by version locally.
 - **`attach_patch` TODO substitution**: the skill writes `TODO` as bug-number placeholder
   in `dch` and DEP-3 `Bug-Ubuntu:` headers; `attach_patch` substitutes the real number.
-- **debug-build triggers for ALL reportable FTBFS** (not just `unknown`) — even known
-  failures may have upstream/Debian fixes or benefit from a patch proposal.
+- **debug-build triggers for ALL reportable FTBFS** — even known failures may have
+  upstream/Debian fixes or benefit from a patch proposal.
 - **Full upstream URLs in bug bodies** — never short hashes.
-- **No config file, no env vars** for model/lpcli: single run environment.
-- **`package <name>` is not team-scoped** — first matching entry anywhere in excuses.
+- **`patch` tag** is added automatically when a debdiff is attached.
 
 ## Layout / where things live
 
@@ -148,6 +105,7 @@ Creds cached at `~/.cache/pmtriage/credentials`.
 - `skills/debug-build/SKILL.md` — standalone FTBFS investigation skill.
 - `AGENTS.md` — orchestrator standing instructions.
 - `reports/<pkg>/` — `facts.yaml`, `builds.yaml`, `report.md`, `action.yaml` (gitignored).
+- `data/` — `update_excuses_full.yaml`, `package-team-mapping.json` (gitignored).
 - `tests/` — fixture-driven; launchpadlib + executor stubbed (no real LP calls).
 
 ## Next steps — resume here
@@ -161,15 +119,14 @@ Creds cached at `~/.cache/pmtriage/credentials`.
 
 ## Notes / gotchas
 
-- The bubblewrap workdir is at `/tmp/pmtriage-debdiff/` — intentionally left intact for
-  a PPA test upload to verify the patch on ppc64el.
+- Full excuses file is xz-compressed on the server (despite `.yaml` extension); always
+  decompress with `lzma` before parsing.
+- The full file has `{generated-date, sources: [{source, excuses, policy_info, ...}]}`
+  with no `data.dictitems` wrapper — entries ARE the payload.
+- `entry_dictitems()` is now trivial (identity); kept for API consistency with `facts.py`.
 - `debdiff` exits 1 when there are differences (normal — pipe to file or ignore exit code).
 - `EDITOR=true quilt refresh` avoids opening a text editor non-interactively.
-- `update-maintainer` (from `ubuntu-dev-tools`) must be run before `debuild -S` to set
-  the Ubuntu Developers maintainer field; otherwise `dpkg-source` rejects the source.
-- `querybts -b <pkg>` requires `reportbug` to be installed.
-- Upstream URL lives in `debian/copyright` DEP-5 `Source:` field, **not** `debian/control`
-  `Vcs-Git` (which is the *packaging* repo).
-- opencode model config is external to this repo; use a capable model.
-- lpcli at `~/.cargo/bin` is anonymous — fine for reads; LP writes use launchpadlib auth.
-
+- `update-maintainer` must be run before `debuild -S`; otherwise `dpkg-source` rejects source.
+- Upstream URL lives in `debian/copyright` DEP-5 `Source:` field, not `debian/control` `Vcs-Git`.
+- `lpcli` at `~/.cargo/bin` is anonymous — fine for reads; LP writes use launchpadlib auth.
+- bubblewrap workdir at `/tmp/pmtriage-debdiff/` left intact for PPA test upload.
