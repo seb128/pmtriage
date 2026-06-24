@@ -32,7 +32,7 @@ def _newest_input_mtime(
 def outputs_up_to_date(
     package: str,
     *,
-    excuses_path: str = config.EXCUSES_PATH,
+    excuses_path: str = config.FULL_EXCUSES_PATH,
     reports_dir: str = config.REPORTS_DIR,
     playbook_dir: str = config.PLAYBOOK_DIR,
 ) -> bool:
@@ -53,7 +53,7 @@ def outputs_up_to_date(
 def write_facts(
     package: str,
     *,
-    excuses_path: str = config.EXCUSES_PATH,
+    excuses_path: str = config.FULL_EXCUSES_PATH,
     reports_dir: str = config.REPORTS_DIR,
     devel_series: str | None = None,
     recheck_bugs: bool = False,
@@ -65,9 +65,9 @@ def write_facts(
     team-independent). ``devel_series`` is resolved from Launchpad when omitted.
     """
     log = resolve(status)
-    log(f"loading excuses report from {excuses_path}")
-    data = excuses.load_excuses(excuses_path)
-    entry = excuses.find_package_anywhere(data, package)
+    log(f"loading full excuses from {excuses_path}")
+    data = excuses.load_full_excuses(excuses_path)
+    entry = excuses.find_package_in_full(data, package)
     if entry is None:
         raise PackageNotFound(f"package {package!r} is not in proposed")
     log(f"found {package!r} in proposed-migration report")

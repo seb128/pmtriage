@@ -1,0 +1,4 @@
+{
+  "test-team": ["widget", "gadget", "sprocket", "univpkg", "notinproposed"],
+  "other-team": ["otherpkg"]
+}

@@ -120,7 +120,7 @@ op: file-bug
 target: ubuntu/+source/<pkg>
 # Title: only add " on <arches>" when the failure is architecture-specific
 # (a subset). If it fails on every architecture, omit the arch list entirely.
-title: "<pkg> <candidate-version> fails to build from source (FTBFS)[ on <arches>]"
+title: "<pkg> <candidate-version> FTBFS[ on <arches>]"
 body: |
   <pkg> <candidate-version> fails to build from source in <devel-series>.
 

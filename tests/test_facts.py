@@ -13,31 +13,50 @@ from pmtriage_lib import excuses
 from pmtriage_lib.facts import build_facts
 from pmtriage_lib.launchpad import BugSummary
 
-FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "excuses_sample.yaml")
+FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "excuses_full_sample.yaml")
+TEAM_MAPPING_FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "team_mapping_sample.json")
 TEAM = "test-team"
 SERIES = "stonking"
 
 
 @pytest.fixture
 def data():
-    return excuses.load_excuses(FIXTURE)
+    return excuses.load_full_excuses(FIXTURE)
 
 
 def _facts(data, package, **kwargs):
-    entry = excuses.find_package_anywhere(data, package)
+    entry = excuses.find_package_in_full(data, package)
     assert entry is not None
     return build_facts(entry, devel_series=SERIES, **kwargs)
 
 
-def test_package_names_ignores_regressing_other(data):
-    assert excuses.package_names(data, TEAM) == ["widget", "gadget", "sprocket", "univpkg"]
+def test_packages_for_team():
+    mapping = excuses.load_team_mapping(TEAM_MAPPING_FIXTURE)
+    pkgs = excuses.packages_for_team(mapping, TEAM)
+    assert "widget" in pkgs
+    assert "gadget" in pkgs
 
 
-def test_find_package_anywhere_without_team(data):
-    entry = excuses.find_package_anywhere(data, "gadget")
+def test_packages_for_team_unknown_raises():
+    mapping = excuses.load_team_mapping(TEAM_MAPPING_FIXTURE)
+    with pytest.raises(KeyError, match="no-such-team"):
+        excuses.packages_for_team(mapping, "no-such-team")
+
+
+def test_find_package_in_full(data):
+    entry = excuses.find_package_in_full(data, "gadget")
     assert entry is not None
-    assert entry["package_in_proposed"] == "gadget"
-    assert excuses.find_package_anywhere(data, "nonexistent") is None
+    assert entry["source"] == "gadget"
+    assert excuses.find_package_in_full(data, "nonexistent") is None
+
+
+def test_team_filter_excludes_not_in_proposed(data):
+    """packages_for_team may return packages not in proposed; filter them out."""
+    mapping = excuses.load_team_mapping(TEAM_MAPPING_FIXTURE)
+    team_pkgs = excuses.packages_for_team(mapping, TEAM)
+    in_proposed = [p for p in team_pkgs if excuses.find_package_in_full(data, p) is not None]
+    assert "notinproposed" not in in_proposed
+    assert "widget" in in_proposed
 
 
 def test_outputs_up_to_date(tmp_path):

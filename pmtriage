@@ -89,7 +89,7 @@ def _triage_one(
 
 def cmd_package(args: argparse.Namespace) -> int:
     status = Status(enabled=args.verbose)
-    fetch.ensure_fresh(
+    fetch.ensure_fresh_full(
         max_age_hours=args.max_age_hours, force=args.refresh, status=status
     )
     return _triage_one(
@@ -99,15 +99,26 @@ def cmd_package(args: argparse.Namespace) -> int:
 
 def cmd_team(args: argparse.Namespace) -> int:
     status = Status(enabled=args.verbose)
-    fetch.ensure_fresh(
+    fetch.ensure_fresh_team_mapping(
         max_age_hours=args.max_age_hours, force=args.refresh, status=status
     )
-    data = excuses.load_excuses(config.EXCUSES_PATH)
+    fetch.ensure_fresh_full(
+        max_age_hours=args.max_age_hours, force=args.refresh, status=status
+    )
+    mapping = excuses.load_team_mapping(config.TEAM_MAPPING_PATH)
     try:
-        packages = excuses.package_names(data, args.name)
+        team_packages = excuses.packages_for_team(mapping, args.name)
     except KeyError as exc:
         print(str(exc), file=sys.stderr)
         return 1
+
+    # Only triage packages that are actually in proposed.
+    full_data = excuses.load_full_excuses(config.FULL_EXCUSES_PATH)
+    packages = [
+        pkg for pkg in team_packages
+        if excuses.find_package_in_full(full_data, pkg) is not None
+    ]
+
     if not packages:
         print(f"No packages in proposed for team '{args.name}'.", file=sys.stderr)
         return 0
