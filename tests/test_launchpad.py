@@ -199,6 +199,8 @@ def test_file_bug_attaches_debdiff_and_substitutes_bug_id(tmp_path):
     assert att["is_patch"] is True
     # On-disk file also updated
     assert b"TODO" not in debdiff.read_bytes()
+    # patch tag added automatically
+    assert "patch" in bug.tags
 
 
 def test_file_bug_no_debdiff_no_attachment():

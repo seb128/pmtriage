@@ -141,6 +141,10 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
 
     debdiff_path = action.get("debdiff-path")
     if debdiff_path:
+        # Ensure the "patch" tag is set before attaching so LP marks it for sponsors.
+        if "patch" not in bug.tags:
+            bug.tags = list(bug.tags) + ["patch"]
+            bug.lp_save()
         attach_patch(bug, debdiff_path, action)
 
     return bug.web_link
