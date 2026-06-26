@@ -45,11 +45,15 @@ The deterministic prep step has already run and produced
      never filed by you.
    - `op: retry-build` + `target`/`arches`/`reason` — a build retry proposal (e.g.
      builder infra problem, no log). **Propose-only.**
+   - **`notes: [...]`** — optional list of short follow-up tasks for the human reviewer
+     (e.g. "Tag bug 2130005 with stonking and update-excuse", "Request rebuild of foo").
+     Include whenever there are lightweight tasks beyond the primary op, even for `skip`
+     and `nothing-to-do`. Each note is a single short sentence.
 
 ## Rules of engagement
 
 - **Read `playbook/rules.md` first.** It governs dedupe (search the Ubuntu
-  source-package bug space), tagging (`<devel-series> update-excuses`), outdated
+  source-package bug space), tagging (`<devel-series> update-excuse`), outdated
   linked-bug handling, and the human gate.
 - **Never perform a Launchpad write.** Stop at the human gate. Record the action;
   the executor (or `pmtriage execute`) performs approved writes via `launchpadlib`.
@@ -75,7 +79,16 @@ The deterministic prep step has already run and produced
   longer produces one or more binaries that existed before. This is an
   **archive-admin** removal task, not an FTBFS. See `playbook/nbs.md` for the
   full decision tree: dedupe, then `op: file-bug` with `subscribers:
-  [ubuntu-archive]` and tags `<devel-series> update-excuses nbs`.
+  [ubuntu-archive]` and tags `<devel-series> update-excuse nbs`.
+- `arch-restriction-nbs` → `sub-verdict: arch-restriction-nbs` means the source
+  intentionally no longer builds on certain architectures by declaring a dep on
+  `architecture-is-*` virtual packages (e.g. `architecture-is-64-bit`,
+  `architecture-is-little-endian`). The dep-wait on those arches is permanent by
+  design; stale binaries from the previous version remain in the archive and must
+  be removed by an archive admin. This is functionally NBS. See
+  `playbook/arch-restriction-nbs.md` for the full decision tree: dedupe, then
+  `op: file-bug` with `subscribers: [ubuntu-archive]` and tags
+  `<devel-series> update-excuse nbs`.
 - `autopkgtest` → read `autopkgtest.counts` and `autopkgtest.regressions` from
   `facts.yaml`. Only a genuine **`REGRESSION`** result blocks migration;
   `ALWAYSFAIL` is pre-existing and non-blocking. For each `REGRESSION` entry,
@@ -92,7 +105,7 @@ The deterministic prep step has already run and produced
   (`lpcli bug search --target ubuntu --package <dep> --tag mir`). If none, fetch
   the changelog between `current-version` and `candidate-version` to understand
   why the dep was added, then propose `op: file-bug` against the universe package
-  with `subscribers: [ubuntu-mir]` and tags `<devel-series> update-excuses mir`.
+  with `subscribers: [ubuntu-mir]` and tags `<devel-series> update-excuse mir`.
   See `playbook/mir.md`.
 
 Anything else → `unknown` with an explanation.
@@ -109,8 +122,24 @@ frontmatter and incorporate its structured verdict into `action.yaml`:
 | `existing-ubuntu-bug`| `op: skip` — linked bug id                                                      |
 | `fix-in-debian`      | `op: file-bug` — body includes merge/sync suggestion                            |
 | `fix-upstream`       | `op: file-bug` — body includes cherry-pick info **and full upstream commit URL** |
-| `patch-proposed`     | `op: file-bug` — body includes the proposed patch **and full upstream commit URL if one exists** |
+| `patch-proposed`     | `op: file-bug` — body includes root-cause and patch description; `debdiff-path` and `new-version` are **top-level fields** of the action (not nested) |
 | `unable-to-patch`    | `op: file-bug` — body includes root-cause diagnosis only                        |
+
+**`patch-proposed` action.yaml structure** — `debdiff-path` and `new-version` must be
+**top-level** fields alongside `op`, `target`, `title`, etc.:
+
+```yaml
+op: file-bug
+target: ubuntu/+source/<pkg>
+title: "…"
+body: |
+  …root cause and patch description…
+tags: [<series>, update-excuse, ftbfs]
+debdiff-path: /absolute/path/to/<pkg>_<new-version>.debdiff
+new-version: <e.g. 0.11.2-2ubuntu1>
+```
+
+Do **not** nest them under a `patch:` sub-key — the executor reads them from the top level.
 
 When referencing an upstream commit or PR, always use the full URL
 (e.g. `https://github.com/containers/bubblewrap/commit/ea185f6f…`), not

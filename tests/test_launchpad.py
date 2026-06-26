@@ -153,11 +153,11 @@ def test_file_bug_sets_tags_and_saves():
         "target": "ubuntu/+source/foo",
         "title": "foo FTBFS",
         "body": "body",
-        "tags": ["stonking", "update-excuses", "ftbfs"],
+        "tags": ["stonking", "update-excuse", "ftbfs"],
         "subscribers": [],
     }
     file_bug(action, client=lp)
-    assert lp.last_bug.tags == ["stonking", "update-excuses", "ftbfs"]
+    assert lp.last_bug.tags == ["stonking", "update-excuse", "ftbfs"]
     assert lp.last_bug._saved is True
 
 
@@ -215,6 +215,68 @@ def test_file_bug_no_debdiff_no_attachment():
     }
     file_bug(action, client=lp)
     assert lp.last_bug._attachments == []
+
+
+def test_file_bug_debdiff_nested_under_patch_key(tmp_path):
+    """debdiff-path nested under 'patch:' sub-key is handled gracefully."""
+    lp = _lp_for_write()
+    debdiff = tmp_path / "pkg_1.0-1ubuntu1.debdiff"
+    debdiff.write_bytes(b"LP: #TODO\n+fix\n")
+    action = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/pkg",
+        "title": "pkg FTBFS",
+        "body": "body",
+        "tags": [],
+        "subscribers": [],
+        "patch": {
+            "debdiff-path": str(debdiff),
+            "new-version": "1.0-1ubuntu1",
+        },
+    }
+    url = file_bug(action, client=lp)
+    assert url == lp.last_bug.web_link
+    # attachment was found via the nested key
+    assert len(lp.last_bug._attachments) == 1
+    assert b"9999" in lp.last_bug._attachments[0]["data"]
+    assert "patch" in lp.last_bug.tags
+
+
+def test_file_bug_attachment_failure_still_returns_url(tmp_path, capsys):
+    """If addAttachment raises (LP infra), the bug URL is still returned."""
+    lp = _lp_for_write()
+    debdiff = tmp_path / "pkg_1.0-1ubuntu1.debdiff"
+    debdiff.write_bytes(b"LP: #TODO\n+fix\n")
+
+    # Make addAttachment blow up
+    lp.last_bug  # ensure attribute exists
+    original_create = lp.bugs.createBug
+
+    def create_bug_with_broken_attach(**kwargs):
+        bug = original_create(**kwargs)
+        def boom(**kw):
+            raise RuntimeError("LP is on fire")
+        bug.addAttachment = boom
+        return bug
+
+    lp.bugs.createBug = create_bug_with_broken_attach
+
+    action = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/pkg",
+        "title": "pkg FTBFS",
+        "body": "body",
+        "tags": [],
+        "subscribers": [],
+        "debdiff-path": str(debdiff),
+    }
+    url = file_bug(action, client=lp)
+    # Bug URL still returned despite attachment failure
+    assert "bug/9999" in url
+    # Warning printed to stderr
+    err = capsys.readouterr().err
+    assert "could not attach debdiff" in err
+    assert "LP is on fire" in err
 
 
 def test_load_lp_target_prepends_base():

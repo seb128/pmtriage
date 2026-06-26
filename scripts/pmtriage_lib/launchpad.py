@@ -139,13 +139,30 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
             import warnings
             warnings.warn(f"could not subscribe {subscriber_name!r}: {exc}", stacklevel=2)
 
-    debdiff_path = action.get("debdiff-path")
+    # debdiff-path should be a top-level field; tolerate it nested under "patch:"
+    # in case the orchestrator used a sub-mapping (e.g. patch: {debdiff-path: ...}).
+    debdiff_path = action.get("debdiff-path") or (
+        (action.get("patch") or {}).get("debdiff-path")
+    )
     if debdiff_path:
         # Ensure the "patch" tag is set before attaching so LP marks it for sponsors.
         if "patch" not in bug.tags:
             bug.tags = list(bug.tags) + ["patch"]
             bug.lp_save()
-        attach_patch(bug, debdiff_path, action)
+        try:
+            attach_patch(bug, debdiff_path, action)
+        except Exception as exc:  # noqa: BLE001
+            import sys
+            import warnings
+            warnings.warn(
+                f"debdiff attachment failed (bug {bug.id} was filed): {exc}",
+                stacklevel=2,
+            )
+            print(
+                f"WARNING: could not attach debdiff to LP#{bug.id}: {exc}\n"
+                f"  Re-attach manually: pmtriage attach {bug.id} {debdiff_path}",
+                file=sys.stderr,
+            )
 
     return bug.web_link
 
@@ -164,7 +181,8 @@ def attach_patch(bug: Any, debdiff_path: str, action: dict[str, Any]) -> None:
     import os
     bug_id = str(bug.id)
     filename = os.path.basename(debdiff_path)
-    new_version = action.get("new-version", "")
+    # new-version may be top-level or nested under "patch:" (tolerate both)
+    new_version = action.get("new-version") or (action.get("patch") or {}).get("new-version", "")
     comment = (
         "Proposed debdiff for review"
         + (f" (new version: {new_version})" if new_version else "")
