@@ -51,7 +51,7 @@ and blocks migration until the stale binary is removed by an **archive-admin**.
    (record its bug id).
 4. Otherwise → **`file-bug`** against the source package, subscribed to
    `ubuntu-archive` (the team that performs archive removals), tagged
-   `<devel-series> update-excuses nbs`.
+   `<devel-series> update-excuse nbs`.
 
 ## Action template
 
@@ -74,7 +74,7 @@ body: |
 
   proposed-migration excuse lines:
     <relevant "missing build on …" excuse lines verbatim>
-tags: [<devel-series>, update-excuses, nbs]
+tags: [<devel-series>, update-excuse, nbs]
 subscribers: [ubuntu-archive]
 ```
 
@@ -84,7 +84,7 @@ Notes:
   (which lists arches, not binaries). Extract the `<binary-pkg>` token from each
   `"missing build on <arch>: <binary-pkg> (from …)"` line; de-duplicate them.
 - **Tags** include the devel-series name from `facts.yaml` (never hardcode it) plus
-  `update-excuses` and `nbs`.
+  `update-excuse` and `nbs`.
 - **`subscribers: [ubuntu-archive]`** — this is what routes the bug to the archive
   admin team for the removal action.
 - **Propose-only:** the authenticated `launchpadlib` writer is a gated follow-up;

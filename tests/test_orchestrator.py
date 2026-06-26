@@ -104,7 +104,7 @@ def test_bad_json_lines_skipped(monkeypatch):
     assert "in=100" in summary
 
 
-def test_agy_backend_drains_stdout_and_logs_finish(monkeypatch):
+def test_agy_backend_logs_finish(monkeypatch):
     monkeypatch.setenv("PMTRIAGE_ORCHESTRATOR", "agy")
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: _make_agy_popen(0))
     import io
@@ -118,7 +118,8 @@ def test_agy_backend_drains_stdout_and_logs_finish(monkeypatch):
 
 def _make_agy_popen(returncode):
     class FakeAgyPopen:
-        stdout = iter(["some output\n", "more output\n"])
+        stdout = None
+        stdin = None
         def wait(self):
             self.returncode = returncode
     return FakeAgyPopen()

@@ -20,6 +20,30 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _COMPONENT_RE = re.compile(
     r"(\S+)/\S+ in \S+ cannot depend on (\S+) in (\S+)"
 )
+_UNSAT_RE = re.compile(r"^(\S+)/\S+ has unsatisfiable dependency")
+
+
+def _strip_html(text: str) -> str:
+    return _TAG_RE.sub("", text).strip()
+
+
+def _unsatisfiable_binaries(excuse_lines: list[str]) -> list[str]:
+    """Extract binary names that have unsatisfiable dependencies.
+
+    Each ``"<binary>/<arch> has unsatisfiable dependency"`` line contributes
+    one entry. Deduplicated: the same binary appears once per arch, we keep
+    only the unique binary names.
+    """
+    seen: set[str] = set()
+    result: list[str] = []
+    for line in excuse_lines:
+        m = _UNSAT_RE.match(line)
+        if m:
+            binary = m.group(1)
+            if binary not in seen:
+                seen.add(binary)
+                result.append(binary)
+    return result
 
 
 def _strip_html(text: str) -> str:
@@ -52,7 +76,9 @@ def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
     """Summarize the per-trigger/arch autopkgtest results.
 
     ``autopkgtest`` maps ``"trigger/version"`` -> ``{arch: [RESULT, log, history, ...]}``.
-    We count results and list anything that isn't a clean PASS as a regression.
+    We count all results but only list genuine ``REGRESSION`` entries — the orchestrator
+    only needs to act on those. ALWAYSFAIL, OLD_PASS, NEUTRAL etc. are pre-existing or
+    non-blocking and would bloat facts.yaml for popular packages with many reverse-deps.
     The history URL (index 2) is captured alongside the log URL so the orchestrator
     can check for more recent runs without constructing the URL itself.
     """
@@ -76,7 +102,7 @@ def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
             if result is None:
                 continue
             counts[result] = counts.get(result, 0) + 1
-            if result.upper() != "PASS":
+            if result.upper() == "REGRESSION":
                 item = {"trigger": trigger, "arch": arch, "result": result}
                 if log:
                     item["log"] = log
@@ -89,7 +115,7 @@ def _autopkgtest_summary(autopkgtest: dict[str, Any]) -> dict[str, Any]:
 def _linked_bugs(
     policy_info: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    """Extract bugs linked on the excuse (tagged ``update-excuses`` upstream)."""
+    """Extract bugs linked on the excuse (tagged ``update-excuse`` upstream)."""
     bugs: list[dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -97,6 +123,8 @@ def _linked_bugs(
     if isinstance(update_excuse, dict):
         for bug_id in update_excuse:
             sid = str(bug_id)
+            if not sid.isdigit():
+                continue  # skip non-bug keys like "verdict"
             if sid not in seen:
                 seen.add(sid)
                 bugs.append({"id": sid, "source": "update-excuse"})
@@ -232,6 +260,10 @@ def build_facts(
     mismatches = _component_mismatches(excuse_lines)
     if mismatches:
         facts["component-mismatches"] = mismatches
+
+    unsat = _unsatisfiable_binaries(excuse_lines)
+    if unsat:
+        facts["unsatisfiable-binaries"] = unsat
 
     age = policy_info.get("age")
     if isinstance(age, dict) and age:

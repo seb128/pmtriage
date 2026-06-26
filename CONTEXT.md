@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-06-24._
+_Last updated: 2026-06-24 (session 2)._
 
 ---
 
@@ -17,9 +17,9 @@ blockage against a markdown **playbook** and writes a human-readable `report.md`
 a structured, replayable `action.yaml`. Nothing is written to Launchpad without a
 human gate.
 
-## Status: Phase 9 (full excuses + team-mapping) — COMPLETE ✅
+## Status: Phase 9 + optimisations — COMPLETE ✅
 
-`make all` green: ruff + **121 pytest tests**.
+`make all` green: ruff + **134 pytest tests**.
 
 ### Phase 9 delivered
 
@@ -50,6 +50,40 @@ human gate.
 - `excuses.load_team_mapping()` + `excuses.packages_for_team()` replace the old by-team parsing.
 - `cmd_team` fetches both files then filters: `[p for p in team_packages if find_package_in_full(...)]`.
 
+### 2026-06-24 session 1
+- **Conclusion always shown** — `_print_conclusion()` prints action summary after every triage (fresh or cached).
+- **Devel series hardcoded** — `config.DEVEL_SERIES = "stonking"`; removed 3s LP round-trip per run. Update manually each cycle.
+- **Two-stage caching** — `facts_up_to_date` (facts vs excuses mtime) + `outputs_up_to_date` (report vs facts+playbook mtime). Write-if-different in `write_facts` preserves facts.yaml mtime when content unchanged.
+- **`unsatisfiable-dep` playbook case** — new case + `unsatisfiable-binaries` extracted into facts.yaml.
+- **Tag typo fixed** — `update-excuses` → `update-excuse` everywhere.
+- **Ctrl-C handled cleanly** — no confusing chained exception dump.
+
+### 2026-06-24 session 2
+- **Autopkgtest enrichment (`atp_fetch.py`)** — deterministic prep now pre-fetches history
+  results and log excerpts (in parallel, 8 workers) for each REGRESSION entry and embeds
+  them in `facts.yaml` as `latest_result` + `failure_excerpt`. Eliminates the background-task
+  issue in agy's `--print` mode that was causing it to exit before writing files.
+- **`playbook/autopkgtest.md` updated** — Steps 2b (history check) and 4 (log fetch) now
+  say "use pre-fetched data from facts.yaml — do not make network calls."
+- **`notes:` field in action.yaml** — orchestrator now populates a `notes:` list with
+  lightweight follow-up tasks (tag a bug, request a rebuild, etc.) for **all** op types
+  including `skip` and `nothing-to-do`. Shown in terminal output without `-v`.
+- **Gate prompt** — for `file-bug` and `retry-build` ops, the CLI pauses and asks
+  `Approve this action? [y/N]` before recording approval. Skipped when stdin is not a
+  TTY (pipes/scripts). Reports print before the prompt.
+- **`rules.md` + `AGENTS.md` updated** — new rule requiring `notes:` in action.yaml;
+  action schema updated to document the `notes` field.
+- 11 new tests for `atp_fetch.py` → 134 total.
+
+### 2026-06-25 session
+- **`arch-restriction-nbs` new case** — dep-wait on `architecture-is-*` virtual packages
+  (e.g. `architecture-is-64-bit`) is now recognised as an intentional arch exclusion, not
+  a transient dep-wait. New `sub-verdict: arch-restriction-nbs` in `builds.py`, new
+  `playbook/arch-restriction-nbs.md`, `playbook/ftbfs.md` and `AGENTS.md` updated.
+  Validated with aethersdr (armhf depwait on `architecture-is-64-bit` → `op: file-bug`
+  against ubuntu-archive with `nbs` tag).
+- 5 new tests → 139 total.
+
 ### Earlier phases validated (all committed)
 - Phase 8 (LP writer + debug-build + debdiff): bubblewrap → bug filed + debdiff attached;
   pcsc-lite → retried i386/ppc64el.
@@ -65,15 +99,18 @@ human gate.
 ```sh
 cd pmtriage
 export PATH="$HOME/.cargo/bin:$PATH"   # only needed so the agent can reach lpcli
-./pmtriage package <name>        # triage any package stuck in proposed
-./pmtriage team <team-name>      # triage every blocked package for a team
-./pmtriage execute <name>        # replay reports/<name>/action.yaml (y/N gate)
+./pmtriage <name>            # triage a package or team (auto-detected)
+./pmtriage execute <name>    # replay reports/<name>/action.yaml (y/N gate)
 ./pmtriage execute <name> --yes  # skip prompt
-./pmtriage package <name> -v     # -v/--verbose: progress to stderr
-./pmtriage package <name> -f     # -f/--force: re-run even if up to date
-./pmtriage package <name> --refresh  # force re-download of excuses cache
-make all                         # ruff + pytest
+./pmtriage <name> -v         # -v/--verbose: progress to stderr
+./pmtriage <name> -f         # -f/--force: re-run even if up to date
+./pmtriage <name> --refresh  # force re-download of excuses cache
+make all                     # ruff + pytest
 ```
+
+`<name>` is auto-detected: if it matches a team in the package-team mapping,
+all of that team's packages currently in proposed are triaged; otherwise it is
+treated as a source package name.
 
 LP auth: first `./pmtriage execute` on a write op opens a browser for OAuth.
 Creds cached at `~/.cache/pmtriage/credentials`.
@@ -99,9 +136,9 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
 
 - `pmtriage` — main CLI (`package` / `team` / `execute`).
 - `scripts/pmtriage_lib/` — `config`, `excuses`, `launchpad` (reads + writes),
-  `facts`, `builds`, `buildlog`, `fetch`, `prep`, `actions`, `orchestrator`, `status`.
+  `facts`, `builds`, `buildlog`, `fetch`, `prep`, `atp_fetch`, `actions`, `orchestrator`, `status`.
 - `playbook/` — `rules.md`, `bug-already-linked.md`, `dependencies-only.md`,
-  `ftbfs.md`, `nbs.md`, `autopkgtest.md`, `mir.md`.
+  `ftbfs.md`, `nbs.md`, `autopkgtest.md`, `mir.md`, `unsatisfiable-dep.md`.
 - `skills/debug-build/SKILL.md` — standalone FTBFS investigation skill.
 - `AGENTS.md` — orchestrator standing instructions.
 - `reports/<pkg>/` — `facts.yaml`, `builds.yaml`, `report.md`, `action.yaml` (gitignored).
@@ -111,12 +148,11 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
 ## Next steps — resume here
 
 **Backlog (in rough priority):**
-1. **`failed-to-upload`** — `sub-verdict: failed-to-upload`; no live example yet.
-2. **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
-3. **`pmtriage team` batching/parallelism.**
-4. **Reduce cache_read token cost** — front-load context in initial prompt.
-5. **LLM build-log sub-agent** — fallback on `diagnosis.label == unknown`.
-
+1. **`unsatisfiable-dep`** — playbook added; validate with libheif re-triage.
+2. **`failed-to-upload`** — `sub-verdict: failed-to-upload`; no live example yet.
+3. **Dropped architecture** — ✅ done (`arch-restriction-nbs`).
+4. **`pmtriage team` batching/parallelism.**
+5. **Reduce cache_read token cost** — front-load context in initial prompt.
 ## Notes / gotchas
 
 - Full excuses file is xz-compressed on the server (despite `.yaml` extension); always
@@ -130,3 +166,10 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
 - Upstream URL lives in `debian/copyright` DEP-5 `Source:` field, not `debian/control` `Vcs-Git`.
 - `lpcli` at `~/.cargo/bin` is anonymous — fine for reads; LP writes use launchpadlib auth.
 - bubblewrap workdir at `/tmp/pmtriage-debdiff/` left intact for PPA test upload.
+- `agy --print` mode with background tasks (curl) exits after the first model response,
+  before background tasks complete → always pre-fetch data in the deterministic step.
+- `policy_info["update-excuse"]` is a dict like `{"verdict": "PASS", "123456": {...}}`;
+  iterate with `isdigit()` guard to skip the non-numeric `"verdict"` key.
+- `age.current-age` (float) and `generated-at` change every run → excluded from
+  write-if-different comparison via `_VOLATILE = {"generated-at", "age"}`.
+- `DEVEL_SERIES = "stonking"` in `config.py` — update manually at cycle start (~every 6 months).

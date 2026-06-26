@@ -5,13 +5,123 @@ from __future__ import annotations
 import datetime
 import glob
 import os
+import subprocess
 from typing import Any, Callable
 
 import yaml
 
-from . import builds, buildlog, config, excuses, launchpad
+from . import atp_fetch, builds, buildlog, config, excuses, revdeps
 from .facts import build_facts
 from .status import Status, resolve
+
+
+def _lpcli_bug_search(package: str) -> list[dict[str, str]]:
+    """Run ``lpcli bug search`` for *package* and return a list of bug dicts.
+
+    Each dict has ``id`` and ``title``.  Returns an empty list on any error
+    (network failure, lpcli not found, etc.) so the orchestrator can still run.
+    """
+    try:
+        result = subprocess.run(
+            ["lpcli", "bug", "search", "--target", "ubuntu", "--package", package],
+            capture_output=True, text=True, timeout=30,
+        )
+        bugs = []
+        for line in result.stdout.splitlines():
+            # lpcli table rows look like: │ 1234567 ┆ Title … ┆ Status ┆ Target │
+            parts = [p.strip() for p in line.replace("┆", "│").split("│") if p.strip()]
+            if len(parts) >= 2 and parts[0].isdigit():
+                bugs.append({"id": parts[0], "title": parts[1]})
+        return bugs
+    except Exception:
+        return []
+
+
+def _rmadison(package: str, series: str) -> str:
+    """Run ``rmadison`` for *package* across release and proposed pockets."""
+    try:
+        result = subprocess.run(
+            ["rmadison", "-s", f"{series},{series}-proposed", package],
+            capture_output=True, text=True, timeout=30,
+        )
+        return result.stdout.strip()
+    except Exception:
+        return ""
+
+
+def _changelog_entry(package: str, version: str, series: str) -> str:
+    """Fetch and extract the changelog entry for *package* at *version*.
+
+    Uses changelogs.ubuntu.com.  The component is derived from the ``rmadison``
+    output for the source package.  Returns an empty string on any failure.
+    """
+    try:
+        # Derive component from rmadison source output.
+        mad = _rmadison(package, series)
+        component = "main"
+        for line in mad.splitlines():
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) >= 3:
+                suite_comp = parts[2]   # e.g. "stonking/universe"
+                if "/" in suite_comp:
+                    component = suite_comp.split("/")[1].strip()
+                    break
+
+        # Pool subdirectory: lib* → first 4 chars, everything else → first char.
+        first = package[:4] if package.startswith("lib") else package[0]
+        url = (
+            f"https://changelogs.ubuntu.com/changelogs/pool/"
+            f"{component}/{first}/{package}/{package}_{version}/changelog"
+        )
+        result = subprocess.run(
+            ["curl", "-sLf", "--max-time", "15", url],
+            capture_output=True, text=True, timeout=20,
+        )
+        if result.returncode != 0 or not result.stdout.strip():
+            return ""
+
+        # Extract only the first changelog entry (the one for *version*).
+        lines = result.stdout.splitlines()
+        entry: list[str] = []
+        for line in lines:
+            if not entry and not line.startswith(f"{package} ("):
+                continue  # skip until the first entry header
+            entry.append(line)
+            if line.startswith(" -- "):
+                break   # end of first entry
+        return "\n".join(entry)
+    except Exception:
+        return ""
+
+
+def _rmadison_removal_pockets(
+    rmadison_raw: str, excluded_arches: list[str], series: str
+) -> list[str]:
+    """Parse *rmadison_raw* and return the pockets that contain any of *excluded_arches*.
+
+    Returns a sorted list of pocket names (e.g. ``["stonking"]`` or
+    ``["stonking", "stonking-proposed"]``) where the NBS binaries still exist
+    and need to be removed.  Only the release and proposed pockets of *series*
+    are considered.
+    """
+    pockets_with_nbs: set[str] = set()
+    release_pocket = series
+    proposed_pocket = f"{series}-proposed"
+
+    for line in rmadison_raw.splitlines():
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) < 4:
+            continue
+        suite_comp = parts[2]   # e.g. "stonking/universe" or "stonking-proposed/universe"
+        suite = suite_comp.split("/")[0].strip()
+        if suite not in (release_pocket, proposed_pocket):
+            continue
+        arches_field = parts[3]  # e.g. "source, amd64, amd64v3, arm64, armhf, ..."
+        row_arches = {a.strip() for a in arches_field.split(",")}
+        if any(arch in row_arches for arch in excluded_arches):
+            pockets_with_nbs.add(suite)
+
+    return sorted(pockets_with_nbs)
 
 
 class PackageNotFound(LookupError):
@@ -29,25 +139,47 @@ def _newest_input_mtime(
     )
 
 
-def outputs_up_to_date(
+def facts_up_to_date(
     package: str,
     *,
     excuses_path: str = config.FULL_EXCUSES_PATH,
     reports_dir: str = config.REPORTS_DIR,
+) -> bool:
+    """True if ``facts.yaml`` exists and is at least as new as the excuses cache."""
+    facts = config.facts_path(package, reports_dir)
+    if not os.path.exists(facts):
+        return False
+    if not os.path.exists(excuses_path):
+        return False
+    return os.path.getmtime(facts) >= os.path.getmtime(excuses_path)
+
+
+def outputs_up_to_date(
+    package: str,
+    *,
+    reports_dir: str = config.REPORTS_DIR,
     playbook_dir: str = config.PLAYBOOK_DIR,
 ) -> bool:
-    """True if ``report.md`` and ``action.yaml`` exist and are newer than every input.
+    """True if ``report.md`` and ``action.yaml`` exist and are newer than ``facts.yaml`` + playbook.
 
-    Inputs are the excuses cache and the playbook markdown (classification depends
-    on both). When the outputs are at least as new as the newest input, re-running
-    the analysis would reproduce the same result, so it can be skipped.
+    Compares against ``facts.yaml`` (not the excuses cache directly) so that a
+    cache refresh that doesn't change the package's entry does not needlessly
+    re-run the LLM orchestrator.  ``facts_up_to_date`` handles the first stage;
+    this handles the second.
     """
     report = config.report_path(package, reports_dir)
     action = config.action_path(package, reports_dir)
-    if not (os.path.exists(report) and os.path.exists(action)):
+    facts = config.facts_path(package, reports_dir)
+    if not (os.path.exists(report) and os.path.exists(action) and os.path.exists(facts)):
         return False
     oldest_output = min(os.path.getmtime(report), os.path.getmtime(action))
-    return oldest_output >= _newest_input_mtime(excuses_path, playbook_dir)
+    playbook_mtimes = [
+        os.path.getmtime(p)
+        for p in glob.glob(os.path.join(playbook_dir, "*.md"))
+        if os.path.exists(p)
+    ]
+    newest_input = max([os.path.getmtime(facts)] + playbook_mtimes, default=0.0)
+    return oldest_output >= newest_input
 
 
 def write_facts(
@@ -57,12 +189,19 @@ def write_facts(
     reports_dir: str = config.REPORTS_DIR,
     devel_series: str | None = None,
     recheck_bugs: bool = False,
+    force: bool = False,
     status: Status | None = None,
 ) -> str:
     """Build the base facts for ``package`` and write them as YAML. Returns the path.
 
     The package is located anywhere in the excuses report (the blockage data is
     team-independent). ``devel_series`` is resolved from Launchpad when omitted.
+
+    When ``force`` is True the deep-fact gathering step (``write_builds``) is
+    always re-run even if the facts content has not changed.  This ensures that
+    code changes to the classifier or enrichment steps (e.g. a new sub-verdict
+    or a new reverse-depends enrichment) take effect without requiring the
+    caller to delete cached files manually.
     """
     log = resolve(status)
     log(f"loading full excuses from {excuses_path}")
@@ -72,9 +211,7 @@ def write_facts(
         raise PackageNotFound(f"package {package!r} is not in proposed")
     log(f"found {package!r} in proposed-migration report")
 
-    if devel_series is None:
-        log("querying current devel series from Launchpad")
-    series = devel_series or launchpad.devel_series()
+    series = devel_series or config.DEVEL_SERIES
     log(f"devel series: {series}")
     if recheck_bugs:
         log("--recheck-bugs: gathering linked-bug evidence from Launchpad")
@@ -84,23 +221,70 @@ def write_facts(
         recheck_bugs=recheck_bugs,
     )
 
+    # Pre-fetch autopkgtest history + log excerpts so the orchestrator needs
+    # no network calls of its own (eliminates background-task issues in agy).
+    if facts.get("autopkgtest", {}).get("regressions"):
+        facts["autopkgtest"]["regressions"] = atp_fetch.enrich_regressions(
+            facts["autopkgtest"]["regressions"],
+            facts["package"],
+            facts.get("candidate-version", ""),
+            log=log,
+        )
+
     out = config.facts_path(package, reports_dir)
     os.makedirs(os.path.dirname(out), exist_ok=True)
-    with open(out, "w") as handle:
-        yaml.safe_dump(facts, handle, sort_keys=False, default_flow_style=False)
-    log(f"wrote base facts -> {out}")
+    new_content = yaml.safe_dump(facts, sort_keys=False, default_flow_style=False)
+    # Preserve mtime if only volatile fields changed — unchanged content means
+    # the orchestrator stage is still valid and should not be re-run.
+    facts_changed = True
+    if os.path.exists(out):
+        try:
+            existing = yaml.safe_load(open(out)) or {}
+            # Strip fields that change every run but carry no classification signal.
+            _VOLATILE = {"generated-at", "age"}
+            def _strip(d: dict) -> dict:
+                return {k: v for k, v in d.items() if k not in _VOLATILE}
+            if _strip(facts) == _strip(existing):
+                log(f"facts unchanged -> {out} (mtime preserved)")
+                facts_changed = False
+        except Exception:
+            pass
+    if facts_changed:
+        with open(out, "w") as handle:
+            handle.write(new_content)
+        log(f"wrote base facts -> {out}")
 
     if "missingbuild" in (facts.get("reasons") or []):
-        try:
-            write_builds(package, facts, reports_dir=reports_dir, status=status)
-        except Exception as exc:  # surface, don't crash the run
-            log(f"build-records gather failed: {exc}")
+        if facts_changed or force:
+            try:
+                write_builds(package, facts, reports_dir=reports_dir, status=status)
+            except Exception as exc:  # surface, don't crash the run
+                log(f"build-records gather failed: {exc}")
 
     return out
 
 
 def builds_path(package: str, reports_dir: str = config.REPORTS_DIR) -> str:
     return os.path.join(config.package_dir(package, reports_dir), "builds.yaml")
+
+
+def is_reportable_ftbfs(package: str, reports_dir: str = config.REPORTS_DIR) -> bool:
+    """Return True when builds.yaml says this is a reportable FTBFS.
+
+    Used by the CLI to decide whether to pre-run the debug-build skill.
+    """
+    path = builds_path(package, reports_dir)
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path) as fh:
+            data = yaml.safe_load(fh)
+        return bool(
+            isinstance(data, dict)
+            and (data.get("classification") or {}).get("reportable-ftbfs")
+        )
+    except Exception:
+        return False
 
 
 def write_builds(
@@ -178,6 +362,49 @@ def write_builds(
                 f"build-log diagnosis: {label} ({diagnosis['confidence']}); "
                 f"reportable-ftbfs={reportable}"
             )
+
+    if classification.get("sub-verdict") == "arch-restriction-nbs":
+        series = facts.get("devel-series") or config.DEVEL_SERIES
+        dep_wait_arches: list[str] = classification.get("dependency-wait") or []
+        excluded_arches = ", ".join(dep_wait_arches)
+        classification["bug-title"] = f"remove NBS binaries from {excluded_arches}"
+        log(f"arch-restriction-nbs: fetching reverse-depends for {package!r}")
+        # Use first excluded arch so the runtime query is scoped with -a <arch>;
+        # build-depends query is always arch-independent.
+        revdep_arch = dep_wait_arches[0] if dep_wait_arches else None
+        try:
+            classification["reverse-depends"] = revdeps.fetch_reverse_depends(
+                package, series, arch=revdep_arch
+            )
+            has_strong = classification["reverse-depends"]["has-strong-dependents"]
+            log(f"reverse-depends: has-strong-dependents={has_strong}")
+        except Exception as exc:
+            log(f"reverse-depends fetch failed: {exc}")
+        log(f"arch-restriction-nbs: dedupe LP bug search for {package!r}")
+        try:
+            existing_bugs = _lpcli_bug_search(package)
+            classification["lp-bugs"] = existing_bugs
+            log(f"lp-bugs: {len(existing_bugs)} found")
+        except Exception as exc:
+            log(f"lp bug search failed: {exc}")
+        log(f"arch-restriction-nbs: rmadison + changelog for {package!r}")
+        try:
+            rmadison_raw = _rmadison(package, series)
+            excluded = classification.get("dependency-wait") or []
+            removal_pockets = _rmadison_removal_pockets(rmadison_raw, excluded, series)
+            classification["removal-pockets"] = removal_pockets
+            log(f"removal-pockets: {removal_pockets}")
+        except Exception as exc:
+            log(f"rmadison failed: {exc}")
+        try:
+            entry = _changelog_entry(package, candidate or "", series)
+            if entry:
+                classification["changelog-entry"] = entry
+                log("changelog-entry: fetched")
+            else:
+                log("changelog-entry: not found")
+        except Exception as exc:
+            log(f"changelog fetch failed: {exc}")
 
     payload: dict[str, Any] = {
         "package": package,

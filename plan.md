@@ -133,11 +133,12 @@ pmtriage/
 ```
 
 Notes:
-- **No config file.** Devel series is **queried from Launchpad** (via `launchpadlib`); team is a
-  CLI argument **to the `team` subcommand only**; the excuses URL is a constant baked into the
-  fetch script.
-- The devel series name (e.g. `stonking` today) is **never hardcoded** in playbook/scripts
-  — it is substituted from the LP query so tags become `<series> update-excuses`.
+- **Minimal config.** Team is a CLI argument **to the `team` subcommand only**; the excuses
+  URL is a constant baked into the fetch script. `DEVEL_SERIES` is **hardcoded** in
+  `config.py` (`"stonking"` today) — update manually at cycle start (~every 6 months). This
+  was originally queried from Launchpad but the 3s round-trip was removed as an optimisation.
+- The devel series name is still substituted from `facts.yaml` in playbook/scripts (never
+  hardcoded in templates) — only the source query was removed.
 - **Durable/committed knowledge = `playbook/` + `scripts/` + `AGENTS.md`.**
   `data/` and `reports/` are gitignored. No database; we don't keep records long-term —
   once a package migrates we drop it.
@@ -181,7 +182,7 @@ Produced deterministically for every package:
 - **raw excuses reasons** (blockage info: missing-builds, autopkgtest, dependencies, age,
   …) extracted from the yaml entry
 - **per-arch build status**
-- **bug(s) already linked on the excuse** (tagged `update-excuses`)
+- **bug(s) already linked on the excuse** (tagged `update-excuse`)
 - **autopkgtest results summary** (pass/fail per arch/trigger)
 
 Format is **YAML** (human-pokeable; no reason to prefer JSON yet).
@@ -206,7 +207,7 @@ Fetched only when a case calls for them, cached under `reports/<pkg>/`:
 - **`playbook/rules.md`** for cross-cutting generic rules, e.g.:
   - Before filing a bug, **check Launchpad for existing reports first** (LP is the source
     of truth for dedupe — someone else may have filed).
-  - Tag relevant reports with the **devel series name** (from LP) + **`update-excuses`**.
+  - Tag relevant reports with the **devel series name** (from LP) + **`update-excuse`**.
 - Playbook cases are **decision docs the orchestrator reads** — *not* skills. Reusable
   *capabilities* (`lpcli`, debdiff, log fetch) are the skills/scripts the cases invoke.
 - A case may be **promoted to its own subdirectory** (`playbook/<case>/`) only when it
@@ -224,7 +225,7 @@ Fetched only when a case calls for them, cached under `reports/<pkg>/`:
   *(trivial, Phase 1)*
 - **dependencies-only** (no problems, just waiting on deps) → nothing to do. *(trivial, Phase 1)*
 - **FTBFS / missing builds**: confirm the new version actually fails to build; check LP for
-  an existing `ftbfs`-tagged report; if none, file a bug tagged `<series> update-excuses
+  an existing `ftbfs`-tagged report; if none, file a bug tagged `<series> update-excuse
   ftbfs`. Later: build env + delegate an AI to attempt a fix.
 - **Dropped architecture** (builds fine elsewhere, an arch no longer built): check the
   release→proposed debdiff to see if the arch was disabled on purpose; file a bug and
@@ -283,7 +284,7 @@ The FTBFS gatherer already detects `sub-verdict: nbs`. Phase 4 adds the full
 NBS handling:
 
 - `playbook/nbs.md` — signature, decision logic, action template (`op: file-bug`,
-  `subscribers: [ubuntu-archive]`, tags `<devel-series> update-excuses nbs`).
+  `subscribers: [ubuntu-archive]`, tags `<devel-series> update-excuse nbs`).
 - Binary names extracted from `facts.yaml` `excuses` lines
   (`"missing build on <arch>: <binary> (from <ver>)"`).
 - `AGENTS.md` and `ftbfs.md` updated: `nbs` now routes to `playbook/nbs.md`
@@ -406,7 +407,45 @@ debdiff <old>.dsc <new>.dsc > <pkg>_<new-version>.debdiff
 - CLI: `cmd_package` fetches full only; `cmd_team` fetches both and intersects.
 - 121 tests green.
 
-### Phase 10+ — Next cases (one per session)
+### Phase 10 — UX, correctness & autopkgtest fix (COMPLETE 2026-06-24)
+
+Three categories of work in two sessions.
+
+#### 10a — UX + caching (session 1)
+- `_print_conclusion()` always prints action summary (no more silent runs).
+- `config.DEVEL_SERIES = "stonking"` — hardcoded to remove 3s LP round-trip. Update each cycle.
+- Two-stage caching: `facts_up_to_date` (facts vs excuses) + `outputs_up_to_date` (report vs
+  facts+playbook). Write-if-different in `write_facts` skips rewrite when only volatile keys
+  (`generated-at`, `age`) changed, preserving mtime.
+- Ctrl-C handled cleanly (no chained exception dump).
+
+#### 10b — Correctness fixes (session 1)
+- `_autopkgtest_summary`: only `REGRESSION` entries go into `regressions` list (was emitting
+  ALWAYSFAIL etc., bloating pillow's facts.yaml to 134 KB / 461 fake "regressions").
+- `_linked_bugs`: `isdigit()` guard skips non-numeric keys like `"verdict"` in
+  `policy_info["update-excuse"]` dict.
+- `update-excuses` tag typo → `update-excuse` fixed everywhere (AGENTS.md, all playbooks, tests).
+- `playbook/unsatisfiable-dep.md` — new case for temporarily-uninstallable release-pocket deps.
+- `rules.md`: multi-reason packages rule; tagging-existing-bugs rule.
+- `mir.md`: explicit multi-reason callout.
+
+#### 10c — Autopkgtest pre-fetch + human gate (session 2)
+- **`atp_fetch.py`** — parallel pre-fetch (8 workers) of autopkgtest history + log excerpts for
+  each REGRESSION entry. Adds `latest_result` and `failure_excerpt` to facts.yaml. Called from
+  `prep.write_facts()` when regressions present. Eliminates the background-task exit bug in
+  agy `--print` mode (agy was spawning curl as background tasks and exiting before they completed).
+- **`playbook/autopkgtest.md`** Steps 2b and 4 rewritten: "use pre-fetched data — do not
+  make network calls."
+- **`notes:` field** in action.yaml: orchestrator now lists lightweight follow-up tasks
+  (tag bug, request rebuild, etc.) for all op types including `skip`/`nothing-to-do`.
+  Displayed in terminal without `-v`.
+- **Gate prompt** for `file-bug`/`retry-build` ops: `Approve this action? [y/N]` in interactive
+  TTYs (skipped when stdin is not a TTY). Report path prints before the prompt.
+- **`rules.md` + `AGENTS.md`** updated: `notes:` field added to action schema; rule requiring
+  its population.
+- 11 new tests for `atp_fetch.py` → **134 tests** total.
+
+### Phase 11+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
 1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in
@@ -460,5 +499,9 @@ debdiff <old>.dsc <new>.dsc > <pkg>_<new-version>.debdiff
   live example yet; implement when one appears.
 
 - **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
+
+- **`pmtriage execute` gate for `notes:`** — the gate prompt currently shows `notes:` in
+  the action summary but doesn't offer to carry them out. A future enhancement could
+  offer to tag existing bugs (add `update-excuse` tag) as part of the execute step.
 
 - ~~**Authenticated `launchpadlib` writer** — `file-bug` (and future `retry-build`).~~ **DONE (Phase 8).**

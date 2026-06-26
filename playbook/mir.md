@@ -28,6 +28,12 @@ the source until one of these is true:
 
 A covering **linked bug** short-circuits everything → `op: skip`.
 
+**Multi-reason packages**: if `reasons` also contains `autopkgtest`, the MIR
+question only settles the `depends`/component-mismatch part. After resolving the
+MIR step (existing bug → note it; no bug → propose file-bug), continue to
+`playbook/autopkgtest.md` for the autopkgtest part. Do **not** produce `op: skip`
+for the whole package when autopkgtest regressions remain unaddressed.
+
 ## Facts to gather — in order of cost
 
 ### Step 1 — Check for an existing MIR bug (cheap, do this first)
@@ -159,7 +165,7 @@ body: |
     <excuse line(s) from facts.yaml>
 tags:
   - <devel-series>
-  - update-excuses
+  - update-excuse
 subscribers:
   - ubuntu-archive
 ```
@@ -188,7 +194,7 @@ body: |
   MIR process: https://documentation.ubuntu.com/project/MIR/main-inclusion-review/
 tags:
   - <devel-series>
-  - update-excuses
+  - update-excuse
   - mir
 subscribers:
   - ubuntu-mir
@@ -197,7 +203,7 @@ subscribers:
 Notes:
 - `target` is the **universe package** (`ubuntu/+source/<dep>`), not the main pkg.
 - `subscribers: [ubuntu-mir]` routes the bug to the MIR team.
-- Tags: `<devel-series> update-excuses mir`.
+- Tags: `<devel-series> update-excuse mir`.
 - **Propose-only** — the authenticated `launchpadlib` writer is a gated follow-up.
 
 ### Skip (existing MIR already open)

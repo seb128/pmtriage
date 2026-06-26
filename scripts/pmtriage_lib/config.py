@@ -29,6 +29,20 @@ TEAM_MAPPING_URL = (
     "https://static-reports.ubuntu.com/package-team-mapping.json"
 )
 
+# Current Ubuntu development series.  Update manually at the start of each cycle.
+DEVEL_SERIES = "stonking"
+
+# AI model configuration.  Both can be overridden by environment variables or
+# the --model / --patch-model CLI flags.  Leave empty to use the backend's
+# own default model.
+#
+#   PMTRIAGE_MODEL       — main orchestrator (classification, report writing)
+#   PMTRIAGE_PATCH_MODEL — debug-build skill (patch generation); defaults to
+#                          PMTRIAGE_MODEL when unset so a single --model flag
+#                          covers simple cases
+MODEL = os.environ.get("PMTRIAGE_MODEL", "")
+PATCH_MODEL = os.environ.get("PMTRIAGE_PATCH_MODEL", "") or MODEL
+
 
 def package_dir(package: str, reports_dir: str = REPORTS_DIR) -> str:
     return os.path.join(reports_dir, package)
@@ -44,3 +58,7 @@ def report_path(package: str, reports_dir: str = REPORTS_DIR) -> str:
 
 def action_path(package: str, reports_dir: str = REPORTS_DIR) -> str:
     return os.path.join(package_dir(package, reports_dir), "action.yaml")
+
+
+def debug_build_path(package: str, reports_dir: str = REPORTS_DIR) -> str:
+    return os.path.join(package_dir(package, reports_dir), "debug_build.yaml")

@@ -53,7 +53,7 @@ def _file_bug_payload(**overrides):
         "target": "ubuntu/+source/widget",
         "title": "widget 1.0-2 FTBFS",
         "body": "fails to build",
-        "tags": ["stonking", "update-excuses", "ftbfs"],
+        "tags": ["stonking", "update-excuse", "ftbfs"],
     }
     payload.update(overrides)
     return payload
@@ -105,7 +105,7 @@ def _nbs_file_bug_payload(**overrides):
         "target": "ubuntu/+source/widget",
         "title": "widget 1.0-2: NBS — remove stale binary package(s) from the archive",
         "body": "widget 1.0-2 no longer builds widget-data",
-        "tags": ["stonking", "update-excuses", "nbs"],
+        "tags": ["stonking", "update-excuse", "nbs"],
         "subscribers": ["ubuntu-archive"],
     }
     payload.update(overrides)
@@ -224,7 +224,7 @@ def _writer_file_bug_payload(**overrides):
         "target": "ubuntu/+source/bubblewrap",
         "title": "bubblewrap 0.11.2-2 FTBFS on ppc64el",
         "body": "It fails.",
-        "tags": ["stonking", "update-excuses", "ftbfs"],
+        "tags": ["stonking", "update-excuse", "ftbfs"],
         "subscribers": [],
     }
     payload.update(overrides)
@@ -244,7 +244,7 @@ def test_make_lp_writer_file_bug_sets_tags():
     stub_lp = _StubLP()
     writer = actions.make_lp_writer(client=stub_lp)
     writer(_writer_file_bug_payload())
-    assert stub_lp.bugs.last_bug.tags == ["stonking", "update-excuses", "ftbfs"]
+    assert stub_lp.bugs.last_bug.tags == ["stonking", "update-excuse", "ftbfs"]
     assert stub_lp.bugs.last_bug._saved is True
 
 

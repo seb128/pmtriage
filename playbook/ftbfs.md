@@ -82,13 +82,19 @@ Read `builds.yaml`'s `sub-verdict`. The candidate's build state decides:
    new source no longer produces them. This is an **archive-admin** task to
    remove the stale NBS binary (`ubuntu-archive`), **not** an FTBFS. Stop here
    and apply **`playbook/nbs.md`** instead — do not misfile as FTBFS.
-7. **`dependency-wait`** — `Dependency wait`: treat as **nothing-to-do** (builds
-   will proceed automatically once the missing build-deps land). The exact missing
-   packages are in `builds.yaml` under `classification.dependency-wait-deps`
-   (provided directly by Launchpad — do **not** parse build logs to find them;
-   apt output lists cascade failures, not just the root cause).
-8. **`superseded`** — a newer source has superseded this one → **nothing-to-do**.
-9. **`none`** / unclear → **unknown**; explain what the build states show.
+7. **`arch-restriction-nbs`** — `Dependency wait` on `architecture-is-*` virtual
+   packages only (e.g. `architecture-is-64-bit`, `architecture-is-little-endian`).
+   The maintainer intentionally stopped building on those architectures; the dep-wait
+   is permanent by design. Stale binaries from the previous version still live in the
+   archive and must be removed by an archive admin — this is functionally NBS, not
+   FTBFS. Stop here and apply **`playbook/arch-restriction-nbs.md`** instead.
+8. **`dependency-wait`** — `Dependency wait` on a real (non-arch-restriction) missing
+   build-dep: treat as **nothing-to-do** (builds will proceed automatically once the
+   missing build-deps land). The exact missing packages are in `builds.yaml` under
+   `classification.dependency-wait-deps` (provided directly by Launchpad — do **not**
+   parse build logs to find them; apt output lists cascade failures, not the root cause).
+9. **`superseded`** — a newer source has superseded this one → **nothing-to-do**.
+10. **`none`** / unclear → **unknown**; explain what the build states show.
 
 ## Decision logic (only for `sub-verdict: ftbfs`)
 0. **Gate on `classification.reportable-ftbfs` first.** The deterministic prep
@@ -128,7 +134,7 @@ body: |
   Build log(s):
     - <buildlog-url per regressing arch>
   Diagnosis (deterministic matcher): <label> — <evidence line>.
-tags: [<devel-series>, update-excuses, ftbfs]
+tags: [<devel-series>, update-excuse, ftbfs]
 subscribers: []
 ```
 
@@ -139,7 +145,7 @@ Notes:
 - Report the `regressions` arches; if some arches are `pre-existing-failures`,
   note them as context but they do not justify the bug on their own.
 - Tags come from `facts.yaml` `devel-series` (never hardcode the series name) plus
-  `update-excuses` and `ftbfs`.
+  `update-excuse` and `ftbfs`.
 - `target` is the **Ubuntu source package** (`ubuntu/+source/<pkg>`).
 - Plain FTBFS needs no special subscriber (NBS / dropped-architecture would add
   `ubuntu-archive`).

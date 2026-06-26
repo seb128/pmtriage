@@ -43,25 +43,34 @@ class OrchestratorError(RuntimeError):
 
 def build_prompt(package: str) -> str:
     facts = os.path.relpath(config.facts_path(package), config.PROJECT_ROOT)
+    builds_yaml = f"reports/{package}/builds.yaml"
     report = os.path.relpath(config.report_path(package), config.PROJECT_ROOT)
     action = os.path.relpath(config.action_path(package), config.PROJECT_ROOT)
     return (
-        f"Triage the package '{package}' stuck in Ubuntu proposed-migration. "
-        f"Read its base facts at {facts} (and the deep facts in "
-        f"reports/{package}/builds.yaml if present, for missing-build/FTBFS cases) "
-        f"and classify the blockage against the cases in playbook/ (apply "
-        f"playbook/rules.md). "
-        f"Write a human-readable triage to {report} and a structured, replayable "
-        f"action to {action}. Stop at the human gate: do not perform any Launchpad "
-        f"write. Follow the standing instructions in AGENTS.md."
+        f"Triage '{package}' stuck in Ubuntu proposed-migration. "
+        f"All input files are relative to the current directory ({config.PROJECT_ROOT}). "
+        f"Read in this order: AGENTS.md, playbook/rules.md, {facts}, "
+        f"{builds_yaml} (if it exists — deep facts for missingbuild/FTBFS cases). "
+        f"Select the matching playbook case from playbook/ and apply it. "
+        f"For NBS/arch-restriction-nbs cases the LP dedupe bug list is already in "
+        f"builds.yaml under classification.lp-bugs — do NOT run lpcli yourself. "
+        f"Write the human-readable triage to {report} and the structured replayable "
+        f"action to {action}. "
+        f"Stop at the human gate: do not perform any Launchpad write."
     )
 
 
-def _build_cmd(backend: str, prompt: str) -> list[str]:
+def _build_cmd(backend: str, prompt: str, model: str = "") -> list[str]:
     if backend == "opencode":
-        return [OPENCODE_BIN, "run", "--format", "json", prompt]
-    # agy: non-interactive print mode; skip permission prompts so it can write files
-    return [AGY_BIN, "--print", "--dangerously-skip-permissions", prompt]
+        cmd = [OPENCODE_BIN, "run", "--format", "json"]
+        if model:
+            cmd += ["--model", model]
+        return cmd + [prompt]
+    # agy: non-interactive print mode; skip permission prompts so it can write files.
+    cmd = [AGY_BIN, "--dangerously-skip-permissions", "--print"]
+    if model:
+        cmd += ["--model", model]
+    return cmd + [prompt]
 
 
 def _parse_opencode_output(proc: subprocess.Popen[str], log: object) -> None:
@@ -105,17 +114,15 @@ def _parse_opencode_output(proc: subprocess.Popen[str], log: object) -> None:
 
 
 def _drain_agy_output(proc: subprocess.Popen[str], log: object) -> None:
-    """Drain agy stdout (plain text) and wait for the process."""
-    assert proc.stdout is not None
-    for _ in proc.stdout:
-        pass  # agy writes its progress/output to stdout; discard here
+    """Wait for the agy agent process to finish."""
     proc.wait()
-    log(f"agy finished (exit {proc.returncode})")  # type: ignore[operator]
-
+    status = "exit 0" if proc.returncode == 0 else f"exit {proc.returncode} (ERROR)"
+    log(f"agy finished ({status})")  # type: ignore[operator]
 
 def run_orchestrator(
     package: str,
     *,
+    model: str = "",
     cwd: str = config.PROJECT_ROOT,
     check: bool = True,
     status: Status | None = None,
@@ -123,13 +130,23 @@ def run_orchestrator(
     """Run the configured orchestrator to triage ``package``."""
     log = resolve(status)
     backend = _backend()
+    effective_model = model or config.MODEL
     prompt = build_prompt(package)
-    cmd = _build_cmd(backend, prompt)
-    log(f"dispatching to {backend}: {cmd[0]} (this may take a while)")
+    cmd = _build_cmd(backend, prompt, model=effective_model)
+    model_tag = f" [{effective_model}]" if effective_model else ""
+    log(f"dispatching to {backend}{model_tag}: {cmd[0]} (this may take a while)")
     try:
-        proc = subprocess.Popen(
-            cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=None
-        )
+        if backend == "opencode":
+            # opencode: capture stdout to parse JSON token events.
+            proc = subprocess.Popen(
+                cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=None
+            )
+        else:
+            # agy: non-interactive print mode — pass stdout through to terminal
+            # so the user sees progress; stderr already inherits.
+            proc = subprocess.Popen(
+                cmd, cwd=cwd, stdout=None, stderr=None
+            )
     except FileNotFoundError as exc:
         raise OrchestratorError(
             f"{backend} command not found: {cmd[0]!r}. Is {backend} installed?"
@@ -143,5 +160,63 @@ def run_orchestrator(
     if check and proc.returncode != 0:
         raise OrchestratorError(
             f"orchestrator failed for {package!r} (exit {proc.returncode})"
+        )
+    return subprocess.CompletedProcess(cmd, proc.returncode)
+
+
+def build_debug_build_prompt(package: str, model: str = "") -> str:
+    facts = os.path.relpath(config.facts_path(package), config.PROJECT_ROOT)
+    builds = f"reports/{package}/builds.yaml"
+    skill = "skills/debug-build/SKILL.md"
+    verdict = os.path.relpath(config.debug_build_path(package), config.PROJECT_ROOT)
+    model_line = f"patch-model: {model}\n" if model else ""
+    return (
+        f"Run the debug-build skill for '{package}' stuck in Ubuntu proposed-migration. "
+        f"All paths are relative to {config.PROJECT_ROOT}. "
+        f"Read {skill} for full instructions. "
+        f"Inputs: {facts}, {builds}. "
+        f"Write your structured verdict YAML (as documented in {skill}) to {verdict}. "
+        f"Include a 'patch-model' field set to {model!r} if you produce a patch. "
+        f"{model_line}"
+        f"Do NOT write report.md or action.yaml — only the debug_build.yaml verdict."
+    )
+
+
+def run_debug_build(
+    package: str,
+    *,
+    model: str = "",
+    cwd: str = config.PROJECT_ROOT,
+    check: bool = True,
+    status: Status | None = None,
+) -> subprocess.CompletedProcess[str]:
+    """Run the debug-build skill for ``package`` using the patch model."""
+    log = resolve(status)
+    backend = _backend()
+    effective_model = model or config.PATCH_MODEL
+    prompt = build_debug_build_prompt(package, model=effective_model)
+    cmd = _build_cmd(backend, prompt, model=effective_model)
+    model_tag = f" [{effective_model}]" if effective_model else ""
+    log(f"running debug-build skill{model_tag} for {package!r}")
+    try:
+        if backend == "opencode":
+            proc = subprocess.Popen(
+                cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=None
+            )
+        else:
+            proc = subprocess.Popen(cmd, cwd=cwd, stdout=None, stderr=None)
+    except FileNotFoundError as exc:
+        raise OrchestratorError(
+            f"{backend} command not found: {cmd[0]!r}. Is {backend} installed?"
+        ) from exc
+
+    if backend == "opencode":
+        _parse_opencode_output(proc, log)
+    else:
+        _drain_agy_output(proc, log)
+
+    if check and proc.returncode != 0:
+        raise OrchestratorError(
+            f"debug-build skill failed for {package!r} (exit {proc.returncode})"
         )
     return subprocess.CompletedProcess(cmd, proc.returncode)

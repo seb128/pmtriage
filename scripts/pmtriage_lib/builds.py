@@ -116,6 +116,20 @@ def get_builds(
     return records
 
 
+def _is_arch_restriction_dep(dep_str: str) -> bool:
+    """Return True iff every token in *dep_str* is an ``architecture-is-*`` virtual package.
+
+    The Launchpad ``dependencies`` field for a dep-wait build is a
+    space-separated list of unsatisfied build-dependencies.  A string like
+    ``"architecture-is-64-bit"`` or ``"architecture-is-little-endian"`` means
+    the maintainer deliberately restricted builds to certain CPU families; it is
+    **not** a missing library that will eventually land.
+    """
+    return bool(dep_str) and all(
+        tok.startswith("architecture-is-") for tok in dep_str.split()
+    )
+
+
 def classify_builds(
     records: list[BuildRecord],
     missing_arches: list[str] | None = None,
@@ -135,12 +149,14 @@ def classify_builds(
 
     Precedence (first match wins):
 
-    1. any **regressing** ``Failed to build`` -> ``ftbfs`` (report)
+    1. any **regressing** ``Failed to build``  -> ``ftbfs`` (report)
     2. only pre-existing ``Failed to build``   -> ``ftbfs-not-regression`` (mention)
     3. any ``Failed to upload``                -> ``failed-to-upload``
     4. any ``Chroot problem``                  -> ``chroot-problem`` (retry)
-    5. any ``Dependency wait``                 -> ``dependency-wait``
-    6. all built OK + arches still missing      -> ``nbs``
+    5a. ``Dependency wait`` on ``architecture-is-*`` only
+                                               -> ``arch-restriction-nbs`` (archive-admin removal)
+    5b. any other ``Dependency wait``          -> ``dependency-wait``
+    6. all built OK + arches still missing     -> ``nbs``
     7. any build still in progress             -> ``transient``
     8. any superseded build                    -> ``superseded``
     9. otherwise                               -> ``none``
@@ -183,6 +199,13 @@ def classify_builds(
         sub_verdict = "failed-to-upload"
     elif chroot:
         sub_verdict = "chroot-problem"
+    elif dep_wait and dep_wait_deps and all(
+        _is_arch_restriction_dep(d) for d in dep_wait_deps
+    ):
+        # All dep-wait dependencies are architecture-is-* virtual packages.
+        # The maintainer intentionally stopped building on these architectures;
+        # stale binaries remain in the archive and need archive-admin removal.
+        sub_verdict = "arch-restriction-nbs"
     elif dep_wait:
         sub_verdict = "dependency-wait"
     elif missing and built and not building:

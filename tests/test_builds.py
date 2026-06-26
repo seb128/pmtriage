@@ -233,6 +233,63 @@ def test_get_builds_unscoped_omits_distro_series():
     assert "distro_series" not in client._distro.main_archive.last_kwargs
 
 
+def test_arch_restriction_nbs_64bit():
+    """Dep-wait on architecture-is-64-bit only → arch-restriction-nbs."""
+    candidate = [
+        _rec("amd64", "Successfully built"),
+        _rec("arm64", "Successfully built"),
+        _rec("armhf", "Dependency wait", dependencies="architecture-is-64-bit"),
+    ]
+    release = [
+        _rec("amd64", "Successfully built"),
+        _rec("arm64", "Successfully built"),
+        _rec("armhf", "Successfully built"),
+    ]
+    c = builds.classify_builds(candidate, ["armhf"], release)
+    assert c["sub-verdict"] == "arch-restriction-nbs"
+    assert c["dependency-wait"] == ["armhf"]
+    assert c["dependency-wait-deps"] == ["architecture-is-64-bit"]
+    assert c["built"] == ["amd64", "arm64"]
+
+
+def test_arch_restriction_nbs_little_endian():
+    """Dep-wait on architecture-is-little-endian only → arch-restriction-nbs."""
+    candidate = [
+        _rec("amd64", "Successfully built"),
+        _rec("s390x", "Dependency wait", dependencies="architecture-is-little-endian"),
+    ]
+    c = builds.classify_builds(candidate, ["s390x"], [])
+    assert c["sub-verdict"] == "arch-restriction-nbs"
+    assert c["dependency-wait-deps"] == ["architecture-is-little-endian"]
+
+
+def test_arch_restriction_nbs_multiple_arch_packages():
+    """Dep-wait on multiple architecture-is-* packages → arch-restriction-nbs."""
+    candidate = [
+        _rec("amd64", "Successfully built"),
+        _rec("armhf", "Dependency wait", dependencies="architecture-is-64-bit architecture-is-little-endian"),
+    ]
+    c = builds.classify_builds(candidate, ["armhf"], [])
+    assert c["sub-verdict"] == "arch-restriction-nbs"
+
+
+def test_mixed_dep_wait_not_arch_restriction():
+    """Dep-wait on real missing dep (not arch-restriction) → regular dependency-wait."""
+    candidate = [
+        _rec("amd64", "Dependency wait", dependencies="libfoo-dev"),
+        _rec("armhf", "Dependency wait", dependencies="architecture-is-64-bit"),
+    ]
+    c = builds.classify_builds(candidate, ["amd64", "armhf"], [])
+    assert c["sub-verdict"] == "dependency-wait"
+
+
+def test_dep_wait_no_deps_not_arch_restriction():
+    """Dep-wait with no recorded deps string → regular dependency-wait (not arch-restriction)."""
+    candidate = [_rec("armhf", "Dependency wait")]
+    c = builds.classify_builds(candidate, ["armhf"], [])
+    assert c["sub-verdict"] == "dependency-wait"
+
+
 def test_records_to_yaml_drops_none_fields():
     rows = builds.records_to_yaml([BuildRecord(arch="amd64", state="Successfully built")])
     assert rows == [{"arch": "amd64", "state": "Successfully built"}]

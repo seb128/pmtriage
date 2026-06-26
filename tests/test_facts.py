@@ -67,21 +67,17 @@ def test_outputs_up_to_date(tmp_path):
     pkg_dir = reports / "widget"
     pkg_dir.mkdir(parents=True)
     playbook.mkdir()
-    excuses_file = tmp_path / "excuses.yaml"
+    facts_file = pkg_dir / "facts.yaml"
     rule = playbook / "rules.md"
 
-    kwargs = dict(
-        excuses_path=str(excuses_file),
-        reports_dir=str(reports),
-        playbook_dir=str(playbook),
-    )
+    kwargs = dict(reports_dir=str(reports), playbook_dir=str(playbook))
 
     # No outputs yet -> stale.
-    excuses_file.write_text("x")
+    facts_file.write_text("package: widget")
     rule.write_text("r")
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
-    # Outputs newer than inputs -> fresh.
+    # Outputs newer than facts + playbook -> fresh.
     (pkg_dir / "report.md").write_text("r")
     (pkg_dir / "action.yaml").write_text("op: skip")
     now = os.path.getmtime(pkg_dir / "action.yaml") + 10
@@ -89,15 +85,41 @@ def test_outputs_up_to_date(tmp_path):
     os.utime(pkg_dir / "action.yaml", (now, now))
     assert prep.outputs_up_to_date("widget", **kwargs) is True
 
-    # Touch an input newer than the outputs -> stale again.
+    # Touch facts.yaml newer than outputs -> stale.
     newer = now + 10
-    os.utime(excuses_file, (newer, newer))
+    os.utime(facts_file, (newer, newer))
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
     # A newer playbook file also invalidates.
-    os.utime(excuses_file, (now - 100, now - 100))
+    os.utime(facts_file, (now - 100, now - 100))
     os.utime(rule, (newer, newer))
     assert prep.outputs_up_to_date("widget", **kwargs) is False
+
+
+def test_facts_up_to_date(tmp_path):
+    from pmtriage_lib import prep
+
+    reports = tmp_path / "reports"
+    pkg_dir = reports / "widget"
+    pkg_dir.mkdir(parents=True)
+    excuses_file = tmp_path / "excuses.yaml"
+
+    kwargs = dict(excuses_path=str(excuses_file), reports_dir=str(reports))
+
+    # No facts.yaml yet -> stale.
+    excuses_file.write_text("x")
+    assert prep.facts_up_to_date("widget", **kwargs) is False
+
+    # facts.yaml newer than excuses -> fresh.
+    facts = pkg_dir / "facts.yaml"
+    facts.write_text("package: widget")
+    now = os.path.getmtime(excuses_file) + 10
+    os.utime(facts, (now, now))
+    assert prep.facts_up_to_date("widget", **kwargs) is True
+
+    # Touch excuses newer than facts -> stale.
+    os.utime(excuses_file, (now + 10, now + 10))
+    assert prep.facts_up_to_date("widget", **kwargs) is False
 
 
 def test_widget_core_fields(data):
@@ -329,7 +351,8 @@ def test_atp_alwaysfail_only():
     s = _atp_summary(raw)
     assert s["counts"].get("REGRESSION", 0) == 0
     assert s["counts"]["ALWAYSFAIL"] == 2
-    assert all(r["result"] == "ALWAYSFAIL" for r in s["regressions"])
+    # ALWAYSFAIL is pre-existing/non-blocking — not included in regressions list.
+    assert s["regressions"] == []
 
 
 def test_atp_genuine_regression():
@@ -363,8 +386,8 @@ def test_atp_mixed_libpsl_like():
     s = _atp_summary(raw)
     assert s["counts"]["REGRESSION"] == 1
     assert s["counts"]["ALWAYSFAIL"] == 2
-    regs = [r for r in s["regressions"] if r["result"] == "REGRESSION"]
-    assert regs[0]["trigger"] == "curl/8.18.0-1ubuntu2"
+    assert len(s["regressions"]) == 1
+    assert s["regressions"][0]["trigger"] == "curl/8.18.0-1ubuntu2"
 
 
 def test_atp_running_not_in_regression_counts():
@@ -376,8 +399,8 @@ def test_atp_running_not_in_regression_counts():
     s = _atp_summary(raw)
     assert s["counts"].get("REGRESSION", 0) == 0
     assert s["counts"]["RUNNING"] == 1
-    # RUNNING is not PASS, so it appears in regressions list (as a pending item)
-    assert s["regressions"][0]["result"] == "RUNNING"
+    # RUNNING is not a REGRESSION — not included in regressions list.
+    assert s["regressions"] == []
 
 
 def test_atp_no_log_url():
@@ -440,3 +463,32 @@ def test_component_mismatches_multiple_deps():
 def test_component_mismatches_empty():
     from pmtriage_lib.facts import _component_mismatches
     assert _component_mismatches(["Migration status: BLOCKED", "0 days old"]) == []
+
+
+# ---------------------------------------------------------------------------
+# is_reportable_ftbfs
+# ---------------------------------------------------------------------------
+
+def test_is_reportable_ftbfs_true(tmp_path):
+    from pmtriage_lib import prep
+    pkg_dir = tmp_path / "mypkg"
+    pkg_dir.mkdir()
+    (pkg_dir / "builds.yaml").write_text(
+        "classification:\n  reportable-ftbfs: true\n"
+    )
+    assert prep.is_reportable_ftbfs("mypkg", reports_dir=str(tmp_path)) is True
+
+
+def test_is_reportable_ftbfs_false(tmp_path):
+    from pmtriage_lib import prep
+    pkg_dir = tmp_path / "mypkg"
+    pkg_dir.mkdir()
+    (pkg_dir / "builds.yaml").write_text(
+        "classification:\n  reportable-ftbfs: false\n"
+    )
+    assert prep.is_reportable_ftbfs("mypkg", reports_dir=str(tmp_path)) is False
+
+
+def test_is_reportable_ftbfs_no_file(tmp_path):
+    from pmtriage_lib import prep
+    assert prep.is_reportable_ftbfs("ghost", reports_dir=str(tmp_path)) is False

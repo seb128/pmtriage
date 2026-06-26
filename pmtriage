@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """pmtriage — proposed-migration triage wrapper.
 
-Subcommands:
+Usage:
 
-  pmtriage package <name> --team <team>   triage a single package
-  pmtriage team <team>                    triage every package the team has in proposed
-  pmtriage execute <name>                 replay the recorded action.yaml for a package
+  pmtriage <name>          triage a package or team (auto-detected)
+  pmtriage execute <name>  replay the recorded action.yaml for a package
 
-``package``/``team`` do deterministic prep (fetch excuses if stale -> build
-facts.yaml) then invoke the opencode orchestrator, which classifies against the
-playbook and writes report.md + action.yaml, stopping at the human gate.
+If <name> matches a team in the package-team mapping, all of that team's
+packages currently in proposed are triaged.  Otherwise <name> is treated as a
+source package name.
+
+Deterministic prep fetches excuses if stale, builds facts.yaml, then invokes
+the opencode orchestrator which classifies against the playbook and writes
+report.md + action.yaml, stopping at the human gate.
 ``execute`` performs the recorded structured action.
 """
 
@@ -30,6 +33,15 @@ from pmtriage_lib import (  # noqa: E402
     prep,
 )
 from pmtriage_lib.status import Status  # noqa: E402
+
+
+def _notes_block(action: dict) -> str:
+    """Return a formatted notes block, or empty string if no notes."""
+    notes = action.get("notes") or []
+    if not notes:
+        return ""
+    lines = "\n".join(f"    - {n}" for n in notes)
+    return f"\n  notes:\n{lines}"
 
 
 def _action_summary(action: dict) -> str:
@@ -53,52 +65,140 @@ def _action_summary(action: dict) -> str:
             f"  subs:   {', '.join(action.get('subscribers') or []) or '(none)'}\n"
             + (f"  patch:  {debdiff}\n" if debdiff else "")
             + f"  body:\n{indented_body}"
+            + _notes_block(action)
         )
     if op == "retry-build":
         return (
             f"  op:     retry-build\n"
             f"  target: {action.get('target', '?')}\n"
             f"  arches: {', '.join(action.get('arches') or [])}"
+            + _notes_block(action)
         )
     reason = action.get("reason", "")
-    return f"  op: {op}" + (f"\n  reason: {reason}" if reason else "")
+    return (
+        f"  op: {op}"
+        + (f"\n  reason: {reason}" if reason else "")
+        + _notes_block(action)
+    )
+
+
+_GATE_OPS = {"file-bug", "retry-build"}
+
+
+def _gate_prompt(action: dict, package: str) -> bool:
+    """Pause for human review before an actionable op.
+
+    For ops that require a Launchpad write (file-bug, retry-build) the tool
+    shows the full proposal and waits for confirmation.  Returns True when the
+    user approves, False otherwise.  Skipped (returns False) when stdin is not
+    a TTY (e.g. piped or scripted use).
+    """
+    op = action.get("op", "")
+    if op not in _GATE_OPS:
+        return False
+    if not sys.stdin.isatty():
+        return False
+    try:
+        answer = input("\nApprove this action? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        answer = "n"
+    if answer in ("y", "yes"):
+        return True
+    print("→ Skipped.")
+    return False
+
+
+def _print_conclusion(package: str, *, orchestrator_ran: bool = False) -> None:
+    """Print the action summary, report path, and gate prompt to stdout."""
+    action_file = config.action_path(package)
+    report_file = config.report_path(package)
+    if not os.path.exists(action_file):
+        if orchestrator_ran:
+            print(f"\n{package}: WARNING — orchestrator produced no action.yaml", file=sys.stderr)
+        return
+    try:
+        action = actions.load_action(action_file)
+        print(f"\n{package}: triage complete")
+        print(_action_summary(action))
+        if os.path.exists(report_file):
+            print(f"report: {report_file}", file=sys.stderr)
+        if _gate_prompt(action, package):
+            _execute_approved(package, action)
+    except Exception as exc:
+        print(f"\n{package}: could not read action.yaml: {exc}", file=sys.stderr)
+        if os.path.exists(report_file):
+            print(f"report: {report_file}", file=sys.stderr)
+
+
+def _execute_approved(package: str, action: dict) -> None:
+    """Execute an approved write action immediately after gate confirmation."""
+    try:
+        actions.validate_action(action)
+    except actions.ActionError as exc:
+        print(f"→ Action invalid, cannot execute: {exc}", file=sys.stderr)
+        print(f"  Fix action.yaml then run: pmtriage execute {package}")
+        return
+    writer = actions.make_lp_writer()
+    try:
+        result = actions.execute_action(action, writer=writer)
+        print(f"→ {result.message}")
+    except actions.ActionError as exc:
+        print(f"→ Execution failed: {exc}", file=sys.stderr)
+        print(f"  You can retry with: pmtriage execute {package}")
 
 
 def _triage_one(
-    package: str, *, recheck_bugs: bool, force: bool, status: Status
+    package: str, *, recheck_bugs: bool, force: bool, status: Status,
+    model: str = "", patch_model: str = "",
 ) -> int:
-    if not force and prep.outputs_up_to_date(package):
-        status(f"{package!r}: report+action newer than inputs, skipping (use --force)")
-        print(
-            f"{package}: up to date (use --force to re-run)", file=sys.stderr
-        )
-        return 0
-    status(f"triaging {package!r}")
-    try:
-        facts_file = prep.write_facts(
-            package, recheck_bugs=recheck_bugs, status=status
-        )
-    except prep.PackageNotFound as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    print(f"facts: {facts_file}", file=sys.stderr)
-    orchestrator.run_orchestrator(package, status=status)
-    status(f"done: {package!r} (see reports/{package}/report.md)")
+    # Stage 1: write facts unless facts.yaml is newer than the excuses cache.
+    if force or not prep.facts_up_to_date(package):
+        status(f"triaging {package!r}")
+        try:
+            facts_file = prep.write_facts(
+                package, recheck_bugs=recheck_bugs, force=force, status=status
+            )
+        except prep.PackageNotFound as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(f"facts: {facts_file}", file=sys.stderr)
+    else:
+        status(f"{package!r}: facts up to date")
+
+    # Stage 2: pre-run debug-build skill when a reportable FTBFS is detected and
+    # no fresh verdict already exists.  Uses the patch model (may differ from the
+    # main orchestrator model) so patch generation can use a more capable model.
+    debug_build_file = config.debug_build_path(package)
+    if prep.is_reportable_ftbfs(package):
+        if force or not os.path.exists(debug_build_file):
+            effective_patch = patch_model or config.PATCH_MODEL
+            status(f"running debug-build skill for {package!r}"
+                   + (f" [{effective_patch}]" if effective_patch else ""))
+            try:
+                orchestrator.run_debug_build(package, model=effective_patch, status=status)
+            except orchestrator.OrchestratorError as exc:
+                print(f"WARNING: debug-build skill failed: {exc}", file=sys.stderr)
+        else:
+            status(f"{package!r}: debug_build.yaml up to date")
+
+    # Stage 3: run main orchestrator unless report+action are newer than inputs.
+    orchestrator_ran = False
+    if force or not prep.outputs_up_to_date(package):
+        orchestrator.run_orchestrator(package, model=model, status=status)
+        orchestrator_ran = True
+        status(f"done: {package!r} (see reports/{package}/report.md)")
+    else:
+        print(f"{package}: up to date (use --force to re-run)", file=sys.stderr)
+
+    _print_conclusion(package, orchestrator_ran=orchestrator_ran)
     return 0
 
 
-def cmd_package(args: argparse.Namespace) -> int:
+def cmd_triage(args: argparse.Namespace) -> int:
     status = Status(enabled=args.verbose)
-    fetch.ensure_fresh_full(
-        max_age_hours=args.max_age_hours, force=args.refresh, status=status
-    )
-    return _triage_one(
-        args.name, recheck_bugs=args.recheck_bugs, force=args.force, status=status
-    )
-
-
-def cmd_team(args: argparse.Namespace) -> int:
-    status = Status(enabled=args.verbose)
+    model = getattr(args, "model", "") or ""
+    patch_model = getattr(args, "patch_model", "") or ""
+    # Team mapping is always fetched: needed for auto-detection.
     fetch.ensure_fresh_team_mapping(
         max_age_hours=args.max_age_hours, force=args.refresh, status=status
     )
@@ -106,13 +206,17 @@ def cmd_team(args: argparse.Namespace) -> int:
         max_age_hours=args.max_age_hours, force=args.refresh, status=status
     )
     mapping = excuses.load_team_mapping(config.TEAM_MAPPING_PATH)
+
     try:
         team_packages = excuses.packages_for_team(mapping, args.name)
-    except KeyError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
+    except KeyError:
+        # Not a team name — treat as a source package.
+        return _triage_one(
+            args.name, recheck_bugs=args.recheck_bugs, force=args.force,
+            status=status, model=model, patch_model=patch_model,
+        )
 
-    # Only triage packages that are actually in proposed.
+    # Team mode: only triage packages that are actually in proposed.
     full_data = excuses.load_full_excuses(config.FULL_EXCUSES_PATH)
     packages = [
         pkg for pkg in team_packages
@@ -132,6 +236,8 @@ def cmd_team(args: argparse.Namespace) -> int:
             recheck_bugs=args.recheck_bugs,
             force=args.force,
             status=status,
+            model=model,
+            patch_model=patch_model,
         )
     return rc
 
@@ -185,64 +291,81 @@ def cmd_execute(args: argparse.Namespace) -> int:
     return 0
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="pmtriage", description=__doc__)
-    sub = parser.add_subparsers(dest="command", required=True)
-
-    def add_prep_flags(p: argparse.ArgumentParser) -> None:
-        p.add_argument(
-            "-v",
-            "--verbose",
-            action="store_true",
-            help="print progress (fetch, prep, devel-series, opencode dispatch) to stderr",
-        )
-        p.add_argument(
-            "--recheck-bugs",
-            action="store_true",
-            help="gather linked-bug evidence so the agent re-verifies coverage",
-        )
-        p.add_argument(
-            "--refresh",
-            action="store_true",
-            help="force re-download of the excuses cache",
-        )
-        p.add_argument(
-            "-f",
-            "--force",
-            action="store_true",
-            help="re-run analysis even if report+action are newer than the inputs",
-        )
-        p.add_argument("--max-age-hours", type=float, default=6.0)
-
-    p_pkg = sub.add_parser("package", help="triage a single package")
-    p_pkg.add_argument("name", help="source package name")
-    add_prep_flags(p_pkg)
-    p_pkg.set_defaults(func=cmd_package)
-
-    p_team = sub.add_parser("team", help="triage every package a team has in proposed")
-    p_team.add_argument("name", help="team name")
-    add_prep_flags(p_team)
-    p_team.set_defaults(func=cmd_team)
-
-    p_exec = sub.add_parser("execute", help="replay a recorded action.yaml")
-    p_exec.add_argument("name", help="source package name")
-    p_exec.add_argument(
+def _add_prep_flags(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
         "-v", "--verbose", action="store_true",
         help="print progress to stderr",
     )
-    p_exec.add_argument(
+    p.add_argument(
+        "--recheck-bugs", action="store_true",
+        help="gather linked-bug evidence so the agent re-verifies coverage",
+    )
+    p.add_argument(
+        "--refresh", action="store_true",
+        help="force re-download of the excuses cache",
+    )
+    p.add_argument(
+        "-f", "--force", action="store_true",
+        help="re-run analysis even if report+action are newer than the inputs",
+    )
+    p.add_argument("--max-age-hours", type=float, default=6.0)
+    p.add_argument(
+        "--model", default="",
+        help="AI model for the main orchestrator (overrides PMTRIAGE_MODEL)",
+    )
+    p.add_argument(
+        "--patch-model", default="",
+        help="AI model for the debug-build/patch skill (overrides PMTRIAGE_PATCH_MODEL; "
+             "defaults to --model when unset)",
+    )
+
+
+def _build_triage_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="pmtriage",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    p.add_argument("name", help="source package name or team name (auto-detected)")
+    _add_prep_flags(p)
+    return p
+
+
+def _build_execute_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="pmtriage execute",
+        description="Replay a recorded action.yaml for a package.",
+    )
+    p.add_argument("name", help="source package name")
+    p.add_argument("-v", "--verbose", action="store_true", help="print progress to stderr")
+    p.add_argument(
         "-y", "--yes", action="store_true",
         help="skip the confirmation prompt (non-interactive / scripted use)",
     )
-    p_exec.set_defaults(func=cmd_execute)
-
-    return parser
+    return p
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser()
+    if argv is None:
+        argv = sys.argv[1:]
+
+    if not argv:
+        _build_triage_parser().print_help()
+        return 1
+
+    if argv[0] == "execute":
+        parser = _build_execute_parser()
+        args = parser.parse_args(argv[1:])
+        args.verbose = getattr(args, "verbose", False)
+        return cmd_execute(args)
+
+    parser = _build_triage_parser()
     args = parser.parse_args(argv)
-    return args.func(args)
+    try:
+        return cmd_triage(args)
+    except KeyboardInterrupt:
+        print("\nInterrupted.", file=sys.stderr)
+        return 130
 
 
 if __name__ == "__main__":

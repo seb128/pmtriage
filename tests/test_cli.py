@@ -40,9 +40,13 @@ def stub_prep(cli, monkeypatch):
         return f"/tmp/{package}/facts.yaml"
 
     monkeypatch.setattr(cli.prep, "write_facts", fake_write_facts)
+    monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: False)
     monkeypatch.setattr(cli.prep, "outputs_up_to_date", lambda *a, **k: False)
     monkeypatch.setattr(cli.fetch, "ensure_fresh_full", lambda **k: "/tmp/excuses_full.yaml")
     monkeypatch.setattr(cli.fetch, "ensure_fresh_team_mapping", lambda **k: "/tmp/team_mapping.json")
+    # Default: empty mapping so any name is treated as a package, not a team.
+    monkeypatch.setattr(cli.excuses, "load_team_mapping", lambda path: {})
+    monkeypatch.setattr(cli.excuses, "packages_for_team", lambda mapping, name: (_ for _ in ()).throw(KeyError(name)))
 
     runs = []
     monkeypatch.setattr(
@@ -54,15 +58,16 @@ def stub_prep(cli, monkeypatch):
 
 
 def test_package_dispatch(cli, stub_prep):
-    rc = cli.main(["package", "widget"])
+    rc = cli.main(["widget"])
     assert rc == 0
     assert stub_prep["facts"] == [{"package": "widget", "recheck_bugs": False}]
     assert stub_prep["runs"] == ["widget"]
 
 
 def test_package_skips_when_up_to_date(cli, stub_prep, monkeypatch, capsys):
+    monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: True)
     monkeypatch.setattr(cli.prep, "outputs_up_to_date", lambda *a, **k: True)
-    rc = cli.main(["package", "widget"])
+    rc = cli.main(["widget"])
     assert rc == 0
     assert stub_prep["facts"] == []
     assert stub_prep["runs"] == []
@@ -70,14 +75,24 @@ def test_package_skips_when_up_to_date(cli, stub_prep, monkeypatch, capsys):
 
 
 def test_force_reruns_even_when_up_to_date(cli, stub_prep, monkeypatch):
+    monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: True)
     monkeypatch.setattr(cli.prep, "outputs_up_to_date", lambda *a, **k: True)
-    rc = cli.main(["package", "widget", "--force"])
+    rc = cli.main(["widget", "--force"])
     assert rc == 0
     assert stub_prep["runs"] == ["widget"]
 
 
+def test_facts_up_to_date_skips_facts_but_runs_orchestrator(cli, stub_prep, monkeypatch):
+    """When facts are fresh but outputs are stale, skip write_facts but run orchestrator."""
+    monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: True)
+    rc = cli.main(["widget"])
+    assert rc == 0
+    assert stub_prep["facts"] == []   # write_facts skipped
+    assert stub_prep["runs"] == ["widget"]  # orchestrator still ran
+
+
 def test_package_recheck_flag_propagates(cli, stub_prep):
-    cli.main(["package", "widget", "--recheck-bugs"])
+    cli.main(["widget", "--recheck-bugs"])
     assert stub_prep["facts"][0]["recheck_bugs"] is True
 
 
@@ -90,7 +105,7 @@ def test_team_dispatch_iterates_packages(cli, stub_prep, monkeypatch):
     monkeypatch.setattr(
         cli.excuses, "find_package_in_full", lambda data, pkg: {"source": pkg}
     )
-    rc = cli.main(["team", "test-team"])
+    rc = cli.main(["test-team"])
     assert rc == 0
     assert [c["package"] for c in stub_prep["facts"]] == ["a", "b", "c"]
     assert stub_prep["runs"] == ["a", "b", "c"]
@@ -121,12 +136,12 @@ def test_execute_missing_action_errors(cli, tmp_path, monkeypatch, capsys):
 
 
 def test_verbose_emits_progress(cli, stub_prep, capsys):
-    cli.main(["package", "widget", "-v"])
+    cli.main(["widget", "-v"])
     err = capsys.readouterr().err
     assert "[pmtriage" in err
 
 
 def test_quiet_by_default_no_progress_tags(cli, stub_prep, capsys):
-    cli.main(["package", "widget"])
+    cli.main(["widget"])
     err = capsys.readouterr().err
     assert "[pmtriage" not in err

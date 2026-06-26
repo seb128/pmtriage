@@ -112,21 +112,19 @@ Anything else → `unknown` with an explanation.
 
 ## Sub-skill: debug-build
 
-`skills/debug-build/SKILL.md` is a self-contained investigation skill. Invoke
-it as a sub-agent (clean context window) when the FTBFS `diagnosis.label` is
-`unknown` or low-confidence. Pass it the inputs described in the skill's
-frontmatter and incorporate its structured verdict into `action.yaml`:
+The debug-build skill runs as a **separate pre-step** (before the main orchestrator)
+whenever the prep stage detects a reportable FTBFS. It writes its verdict to
+`reports/<pkg>/debug_build.yaml`.
 
-| Skill verdict        | Orchestrator action                                                              |
-|----------------------|----------------------------------------------------------------------------------|
-| `existing-ubuntu-bug`| `op: skip` — linked bug id                                                      |
-| `fix-in-debian`      | `op: file-bug` — body includes merge/sync suggestion                            |
-| `fix-upstream`       | `op: file-bug` — body includes cherry-pick info **and full upstream commit URL** |
-| `patch-proposed`     | `op: file-bug` — body includes root-cause and patch description; `debdiff-path` and `new-version` are **top-level fields** of the action (not nested) |
-| `unable-to-patch`    | `op: file-bug` — body includes root-cause diagnosis only                        |
+**If `reports/<pkg>/debug_build.yaml` exists, read it instead of invoking the
+sub-skill yourself.** Incorporate its verdict into `action.yaml` as described below.
+Do NOT spawn `skills/debug-build/SKILL.md` if the verdict file is already present.
 
-**`patch-proposed` action.yaml structure** — `debdiff-path` and `new-version` must be
-**top-level** fields alongside `op`, `target`, `title`, etc.:
+If the file is absent and the FTBFS is reportable, invoke the skill as a sub-agent
+(clean context window) per `skills/debug-build/SKILL.md`.
+
+When incorporating a `patch-proposed` verdict, copy `patch-model` and `debdiff-path`
+and `new-version` as **top-level fields** of `action.yaml` (not nested):
 
 ```yaml
 op: file-bug
@@ -137,9 +135,16 @@ body: |
 tags: [<series>, update-excuse, ftbfs]
 debdiff-path: /absolute/path/to/<pkg>_<new-version>.debdiff
 new-version: <e.g. 0.11.2-2ubuntu1>
+patch-model: <value from debug_build.yaml, e.g. claude-opus-4.8>
 ```
 
-Do **not** nest them under a `patch:` sub-key — the executor reads them from the top level.
+| Skill verdict        | Orchestrator action                                                              |
+|----------------------|----------------------------------------------------------------------------------|
+| `existing-ubuntu-bug`| `op: skip` — linked bug id                                                      |
+| `fix-in-debian`      | `op: file-bug` — body includes merge/sync suggestion                            |
+| `fix-upstream`       | `op: file-bug` — body includes cherry-pick info **and full upstream commit URL** |
+| `patch-proposed`     | `op: file-bug` — body includes root-cause and patch description; copy `debdiff-path`, `new-version`, `patch-model` as top-level fields |
+| `unable-to-patch`    | `op: file-bug` — body includes root-cause diagnosis only                        |
 
 When referencing an upstream commit or PR, always use the full URL
 (e.g. `https://github.com/containers/bubblewrap/commit/ea185f6f…`), not

@@ -269,7 +269,8 @@ file — it will be attached to the LP bug as a patch attachment by the executor
 
 ## Output
 
-Return a **structured verdict** to the calling orchestrator. One of:
+Write your structured verdict to **`reports/<pkg>/debug_build.yaml`** (the path
+is provided in the invocation prompt). One of:
 
 ```yaml
 verdict: existing-ubuntu-bug
@@ -295,6 +296,7 @@ action: "Cherry-pick <commit> into the Ubuntu packaging"
 verdict: patch-proposed
 debdiff-path: <absolute path to .debdiff file produced by Step 5e>
 new-version: <e.g. 0.11.2-2ubuntu1>
+patch-model: <your model name, e.g. claude-opus-4.8>
 tested: false   # or true if a local build was run
 confidence: <low|medium|high>
 notes: "<anything the reviewer should know>"

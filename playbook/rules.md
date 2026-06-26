@@ -18,9 +18,35 @@ These rules apply to **every** case. Read them before classifying any package.
 - A bug **linked on the excuse** (see `linked-bugs` in `facts.yaml`) usually means the
   package is already being worked on — but see *Outdated linked bugs* below.
 
-## Tagging
+## Multi-reason packages
+
+A package often has **more than one** entry in `reasons` (e.g. `depends` *and*
+`autopkgtest`). Each blocking reason must be resolved independently before the
+package can migrate.
+
+**A `skip` or `nothing-to-do` verdict for one sub-reason does NOT cover the
+others.** When multiple reasons are present:
+
+1. Work through each blocking reason in turn (MIR/component-mismatch, autopkgtest
+   regressions, missing builds, …).
+2. Produce the **most actionable combined result**:
+   - If any reason requires a `file-bug`, that is the primary `op`.
+   - Include a `notes` field (or explain in the body/report) describing how each
+     other reason was resolved (e.g. "MIR already covered by bug 2130005 — no
+     action needed for the component-mismatch part").
+   - If every reason resolves to `skip` or `nothing-to-do`, then the combined
+     verdict is the most conservative of those.
+3. Never produce `op: skip` when another unaddressed blocking reason remains.
+
+## Tagging existing bugs
+- When an existing Launchpad bug covers a blocking reason (MIR, FTBFS, …), ensure
+  it carries the `update-excuse` tag. If it does not, note in `report.md`:
+  "Bug <id> should be tagged `update-excuse` (tag `<devel-series>` too if missing)."
+  This is a lightweight reminder for the human reviewer — no separate action op needed.
+
+## Tagging new bugs existing bugs
 - Tag reports with the **development series name** (from `facts.yaml` `devel-series`, queried
-  live from Launchpad — never hardcode it) **plus** `update-excuses`.
+  live from Launchpad — never hardcode it) **plus** `update-excuse`.
 - Case-specific extra tags are listed in each case doc (e.g. `ftbfs`).
 
 ## Outdated linked bugs
@@ -58,6 +84,11 @@ These rules apply to **every** case. Read them before classifying any package.
     propose-only, validated and recorded; requires `target`, `arches`, `reason`.
 - Never perform a Launchpad write directly; the deterministic executor performs approved
   writes via `launchpadlib`.
+- **Always include a `notes:` list** in `action.yaml` for any lightweight follow-up tasks
+  that the human reviewer should carry out, even when `op` is `skip` or `nothing-to-do`.
+  Examples: tagging an existing bug with `update-excuse`, requesting a package rebuild,
+  monitoring a retry in progress. Each note is a single short sentence. Omit the field only
+  when there is genuinely nothing else for the human to do.
 
 ## When unsure
 - If the package does not clearly match a documented case, classify as **unknown** and

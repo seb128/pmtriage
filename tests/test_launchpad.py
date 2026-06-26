@@ -217,6 +217,46 @@ def test_file_bug_no_debdiff_no_attachment():
     assert lp.last_bug._attachments == []
 
 
+def test_file_bug_patch_model_in_comment(tmp_path):
+    """patch-model from action.yaml appears in the attachment comment."""
+    lp = _lp_for_write()
+    debdiff = tmp_path / "pkg_1.0-1ubuntu1.debdiff"
+    debdiff.write_bytes(b"+fix\n")
+    action = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/pkg",
+        "title": "pkg FTBFS",
+        "body": "body",
+        "tags": [],
+        "subscribers": [],
+        "debdiff-path": str(debdiff),
+        "new-version": "1.0-1ubuntu1",
+        "patch-model": "claude-opus-4.8",
+    }
+    file_bug(action, client=lp)
+    comment = lp.last_bug._attachments[0]["comment"]
+    assert "claude-opus-4.8" in comment
+
+
+def test_file_bug_no_patch_model_falls_back_to_copilot(tmp_path):
+    """When patch-model is absent the comment falls back to 'GitHub Copilot'."""
+    lp = _lp_for_write()
+    debdiff = tmp_path / "pkg_1.0-1ubuntu1.debdiff"
+    debdiff.write_bytes(b"+fix\n")
+    action = {
+        "op": "file-bug",
+        "target": "ubuntu/+source/pkg",
+        "title": "pkg FTBFS",
+        "body": "body",
+        "tags": [],
+        "subscribers": [],
+        "debdiff-path": str(debdiff),
+    }
+    file_bug(action, client=lp)
+    comment = lp.last_bug._attachments[0]["comment"]
+    assert "GitHub Copilot" in comment
+
+
 def test_file_bug_debdiff_nested_under_patch_key(tmp_path):
     """debdiff-path nested under 'patch:' sub-key is handled gracefully."""
     lp = _lp_for_write()

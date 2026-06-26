@@ -96,3 +96,50 @@ def test_write_builds_no_build_log_is_not_reportable(tmp_path):
     classification = yaml.safe_load(open(out))["classification"]
     assert classification["reportable-ftbfs"] is True
     assert "blocked-build-deps" not in classification
+
+
+# ── _rmadison_removal_pockets ────────────────────────────────────────────────
+
+def test_removal_pockets_release_only():
+    raw = (
+        " pkg | 1.0-1 | stonking/universe          | source, amd64, armhf\n"
+        " pkg | 2.0-1 | stonking-proposed/universe  | source, amd64\n"
+    )
+    result = prep._rmadison_removal_pockets(raw, ["armhf"], "stonking")
+    assert result == ["stonking"]
+
+
+def test_removal_pockets_both():
+    raw = (
+        " pkg | 1.0-1 | stonking/universe          | source, amd64, armhf\n"
+        " pkg | 2.0-1 | stonking-proposed/universe  | source, amd64, armhf\n"
+    )
+    result = prep._rmadison_removal_pockets(raw, ["armhf"], "stonking")
+    assert result == ["stonking", "stonking-proposed"]
+
+
+def test_removal_pockets_none():
+    raw = (
+        " pkg | 1.0-1 | stonking/universe          | source, amd64\n"
+        " pkg | 2.0-1 | stonking-proposed/universe  | source, amd64\n"
+    )
+    result = prep._rmadison_removal_pockets(raw, ["armhf"], "stonking")
+    assert result == []
+
+
+def test_removal_pockets_ignores_other_series():
+    raw = (
+        " pkg | 1.0-1 | noble/universe  | source, amd64, armhf\n"
+        " pkg | 2.0-1 | stonking/universe | source, amd64\n"
+    )
+    result = prep._rmadison_removal_pockets(raw, ["armhf"], "stonking")
+    assert result == []
+
+
+def test_removal_pockets_multiple_excluded_arches():
+    raw = (
+        " pkg | 1.0-1 | stonking/universe | source, amd64, armhf, i386\n"
+        " pkg | 2.0-1 | stonking-proposed/universe | source, amd64, i386\n"
+    )
+    result = prep._rmadison_removal_pockets(raw, ["armhf", "i386"], "stonking")
+    assert result == ["stonking", "stonking-proposed"]

@@ -55,7 +55,7 @@ operation as cases are added and refined.
     a signature, facts-to-gather, decision logic, and action template, so that I can
     understand and extend the knowledge easily.
 11. As a packaging-team member, I want cross-cutting rules captured once (check Launchpad
-    for existing reports before filing; tag with the devel series + `update-excuses`), so
+    for existing reports before filing; tag with the devel series + `update-excuse`), so
     that every case applies them uniformly.
 12. As a packaging-team member, I want the devel series name queried from Launchpad rather
     than hardcoded, so that the system keeps working across release cycles without edits.
@@ -92,7 +92,7 @@ operation as cases are added and refined.
     filed); look-alikes (still-building, chroot flake, NBS, failed-to-upload, superseded,
     dependency-wait) are routed apart, not misfiled as FTBFS.**
 23. As a packaging-team member, for a genuine FTBFS, I want a bug proposed and tagged
-    `<series> update-excuses ftbfs`, so that the failure is tracked correctly.
+    `<series> update-excuse ftbfs`, so that the failure is tracked correctly.
 24. As a packaging-team member, for a dropped-architecture case, I want the
     release→proposed debdiff inspected to see whether the architecture was disabled on
     purpose, so that I understand the cause before acting.
@@ -130,6 +130,12 @@ operation as cases are added and refined.
     rebuilt) and then propose a gated `op: retry-build` (Launchpad give-back), so that the
     package re-enters the queue automatically once unblocked — still propose-only, with a
     human approving the give-back. *(Backlog.)*
+37. As a packaging-team member, I want the proposed action to include lightweight follow-up
+    notes (tag an existing bug, request a package rebuild) even for `skip`/`nothing-to-do`
+    cases, so that I see everything actionable in the terminal without reading the full report.
+38. As a packaging-team member, for actionable ops (`file-bug`, `retry-build`), I want an
+    interactive gate that shows me the full proposal and asks for approval before recording
+    it, so that I stay in control and can cancel without side effects.
 
 ## Implementation Decisions
 
@@ -178,7 +184,7 @@ operation as cases are added and refined.
 - **Playbook:** one markdown file per case (flat to start), each with **Signature**
   (with light frontmatter id + keywords for shortlisting), **Facts to gather**,
   **Decision logic**, and **Action template**; plus a shared **`rules.md`** for
-  cross-cutting rules (check LP before filing; tag `<series> update-excuses`). Playbook
+  cross-cutting rules (check LP before filing; tag `<series> update-excuse`). Playbook
   cases are *decision docs the orchestrator reads*, not skills; reusable capabilities
   (the deterministic scripts, `lpcli` for the agent's own LP queries, debdiff, log fetch)
   are what they invoke. A case may be promoted to its own subdirectory only when it
@@ -281,7 +287,7 @@ transient LXD infrastructure fluke → `op: nothing-to-do` with retry hint. Did 
 
 **Phase 4 (NBS):** playbook/nbs.md — NBS (not built from source) case. Signature: `builds.yaml`
 `classification.sub-verdict == nbs`. Action: `op: file-bug` with `subscribers: [ubuntu-archive]`
-and tags `<devel-series> update-excuses nbs`. `make all`: ruff + **89 tests** green.
+and tags `<devel-series> update-excuse nbs`. `make all`: ruff + **89 tests** green.
 
 **Phase 5 (retry-build + autopkgtest history):** `op: retry-build` for no-build-logs
 FTBFS; autopkgtest history URL captured in `regressions[].history`. Validated on pcsc-lite.
