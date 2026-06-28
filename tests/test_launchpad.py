@@ -310,13 +310,13 @@ def test_file_bug_attachment_failure_still_returns_url(tmp_path, capsys):
         "subscribers": [],
         "debdiff-path": str(debdiff),
     }
-    url = file_bug(action, client=lp)
-    # Bug URL still returned despite attachment failure
-    assert "bug/9999" in url
-    # Warning printed to stderr
-    err = capsys.readouterr().err
-    assert "could not attach debdiff" in err
-    assert "LP is on fire" in err
+    import pytest
+    from pmtriage_lib.launchpad import AttachmentPending
+    with pytest.raises(AttachmentPending) as excinfo:
+        file_bug(action, client=lp)
+    
+    # Bug URL is attached to the exception
+    assert "bug/9999" in excinfo.value.bug_url
 
 
 def test_load_lp_target_prepends_base():

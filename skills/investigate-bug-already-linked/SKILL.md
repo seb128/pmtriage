@@ -1,5 +1,6 @@
 ---
-id: bug-already-linked
+name: investigate-bug-already-linked
+description: Triage playbook for bug-already-linked
 signature: [linked-bugs, update-excuse, already-being-worked-on]
 verdict: skip
 ---

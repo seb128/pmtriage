@@ -1,5 +1,6 @@
 ---
-id: mir
+name: report-mir
+description: Triage playbook for mir
 signature: [mir, main-depends-universe, component-mismatch, universe-dependency, cannot-depend]
 verdict: file-bug
 ---

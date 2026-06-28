@@ -1,5 +1,6 @@
 ---
-id: unsatisfiable-dep
+name: investigate-unsatisfiable-dep
+description: Triage playbook for unsatisfiable-dep
 signature: [depends, unsatisfiable, uninstallable, broken-dep]
 verdict: nothing-to-do
 ---

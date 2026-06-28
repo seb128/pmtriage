@@ -117,13 +117,14 @@ def _print_conclusion(package: str, *, orchestrator_ran: bool = False) -> None:
             print(f"\n{package}: WARNING — orchestrator produced no action.yaml", file=sys.stderr)
         return
     try:
-        action = actions.load_action(action_file)
+        action_list = actions.load_actions(action_file)
         print(f"\n{package}: triage complete")
-        print(_action_summary(action))
         if os.path.exists(report_file):
             print(f"report: {report_file}", file=sys.stderr)
-        if _gate_prompt(action, package):
-            _execute_approved(package, action)
+        for action in action_list:
+            print(_action_summary(action))
+            if _gate_prompt(action, package):
+                _execute_approved(package, action)
     except Exception as exc:
         print(f"\n{package}: could not read action.yaml: {exc}", file=sys.stderr)
         if os.path.exists(report_file):
@@ -184,7 +185,11 @@ def _triage_one(
     # Stage 3: run main orchestrator unless report+action are newer than inputs.
     orchestrator_ran = False
     if force or not prep.outputs_up_to_date(package):
-        orchestrator.run_orchestrator(package, model=model, status=status)
+        try:
+            orchestrator.run_orchestrator(package, model=model, status=status)
+        except orchestrator.OrchestratorError as exc:
+            print(f"\n{package}: {exc}", file=sys.stderr)
+            return 1
         orchestrator_ran = True
         status(f"done: {package!r} (see reports/{package}/report.md)")
     else:
@@ -209,7 +214,11 @@ def cmd_triage(args: argparse.Namespace) -> int:
 
     try:
         team_packages = excuses.packages_for_team(mapping, args.name)
+        is_team = True
     except KeyError:
+        is_team = False
+
+    if not is_team:
         # Not a team name — treat as a source package.
         return _triage_one(
             args.name, recheck_bugs=args.recheck_bugs, force=args.force,
@@ -250,45 +259,51 @@ def cmd_execute(args: argparse.Namespace) -> int:
         return 1
     status(f"replaying recorded action {action_file}")
     try:
-        action = actions.load_action(action_file)
-        actions.validate_action(action)
+        action_list = actions.load_actions(action_file)
+        for action in action_list:
+            actions.validate_action(action)
     except actions.ActionError as exc:
         print(str(exc), file=sys.stderr)
         return 1
 
-    op = action.get("op", "?")
-    print(f"\nRecorded action for {args.name!r}:")
-    print(_action_summary(action))
+    rc = 0
+    print(f"\nRecorded actions for {args.name!r}:")
+    for action in action_list:
+        print(_action_summary(action))
+        op = action.get("op", "?")
 
-    # No-op verdicts need no gate and no writer.
-    if op in actions.NOOP_OPS:
+        # No-op verdicts need no gate and no writer.
+        if op in actions.NOOP_OPS:
+            try:
+                result = actions.execute_action(action)
+            except actions.ActionError as exc:
+                print(str(exc), file=sys.stderr)
+                rc = 1
+                continue
+            print(f"\n{args.name}: {result.message} (no write needed)")
+            continue
+
+        # Write ops: human gate then authenticated execute.
+        if not args.yes:
+            try:
+                answer = input("\nProceed? [y/N] ").strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                print("\nAborted.")
+                return 1
+            if answer not in {"y", "yes"}:
+                print("Aborted.")
+                rc = 1
+                continue
+
+        writer = actions.make_lp_writer()
         try:
-            result = actions.execute_action(action)
+            result = actions.execute_action(action, writer=writer)
         except actions.ActionError as exc:
             print(str(exc), file=sys.stderr)
-            return 1
-        print(f"\n{args.name}: {result.message} (no write needed)")
-        return 0
-
-    # Write ops: human gate then authenticated execute.
-    if not args.yes:
-        try:
-            answer = input("\nProceed? [y/N] ").strip().lower()
-        except (EOFError, KeyboardInterrupt):
-            print("\nAborted.")
-            return 1
-        if answer not in {"y", "yes"}:
-            print("Aborted.")
-            return 1
-
-    writer = actions.make_lp_writer()
-    try:
-        result = actions.execute_action(action, writer=writer)
-    except actions.ActionError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-    print(f"\n{args.name}: {result.message}")
-    return 0
+            rc = 1
+            continue
+        print(f"\n{args.name}: {result.message}")
+    return rc
 
 
 def _add_prep_flags(p: argparse.ArgumentParser) -> None:

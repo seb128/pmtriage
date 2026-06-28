@@ -1,5 +1,6 @@
 ---
-id: autopkgtest
+name: investigate-autopkgtest
+description: Triage playbook for autopkgtest
 signature: reasons contains "autopkgtest"
 ---
 
@@ -115,7 +116,7 @@ Then:
 
 ```yaml
 op: file-bug
-target: <package> (Ubuntu)
+target: ubuntu/+source/<package>
 title: "<package>: autopkgtest regression in <testpkg> on <arch>"
 body: |
   <package> <candidate-version> is stuck in Ubuntu <devel-series>

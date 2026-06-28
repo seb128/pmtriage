@@ -2,10 +2,10 @@
 name: debug-build
 description: >
   Given a failing Ubuntu source package build (FTBFS), diagnose the root cause,
-  search Ubuntu/Debian/upstream for existing reports and pending fixes, and — if
-  no fix exists — attempt to produce a patch. Invoke this for every reportable
-  FTBFS — not just unknown diagnoses — so the bug body is always enriched with
-  upstream/Debian references and any available fix.
+  search Ubuntu/Debian/upstream for existing reports and pending fixes.
+  Invoke this for every reportable FTBFS — not just unknown diagnoses — so the
+  bug body is always enriched with upstream/Debian references and any available fix.
+  Note: Patch generation through the LLM is currently DISABLED.
 ---
 
 # Skill: debug-build
@@ -19,9 +19,7 @@ always run the full investigation pipeline:
    result or classify from scratch when `unknown`).
 2. **Investigate** — check Ubuntu LP, Debian BTS, and the upstream project for
    an existing bug report and/or a committed/pending fix.
-3. **Attempt fix** — if no fix exists upstream, try to produce a minimal patch
-   (best-effort; declare `unable-to-patch` cleanly when the failure is too
-   complex).
+3. **Attempt fix** — [DISABLED] Patch generation is currently disabled. Do not attempt to build the package or generate a debdiff.
 
 Steps 2 and 3 run for **every** reportable FTBFS regardless of whether the
 matcher already identified the failure type. Even a well-diagnosed
@@ -190,6 +188,16 @@ directly (e.g. `https://github.com/owner/repo/commit/abc123fullhash`).
 
 ---
 
+### Step 5 — Attempt a patch (DISABLED)
+
+**NOTE: Do NOT attempt to build the package locally or produce a patch.** 
+This codepath is disabled because building packages takes too long and requires a sandboxed container.
+
+If Steps 2–4 found **no existing report and no upstream fix**, simply return `unable-to-patch` with your root-cause diagnosis.
+
+<!--
+THE FOLLOWING IS THE DISABLED PATCH GENERATION PIPELINE (KEPT FOR REFERENCE)
+
 ### Step 5 — Attempt a patch (best-effort)
 
 Only attempt this when:
@@ -264,6 +272,7 @@ debdiff <pkg>_<old-version>.dsc <pkg>_<new-version>.dsc > <pkg>_<new-version>.de
 
 `debdiff` exits 1 when there are differences (normal). Keep the `.debdiff`
 file — it will be attached to the LP bug as a patch attachment by the executor.
+-->
 
 ---
 

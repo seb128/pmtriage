@@ -1,5 +1,6 @@
 ---
-id: nbs
+name: investigate-nbs
+description: Triage playbook for nbs
 signature: [nbs, not-built-from-source, missing-builds, binary-dropped, archive-admin]
 verdict: file-bug
 ---

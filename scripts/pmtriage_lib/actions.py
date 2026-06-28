@@ -17,7 +17,7 @@ import yaml
 # Verdicts that require no Launchpad write.
 NOOP_OPS = {"skip", "nothing-to-do", "none"}
 # Verdicts that mutate Launchpad (the authenticated writer is a gated follow-up).
-WRITE_OPS = {"file-bug", "subscribe", "retry-build"}
+WRITE_OPS = {"file-bug", "subscribe", "retry-build", "attach-patch"}
 
 # Required fields per write op, validated at the human gate so a malformed
 # proposal is caught before it could ever be executed.
@@ -25,6 +25,7 @@ REQUIRED_FIELDS: dict[str, tuple[str, ...]] = {
     "file-bug": ("target", "title", "body", "tags"),
     "subscribe": ("target", "subscriber"),
     "retry-build": ("target", "arches", "reason"),
+    "attach-patch": ("bug-id", "debdiff-path"),
 }
 
 
@@ -39,14 +40,23 @@ class ExecuteResult:
     message: str
 
 
-def load_action(path: str) -> dict[str, Any]:
+def load_actions(path: str) -> list[dict[str, Any]]:
     with open(path, "r") as handle:
-        action = yaml.safe_load(handle)
-    if not isinstance(action, dict):
+        data = yaml.safe_load(handle)
+    if not isinstance(data, dict):
         raise ActionError(f"action file {path!r} did not parse to a mapping")
-    if "op" not in action:
-        raise ActionError(f"action file {path!r} has no 'op' field")
-    return action
+        
+    # Backwards compatibility with old format
+    if "op" in data:
+        return [data]
+        
+    if "actions" not in data or not isinstance(data["actions"], list):
+        raise ActionError(f"action file {path!r} must contain an 'actions' list")
+        
+    for action in data["actions"]:
+        if not isinstance(action, dict) or "op" not in action:
+            raise ActionError(f"action file {path!r} has a malformed action (missing 'op')")
+    return data["actions"]
 
 
 def validate_action(action: dict[str, Any]) -> None:

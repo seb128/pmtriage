@@ -1,5 +1,6 @@
 ---
-id: arch-restriction-nbs
+name: investigate-arch-restriction-nbs
+description: Triage playbook for arch-restriction-nbs
 signature: [arch-restriction-nbs, architecture-is-64-bit, architecture-is-little-endian,
             intentional-arch-drop, archive-admin, nbs]
 verdict: file-bug

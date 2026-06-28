@@ -1,5 +1,6 @@
 ---
-id: ftbfs
+name: investigate-ftbfs
+description: Triage playbook for ftbfs
 signature: [missingbuild, missing-builds, fails-to-build, ftbfs, failed-to-build]
 verdict: file-bug
 ---

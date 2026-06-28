@@ -76,7 +76,7 @@ langchain/langgraph/temporal — we add structure only when a concrete pain forc
 Per-package contract:
 
 ```
-gather facts → classify (playbook) → propose action (+report) → [human gate] → execute
+gather facts → dispatcher rules (Python) → propose actions (+report) → [sequential human gate] → execute
 ```
 
 ### Agent topology
@@ -121,7 +121,7 @@ pmtriage/
                         #   - list_team_packages.py (moved in)
                         #   - fetch excuses yaml, base-facts builder, debdiff,
                         #     log fetch/trim, error-signature matchers, ...
-  playbook/             # *.md decision docs (flat to start), + rules.md
+  skills/               # Agent Skills (e.g. investigate-autopkgtest) with SKILL.md
   data/                 # fetched excuses yaml cache (GITIGNORED, ~41 MB)
   reports/              # per-package working state (GITIGNORED, ephemeral)
     <package>/
@@ -191,48 +191,29 @@ Format is **YAML** (human-pokeable; no reason to prefer JSON yet).
 Fetched only when a case calls for them, cached under `reports/<pkg>/`:
 - release→proposed **debdiff**
 - full **build logs**, full **autopkgtest logs**
-- **Launchpad bug searches** (e.g. `ftbfs`-tagged) — case-directed and potentially long,
-  kept out of base to avoid bloating the facts cache.
+- **Launchpad bug searches** (e.g. `ftbfs`-tagged) — case-directed and potentially long,## Agent Skills (the extendable knowledge)
 
----
-
-## Playbook (the extendable knowledge)
-
-- **One markdown file per case** (flat `playbook/*.md`), each with a consistent structure:
-  - **Signature** — recognise it from the excuses entry + gathered facts
-    (light frontmatter `id` + signature keywords so the agent can shortlist).
+- **One directory per case** (e.g., `skills/investigate-autopkgtest/`), each with a consistent `SKILL.md`:
+  - **Signature** — handled by the Python Dispatcher (`orchestrator.py`) which selects the skill.
   - **Facts to gather** — which scripts / `lpcli` calls to run.
   - **Decision logic** — when to skip / file / escalate.
   - **Action template** — bug title/body, tags, subscriptions.
-- **`playbook/rules.md`** for cross-cutting generic rules, e.g.:
-  - Before filing a bug, **check Launchpad for existing reports first** (LP is the source
-    of truth for dedupe — someone else may have filed).
+- **`AGENTS.md`** contains cross-cutting generic rules, e.g.:
+  - Before filing a bug, **check Launchpad for existing reports first**.
   - Tag relevant reports with the **devel series name** (from LP) + **`update-excuse`**.
-- Playbook cases are **decision docs the orchestrator reads** — *not* skills. Reusable
-  *capabilities* (`lpcli`, debdiff, log fetch) are the skills/scripts the cases invoke.
-- A case may be **promoted to its own subdirectory** (`playbook/<case>/`) only when it
-  accumulates bespoke non-script artifacts (templates, samples). **Scripts always stay in
-  `scripts/`**, even case-specific ones, because they overlap across cases.
+- The Python Dispatcher is responsible for delegating to these skills based on the `facts.yaml` state.
 
-### Candidate cases (initial brainstorm — will grow as we iterate)
-- **bug-already-linked** → skip by default (already being worked on). Signal: the excuse
-  carries a linked bug (`policy_info.update-excuse`). **Opt-in `--recheck-bugs`** flips this
-  from auto-skip to *verify* (layered, per the escalation ladder): the script deterministically
-  gathers per-bug **evidence** via `launchpadlib` — title, description excerpt, and cheap
-  `mentions-candidate-version` / `mentions-devel-series` flags — and the **agent judges**
-  whether the bug still covers the current blockers (an old bug for a prior version/series may
-  hide real work). Bug *status* is not fetched: the excuses report only links open bugs.
-  *(trivial, Phase 1)*
-- **dependencies-only** (no problems, just waiting on deps) → nothing to do. *(trivial, Phase 1)*
-- **FTBFS / missing builds**: confirm the new version actually fails to build; check LP for
+### Candidate Skills (initial brainstorm — will grow as we iterate)
+- **investigate-bug-already-linked** → skip by default (already being worked on).
+- **investigate-dependencies-only** (no problems, just waiting on deps) → nothing to do.
+- **investigate-ftbfs**: confirm the new version actually fails to build; check LP for
   an existing `ftbfs`-tagged report; if none, file a bug tagged `<series> update-excuse
   ftbfs`. Later: build env + delegate an AI to attempt a fix.
-- **Dropped architecture** (builds fine elsewhere, an arch no longer built): check the
+- **investigate-arch-restriction-nbs** (builds fine elsewhere, an arch no longer built): check the
   release→proposed debdiff to see if the arch was disabled on purpose; file a bug and
-  **subscribe `ubuntu-archive`**. (Report content TBD.)
-- **autopkgtest regressions**: analyse the test situation/logs (classifier ladder).
-- **`main` cannot depend on `… universe`**: either change deps or pursue a
-  **MIR** (<https://ubuntu.com/project/docs/MIR/main-inclusion-review>).
+  **subscribe `ubuntu-archive`**.
+- **investigate-autopkgtest**: analyse the test situation/logs (classifier ladder).
+- **report-mir**: either change deps or pursue a **MIR** (<https://ubuntu.com/project/docs/MIR/main-inclusion-review>).
 
 ---
 
@@ -367,29 +348,16 @@ A reusable standalone skill (`skills/debug-build/SKILL.md`) for FTBFS investigat
 4. **Check upstream VCS** — fetch `debian/copyright` and `debian/watch` from the LP git
    mirror to find the upstream URL; search GitHub/GitLab for matching issues/commits.
    Always record the **full URL** (not just a short hash) for any upstream commit/PR.
-5. **Attempt patch** — only when root cause is well-understood and no upstream fix
-   exists; use the debdiff workflow (Step 5a–5e) and produce a `debdiff-path`.
+5. **Attempt patch (DISABLED)** — Local patch generation is disabled until a sandboxed container is available.
 
 Triggers for **all** reportable FTBFS (not just `unknown`) — even known failures may
 already be fixed in Debian/upstream.
 
-#### 8c — debdiff workflow (Step 5 of debug-build)
+#### 8c — debdiff workflow (DISABLED)
 
-Full debdiff-as-attachment pipeline validated on bubblewrap:
+The debdiff-as-attachment pipeline (pulling source, applying patches via quilt, building with debuild, and generating a debdiff) is currently disabled. Building packages locally can be extremely slow and requires a securely sandboxed container environment. This is targeted for a future phase.
 
-```
-pull-lp-source <pkg> <series>
-quilt new/add/<edit>/refresh       # via QUILT_PATCHES=debian/patches
-# Add DEP-3 header with Bug-Ubuntu: .../+bug/TODO
-dch -i --distribution <series> "<summary> (LP: #TODO)"
-update-maintainer
-debuild -S -nc -us -uc
-debdiff <old>.dsc <new>.dsc > <pkg>_<new-version>.debdiff
-```
-
-`TODO` is substituted with the real LP bug number by the executor when attaching.
-
-- Validated: `./pmtriage execute bubblewrap` → bug filed + debdiff attached.
+- Validated: `./pmtriage execute bubblewrap` → bug filed.
 - Validated: `./pmtriage execute pcsc-lite` → builds retried on i386/ppc64el.
 
 **121 tests green.**
@@ -445,13 +413,25 @@ Three categories of work in two sessions.
   its population.
 - 11 new tests for `atp_fetch.py` → **134 tests** total.
 
-### Phase 11+ — Next cases (one per session)
+#### 10d — Orchestrator error handling & playbook target format (session 3)
+- **Exception un-nesting**: Moved the `_triage_one` call out of the `except KeyError` block in `cmd_triage`. This prevents confusing chained exceptions when `packages_for_team` correctly fails to find a team and the package fallback later encounters an orchestrator error.
+- **Graceful Orchestrator Error**: Updated `_triage_one` to catch `OrchestratorError` explicitly, allowing it to print the message gracefully to `sys.stderr` and return `exit 1` instead of dumping a stack trace when the model hits a quota limit or crashes.
+- **Playbook target format fix**: Corrected `playbook/autopkgtest.md` so that the generated Launchpad target string follows the required `ubuntu/+source/<package>` format rather than `<package> (Ubuntu)`.
+- **Test maintenance**: Fixed an outdated test (`test_file_bug_attachment_failure_still_returns_url`) to correctly expect `AttachmentPending` to be raised instead of expecting a URL. **163 tests** total.
+
+### Phase 11 — Architecture Refactor & Python Dispatcher (COMPLETE)
+- **Playbooks to Skills**: Migrated all playbook files into formal Agent Skills.
+- **Python Dispatcher**: Rewrote `orchestrator.py` to deterministically parse `facts.yaml` and delegate independent work items (e.g., each autopkgtest regression) to distinct skill runs, preventing the LLM from juggling multiple issues simultaneously.
+- **Batch Generate, Sequential Review**: The orchestrator now outputs an array of actions (`actions: []` in `action.yaml`). The CLI human gate sequentially prompts for each one.
+
+### Phase 12+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
 1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in
    builds.yaml. Rare — no live example yet; implement when one appears.
 2. **Dropped architecture** — debdiff check + `ubuntu-archive` subscription.
 3. New cases as encountered in the wild.
+4. **Virtual Environment Migration** — replace the brittle `subprocess.run(agy)` hack with a proper `--system-site-packages` virtual environment to natively import `google-antigravity` alongside `launchpadlib`.
 
 ---
 
@@ -460,7 +440,7 @@ Three categories of work in two sessions.
 - Error handling when a gather script can't fetch.
 - Exact mechanics of the agent proposing new playbook signatures back into scripts.
 - Report content/templates for dropped-architecture and other bug filings.
-- Build-env system + AI-driven FTBFS fix delegation (later FTBFS work).
+- Sandboxed build-environment system + AI-driven FTBFS fix delegation (later FTBFS work).
 - The full excuses YAML (~100 MB decompressed) loads in ~5 s with `yaml.CSafeLoader`;
   the xz download is ~3 MB. Team-mapping JSON is ~100 KB and parses instantly.
 

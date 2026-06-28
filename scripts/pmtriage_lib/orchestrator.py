@@ -1,123 +1,122 @@
-"""Invoke the AI orchestrator for one package.
+"""Invoke the AI orchestrator for one package using a Python Dispatcher.
 
-The wrapper does deterministic prep, then hands off to an AI CLI (opencode by
-default, or ``agy`` when ``PMTRIAGE_ORCHESTRATOR=agy``), which reads the
-standing instructions in ``AGENTS.md``, classifies the package against the
-playbook, and writes ``report.md`` + ``action.yaml``.
-
-Select the backend via the ``PMTRIAGE_ORCHESTRATOR`` environment variable:
-
-  PMTRIAGE_ORCHESTRATOR=opencode   (default) opencode run --format json
-  PMTRIAGE_ORCHESTRATOR=agy        agy --print --dangerously-skip-permissions
-
-Tests stub this module's functions.
+This module parses the base facts and determines which independent issues
+need to be investigated. It then invokes the agent (via `agy`) sequentially
+for each issue, explicitly asking it to run the appropriate skill, and aggregates
+the resulting actions.
 """
 
 from __future__ import annotations
 
-import json
 import os
+import re
 import subprocess
+import yaml
+from typing import Any
 
 from . import config
 from .status import Status, resolve
 
-OPENCODE_BIN = "opencode"
 AGY_BIN = "agy"
 
-_BACKENDS = {"opencode", "agy"}
-
-
-def _backend() -> str:
-    val = os.environ.get("PMTRIAGE_ORCHESTRATOR", "opencode").lower()
-    if val not in _BACKENDS:
-        raise OrchestratorError(
-            f"unknown PMTRIAGE_ORCHESTRATOR {val!r}; supported: {', '.join(sorted(_BACKENDS))}"
-        )
-    return val
-
-
 class OrchestratorError(RuntimeError):
-    """Raised when the orchestrator cannot be invoked."""
+    """Raised when the orchestrator fails."""
 
+def _extract_yaml(text: str) -> tuple[dict[str, Any], str]:
+    """Extract a YAML block from the agent's text response and return (action, remaining_text)."""
+    # Look for a yaml code block
+    match = re.search(r"```(?:yaml)?\n(.*?)\n```", text, re.DOTALL)
+    cleaned_text = text
+    if match:
+        content = match.group(1)
+        # Remove the yaml block from the text for the report
+        cleaned_text = text[:match.start()] + text[match.end():]
+    else:
+        # Fallback to parsing the whole text
+        content = text
+    try:
+        data = yaml.safe_load(content)
+        if isinstance(data, dict):
+            return data, cleaned_text.strip()
+    except yaml.YAMLError:
+        pass
+    
+    # Return a fallback action if we couldn't parse
+    return {
+        "op": "unknown",
+        "reason": f"Agent produced malformed YAML or no YAML block"
+    }, text.strip()
 
-def build_prompt(package: str) -> str:
-    facts = os.path.relpath(config.facts_path(package), config.PROJECT_ROOT)
-    builds_yaml = f"reports/{package}/builds.yaml"
-    report = os.path.relpath(config.report_path(package), config.PROJECT_ROOT)
-    action = os.path.relpath(config.action_path(package), config.PROJECT_ROOT)
-    return (
-        f"Triage '{package}' stuck in Ubuntu proposed-migration. "
-        f"All input files are relative to the current directory ({config.PROJECT_ROOT}). "
-        f"Read in this order: AGENTS.md, playbook/rules.md, {facts}, "
-        f"{builds_yaml} (if it exists — deep facts for missingbuild/FTBFS cases). "
-        f"Select the matching playbook case from playbook/ and apply it. "
-        f"For NBS/arch-restriction-nbs cases the LP dedupe bug list is already in "
-        f"builds.yaml under classification.lp-bugs — do NOT run lpcli yourself. "
-        f"Write the human-readable triage to {report} and the structured replayable "
-        f"action to {action}. "
-        f"Stop at the human gate: do not perform any Launchpad write."
-    )
+def build_dispatcher_tasks(package: str, facts: dict[str, Any], builds: dict[str, Any] | None) -> list[dict[str, str]]:
+    """Determine which skills to run based on the facts snapshot."""
+    tasks = []
+    reasons = facts.get("reasons", [])
 
+    # 1. Linked Bugs (short-circuit potential)
+    if facts.get("linked-bugs"):
+        tasks.append({
+            "skill": "investigate-bug-already-linked",
+            "instruction": "Evaluate if the linked bug covers all current blockers."
+        })
 
-def _build_cmd(backend: str, prompt: str, model: str = "") -> list[str]:
-    if backend == "opencode":
-        cmd = [OPENCODE_BIN, "run", "--format", "json"]
-        if model:
-            cmd += ["--model", model]
-        return cmd + [prompt]
-    # agy: non-interactive print mode; skip permission prompts so it can write files.
-    cmd = [AGY_BIN, "--dangerously-skip-permissions", "--print"]
-    if model:
-        cmd += ["--model", model]
-    return cmd + [prompt]
+    # 2. Autopkgtest Regressions
+    if "autopkgtest" in reasons:
+        regressions = facts.get("autopkgtest", {}).get("regressions", [])
+        for reg in regressions:
+            trigger = reg.get("trigger", "unknown")
+            tasks.append({
+                "skill": "investigate-autopkgtest",
+                "instruction": f"Evaluate ONLY the autopkgtest regression for trigger '{trigger}'."
+            })
 
+    # 3. Component Mismatches (MIR)
+    if facts.get("component-mismatches"):
+        mismatches = facts.get("component-mismatches", [])
+        for mismatch in mismatches:
+            dep = mismatch.get("dep", "unknown")
+            tasks.append({
+                "skill": "report-mir",
+                "instruction": f"Evaluate ONLY the component mismatch for dependency '{dep}'."
+            })
 
-def _parse_opencode_output(proc: subprocess.Popen[str], log: object) -> None:
-    """Stream opencode JSON events and log token stats on completion."""
-    in_tok = out_tok = reason_tok = cache_read = cache_write = 0
-    cost = 0.0
-    assert proc.stdout is not None
-    for raw in proc.stdout:
-        raw = raw.strip()
-        if not raw:
-            continue
-        try:
-            event = json.loads(raw)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "step_finish":
-            part = event.get("part", {})
-            t = part.get("tokens", {})
-            in_tok += t.get("input", 0)
-            out_tok += t.get("output", 0)
-            reason_tok += t.get("reasoning", 0)
-            c = t.get("cache", {})
-            cache_read += c.get("read", 0)
-            cache_write += c.get("write", 0)
-            cost += part.get("cost", 0.0)
+    # 4. Unsatisfiable Dependencies
+    if facts.get("unsatisfiable-binaries"):
+        for binary in facts.get("unsatisfiable-binaries", []):
+            tasks.append({
+                "skill": "investigate-unsatisfiable-dep",
+                "instruction": f"Evaluate ONLY the unsatisfiable dependency for binary '{binary}'."
+            })
 
-    proc.wait()
+    # 5. Missing Builds / FTBFS / NBS
+    if "missingbuild" in reasons:
+        sub_verdict = None
+        if builds:
+            sub_verdict = builds.get("classification", {}).get("sub-verdict")
+            
+        if sub_verdict == "nbs":
+            tasks.append({
+                "skill": "investigate-nbs",
+                "instruction": "Evaluate the Not Built from Source (NBS) removal."
+            })
+        elif sub_verdict == "arch-restriction-nbs":
+            tasks.append({
+                "skill": "investigate-arch-restriction-nbs",
+                "instruction": "Evaluate the intentional architecture restriction NBS."
+            })
+        else:
+            tasks.append({
+                "skill": "investigate-ftbfs",
+                "instruction": "Evaluate the missingbuild as a potential FTBFS."
+            })
 
-    parts = [f"in={in_tok:,}", f"out={out_tok:,}"]
-    if reason_tok:
-        parts.append(f"reasoning={reason_tok:,}")
-    if cache_read:
-        parts.append(f"cache_read={cache_read:,}")
-    generated = in_tok + out_tok + reason_tok
-    parts.append(f"generated={generated:,}")
-    processed = generated + cache_read + cache_write
-    if processed != generated:
-        parts.append(f"processed={processed:,}")
-    parts.append(f"cost=${cost:.4f}")
-    log(f"opencode finished (exit {proc.returncode}) — tokens: {', '.join(parts)}")  # type: ignore[operator]
+    # 6. General Dependencies
+    if "depends" in reasons and not facts.get("component-mismatches") and not facts.get("unsatisfiable-binaries"):
+        tasks.append({
+            "skill": "investigate-dependencies-only",
+            "instruction": "Evaluate the missing dependencies."
+        })
 
-
-def _drain_agy_output(proc: subprocess.Popen[str], log: object) -> None:
-    """Wait for the agy agent process to finish."""
-    proc.wait()
-    status = "exit 0" if proc.returncode == 0 else f"exit {proc.returncode} (ERROR)"
-    log(f"agy finished ({status})")  # type: ignore[operator]
+    return tasks
 
 def run_orchestrator(
     package: str,
@@ -126,61 +125,94 @@ def run_orchestrator(
     cwd: str = config.PROJECT_ROOT,
     check: bool = True,
     status: Status | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run the configured orchestrator to triage ``package``."""
+) -> None:
+    """Run the orchestrator sequentially for all issues in facts.yaml."""
     log = resolve(status)
-    backend = _backend()
+    facts_path = config.facts_path(package)
+    builds_path = os.path.join(config.PROJECT_ROOT, "reports", package, "builds.yaml")
+    
+    with open(facts_path, "r") as f:
+        facts = yaml.safe_load(f)
+        
+    builds = None
+    if os.path.exists(builds_path):
+        with open(builds_path, "r") as f:
+            builds = yaml.safe_load(f)
+
+    tasks = build_dispatcher_tasks(package, facts, builds)
+    
+    if not tasks:
+        log(f"{package}: No recognizable issues found in facts.yaml to dispatch.")
+        # Fallback to an empty action file so the executor doesn't crash
+        os.makedirs(os.path.dirname(config.action_path(package)), exist_ok=True)
+        with open(config.action_path(package), "w") as f:
+            yaml.dump({"actions": []}, f, sort_keys=False)
+        return
+
     effective_model = model or config.MODEL
-    prompt = build_prompt(package)
-    cmd = _build_cmd(backend, prompt, model=effective_model)
-    model_tag = f" [{effective_model}]" if effective_model else ""
-    log(f"dispatching to {backend}{model_tag}: {cmd[0]} (this may take a while)")
-    try:
-        if backend == "opencode":
-            # opencode: capture stdout to parse JSON token events.
-            proc = subprocess.Popen(
-                cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=None
-            )
-        else:
-            # agy: non-interactive print mode — pass stdout through to terminal
-            # so the user sees progress; stderr already inherits.
-            proc = subprocess.Popen(
-                cmd, cwd=cwd, stdout=None, stderr=None
-            )
-    except FileNotFoundError as exc:
-        raise OrchestratorError(
-            f"{backend} command not found: {cmd[0]!r}. Is {backend} installed?"
-        ) from exc
+    model_arg = ["--model", effective_model] if effective_model else []
 
-    if backend == "opencode":
-        _parse_opencode_output(proc, log)
-    else:
-        _drain_agy_output(proc, log)
-
-    if check and proc.returncode != 0:
-        raise OrchestratorError(
-            f"orchestrator failed for {package!r} (exit {proc.returncode})"
+    actions = []
+    report_lines = [f"# Triage Report for {package}\n"]
+    
+    for idx, task in enumerate(tasks):
+        skill = task["skill"]
+        instruction = task["instruction"]
+        log(f"Dispatching skill '{skill}' for {package}...")
+        
+        prompt = (
+            f"Triage '{package}' stuck in Ubuntu proposed-migration.\n"
+            f"All inputs are relative to {config.PROJECT_ROOT}.\n"
+            f"Read AGENTS.md for global rules, then read reports/{package}/facts.yaml "
+            f"(and builds.yaml if applicable).\n\n"
+            f"CRITICAL: You are to use the '{skill}' skill.\n"
+            f"{instruction}\n\n"
+            f"Do NOT write any files to disk. Instead, output your final structured action "
+            f"as a YAML code block in your response. The rest of your response will be saved "
+            f"as the human-readable report. Explain your reasoning before the YAML block."
         )
-    return subprocess.CompletedProcess(cmd, proc.returncode)
 
+        cmd = [
+            AGY_BIN,
+            "--dangerously-skip-permissions",
+            "--print",
+            *model_arg,
+            prompt
+        ]
+        
+        try:
+            # We capture stdout to parse the YAML codeblock.
+            proc = subprocess.run(
+                cmd, cwd=cwd, text=True, capture_output=True
+            )
+            
+            if proc.returncode != 0:
+                log(f"WARNING: agent returned {proc.returncode}. Stderr: {proc.stderr}")
+                if check:
+                    raise OrchestratorError(f"Agent failed (exit {proc.returncode})")
+                    
+            action, explanation = _extract_yaml(proc.stdout)
+            actions.append(action)
+            
+            report_lines.append(f"## {skill}")
+            report_lines.append(explanation)
+            report_lines.append(f"\n**Action Proposed:** `{action.get('op', 'unknown')}`\n")
+            
+        except FileNotFoundError as exc:
+            raise OrchestratorError(f"Command not found: {cmd[0]!r}. Is agy installed?") from exc
 
-def build_debug_build_prompt(package: str, model: str = "") -> str:
-    facts = os.path.relpath(config.facts_path(package), config.PROJECT_ROOT)
-    builds = f"reports/{package}/builds.yaml"
-    skill = "skills/debug-build/SKILL.md"
-    verdict = os.path.relpath(config.debug_build_path(package), config.PROJECT_ROOT)
-    model_line = f"patch-model: {model}\n" if model else ""
-    return (
-        f"Run the debug-build skill for '{package}' stuck in Ubuntu proposed-migration. "
-        f"All paths are relative to {config.PROJECT_ROOT}. "
-        f"Read {skill} for full instructions. "
-        f"Inputs: {facts}, {builds}. "
-        f"Write your structured verdict YAML (as documented in {skill}) to {verdict}. "
-        f"Include a 'patch-model' field set to {model!r} if you produce a patch. "
-        f"{model_line}"
-        f"Do NOT write report.md or action.yaml — only the debug_build.yaml verdict."
-    )
-
+    # Write the batch results to action.yaml
+    action_path = config.action_path(package)
+    os.makedirs(os.path.dirname(action_path), exist_ok=True)
+    with open(action_path, "w") as f:
+        yaml.dump({"actions": actions}, f, sort_keys=False)
+    log(f"Wrote {len(actions)} actions to {action_path}")
+    
+    # Write the combined report.md
+    report_path = config.report_path(package)
+    with open(report_path, "w") as f:
+        f.write("\n".join(report_lines))
+    log(f"Wrote combined report to {report_path}")
 
 def run_debug_build(
     package: str,
@@ -189,34 +221,37 @@ def run_debug_build(
     cwd: str = config.PROJECT_ROOT,
     check: bool = True,
     status: Status | None = None,
-) -> subprocess.CompletedProcess[str]:
+) -> None:
     """Run the debug-build skill for ``package`` using the patch model."""
     log = resolve(status)
-    backend = _backend()
     effective_model = model or config.PATCH_MODEL
-    prompt = build_debug_build_prompt(package, model=effective_model)
-    cmd = _build_cmd(backend, prompt, model=effective_model)
-    model_tag = f" [{effective_model}]" if effective_model else ""
-    log(f"running debug-build skill{model_tag} for {package!r}")
+    model_arg = ["--model", effective_model] if effective_model else []
+    
+    prompt = (
+        f"Run the debug-build skill for '{package}' stuck in Ubuntu proposed-migration. "
+        f"All paths are relative to {config.PROJECT_ROOT}. "
+        f"Read skills/debug-build/SKILL.md for full instructions. "
+        f"Inputs: reports/{package}/facts.yaml, reports/{package}/builds.yaml. "
+        f"Write your structured verdict YAML (as documented in the skill) to "
+        f"reports/{package}/debug_build.yaml. "
+        f"Include a 'patch-model' field set to {effective_model!r} if you produce a patch.\n"
+        f"Do NOT write report.md or action.yaml — only the debug_build.yaml verdict."
+    )
+    
+    cmd = [
+        AGY_BIN,
+        "--dangerously-skip-permissions",
+        "--print",
+        *model_arg,
+        prompt
+    ]
+    
+    log(f"Running debug-build skill for {package}...")
     try:
-        if backend == "opencode":
-            proc = subprocess.Popen(
-                cmd, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=None
-            )
-        else:
-            proc = subprocess.Popen(cmd, cwd=cwd, stdout=None, stderr=None)
-    except FileNotFoundError as exc:
-        raise OrchestratorError(
-            f"{backend} command not found: {cmd[0]!r}. Is {backend} installed?"
-        ) from exc
-
-    if backend == "opencode":
-        _parse_opencode_output(proc, log)
-    else:
-        _drain_agy_output(proc, log)
-
-    if check and proc.returncode != 0:
-        raise OrchestratorError(
-            f"debug-build skill failed for {package!r} (exit {proc.returncode})"
+        proc = subprocess.run(
+            cmd, cwd=cwd, text=True, stdout=None, stderr=None
         )
-    return subprocess.CompletedProcess(cmd, proc.returncode)
+        if check and proc.returncode != 0:
+            raise OrchestratorError(f"debug-build skill failed (exit {proc.returncode})")
+    except FileNotFoundError as exc:
+        raise OrchestratorError(f"Command not found: {cmd[0]!r}. Is agy installed?") from exc

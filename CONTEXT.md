@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-06-24 (session 2)._
+_Last updated: 2026-06-29 (Phase 11 complete)._
 
 ---
 
@@ -12,8 +12,8 @@ _Last updated: 2026-06-24 (session 2)._
 
 An agentic CLI that helps an Ubuntu packaging team triage packages stuck in
 **proposed-migration**. Deterministic Python gathers "base facts" from the
-proposed-migration excuses data + Launchpad; an LLM orchestrator classifies each
-blockage against a markdown **playbook** and writes a human-readable `report.md` plus
+proposed-migration excuses data + Launchpad; a Python Dispatcher determines the required tasks
+and invokes an LLM agent with specific Agent Skills. It writes a human-readable `report.md` plus
 a structured, replayable `action.yaml`. Nothing is written to Launchpad without a
 human gate.
 
@@ -75,6 +75,18 @@ human gate.
   action schema updated to document the `notes` field.
 - 11 new tests for `atp_fetch.py` → 134 total.
 
+### 2026-06-27 session (Phase 10d)
+- **Graceful Orchestrator Error Handling** — Un-nested the `_triage_one` call out of the `except KeyError` block in `cmd_triage` to prevent confusing chained exceptions when `packages_for_team` fails to find a team. Updated `_triage_one` to explicitly catch `OrchestratorError` and gracefully print the message (e.g. `exit 1` due to quota limits) rather than bubbling up a stack trace.
+- **`autopkgtest` Playbook Target Format Fix** — Corrected `playbook/autopkgtest.md` so that the generated target string follows the required LP API format (`ubuntu/+source/<package>`) instead of the invalid `<package> (Ubuntu)`.
+- **Test Suite Updates** — Updated an outdated launchpadlib mock test (`test_file_bug_attachment_failure_still_returns_url`) that expected `file_bug` to return despite an attachment failure. The code was previously updated to raise `AttachmentPending`, and the test now correctly asserts on this exception. Total tests passing: 163.
+
+### 2026-06-27 late-night session (Architecture Refactor Planning)
+- **Playbooks to Skills**: Migrated all `playbook/*.md` files into standard Agent Skills (e.g., `skills/investigate-autopkgtest/SKILL.md`).
+- **Global Rules**: `playbook/rules.md` was absorbed into `AGENTS.md`.
+- **Python Dispatcher (Phase 11)**: `orchestrator.py` was refactored from generating a monolithic prompt to acting as a Skill Dispatcher. It now parses `facts.yaml` natively and invokes specific skills for *each* independent work item.
+- **Batch Generation / Sequential Review**: The orchestrator batch-generates an array of actions (`actions: []` in `action.yaml`). The CLI human gate loops over them for sequential review and execution.
+- **Future-proofing**: Validated that this unblocks future async state-machine tasks (like PPA uploads) strictly in Python, without requiring heavy frameworks like LangGraph.
+
 ### 2026-06-25 session
 - **`arch-restriction-nbs` new case** — dep-wait on `architecture-is-*` virtual packages
   (e.g. `architecture-is-64-bit`) is now recognised as an intentional arch exclusion, not
@@ -125,22 +137,17 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
   `lpcli` is the **LLM agent's tool only** for its own LP queries during a run.
 - **`action.yaml` is structured/op-based** (`op: skip` / `nothing-to-do` / `file-bug` /
   `retry-build`), not free text — `execute` can replay deterministically.
-- **`attach_patch` TODO substitution**: the skill writes `TODO` as bug-number placeholder
-  in `dch` and DEP-3 `Bug-Ubuntu:` headers; `attach_patch` substitutes the real number.
 - **debug-build triggers for ALL reportable FTBFS** — even known failures may have
-  upstream/Debian fixes or benefit from a patch proposal.
+  upstream/Debian fixes. Local patch generation is currently **DISABLED** pending a sandboxed build environment.
 - **Full upstream URLs in bug bodies** — never short hashes.
-- **`patch` tag** is added automatically when a debdiff is attached.
 
 ## Layout / where things live
 
 - `pmtriage` — main CLI (`package` / `team` / `execute`).
 - `scripts/pmtriage_lib/` — `config`, `excuses`, `launchpad` (reads + writes),
   `facts`, `builds`, `buildlog`, `fetch`, `prep`, `atp_fetch`, `actions`, `orchestrator`, `status`.
-- `playbook/` — `rules.md`, `bug-already-linked.md`, `dependencies-only.md`,
-  `ftbfs.md`, `nbs.md`, `autopkgtest.md`, `mir.md`, `unsatisfiable-dep.md`.
-- `skills/debug-build/SKILL.md` — standalone FTBFS investigation skill.
-- `AGENTS.md` — orchestrator standing instructions.
+- `skills/` — Extensible Agent Skills containing `SKILL.md` for specific tasks (`investigate-autopkgtest`, `investigate-ftbfs`, `report-mir`, etc.).
+- `AGENTS.md` — Agent's global rules and standing instructions.
 - `reports/<pkg>/` — `facts.yaml`, `builds.yaml`, `report.md`, `action.yaml` (gitignored).
 - `data/` — `update_excuses_full.yaml`, `package-team-mapping.json` (gitignored).
 - `tests/` — fixture-driven; launchpadlib + executor stubbed (no real LP calls).
@@ -148,11 +155,12 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
 ## Next steps — resume here
 
 **Backlog (in rough priority):**
-1. **`unsatisfiable-dep`** — playbook added; validate with libheif re-triage.
+1. **`unsatisfiable-dep`** — skill added; validate with libheif re-triage.
 2. **`failed-to-upload`** — `sub-verdict: failed-to-upload`; no live example yet.
 3. **Dropped architecture** — ✅ done (`arch-restriction-nbs`).
 4. **`pmtriage team` batching/parallelism.**
-5. **Reduce cache_read token cost** — front-load context in initial prompt.
+5. **Sandboxed build environment** — for re-enabling AI-driven FTBFS patch generation.
+6. **Virtual Environment Migration** — replace the brittle `subprocess.run(agy)` hack with a `--system-site-packages` venv for native SDK usage.
 ## Notes / gotchas
 
 - Full excuses file is xz-compressed on the server (despite `.yaml` extension); always

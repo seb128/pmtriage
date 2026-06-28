@@ -16,9 +16,8 @@ X" lives only in my head.
 ## Solution
 
 A command-line system — `pmtriage` — that, for a given package or whole team section,
-**deterministically gathers the relevant facts** and then lets an **opencode-driven
-agent classify the blockage and propose a concrete action** (skip, file a bug, escalate),
-guided by a **markdown playbook of documented cases**. Nothing is written to Launchpad
+**deterministically gathers the relevant facts** and then lets an **opencode-driven agent classify the blockage and propose a concrete action** (skip, file a bug, escalate),
+guided by **specific Agent Skills**. Nothing is written to Launchpad
 without a human gate: the agent records a fully-specified, replayable action and
 interactively offers to run it. The system runs in the team's Canonical Workshop
 container, starts as a propose-only assistant for one package at a time, and is built so
@@ -139,10 +138,8 @@ operation as cases are added and refined.
 
 ## Implementation Decisions
 
-- **Control loop:** a single **opencode orchestrator** reasons over **facts gathered by
-  deterministic scripts**, guided by a **markdown playbook**. No
-  langchain/langgraph/temporal until a concrete need arises. Per-package contract:
-  `gather facts → classify → propose action (+report) → human gate → execute`.
+- **Control loop (Python Dispatcher):** a deterministic Python script natively parses the gathered facts, decides which specific **Agent Skills** are needed, and loops over them, calling the LLM individually per issue. Per-package contract:
+  `gather facts → determine skills (dispatcher) → propose actions (+report) → batch human gate → execute`.
 
 - **Agent topology:** orchestrator-first; **lazy specialized sub-agents** are introduced
   only for context-heavy tasks (large logs) or clearly distinct skills (build-log
@@ -157,8 +154,7 @@ operation as cases are added and refined.
 - **CLI / entry point:** a thin wrapper / Workshop action `pmtriage` with subcommands
   `package <name>`, `team <name>`, `execute <name>`. The wrapper performs deterministic
   prep (fetch excuses yaml if stale → build base facts → write `facts.yaml`) then invokes
-  `opencode run` with the orchestrator role defined in an `AGENTS.md`, pointed at the
-  package's facts and the playbook.
+  `AGENTS.md`, pointed at the package's facts and told which specific Agent Skill to execute.
 
 - **Launchpad interface (split by actor, not by read/write):** the **deterministic scripts**
   — including `pmtriage execute`, which performs approved writes — use the native
@@ -240,7 +236,7 @@ operation as cases are added and refined.
 ## Out of Scope
 
 - Autonomous, unattended operation (no human gate) — a later goal, not this PRD.
-- The build-environment system and AI-driven FTBFS *fix* delegation.
+- The sandboxed build-environment system and AI-driven FTBFS *fix* delegation.
 - Full implementation/design of the hard cases — each is its own later deep-dive session.
   Implemented so far: `bug-already-linked`, `dependencies-only`, FTBFS, autopkgtest,
   NBS, retry-build (no-build-logs), MIR/component-mismatches, debug-build skill +
@@ -301,13 +297,11 @@ dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validate
 **Phase 8 (LP writer + debug-build + debdiff):**
 - Authenticated LP writer (`file_bug`, `retry_builds`, `attach_patch`) via
   `Launchpad.login_with(…, version="devel")`.
-- `skills/debug-build/SKILL.md` — 5-step FTBFS investigation: diagnose → LP search →
-  Debian BTS (`querybts`) → upstream VCS (via LP git mirror + `debian/copyright`/`watch`)
-  → patch attempt. Produces a debdiff via `pull-lp-source` / quilt / `debuild -S -nc` /
-  `debdiff`. `TODO` placeholder in changelog and DEP-3 `Bug-Ubuntu:` header is substituted
-  with the real LP bug number at attachment time.
-- Human gate shows bug body preview (12 lines) + debdiff path.
-- Validated: bubblewrap → bug filed + debdiff attached; pcsc-lite → builds retried.
+- `skills/debug-build/SKILL.md` — 4-step FTBFS investigation: diagnose → LP search →
+  Debian BTS (`querybts`) → upstream VCS (via LP git mirror + `debian/copyright`/`watch`).
+  (Note: Step 5, local patch/debdiff generation, is currently DISABLED pending a sandboxed container).
+- Human gate shows bug body preview (12 lines).
+- Validated: bubblewrap → bug filed; pcsc-lite → builds retried.
 - `make all`: ruff + **116 tests** green.
 
 **Phase 9 (full excuses + team-mapping):**
@@ -316,7 +310,19 @@ dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validate
 - `pmtriage team <name>` uses `package-team-mapping.json` (lightweight JSON,
   `{team: [packages]}`) to enumerate team packages, then intersects with the full excuses.
 - By-team YAML completely dropped. `excuses.py` rewritten; `fetch.py` updated.
-- `make all`: ruff + **121 tests** green.
+
+**Phase 10 (UX, caching, autopkgtest pre-fetch & orchestrator error handling):**
+- Unified two-stage caching (facts vs excuses mtime, report vs facts+playbook mtime).
+- Parallel pre-fetch (8 workers) in `atp_fetch.py` adds `latest_result` and `failure_excerpt` to `facts.yaml` for each `REGRESSION` entry, eliminating the background-task exit issue in the orchestrator.
+- Graceful `OrchestratorError` handling to print errors elegantly on backend failure instead of dumping stack traces.
+- Autopkgtest playbook target bug fixed to generate `ubuntu/+source/<package>`.
+- `make all`: ruff + **163 tests** green.
+
+**Phase 11 (Architecture Refactor & Agent Skills):**
+- Completely replaced monolithic LLM prompting with a strict Python Dispatcher (`orchestrator.py`) that loops through `facts.yaml` and delegates distinct issues to distinct invocations.
+- Migrated all `playbook/*.md` files to standardized Agent Skills (`skills/`).
+- Refactored human gate to handle a batch of actions sequentially ("Batch Generate, Sequential Review" design).
+- `AGENTS.md` now absorbs global rules.
 
 **Backlog (agreed, not yet built):**
 - `pmtriage team` batching/parallelism.
@@ -324,3 +330,5 @@ dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validate
 - LLM build-log sub-agent (fallback on `diagnosis.label == unknown`).
 - `failed-to-upload` case (no live example yet).
 - Dropped-architecture case.
+- Sandboxed build-environment system to re-enable AI-driven FTBFS patch generation.
+- Virtual Environment Migration (replace `subprocess.run(agy)` hack with a `--system-site-packages` venv for native SDK usage).

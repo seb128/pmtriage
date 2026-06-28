@@ -1,5 +1,6 @@
 ---
-id: dependencies-only
+name: investigate-dependencies-only
+description: Triage playbook for dependencies-only
 signature: [depends, blocked-by, waiting-on-dependencies, no-problems]
 verdict: nothing-to-do
 ---
