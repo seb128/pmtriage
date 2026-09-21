@@ -1,6 +1,31 @@
 # Ephemeral / fetched working state — never committed.
 /data/
 /reports/
+/scratch/
+
+# Package sources pulled for FTBFS/debdiff work. These land in the project
+# root when debug-build runs; 42cabd9 accidentally committed 140 files of an
+# unpacked pkgbinarymangler tree this way.
+*.dsc
+*.debian.tar.*
+*.orig.tar.*
+*.orig.tar.*.asc
+*.diff.gz
+*.debdiff
+*.build
+*.buildinfo
+*.changes
+*.deb
+*.udeb
+
+# Fetched logs and one-off probe output (root-level only, so doc/ assets and
+# any future diagram PNGs stay tracked).
+/*.log
+/*.log.gz
+/log.gz
+/buildlog*.txt*
+/autopkgtest_logs.txt
+/*.png
 
 # Python
 __pycache__/
