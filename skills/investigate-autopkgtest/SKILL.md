@@ -40,36 +40,28 @@ trigger of `<testpkg>/unknown` means a background run with no specific version.
 Apply the rules in `AGENTS.md` linked-bug check first. If a covering linked bug
 exists → `op: skip`.
 
-### Step 1: Any genuine REGRESSION?
+### Step 1: What the dispatcher has already decided
 
-Look at `autopkgtest.counts`. If there is no `REGRESSION` key (or count is 0):
-- All non-PASS results are `ALWAYSFAIL`, `OLD_PASS`, or `RUNNING`.
-- Britney does not block on these; the package may be stuck for a transient
-  reason or waiting for a pending test run.
-- → `op: nothing-to-do` (state that all failures are pre-existing or pending,
-  not regressions introduced by this candidate).
+Steps that used to be yours are now done deterministically in Python, before
+you are invoked. You can rely on all of the following:
 
-### Step 2: Identify the REGRESSION entries
+- **Only genuine `REGRESSION` entries reach you.** `ALWAYSFAIL`, `OLD_PASS`,
+  `NEUTRAL` and `RUNNING` are filtered out. If a package has no genuine
+  regression at all, the dispatcher emits `op: nothing-to-do` itself and never
+  invokes you.
+- **Superseded regressions are filtered out.** An entry whose `latest_result`
+  is `pass`, `neutral` or `running` has already been answered by a later run
+  and is dropped. Do **not** re-fetch the history URL. Entries with
+  `latest_result: unknown` are *not* dropped — the history fetch simply failed,
+  so you must still investigate them.
+- **You are given one finding, not one entry.** Your instruction names a single
+  *trigger source* (e.g. `cmd2`), and lists every architecture it fails on.
+  Treat those architectures as one story with one root cause unless the logs
+  prove otherwise, and propose a **single** action covering all of them.
 
-From `autopkgtest.regressions`, collect entries with `result: REGRESSION`.
-For each note:
-- `trigger` — which package's tests are failing (e.g. `curl/8.18.0-1ubuntu2`).
-- `arch` — which architecture(s).
-- `log` — the log URL (gzip-compressed).
+So begin at the linked-bug check, then go straight to Step 2.
 
-### Step 2b: Check the test history for more recent results
-
-Each regression entry in `facts.yaml` already has a `latest_result` field
-populated by the deterministic prep step (the prep tool fetched the history
-page before the orchestrator ran). Do **not** re-fetch the history URL.
-
-| `latest_result` | Meaning |
-|---|---|
-| `pass` or `neutral` | The regression has been resolved by a more recent run; no action needed → `op: nothing-to-do` (note: "resolved by subsequent run"). |
-| `running` | A retry is already in progress; wait → `op: nothing-to-do` (note: "retry in progress, check again later"). |
-| `fail` or `unknown` | Regression still current; continue to Step 3. |
-
-### Step 3: Self-regression vs consumer regression
+### Step 2: Self-regression vs consumer regression
 
 - **Self-regression** — `trigger` starts with `<package>/`: the candidate's
   own autopkgtest regressed. Clearest signal.
@@ -79,7 +71,7 @@ page before the orchestrator ran). Do **not** re-fetch the history URL.
 
 Both are genuine regressions that need investigation.
 
-### Step 4: Analyse the log
+### Step 3: Analyse the log
 
 Each regression entry with `latest_result: fail` or `latest_result: unknown`
 already has a `failure_excerpt` field in `facts.yaml` containing the last
@@ -93,7 +85,7 @@ already has a `failure_excerpt` field in `facts.yaml` containing the last
 - Does the error match what changed between `current-version` and
   `candidate-version` (e.g. a PSL format change breaking a consumer's test)?
 
-### Step 5: Dedupe search and propose action
+### Step 4: Dedupe search and propose action
 
 Before filing, search for an existing bug:
 

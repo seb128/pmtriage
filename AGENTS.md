@@ -89,17 +89,20 @@ The deterministic prep step has already run and produced
   `skills/investigate-arch-restriction-nbs/SKILL.md` for the full decision tree: dedupe, then
   `op: file-bug` with `subscribers: [ubuntu-archive]` and tags
   `<devel-series> update-excuse nbs`.
-- `autopkgtest` → read `autopkgtest.counts` and `autopkgtest.regressions` from
-  `facts.yaml`. Only a genuine **`REGRESSION`** result blocks migration;
-  `ALWAYSFAIL` is pre-existing and non-blocking. For each `REGRESSION` entry,
-  **first** check the history URL (`regressions[].history` in `facts.yaml`) for a
-  more recent run — if the latest result is PASS or RUNNING the regression is
-  already resolved/in-progress. If still failing, fetch the log (`curl -sL <log> |
-  zcat | tail -200`) and analyse. If it is a real behavioral change introduced by
-  the candidate → `op: file-bug` (after a dedupe search); if pre-existing fragility
-  or not caused by this candidate → `op: nothing-to-do`. See
-  `skills/investigate-autopkgtest/SKILL.md` for the full decision tree. A covering linked bug
-  still takes precedence (skip).
+- `autopkgtest` → the dispatcher has already filtered `autopkgtest.regressions`
+  to genuine **`REGRESSION`** entries that are still live, and grouped them by
+  **trigger source**. `ALWAYSFAIL`/`OLD_PASS`/`RUNNING` never reach you, nor do
+  entries already superseded by a later passing run (`latest_result` of `pass`,
+  `neutral` or `running`); when nothing is left, the dispatcher emits
+  `op: nothing-to-do` without invoking you. So you are handed **one finding
+  spanning several architectures** — treat it as one root cause with one action,
+  not one per arch. Fetch the log (`curl -sL <log> | zcat | tail -200`) and
+  analyse. If it is a real behavioral change introduced by the candidate →
+  `op: file-bug` (after a dedupe search); if pre-existing fragility or not caused
+  by this candidate → `op: nothing-to-do`. Note that `latest_result: unknown`
+  means the history fetch failed, **not** that the test passed — investigate it.
+  See `skills/investigate-autopkgtest/SKILL.md` for the full decision tree. A
+  covering linked bug still takes precedence (skip).
 - `mir` → `facts.yaml` `component-mismatches` lists universe deps that block a
   main package. First check LP for an existing MIR bug
   (`lpcli bug search --target ubuntu --package <dep> --tag mir`). If none, fetch

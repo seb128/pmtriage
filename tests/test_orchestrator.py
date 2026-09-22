@@ -6,8 +6,9 @@ replaced the single-prompt orchestrator with a per-skill dispatcher, and the
 ``agy`` backend has since been dropped in favour of opencode alone.
 
 ``build_dispatcher_tasks`` is the routing logic, so its current behaviour is
-pinned here -- including the per-regression fan-out, which is a known cost
-problem rather than intended design (see the note on that test).
+pinned here -- including the grouping of autopkgtest regressions into one
+finding per trigger source, and the deterministic verdict for the case where
+every regression has already been superseded.
 """
 
 from __future__ import annotations
@@ -105,26 +106,133 @@ def test_linked_bugs_routes_to_bug_already_linked():
     assert _skills({"linked-bugs": ["2138215"]}) == ["investigate-bug-already-linked"]
 
 
-def test_autopkgtest_fans_out_one_task_per_regression():
-    """Pins the current fan-out: one agent call per regression entry.
+def test_autopkgtest_groups_regressions_by_trigger_source():
+    """One agent call per trigger source, not per (trigger, arch) entry.
 
-    This is the behaviour that makes a package like cracklib2 (56 regressions)
-    cost 57 agent invocations for what is really one story.  Clustering them
-    is planned; this test documents what it is changing from.
+    ``rich`` is the canonical case: 7 regression entries that are really 2
+    stories, because ``cmd2`` fails on 6 architectures with one root cause.
+    The architectures are payload of the finding, not part of its identity.
     """
     facts = {
         "reasons": ["autopkgtest"],
         "autopkgtest": {
             "regressions": [
-                {"trigger": "curl/8.18.0-1ubuntu2"},
-                {"trigger": "wget/1.25.0-2"},
+                {"trigger": "cmd2/2.7.0-1", "arch": "amd64"},
+                {"trigger": "cmd2/2.7.0-1", "arch": "arm64"},
+                {"trigger": "cmd2/2.7.0-1", "arch": "s390x"},
+                {"trigger": "python-meshio/5.3.5-3", "arch": "amd64"},
             ]
         },
     }
     tasks = orchestrator.build_dispatcher_tasks("p", facts, None)
     assert [t["skill"] for t in tasks] == ["investigate-autopkgtest"] * 2
-    assert "curl/8.18.0-1ubuntu2" in tasks[0]["instruction"]
-    assert "wget/1.25.0-2" in tasks[1]["instruction"]
+    assert "cmd2" in tasks[0]["instruction"]
+    assert "amd64, arm64, s390x" in tasks[0]["instruction"]
+    assert "python-meshio" in tasks[1]["instruction"]
+
+
+def test_autopkgtest_ignores_entries_that_are_not_regressions():
+    """ALWAYSFAIL/RUNNING entries are pre-existing or unfinished, never blockers.
+
+    ``facts.py`` filters these out when writing, but reports generated before
+    that filter existed still carry them and must not reach the agent.
+    """
+    facts = {
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {
+            "regressions": [
+                {"trigger": "a/1", "arch": "amd64", "result": "ALWAYSFAIL"},
+                {"trigger": "b/2", "arch": "amd64", "result": "RUNNING"},
+                {"trigger": "c/3", "arch": "amd64", "result": "REGRESSION"},
+            ]
+        },
+    }
+    tasks = orchestrator.build_dispatcher_tasks("p", facts, None)
+    assert len(tasks) == 1
+    assert "'c'" in tasks[0]["instruction"]
+
+
+def test_autopkgtest_all_superseded_yields_a_deterministic_verdict():
+    """cracklib2's shape: every regression already answered by a later run.
+
+    The verdict is "nothing to do", and it is reachable from the history
+    pages alone -- so it must not cost an agent call, and must not silently
+    degrade into "no recognizable issues".
+    """
+    facts = {
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {
+            "regressions": [
+                {"trigger": "a/1", "arch": "amd64", "latest_result": "pass"},
+                {"trigger": "b/2", "arch": "arm64", "latest_result": "running"},
+            ]
+        },
+    }
+    tasks = orchestrator.build_dispatcher_tasks("p", facts, None)
+    assert len(tasks) == 1
+    assert tasks[0]["action"]["op"] == "nothing-to-do"
+    assert "instruction" not in tasks[0]
+    assert "still in progress" in tasks[0]["summary"]
+
+
+def test_autopkgtest_with_no_genuine_regression_yields_a_deterministic_verdict():
+    """The excuse blames autopkgtest but every entry is ALWAYSFAIL/RUNNING.
+
+    Without an explicit verdict this package would produce no tasks at all and
+    be reported as "no recognizable issues found", which is not the same thing
+    as "nothing is blocking".
+    """
+    facts = {
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {
+            "counts": {"ALWAYSFAIL": 4, "RUNNING": 52},
+            "regressions": [
+                {"trigger": "a/1", "arch": "amd64", "result": "RUNNING"},
+                {"trigger": "b/2", "arch": "arm64", "result": "ALWAYSFAIL"},
+            ],
+        },
+    }
+    tasks = orchestrator.build_dispatcher_tasks("p", facts, None)
+    assert len(tasks) == 1
+    assert tasks[0]["action"]["op"] == "nothing-to-do"
+    assert "ALWAYSFAIL=4" in tasks[0]["summary"]
+
+
+def test_autopkgtest_unknown_latest_result_is_still_investigated():
+    """Absence of evidence is not evidence of a pass.
+
+    83% of the corpus has no ``latest_result`` because the history fetch did
+    not reach it. Treating that as "resolved" would silently drop real
+    regressions.
+    """
+    facts = {
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {
+            "regressions": [
+                {"trigger": "a/1", "arch": "amd64", "latest_result": "unknown"},
+                {"trigger": "b/2", "arch": "amd64"},
+            ]
+        },
+    }
+    assert len(orchestrator.build_dispatcher_tasks("p", facts, None)) == 2
+
+
+def test_autopkgtest_partially_superseded_source_is_still_investigated():
+    """One arch passing later does not clear a source that still fails elsewhere."""
+    facts = {
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {
+            "regressions": [
+                {"trigger": "cmd2/2.7.0-1", "arch": "amd64", "latest_result": "pass"},
+                {"trigger": "cmd2/2.7.0-1", "arch": "s390x", "latest_result": "fail"},
+            ]
+        },
+    }
+    tasks = orchestrator.build_dispatcher_tasks("p", facts, None)
+    assert len(tasks) == 1
+    assert "instruction" in tasks[0]
+    assert "s390x" in tasks[0]["instruction"]
+    assert "amd64" not in tasks[0]["instruction"]
 
 
 def test_component_mismatch_routes_to_mir():

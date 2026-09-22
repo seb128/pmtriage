@@ -15,7 +15,7 @@ from typing import Any
 
 import yaml
 
-from . import config
+from . import config, findings
 from .status import Status, resolve
 
 OPENCODE_BIN = "opencode"
@@ -66,6 +66,53 @@ def _extract_yaml(text: str) -> tuple[dict[str, Any], str]:
     }, text.strip()
 
 
+def _no_live_regressions_task(facts: dict[str, Any], deferred: list[str]) -> dict[str, Any]:
+    """Build the deterministic verdict for "autopkgtest blocks, but nothing is live".
+
+    Distinguishes the two ways this happens, because they need different
+    follow-up: regressions superseded by a later run or still in flight want a
+    re-check, whereas an excuse listing no genuine REGRESSION at all is either
+    a stale snapshot or an already-resolved blocker.
+    """
+    counts = (facts.get("autopkgtest") or {}).get("counts") or {}
+    if deferred:
+        sources = ", ".join(deferred)
+        return {
+            "skill": "investigate-autopkgtest",
+            "summary": (
+                f"Every autopkgtest regression ({sources}) has a more recent run "
+                "that passed or is still in progress. Determined from the history "
+                "pages alone; no agent investigation was needed."
+            ),
+            "action": {
+                "op": "nothing-to-do",
+                "reason": (
+                    "All autopkgtest regressions are superseded by a later passing "
+                    f"run or still running: {sources}."
+                ),
+                "notes": ["Re-check once the in-flight autopkgtest runs finish."],
+            },
+        }
+
+    seen = ", ".join(f"{k}={v}" for k, v in sorted(counts.items())) or "none recorded"
+    return {
+        "skill": "investigate-autopkgtest",
+        "summary": (
+            "The excuse lists autopkgtest as a blocker, but no entry is a genuine "
+            f"REGRESSION (results seen: {seen}). ALWAYSFAIL and RUNNING results do "
+            "not block migration."
+        ),
+        "action": {
+            "op": "nothing-to-do",
+            "reason": (
+                "No genuine autopkgtest REGRESSION among the recorded results "
+                f"({seen}); pre-existing failures and in-flight runs do not block."
+            ),
+            "notes": ["Re-run prep to confirm against a fresh excuses snapshot."],
+        },
+    }
+
+
 def build_dispatcher_tasks(
     package: str, facts: dict[str, Any], builds: dict[str, Any] | None
 ) -> list[dict[str, str]]:
@@ -82,19 +129,33 @@ def build_dispatcher_tasks(
             }
         )
 
-    # 2. Autopkgtest Regressions
+    # 2. Autopkgtest Regressions, grouped into findings (one per trigger source).
+    #    The per-arch entries of a single trigger share a root cause and a fix,
+    #    so they are one investigation, not one per architecture.
     if "autopkgtest" in reasons:
-        regressions = facts.get("autopkgtest", {}).get("regressions", [])
-        for reg in regressions:
-            trigger = reg.get("trigger", "unknown")
+        atp_findings, deferred = findings.autopkgtest_findings(facts)
+        for finding in atp_findings:
+            source = finding["source"]
+            arches = ", ".join(finding["arches"])
             tasks.append(
                 {
                     "skill": "investigate-autopkgtest",
                     "instruction": (
-                        f"Evaluate ONLY the autopkgtest regression for trigger '{trigger}'."
+                        f"Evaluate ONLY the autopkgtest regressions triggered by "
+                        f"'{source}' (failing on: {arches}). Treat them as ONE finding "
+                        f"with one root cause unless the logs prove otherwise, and "
+                        f"propose a single action covering all of those architectures."
                     ),
                 }
             )
+        if not atp_findings:
+            # The excuse blames autopkgtest but nothing is left to investigate:
+            # every entry was either superseded by a later run, still in
+            # flight, or never a genuine REGRESSION to begin with. That is a
+            # real verdict reachable without an agent call -- and emitting
+            # nothing here would let the package fall through to a misleading
+            # "no recognizable issues found".
+            tasks.append(_no_live_regressions_task(facts, deferred))
 
     # 3. Component Mismatches (MIR)
     if facts.get("component-mismatches"):
@@ -202,6 +263,19 @@ def run_orchestrator(
 
     for idx, task in enumerate(tasks):
         skill = task["skill"]
+
+        # Tasks that carry an "action" were decided deterministically by the
+        # dispatcher. Invoking the agent to restate a conclusion we already
+        # hold would cost a model call and risk contradicting it.
+        if "action" in task:
+            action = task["action"]
+            log(f"{package}: resolved '{skill}' deterministically; skipping agent call.")
+            actions.append(action)
+            report_lines.append(f"## {skill}")
+            report_lines.append(task.get("summary", ""))
+            report_lines.append(f"\n**Action Proposed:** `{action.get('op', 'unknown')}`\n")
+            continue
+
         instruction = task["instruction"]
         log(f"Dispatching skill '{skill}' for {package}...")
 
