@@ -379,3 +379,33 @@ def test_run_orchestrator_reads_builds_yaml_for_routing(pkg_paths, monkeypatch):
     )
     orchestrator.run_orchestrator("widget")
     assert "investigate-nbs" in captured[0][-1]
+
+
+# --------------------------------------------------------------------------
+# builds.yaml / facts.yaml version agreement
+# --------------------------------------------------------------------------
+
+
+def test_stale_builds_for_another_candidate_is_not_trusted():
+    """Observed in the corpus: facts at 51.0-1 beside builds still at 50.0-2.
+
+    ``sub-verdict`` picks the skill, so routing on a mismatched builds.yaml
+    would classify the wrong version's build records. Falling through to the
+    FTBFS skill is safe because it re-reads the build records itself.
+    """
+    facts = {"reasons": ["missingbuild"], "candidate-version": "51.0-1"}
+    builds = {"candidate-version": "50.0-2", "classification": {"sub-verdict": "nbs"}}
+    assert _skills(facts, builds) == ["investigate-ftbfs"]
+
+
+def test_builds_matching_the_candidate_are_trusted():
+    facts = {"reasons": ["missingbuild"], "candidate-version": "51.0-1"}
+    builds = {"candidate-version": "51.0-1", "classification": {"sub-verdict": "nbs"}}
+    assert _skills(facts, builds) == ["investigate-nbs"]
+
+
+def test_builds_without_a_version_stamp_are_still_trusted():
+    """Older builds.yaml files predate the stamp; do not regress on them."""
+    facts = {"reasons": ["missingbuild"], "candidate-version": "51.0-1"}
+    builds = {"classification": {"sub-verdict": "nbs"}}
+    assert _skills(facts, builds) == ["investigate-nbs"]

@@ -66,6 +66,28 @@ def _extract_yaml(text: str) -> tuple[dict[str, Any], str]:
     }, text.strip()
 
 
+def builds_match_facts(facts: dict[str, Any], builds: dict[str, Any] | None) -> bool:
+    """Return True when ``builds.yaml`` describes the same candidate as ``facts.yaml``.
+
+    The two files are written separately, and ``write_builds`` failures are
+    logged rather than raised, so a stale ``builds.yaml`` describing an earlier
+    candidate can easily outlive the facts beside it -- reports here have been
+    seen with facts at 51.0-1 and builds still at 50.0-2.
+
+    Its ``sub-verdict`` decides between the ftbfs/nbs/arch-restriction skills,
+    so trusting a mismatched file would route on a build classification for a
+    version that is no longer the candidate. When in doubt, fall through to the
+    FTBFS skill, which re-reads the build records itself.
+    """
+    if not builds:
+        return False
+    recorded = builds.get("candidate-version")
+    expected = facts.get("candidate-version")
+    if recorded is None or expected is None:
+        return True  # nothing to check against; assume the pair is consistent
+    return str(recorded) == str(expected)
+
+
 def _no_live_regressions_task(facts: dict[str, Any], deferred: list[str]) -> dict[str, Any]:
     """Build the deterministic verdict for "autopkgtest blocks, but nothing is live".
 
@@ -184,8 +206,8 @@ def build_dispatcher_tasks(
     # 5. Missing Builds / FTBFS / NBS
     if "missingbuild" in reasons:
         sub_verdict = None
-        if builds:
-            sub_verdict = builds.get("classification", {}).get("sub-verdict")
+        if builds_match_facts(facts, builds):
+            sub_verdict = (builds or {}).get("classification", {}).get("sub-verdict")
 
         if sub_verdict == "nbs":
             tasks.append(
