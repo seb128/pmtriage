@@ -57,10 +57,7 @@ def test_evidence_is_the_matching_line():
 def test_specific_signature_wins_over_generic_compiler_error():
     # Both a generic "error:" and an unmet-dependency marker are present; the more
     # specific unmet-build-dependency signature comes first and should win.
-    log = (
-        "E: Unable to locate package libfoo-dev\n"
-        "some error: later generic message\n"
-    )
+    log = "E: Unable to locate package libfoo-dev\nsome error: later generic message\n"
     result = buildlog.classify_log(log)
     assert result["label"] == "unmet-build-dependency"
 
@@ -120,7 +117,10 @@ def test_diagnose_failures_skips_missing_url():
 
 
 def test_unmet_build_dependency_label():
-    log = "The following packages have unmet dependencies:\n Depends: cargo but it is not going to be installed\n"
+    log = (
+        "The following packages have unmet dependencies:\n"
+        " Depends: cargo but it is not going to be installed\n"
+    )
     assert buildlog.classify_log(log)["label"] == "unmet-build-dependency"
 
 
@@ -130,9 +130,7 @@ def test_extract_unmet_build_deps_from_diagnosis():
         "evidence": "Depends: cargo but it is not going to be installed",
         "per-arch": {
             "amd64": {"evidence": "Depends: cargo but it is not going to be installed"},
-            "s390x": {
-                "evidence": "Depends: gir1.2-glib-2.0-dev but it is not installable"
-            },
+            "s390x": {"evidence": "Depends: gir1.2-glib-2.0-dev but it is not installable"},
         },
     }
     assert buildlog.extract_unmet_build_deps(diagnosis) == [

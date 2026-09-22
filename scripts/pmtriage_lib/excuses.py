@@ -40,9 +40,7 @@ def decompress_xz_excuses(src_path: str, dest_path: str) -> None:
             dst.write(chunk)
 
 
-def find_package_in_full(
-    data: dict[str, Any], package: str
-) -> dict[str, Any] | None:
+def find_package_in_full(data: dict[str, Any], package: str) -> dict[str, Any] | None:
     """Locate ``package`` in a full excuses file (``sources`` list).
 
     Returns the raw source entry dict, or ``None`` when not found.
@@ -73,9 +71,7 @@ def load_team_mapping(path: str) -> dict[str, list[str]]:
     return data
 
 
-def packages_for_team(
-    mapping: dict[str, list[str]], team: str
-) -> list[str]:
+def packages_for_team(mapping: dict[str, list[str]], team: str) -> list[str]:
     """Return the source packages owned by ``team``.
 
     Raises ``KeyError`` (with available teams) when the team is absent.

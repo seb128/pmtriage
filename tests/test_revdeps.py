@@ -75,10 +75,15 @@ def test_parse_suggests():
 
 
 def test_has_strong_dependents_only_recommends(monkeypatch):
-    monkeypatch.setattr(revdeps, "_run", lambda cmd: (
-        "Reverse-Recommends\n==================\n* harmless-pkg\n"
-        if "-b" not in cmd else "No reverse dependencies found"
-    ))
+    monkeypatch.setattr(
+        revdeps,
+        "_run",
+        lambda cmd: (
+            "Reverse-Recommends\n==================\n* harmless-pkg\n"
+            if "-b" not in cmd
+            else "No reverse dependencies found"
+        ),
+    )
     data = revdeps.fetch_reverse_depends("somepkg", "stonking")
     assert data["has-strong-dependents"] is False
     assert data["runtime"]["recommends"] == ["harmless-pkg"]
@@ -86,20 +91,30 @@ def test_has_strong_dependents_only_recommends(monkeypatch):
 
 
 def test_has_strong_dependents_with_depends(monkeypatch):
-    monkeypatch.setattr(revdeps, "_run", lambda cmd: (
-        "Reverse-Depends\n===============\n* critical-pkg\n"
-        if "-b" not in cmd else "No reverse dependencies found"
-    ))
+    monkeypatch.setattr(
+        revdeps,
+        "_run",
+        lambda cmd: (
+            "Reverse-Depends\n===============\n* critical-pkg\n"
+            if "-b" not in cmd
+            else "No reverse dependencies found"
+        ),
+    )
     data = revdeps.fetch_reverse_depends("somepkg", "stonking")
     assert data["has-strong-dependents"] is True
     assert data["runtime"]["depends"] == ["critical-pkg"]
 
 
 def test_has_strong_dependents_with_build_depends(monkeypatch):
-    monkeypatch.setattr(revdeps, "_run", lambda cmd: (
-        "No reverse dependencies found"
-        if "-b" not in cmd else "Reverse-Build-Depends\n=====================\n* builder-pkg\n"
-    ))
+    monkeypatch.setattr(
+        revdeps,
+        "_run",
+        lambda cmd: (
+            "No reverse dependencies found"
+            if "-b" not in cmd
+            else "Reverse-Build-Depends\n=====================\n* builder-pkg\n"
+        ),
+    )
     data = revdeps.fetch_reverse_depends("somepkg", "stonking")
     assert data["has-strong-dependents"] is True
     assert data["build"]["build-depends"] == ["builder-pkg"]

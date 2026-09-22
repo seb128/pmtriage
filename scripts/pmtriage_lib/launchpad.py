@@ -47,9 +47,7 @@ def _client() -> Any:
     )
     os.makedirs(cache_dir, exist_ok=True)
     try:
-        return Launchpad.login_anonymously(
-            _APP_NAME, _SERVICE, cache_dir, version="devel"
-        )
+        return Launchpad.login_anonymously(_APP_NAME, _SERVICE, cache_dir, version="devel")
     except Exception as exc:  # pragma: no cover - network dependent
         raise LaunchpadError(f"could not connect to Launchpad: {exc}") from exc
 
@@ -65,9 +63,7 @@ def _auth_client() -> Any:
     try:
         from launchpadlib.launchpad import Launchpad
     except ImportError as exc:  # pragma: no cover
-        raise LaunchpadError(
-            "launchpadlib is required; install python3-launchpadlib"
-        ) from exc
+        raise LaunchpadError("launchpadlib is required; install python3-launchpadlib") from exc
 
     creds_file = os.environ.get(
         "PMTRIAGE_LP_CREDENTIALS",
@@ -89,7 +85,7 @@ def _auth_client() -> Any:
     except Exception as exc:  # pragma: no cover
         raise LaunchpadError(
             f"could not authenticate with Launchpad: {exc}\n"
-            "Run `python3 -c \"from launchpadlib.launchpad import Launchpad; "
+            'Run `python3 -c "from launchpadlib.launchpad import Launchpad; '
             f"Launchpad.login_with(application_name='{_APP_NAME}', "
             "service_root='production', "
             "credentials_file='~/.cache/pmtriage/credentials', "
@@ -111,20 +107,19 @@ def _load_lp_target(lp: Any, target: str) -> Any:
     return lp.load(url)
 
 
-class AttachmentPending(Exception):
+class AttachmentPendingError(Exception):
     """Raised when a bug was filed but the patch attachment failed.
 
     The TODO placeholders in the local debdiff have already been substituted
     with the real bug number.  The caller should record an ``attach-patch``
     action so the attachment can be retried via ``pmtriage execute``.
     """
+
     def __init__(self, bug_url: str, bug_id: str, original_error: Exception) -> None:
         self.bug_url = bug_url
         self.bug_id = bug_id
         self.original_error = original_error
-        super().__init__(
-            f"bug {bug_url} filed but patch attachment failed: {original_error}"
-        )
+        super().__init__(f"bug {bug_url} filed but patch attachment failed: {original_error}")
 
 
 def _substitute_todo(debdiff_path: str, bug_id: str) -> bytes:
@@ -164,7 +159,7 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
     If the action contains a ``debdiff-path`` key, the TODO placeholders in the
     local debdiff are substituted with the real bug number immediately after the
     bug is created.  The attachment is then uploaded.  If the upload fails,
-    ``AttachmentPending`` is raised — the bug was filed and local files are
+    ``AttachmentPendingError`` is raised — the bug was filed and local files are
     already updated, but the caller must record an ``attach-patch`` action and
     retry.
     """
@@ -185,12 +180,11 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
             bug.subscribe(person=person)
         except Exception as exc:  # noqa: BLE001 - best-effort subscription
             import warnings
+
             warnings.warn(f"could not subscribe {subscriber_name!r}: {exc}", stacklevel=2)
 
     # debdiff-path should be a top-level field; tolerate it nested under "patch:".
-    debdiff_path = action.get("debdiff-path") or (
-        (action.get("patch") or {}).get("debdiff-path")
-    )
+    debdiff_path = action.get("debdiff-path") or ((action.get("patch") or {}).get("debdiff-path"))
     if debdiff_path:
         if "patch" not in bug.tags:
             bug.tags = list(bug.tags) + ["patch"]
@@ -209,7 +203,7 @@ def file_bug(action: dict[str, Any], *, client: Any = None) -> str:
                 is_patch=True,
             )
         except Exception as exc:  # noqa: BLE001
-            raise AttachmentPending(bug.web_link, bug_id, exc) from exc
+            raise AttachmentPendingError(bug.web_link, bug_id, exc) from exc
 
     return bug.web_link
 
@@ -231,9 +225,7 @@ def attach_patch(bug: Any, debdiff_path: str, action: dict[str, Any]) -> None:
     )
 
 
-def attach_patch_to_bug_id(
-    action: dict[str, Any], *, client: Any = None
-) -> str:
+def attach_patch_to_bug_id(action: dict[str, Any], *, client: Any = None) -> str:
     """Attach a debdiff to an existing LP bug from an ``attach-patch`` action.
 
     Used to replay a previously failed attachment.  Returns a short status string.
@@ -281,8 +273,7 @@ def retry_builds(action: dict[str, Any], *, client: Any = None) -> str:
         pubs = [p for p in pubs if p.source_package_version == version]
     if not pubs:
         raise LaunchpadError(
-            f"no Published Proposed source found for {pkg!r}"
-            + (f" {version}" if version else "")
+            f"no Published Proposed source found for {pkg!r}" + (f" {version}" if version else "")
         )
     pub = pubs[0]
 

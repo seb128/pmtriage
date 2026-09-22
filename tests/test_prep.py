@@ -4,7 +4,6 @@ Launchpad reads and the build-log matcher are injected, so no network is used.
 """
 
 import yaml
-
 from pmtriage_lib import prep
 from pmtriage_lib.builds import BuildRecord
 
@@ -78,8 +77,6 @@ def test_write_builds_no_build_log_is_not_reportable(tmp_path):
     assert "diagnosis" not in classification
     assert diagnose_called == []  # matcher must not be invoked when there are no logs
 
-
-
     diagnosis = {
         "label": "compiler-error",
         "confidence": 0.6,
@@ -99,6 +96,7 @@ def test_write_builds_no_build_log_is_not_reportable(tmp_path):
 
 
 # ── _rmadison_removal_pockets ────────────────────────────────────────────────
+
 
 def test_removal_pockets_release_only():
     raw = (

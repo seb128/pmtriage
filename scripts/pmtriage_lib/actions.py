@@ -45,14 +45,14 @@ def load_actions(path: str) -> list[dict[str, Any]]:
         data = yaml.safe_load(handle)
     if not isinstance(data, dict):
         raise ActionError(f"action file {path!r} did not parse to a mapping")
-        
+
     # Backwards compatibility with old format
     if "op" in data:
         return [data]
-        
+
     if "actions" not in data or not isinstance(data["actions"], list):
         raise ActionError(f"action file {path!r} must contain an 'actions' list")
-        
+
     for action in data["actions"]:
         if not isinstance(action, dict) or "op" not in action:
             raise ActionError(f"action file {path!r} has a malformed action (missing 'op')")

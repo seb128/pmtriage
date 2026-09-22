@@ -43,10 +43,16 @@ def stub_prep(cli, monkeypatch):
     monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: False)
     monkeypatch.setattr(cli.prep, "outputs_up_to_date", lambda *a, **k: False)
     monkeypatch.setattr(cli.fetch, "ensure_fresh_full", lambda **k: "/tmp/excuses_full.yaml")
-    monkeypatch.setattr(cli.fetch, "ensure_fresh_team_mapping", lambda **k: "/tmp/team_mapping.json")
+    monkeypatch.setattr(
+        cli.fetch, "ensure_fresh_team_mapping", lambda **k: "/tmp/team_mapping.json"
+    )
     # Default: empty mapping so any name is treated as a package, not a team.
     monkeypatch.setattr(cli.excuses, "load_team_mapping", lambda path: {})
-    monkeypatch.setattr(cli.excuses, "packages_for_team", lambda mapping, name: (_ for _ in ()).throw(KeyError(name)))
+    monkeypatch.setattr(
+        cli.excuses,
+        "packages_for_team",
+        lambda mapping, name: (_ for _ in ()).throw(KeyError(name)),
+    )
 
     runs = []
     monkeypatch.setattr(
@@ -87,7 +93,7 @@ def test_facts_up_to_date_skips_facts_but_runs_orchestrator(cli, stub_prep, monk
     monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: True)
     rc = cli.main(["widget"])
     assert rc == 0
-    assert stub_prep["facts"] == []   # write_facts skipped
+    assert stub_prep["facts"] == []  # write_facts skipped
     assert stub_prep["runs"] == ["widget"]  # orchestrator still ran
 
 
@@ -97,14 +103,12 @@ def test_package_recheck_flag_propagates(cli, stub_prep):
 
 
 def test_team_dispatch_iterates_packages(cli, stub_prep, monkeypatch):
-    monkeypatch.setattr(cli.excuses, "load_team_mapping", lambda path: {"test-team": ["a", "b", "c"]})
+    monkeypatch.setattr(
+        cli.excuses, "load_team_mapping", lambda path: {"test-team": ["a", "b", "c"]}
+    )
     monkeypatch.setattr(cli.excuses, "load_full_excuses", lambda path: {"sources": []})
-    monkeypatch.setattr(
-        cli.excuses, "packages_for_team", lambda mapping, team: ["a", "b", "c"]
-    )
-    monkeypatch.setattr(
-        cli.excuses, "find_package_in_full", lambda data, pkg: {"source": pkg}
-    )
+    monkeypatch.setattr(cli.excuses, "packages_for_team", lambda mapping, team: ["a", "b", "c"])
+    monkeypatch.setattr(cli.excuses, "find_package_in_full", lambda data, pkg: {"source": pkg})
     rc = cli.main(["test-team"])
     assert rc == 0
     assert [c["package"] for c in stub_prep["facts"]] == ["a", "b", "c"]

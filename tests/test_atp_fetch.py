@@ -62,6 +62,7 @@ def test_history_pass():
 
 def test_history_no_matching_trigger():
     """If no row matches the candidate trigger, return unknown."""
+
     def fetch(url):
         return _HISTORY_NO_TRIGGER_HTML
 
@@ -164,6 +165,7 @@ def test_enrich_no_history_url():
         "result": "REGRESSION",
         "log": "http://log.gz",
     }
+
     def fetch(url):
         return _gzip(_SAMPLE_LOG)
 

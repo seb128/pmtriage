@@ -103,10 +103,14 @@ class _Bug:
         self._subscribed.append(person)
 
     def addAttachment(self, *, comment, filename, data, content_type, is_patch):
-        self._attachments.append({
-            "comment": comment, "filename": filename,
-            "data": data, "is_patch": is_patch,
-        })
+        self._attachments.append(
+            {
+                "comment": comment,
+                "filename": filename,
+                "data": data,
+                "is_patch": is_patch,
+            }
+        )
 
 
 class _LPForWrite:
@@ -294,8 +298,10 @@ def test_file_bug_attachment_failure_still_returns_url(tmp_path, capsys):
 
     def create_bug_with_broken_attach(**kwargs):
         bug = original_create(**kwargs)
+
         def boom(**kw):
             raise RuntimeError("LP is on fire")
+
         bug.addAttachment = boom
         return bug
 
@@ -311,10 +317,11 @@ def test_file_bug_attachment_failure_still_returns_url(tmp_path, capsys):
         "debdiff-path": str(debdiff),
     }
     import pytest
-    from pmtriage_lib.launchpad import AttachmentPending
-    with pytest.raises(AttachmentPending) as excinfo:
+    from pmtriage_lib.launchpad import AttachmentPendingError
+
+    with pytest.raises(AttachmentPendingError) as excinfo:
         file_bug(action, client=lp)
-    
+
     # Bug URL is attached to the exception
     assert "bug/9999" in excinfo.value.bug_url
 
@@ -438,6 +445,7 @@ def test_retry_builds_version_mismatch_raises():
     }
     import pytest
     from pmtriage_lib.launchpad import LaunchpadError
+
     with pytest.raises(LaunchpadError, match="no Published"):
         retry_builds(action, client=lp)
 
@@ -452,5 +460,6 @@ def test_retry_builds_no_publication_raises():
     }
     import pytest
     from pmtriage_lib.launchpad import LaunchpadError
+
     with pytest.raises(LaunchpadError, match="no Published"):
         retry_builds(action, client=lp)

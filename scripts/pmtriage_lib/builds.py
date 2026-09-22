@@ -125,9 +125,7 @@ def _is_arch_restriction_dep(dep_str: str) -> bool:
     the maintainer deliberately restricted builds to certain CPU families; it is
     **not** a missing library that will eventually land.
     """
-    return bool(dep_str) and all(
-        tok.startswith("architecture-is-") for tok in dep_str.split()
-    )
+    return bool(dep_str) and all(tok.startswith("architecture-is-") for tok in dep_str.split())
 
 
 def classify_builds(
@@ -199,9 +197,7 @@ def classify_builds(
         sub_verdict = "failed-to-upload"
     elif chroot:
         sub_verdict = "chroot-problem"
-    elif dep_wait and dep_wait_deps and all(
-        _is_arch_restriction_dep(d) for d in dep_wait_deps
-    ):
+    elif dep_wait and dep_wait_deps and all(_is_arch_restriction_dep(d) for d in dep_wait_deps):
         # All dep-wait dependencies are architecture-is-* virtual packages.
         # The maintainer intentionally stopped building on these architectures;
         # stale binaries remain in the archive and need archive-admin removal.
@@ -238,6 +234,4 @@ def classify_builds(
 
 def records_to_yaml(records: list[BuildRecord]) -> list[dict[str, Any]]:
     """Serialize records to plain dicts (drops ``None`` fields) for ``builds.yaml``."""
-    return [
-        {k: v for k, v in asdict(r).items() if v is not None} for r in records
-    ]
+    return [{k: v for k, v in asdict(r).items() if v is not None} for r in records]

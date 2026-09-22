@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
             devel_series=args.devel_series,
             recheck_bugs=args.recheck_bugs,
         )
-    except prep.PackageNotFound as exc:
+    except prep.PackageNotFoundError as exc:
         print(str(exc), file=sys.stderr)
         return 1
 

@@ -18,24 +18,19 @@ from __future__ import annotations
 import subprocess
 from typing import Any
 
-
 # Section headings that the reverse-depends tool emits.
 _DEPENDS_SECTIONS = {"Reverse-Depends"}
 _RECOMMENDS_SECTIONS = {"Reverse-Recommends"}
 _SUGGESTS_SECTIONS = {"Reverse-Suggests"}
 _BUILD_SECTIONS = {"Reverse-Build-Depends"}
 
-_KNOWN_SECTIONS = (
-    _DEPENDS_SECTIONS | _RECOMMENDS_SECTIONS | _SUGGESTS_SECTIONS | _BUILD_SECTIONS
-)
+_KNOWN_SECTIONS = _DEPENDS_SECTIONS | _RECOMMENDS_SECTIONS | _SUGGESTS_SECTIONS | _BUILD_SECTIONS
 
 
 def _run(cmd: list[str]) -> str:
     """Run *cmd* and return stdout as a string (stderr merged into it on error)."""
     try:
-        result = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=30
-        )
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         return result.stdout.strip()
     except (subprocess.TimeoutExpired, OSError):
         return ""

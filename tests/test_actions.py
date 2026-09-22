@@ -4,7 +4,6 @@ import os
 
 import pytest
 import yaml
-
 from pmtriage_lib import actions
 
 
@@ -15,15 +14,37 @@ def _write(tmp_path, payload):
     return path
 
 
-def test_load_action_requires_op(tmp_path):
+def test_load_actions_requires_op(tmp_path):
     path = _write(tmp_path, {"reason": "x"})
     with pytest.raises(actions.ActionError):
-        actions.load_action(path)
+        actions.load_actions(path)
+
+
+def test_load_actions_reads_legacy_single_action(tmp_path):
+    """A bare ``op:`` mapping predates the Phase 11 ``actions:`` list."""
+    path = _write(tmp_path, {"op": "skip", "reason": "bug 123 linked"})
+    loaded = actions.load_actions(path)
+    assert [a["op"] for a in loaded] == ["skip"]
+
+
+def test_load_actions_reads_action_list(tmp_path):
+    path = _write(
+        tmp_path,
+        {"actions": [{"op": "skip", "reason": "r"}, {"op": "nothing-to-do"}]},
+    )
+    loaded = actions.load_actions(path)
+    assert [a["op"] for a in loaded] == ["skip", "nothing-to-do"]
+
+
+def test_load_actions_rejects_malformed_entry(tmp_path):
+    path = _write(tmp_path, {"actions": [{"reason": "no op here"}]})
+    with pytest.raises(actions.ActionError):
+        actions.load_actions(path)
 
 
 def test_execute_skip_is_noop(tmp_path):
     path = _write(tmp_path, {"op": "skip", "reason": "bug 123 linked"})
-    result = actions.execute_action(actions.load_action(path))
+    result = actions.execute_action(actions.load_actions(path)[0])
     assert result.op == "skip"
     assert result.performed is False
     assert "bug 123 linked" in result.message
@@ -31,7 +52,7 @@ def test_execute_skip_is_noop(tmp_path):
 
 def test_execute_nothing_to_do_is_noop(tmp_path):
     path = _write(tmp_path, {"op": "nothing-to-do", "reason": "deps only"})
-    result = actions.execute_action(actions.load_action(path))
+    result = actions.execute_action(actions.load_actions(path)[0])
     assert result.performed is False
     assert "deps only" in result.message
 
@@ -39,7 +60,7 @@ def test_execute_nothing_to_do_is_noop(tmp_path):
 def test_execute_unknown_op_raises(tmp_path):
     path = _write(tmp_path, {"op": "frobnicate"})
     with pytest.raises(actions.ActionError):
-        actions.execute_action(actions.load_action(path))
+        actions.execute_action(actions.load_actions(path)[0])
 
 
 def test_execute_write_op_without_writer_raises():
@@ -171,8 +192,10 @@ def test_execute_retry_build_without_writer_raises():
 # make_lp_writer + file_bug / retry_builds integration
 # ---------------------------------------------------------------------------
 
+
 class _StubBug:
     """Minimal stub mimicking a launchpadlib Bug object."""
+
     def __init__(self):
         self.tags = []
         self.web_link = "https://bugs.launchpad.net/ubuntu/+source/bubblewrap/+bug/99999"

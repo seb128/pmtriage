@@ -197,9 +197,7 @@ class _FakeClient:
 
 
 def test_get_builds_maps_records_from_client():
-    client = _FakeClient(
-        [[_FakeBuild("amd64", "Failed to build", "http://log/amd64")]]
-    )
+    client = _FakeClient([[_FakeBuild("amd64", "Failed to build", "http://log/amd64")]])
     records = builds.get_builds("widget", "1.0-2", client=client)
     assert len(records) == 1
     assert records[0].arch == "amd64"
@@ -267,7 +265,11 @@ def test_arch_restriction_nbs_multiple_arch_packages():
     """Dep-wait on multiple architecture-is-* packages → arch-restriction-nbs."""
     candidate = [
         _rec("amd64", "Successfully built"),
-        _rec("armhf", "Dependency wait", dependencies="architecture-is-64-bit architecture-is-little-endian"),
+        _rec(
+            "armhf",
+            "Dependency wait",
+            dependencies="architecture-is-64-bit architecture-is-little-endian",
+        ),
     ]
     c = builds.classify_builds(candidate, ["armhf"], [])
     assert c["sub-verdict"] == "arch-restriction-nbs"
