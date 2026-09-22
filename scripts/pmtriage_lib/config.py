@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+import glob
 import os
 
 # scripts/pmtriage_lib/config.py -> project root is three levels up.
-PROJECT_ROOT = os.path.dirname(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-)
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 SCRIPTS_DIR = os.path.join(PROJECT_ROOT, "scripts")
 DATA_DIR = os.path.join(PROJECT_ROOT, "data")
 REPORTS_DIR = os.path.join(PROJECT_ROOT, "reports")
-PLAYBOOK_DIR = os.path.join(PROJECT_ROOT, "playbook")
+
+# Durable triage knowledge. Editing any of it must invalidate cached analysis,
+# so these are inputs to the freshness check in ``prep.outputs_up_to_date``.
+# Phase 11 moved the old ``playbook/*.md`` here; the rules that lived in
+# ``playbook/rules.md`` are now in AGENTS.md.
+SKILLS_DIR = os.path.join(PROJECT_ROOT, "skills")
+AGENTS_PATH = os.path.join(PROJECT_ROOT, "AGENTS.md")
+
+
+def knowledge_files(skills_dir: str = SKILLS_DIR, agents_path: str = AGENTS_PATH) -> list[str]:
+    """Every file whose content can change a classification."""
+    return [agents_path, *glob.glob(os.path.join(skills_dir, "*", "SKILL.md"))]
+
 
 # Full proposed-migration excuses (all packages, xz-compressed on the server).
 FULL_EXCUSES_FILENAME = "update_excuses_full.yaml"
@@ -25,9 +36,7 @@ FULL_EXCUSES_URL = (
 # Package → team mapping (lightweight JSON, used by ``pmtriage team``).
 TEAM_MAPPING_FILENAME = "package-team-mapping.json"
 TEAM_MAPPING_PATH = os.path.join(DATA_DIR, TEAM_MAPPING_FILENAME)
-TEAM_MAPPING_URL = (
-    "https://static-reports.ubuntu.com/package-team-mapping.json"
-)
+TEAM_MAPPING_URL = "https://static-reports.ubuntu.com/package-team-mapping.json"
 
 # Current Ubuntu development series.  Update manually at the start of each cycle.
 DEVEL_SERIES = "stonking"

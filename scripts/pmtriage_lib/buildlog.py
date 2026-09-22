@@ -7,7 +7,7 @@ log fixtures.
 
 When no signature matches (``unknown``), the orchestrator may delegate the
 trimmed log to a build-log diagnosis sub-agent (clean context) — that LLM
-fallback is documented in ``playbook/ftbfs.md`` and not implemented here. The
+fallback is documented in ``skills/investigate-ftbfs/SKILL.md`` and not implemented here. The
 label is never required to *file*: an FTBFS bug can always be filed with the
 build-log links; the label just enriches the bug body and lets new signatures
 accrete over time (the feedback loop).
@@ -76,9 +76,7 @@ _COMPILED = [(label, re.compile(pat, re.IGNORECASE), conf) for label, pat, conf 
 NON_CODE_FTBFS_LABELS = frozenset({"unmet-build-dependency"})
 
 # "Depends: cargo but it is not going to be installed" -> "cargo".
-_UNMET_DEP_RE = re.compile(
-    r"Depends:\s*(?P<pkg>[a-z0-9][a-z0-9.+-]*)", re.IGNORECASE
-)
+_UNMET_DEP_RE = re.compile(r"Depends:\s*(?P<pkg>[a-z0-9][a-z0-9.+-]*)", re.IGNORECASE)
 
 
 def fetch_log(url: str, dest: str | None = None) -> str:
@@ -177,9 +175,7 @@ def diagnose_failures(
     headline = {"label": "unknown", "confidence": 0.0, "evidence": None}
     for result in per_arch.values():
         better_conf = result["confidence"] > headline["confidence"]
-        breaks_unknown = (
-            headline["label"] == "unknown" and result["label"] != "unknown"
-        )
+        breaks_unknown = headline["label"] == "unknown" and result["label"] != "unknown"
         if better_conf or breaks_unknown:
             headline = result
 

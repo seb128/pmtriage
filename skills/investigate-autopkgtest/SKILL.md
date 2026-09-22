@@ -37,7 +37,7 @@ trigger of `<testpkg>/unknown` means a background run with no specific version.
 
 ### Step 0: Linked bug?
 
-Apply `playbook/rules.md` linked-bug check first. If a covering linked bug
+Apply the rules in `AGENTS.md` linked-bug check first. If a covering linked bug
 exists → `op: skip`.
 
 ### Step 1: Any genuine REGRESSION?

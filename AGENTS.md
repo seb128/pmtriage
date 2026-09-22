@@ -26,10 +26,10 @@ The deterministic prep step has already run and produced
   `regressions`, `pre-existing-failures`, …). This is what disambiguates a real
   FTBFS from NBS / still-building / chroot-flake / not-a-regression. Read it for
   the FTBFS case.
-- `playbook/rules.md` — cross-cutting rules. **Read this first, every time.**
-- `playbook/*.md` — one file per case, each with Signature / Facts to gather /
-  Decision logic / Action template. Shortlist by the frontmatter `id` +
-  `signature` keywords, then confirm against the body.
+- `skills/<name>/SKILL.md` — one skill per case, each with Signature / Facts to
+  gather / Decision logic / Action template. The Python dispatcher tells you
+  which skill to run; read that one.
+- The cross-cutting rules are in **this file** (see *Playbook rules* below).
 
 ## What to produce
 
@@ -52,8 +52,8 @@ The deterministic prep step has already run and produced
 
 ## Rules of engagement
 
-- **Read `playbook/rules.md` first.** It governs dedupe (search the Ubuntu
-  source-package bug space), tagging (`<devel-series> update-excuse`), outdated
+- **Read the *Playbook rules* section below first.** It governs dedupe (search the
+  Ubuntu source-package bug space), tagging (`<devel-series> update-excuse`), outdated
   linked-bug handling, and the human gate.
 - **Never perform a Launchpad write.** Stop at the human gate. Record the action;
   the executor (or `pmtriage execute`) performs approved writes via `launchpadlib`.
@@ -69,7 +69,7 @@ The deterministic prep step has already run and produced
 - `dependencies-only` → `nothing-to-do`.
 - `ftbfs` → read `builds.yaml`'s `sub-verdict`. Only a **regressing**
   `Failed to build` is a reportable FTBFS; the look-alikes route to `nothing-to-do`
-  or `unknown` per `playbook/ftbfs.md` — do **not** misfile them. A covering
+  or `unknown` per `skills/investigate-ftbfs/SKILL.md` — do **not** misfile them. A covering
   linked bug still takes precedence (skip). `nbs` is its own case (see below).
   - For every reportable FTBFS, invoke the **`skills/debug-build` sub-skill**
     (clean context window). It deepens the diagnosis, searches Ubuntu/Debian/
@@ -77,7 +77,7 @@ The deterministic prep step has already run and produced
     The matcher's `diagnosis.label` is the starting point, not the endpoint.
 - `nbs` → `sub-verdict: nbs` means all builds succeeded but the new source no
   longer produces one or more binaries that existed before. This is an
-  **archive-admin** removal task, not an FTBFS. See `playbook/nbs.md` for the
+  **archive-admin** removal task, not an FTBFS. See `skills/investigate-nbs/SKILL.md` for the
   full decision tree: dedupe, then `op: file-bug` with `subscribers:
   [ubuntu-archive]` and tags `<devel-series> update-excuse nbs`.
 - `arch-restriction-nbs` → `sub-verdict: arch-restriction-nbs` means the source
@@ -86,7 +86,7 @@ The deterministic prep step has already run and produced
   `architecture-is-little-endian`). The dep-wait on those arches is permanent by
   design; stale binaries from the previous version remain in the archive and must
   be removed by an archive admin. This is functionally NBS. See
-  `playbook/arch-restriction-nbs.md` for the full decision tree: dedupe, then
+  `skills/investigate-arch-restriction-nbs/SKILL.md` for the full decision tree: dedupe, then
   `op: file-bug` with `subscribers: [ubuntu-archive]` and tags
   `<devel-series> update-excuse nbs`.
 - `autopkgtest` → read `autopkgtest.counts` and `autopkgtest.regressions` from
@@ -98,7 +98,7 @@ The deterministic prep step has already run and produced
   zcat | tail -200`) and analyse. If it is a real behavioral change introduced by
   the candidate → `op: file-bug` (after a dedupe search); if pre-existing fragility
   or not caused by this candidate → `op: nothing-to-do`. See
-  `playbook/autopkgtest.md` for the full decision tree. A covering linked bug
+  `skills/investigate-autopkgtest/SKILL.md` for the full decision tree. A covering linked bug
   still takes precedence (skip).
 - `mir` → `facts.yaml` `component-mismatches` lists universe deps that block a
   main package. First check LP for an existing MIR bug
@@ -106,7 +106,7 @@ The deterministic prep step has already run and produced
   the changelog between `current-version` and `candidate-version` to understand
   why the dep was added, then propose `op: file-bug` against the universe package
   with `subscribers: [ubuntu-mir]` and tags `<devel-series> update-excuse mir`.
-  See `playbook/mir.md`.
+  See `skills/report-mir/SKILL.md`.
 
 Anything else → `unknown` with an explanation.
 

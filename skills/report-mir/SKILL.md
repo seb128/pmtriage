@@ -32,7 +32,7 @@ A covering **linked bug** short-circuits everything → `op: skip`.
 **Multi-reason packages**: if `reasons` also contains `autopkgtest`, the MIR
 question only settles the `depends`/component-mismatch part. After resolving the
 MIR step (existing bug → note it; no bug → propose file-bug), continue to
-`playbook/autopkgtest.md` for the autopkgtest part. Do **not** produce `op: skip`
+`skills/investigate-autopkgtest/SKILL.md` for the autopkgtest part. Do **not** produce `op: skip`
 for the whole package when autopkgtest regressions remain unaddressed.
 
 ## Facts to gather — in order of cost

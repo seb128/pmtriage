@@ -14,12 +14,11 @@ import re
 from typing import Any, Callable
 
 from . import excuses
-from .launchpad import BugSummary, bug_show as _default_bug_show
+from .launchpad import BugSummary
+from .launchpad import bug_show as _default_bug_show
 
 _TAG_RE = re.compile(r"<[^>]+>")
-_COMPONENT_RE = re.compile(
-    r"(\S+)/\S+ in \S+ cannot depend on (\S+) in (\S+)"
-)
+_COMPONENT_RE = re.compile(r"(\S+)/\S+ in \S+ cannot depend on (\S+) in (\S+)")
 _UNSAT_RE = re.compile(r"^(\S+)/\S+ has unsatisfiable dependency")
 
 
@@ -66,9 +65,7 @@ def _component_mismatches(excuse_lines: list[str]) -> list[dict[str, str]]:
             key = (binary, dep)
             if key not in seen:
                 seen.add(key)
-                result.append(
-                    {"binary": binary, "dep": dep, "dep-component": dep_component}
-                )
+                result.append({"binary": binary, "dep": dep, "dep-component": dep_component})
     return result
 
 
@@ -154,7 +151,7 @@ def _recheck_evidence(
 
     We gather the bug title + a description excerpt and cheap substring flags;
     the *decision* of whether the bug still covers the current blockers is left
-    to the orchestrator (see ``playbook/bug-already-linked.md``). Bug status is
+    to the orchestrator (see ``skills/investigate-bug-already-linked/SKILL.md``). Bug status is
     omitted because the excuses report only links open bugs.
     """
     title = summary.title or ""
@@ -166,9 +163,7 @@ def _recheck_evidence(
         "mentions-candidate-version": bool(
             candidate_version and candidate_version.lower() in haystack
         ),
-        "mentions-devel-series": bool(
-            devel_series and devel_series.lower() in haystack
-        ),
+        "mentions-devel-series": bool(devel_series and devel_series.lower() in haystack),
     }
 
     # Authoritative coverage signal: a bug *task* explicitly targeting the devel
@@ -180,9 +175,7 @@ def _recheck_evidence(
     series_tasks = summary.series_tasks or []
     if package:
         series_tasks = [
-            t
-            for t in series_tasks
-            if (t.get("package") or "").lower() == package.lower()
+            t for t in series_tasks if (t.get("package") or "").lower() == package.lower()
         ]
     if series_tasks:
         evidence["series-tasks"] = series_tasks

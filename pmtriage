@@ -52,10 +52,14 @@ def _action_summary(action: dict) -> str:
         # Indent and truncate body preview to keep it readable
         body_lines = body.strip().splitlines() if body else []
         if len(body_lines) > 12:
-            body_preview = "\n".join(body_lines[:12]) + f"\n  ... ({len(body_lines) - 12} more lines)"
+            body_preview = (
+                "\n".join(body_lines[:12]) + f"\n  ... ({len(body_lines) - 12} more lines)"
+            )
         else:
             body_preview = "\n".join(body_lines)
-        indented_body = "\n".join(f"    {line}" if line else "" for line in body_preview.splitlines())
+        indented_body = "\n".join(
+            f"    {line}" if line else "" for line in body_preview.splitlines()
+        )
         debdiff = action.get("debdiff-path")
         return (
             f"  op:     file-bug\n"
@@ -71,15 +75,10 @@ def _action_summary(action: dict) -> str:
         return (
             f"  op:     retry-build\n"
             f"  target: {action.get('target', '?')}\n"
-            f"  arches: {', '.join(action.get('arches') or [])}"
-            + _notes_block(action)
+            f"  arches: {', '.join(action.get('arches') or [])}" + _notes_block(action)
         )
     reason = action.get("reason", "")
-    return (
-        f"  op: {op}"
-        + (f"\n  reason: {reason}" if reason else "")
-        + _notes_block(action)
-    )
+    return f"  op: {op}" + (f"\n  reason: {reason}" if reason else "") + _notes_block(action)
 
 
 _GATE_OPS = {"file-bug", "retry-build"}
@@ -149,8 +148,13 @@ def _execute_approved(package: str, action: dict) -> None:
 
 
 def _triage_one(
-    package: str, *, recheck_bugs: bool, force: bool, status: Status,
-    model: str = "", patch_model: str = "",
+    package: str,
+    *,
+    recheck_bugs: bool,
+    force: bool,
+    status: Status,
+    model: str = "",
+    patch_model: str = "",
 ) -> int:
     # Stage 1: write facts unless facts.yaml is newer than the excuses cache.
     if force or not prep.facts_up_to_date(package):
@@ -159,7 +163,7 @@ def _triage_one(
             facts_file = prep.write_facts(
                 package, recheck_bugs=recheck_bugs, force=force, status=status
             )
-        except prep.PackageNotFound as exc:
+        except prep.PackageNotFoundError as exc:
             print(str(exc), file=sys.stderr)
             return 1
         print(f"facts: {facts_file}", file=sys.stderr)
@@ -173,8 +177,10 @@ def _triage_one(
     if prep.is_reportable_ftbfs(package):
         if force or not os.path.exists(debug_build_file):
             effective_patch = patch_model or config.PATCH_MODEL
-            status(f"running debug-build skill for {package!r}"
-                   + (f" [{effective_patch}]" if effective_patch else ""))
+            status(
+                f"running debug-build skill for {package!r}"
+                + (f" [{effective_patch}]" if effective_patch else "")
+            )
             try:
                 orchestrator.run_debug_build(package, model=effective_patch, status=status)
             except orchestrator.OrchestratorError as exc:
@@ -207,9 +213,7 @@ def cmd_triage(args: argparse.Namespace) -> int:
     fetch.ensure_fresh_team_mapping(
         max_age_hours=args.max_age_hours, force=args.refresh, status=status
     )
-    fetch.ensure_fresh_full(
-        max_age_hours=args.max_age_hours, force=args.refresh, status=status
-    )
+    fetch.ensure_fresh_full(max_age_hours=args.max_age_hours, force=args.refresh, status=status)
     mapping = excuses.load_team_mapping(config.TEAM_MAPPING_PATH)
 
     try:
@@ -221,15 +225,18 @@ def cmd_triage(args: argparse.Namespace) -> int:
     if not is_team:
         # Not a team name — treat as a source package.
         return _triage_one(
-            args.name, recheck_bugs=args.recheck_bugs, force=args.force,
-            status=status, model=model, patch_model=patch_model,
+            args.name,
+            recheck_bugs=args.recheck_bugs,
+            force=args.force,
+            status=status,
+            model=model,
+            patch_model=patch_model,
         )
 
     # Team mode: only triage packages that are actually in proposed.
     full_data = excuses.load_full_excuses(config.FULL_EXCUSES_PATH)
     packages = [
-        pkg for pkg in team_packages
-        if excuses.find_package_in_full(full_data, pkg) is not None
+        pkg for pkg in team_packages if excuses.find_package_in_full(full_data, pkg) is not None
     ]
 
     if not packages:
@@ -308,30 +315,38 @@ def cmd_execute(args: argparse.Namespace) -> int:
 
 def _add_prep_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument(
-        "-v", "--verbose", action="store_true",
+        "-v",
+        "--verbose",
+        action="store_true",
         help="print progress to stderr",
     )
     p.add_argument(
-        "--recheck-bugs", action="store_true",
+        "--recheck-bugs",
+        action="store_true",
         help="gather linked-bug evidence so the agent re-verifies coverage",
     )
     p.add_argument(
-        "--refresh", action="store_true",
+        "--refresh",
+        action="store_true",
         help="force re-download of the excuses cache",
     )
     p.add_argument(
-        "-f", "--force", action="store_true",
+        "-f",
+        "--force",
+        action="store_true",
         help="re-run analysis even if report+action are newer than the inputs",
     )
     p.add_argument("--max-age-hours", type=float, default=6.0)
     p.add_argument(
-        "--model", default="",
+        "--model",
+        default="",
         help="AI model for the main orchestrator (overrides PMTRIAGE_MODEL)",
     )
     p.add_argument(
-        "--patch-model", default="",
+        "--patch-model",
+        default="",
         help="AI model for the debug-build/patch skill (overrides PMTRIAGE_PATCH_MODEL; "
-             "defaults to --model when unset)",
+        "defaults to --model when unset)",
     )
 
 
@@ -354,7 +369,9 @@ def _build_execute_parser() -> argparse.ArgumentParser:
     p.add_argument("name", help="source package name")
     p.add_argument("-v", "--verbose", action="store_true", help="print progress to stderr")
     p.add_argument(
-        "-y", "--yes", action="store_true",
+        "-y",
+        "--yes",
+        action="store_true",
         help="skip the confirmation prompt (non-interactive / scripted use)",
     )
     return p

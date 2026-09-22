@@ -82,13 +82,13 @@ Read `builds.yaml`'s `sub-verdict`. The candidate's build state decides:
 6. **`nbs`** — everything built OK, yet binaries are still reported missing: the
    new source no longer produces them. This is an **archive-admin** task to
    remove the stale NBS binary (`ubuntu-archive`), **not** an FTBFS. Stop here
-   and apply **`playbook/nbs.md`** instead — do not misfile as FTBFS.
+   and apply **`skills/investigate-nbs/SKILL.md`** instead — do not misfile as FTBFS.
 7. **`arch-restriction-nbs`** — `Dependency wait` on `architecture-is-*` virtual
    packages only (e.g. `architecture-is-64-bit`, `architecture-is-little-endian`).
    The maintainer intentionally stopped building on those architectures; the dep-wait
    is permanent by design. Stale binaries from the previous version still live in the
    archive and must be removed by an archive admin — this is functionally NBS, not
-   FTBFS. Stop here and apply **`playbook/arch-restriction-nbs.md`** instead.
+   FTBFS. Stop here and apply **`skills/investigate-arch-restriction-nbs/SKILL.md`** instead.
 8. **`dependency-wait`** — `Dependency wait` on a real (non-arch-restriction) missing
    build-dep: treat as **nothing-to-do** (builds will proceed automatically once the
    missing build-deps land). The exact missing packages are in `builds.yaml` under

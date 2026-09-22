@@ -8,13 +8,14 @@ the normalized ``facts.yaml`` content, never on LLM output.
 import os
 
 import pytest
-
 from pmtriage_lib import excuses
 from pmtriage_lib.facts import build_facts
 from pmtriage_lib.launchpad import BugSummary
 
 FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "excuses_full_sample.yaml")
-TEAM_MAPPING_FIXTURE = os.path.join(os.path.dirname(__file__), "fixtures", "team_mapping_sample.json")
+TEAM_MAPPING_FIXTURE = os.path.join(
+    os.path.dirname(__file__), "fixtures", "team_mapping_sample.json"
+)
 TEAM = "test-team"
 SERIES = "stonking"
 
@@ -63,21 +64,23 @@ def test_outputs_up_to_date(tmp_path):
     from pmtriage_lib import prep
 
     reports = tmp_path / "reports"
-    playbook = tmp_path / "playbook"
+    skills = tmp_path / "skills"
     pkg_dir = reports / "widget"
     pkg_dir.mkdir(parents=True)
-    playbook.mkdir()
+    (skills / "investigate-ftbfs").mkdir(parents=True)
     facts_file = pkg_dir / "facts.yaml"
-    rule = playbook / "rules.md"
+    skill = skills / "investigate-ftbfs" / "SKILL.md"
+    agents = tmp_path / "AGENTS.md"
 
-    kwargs = dict(reports_dir=str(reports), playbook_dir=str(playbook))
+    kwargs = {"reports_dir": str(reports), "skills_dir": str(skills), "agents_path": str(agents)}
 
     # No outputs yet -> stale.
     facts_file.write_text("package: widget")
-    rule.write_text("r")
+    skill.write_text("r")
+    agents.write_text("rules")
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
-    # Outputs newer than facts + playbook -> fresh.
+    # Outputs newer than facts + knowledge -> fresh.
     (pkg_dir / "report.md").write_text("r")
     (pkg_dir / "action.yaml").write_text("op: skip")
     now = os.path.getmtime(pkg_dir / "action.yaml") + 10
@@ -90,9 +93,17 @@ def test_outputs_up_to_date(tmp_path):
     os.utime(facts_file, (newer, newer))
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
-    # A newer playbook file also invalidates.
+    # Editing a SKILL.md also invalidates.  Phase 11 moved the playbook here
+    # but left the freshness check globbing the removed playbook/ directory,
+    # so skill edits silently reused stale reports.
     os.utime(facts_file, (now - 100, now - 100))
-    os.utime(rule, (newer, newer))
+    os.utime(skill, (newer, newer))
+    assert prep.outputs_up_to_date("widget", **kwargs) is False
+
+    # So does editing AGENTS.md, which now holds the cross-cutting rules that
+    # used to live in playbook/rules.md.
+    os.utime(skill, (now - 100, now - 100))
+    os.utime(agents, (newer, newer))
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
 
@@ -104,7 +115,7 @@ def test_facts_up_to_date(tmp_path):
     pkg_dir.mkdir(parents=True)
     excuses_file = tmp_path / "excuses.yaml"
 
-    kwargs = dict(excuses_path=str(excuses_file), reports_dir=str(reports))
+    kwargs = {"excuses_path": str(excuses_file), "reports_dir": str(reports)}
 
     # No facts.yaml yet -> stale.
     excuses_file.write_text("x")
@@ -325,8 +336,8 @@ def test_recheck_no_series_tasks(data):
 
 def _atp_summary(raw: dict):
     """Call the internal summary function directly."""
-    import sys
     import os
+    import sys
 
     sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "scripts"))
     from pmtriage_lib.facts import _autopkgtest_summary
@@ -415,7 +426,13 @@ def test_atp_history_url_captured():
     """History URL (index 2) is captured in regression entries."""
     raw = {
         "pkg/1.0": {
-            "amd64": ["REGRESSION", "https://example/log.gz", "https://example/history", None, None],
+            "amd64": [
+                "REGRESSION",
+                "https://example/log.gz",
+                "https://example/history",
+                None,
+                None,
+            ],
         }
     }
     s = _atp_summary(raw)
@@ -437,8 +454,10 @@ def test_atp_history_url_absent_when_null():
 
 # --- _component_mismatches unit tests ---
 
+
 def test_component_mismatches_basic():
     from pmtriage_lib.facts import _component_mismatches
+
     lines = [
         "pkg-utils/amd64 in main cannot depend on libfoo in universe",
         "pkg-utils/arm64 in main cannot depend on libfoo in universe",
@@ -450,6 +469,7 @@ def test_component_mismatches_basic():
 
 def test_component_mismatches_multiple_deps():
     from pmtriage_lib.facts import _component_mismatches
+
     lines = [
         "pkg-utils/amd64 in main cannot depend on libfoo in universe",
         "pkg-extras/amd64 in main cannot depend on libbar in universe",
@@ -462,6 +482,7 @@ def test_component_mismatches_multiple_deps():
 
 def test_component_mismatches_empty():
     from pmtriage_lib.facts import _component_mismatches
+
     assert _component_mismatches(["Migration status: BLOCKED", "0 days old"]) == []
 
 
@@ -469,26 +490,26 @@ def test_component_mismatches_empty():
 # is_reportable_ftbfs
 # ---------------------------------------------------------------------------
 
+
 def test_is_reportable_ftbfs_true(tmp_path):
     from pmtriage_lib import prep
+
     pkg_dir = tmp_path / "mypkg"
     pkg_dir.mkdir()
-    (pkg_dir / "builds.yaml").write_text(
-        "classification:\n  reportable-ftbfs: true\n"
-    )
+    (pkg_dir / "builds.yaml").write_text("classification:\n  reportable-ftbfs: true\n")
     assert prep.is_reportable_ftbfs("mypkg", reports_dir=str(tmp_path)) is True
 
 
 def test_is_reportable_ftbfs_false(tmp_path):
     from pmtriage_lib import prep
+
     pkg_dir = tmp_path / "mypkg"
     pkg_dir.mkdir()
-    (pkg_dir / "builds.yaml").write_text(
-        "classification:\n  reportable-ftbfs: false\n"
-    )
+    (pkg_dir / "builds.yaml").write_text("classification:\n  reportable-ftbfs: false\n")
     assert prep.is_reportable_ftbfs("mypkg", reports_dir=str(tmp_path)) is False
 
 
 def test_is_reportable_ftbfs_no_file(tmp_path):
     from pmtriage_lib import prep
+
     assert prep.is_reportable_ftbfs("ghost", reports_dir=str(tmp_path)) is False
