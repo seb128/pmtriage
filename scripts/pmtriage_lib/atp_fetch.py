@@ -4,7 +4,7 @@ Called from ``prep.write_facts()`` when ``autopkgtest.regressions`` is
 non-empty.  By fetching history check results and log excerpts here (in the
 deterministic prep step, with parallelism), the LLM orchestrator can analyse
 all regressions without making any network calls of its own — eliminating the
-background-task issue in agy's ``--print`` mode.
+background-task issue in the agent's non-interactive mode.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import re
 import urllib.request
 from typing import Any, Callable
 
-_RESULT_RE = re.compile(r'\b(pass|fail|neutral|tmpfail|error)\b', re.IGNORECASE)
+_RESULT_RE = re.compile(r"\b(pass|fail|neutral|tmpfail|error)\b", re.IGNORECASE)
 
 # Number of log lines to capture as the failure excerpt.
 _LOG_TAIL_LINES = 100
@@ -102,9 +102,7 @@ def enrich_regressions(
 
         latest = "unknown"
         if history_url:
-            latest = _fetch_history_result(
-                history_url, candidate_pkg, candidate_ver, fetch=fetch
-            )
+            latest = _fetch_history_result(history_url, candidate_pkg, candidate_ver, fetch=fetch)
         e["latest_result"] = latest
 
         if latest in ("fail", "unknown") and log_url:

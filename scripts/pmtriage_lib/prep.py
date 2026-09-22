@@ -3,14 +3,13 @@
 from __future__ import annotations
 
 import datetime
-import glob
 import os
 import subprocess
 from typing import Any, Callable
 
 import yaml
 
-from . import atp_fetch, builds, buildlog, config, excuses, revdeps
+from . import atp_fetch, buildlog, builds, config, excuses, revdeps
 from .facts import build_facts
 from .status import Status, resolve
 
@@ -24,7 +23,9 @@ def _lpcli_bug_search(package: str) -> list[dict[str, str]]:
     try:
         result = subprocess.run(
             ["lpcli", "bug", "search", "--target", "ubuntu", "--package", package],
-            capture_output=True, text=True, timeout=30,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         bugs = []
         for line in result.stdout.splitlines():
@@ -42,7 +43,9 @@ def _rmadison(package: str, series: str) -> str:
     try:
         result = subprocess.run(
             ["rmadison", "-s", f"{series},{series}-proposed", package],
-            capture_output=True, text=True, timeout=30,
+            capture_output=True,
+            text=True,
+            timeout=30,
         )
         return result.stdout.strip()
     except Exception:
@@ -62,7 +65,7 @@ def _changelog_entry(package: str, version: str, series: str) -> str:
         for line in mad.splitlines():
             parts = [p.strip() for p in line.split("|")]
             if len(parts) >= 3:
-                suite_comp = parts[2]   # e.g. "stonking/universe"
+                suite_comp = parts[2]  # e.g. "stonking/universe"
                 if "/" in suite_comp:
                     component = suite_comp.split("/")[1].strip()
                     break
@@ -75,7 +78,9 @@ def _changelog_entry(package: str, version: str, series: str) -> str:
         )
         result = subprocess.run(
             ["curl", "-sLf", "--max-time", "15", url],
-            capture_output=True, text=True, timeout=20,
+            capture_output=True,
+            text=True,
+            timeout=20,
         )
         if result.returncode != 0 or not result.stdout.strip():
             return ""
@@ -88,7 +93,7 @@ def _changelog_entry(package: str, version: str, series: str) -> str:
                 continue  # skip until the first entry header
             entry.append(line)
             if line.startswith(" -- "):
-                break   # end of first entry
+                break  # end of first entry
         return "\n".join(entry)
     except Exception:
         return ""
@@ -112,7 +117,7 @@ def _rmadison_removal_pockets(
         parts = [p.strip() for p in line.split("|")]
         if len(parts) < 4:
             continue
-        suite_comp = parts[2]   # e.g. "stonking/universe" or "stonking-proposed/universe"
+        suite_comp = parts[2]  # e.g. "stonking/universe" or "stonking-proposed/universe"
         suite = suite_comp.split("/")[0].strip()
         if suite not in (release_pocket, proposed_pocket):
             continue
@@ -124,15 +129,27 @@ def _rmadison_removal_pockets(
     return sorted(pockets_with_nbs)
 
 
-class PackageNotFound(LookupError):
+class PackageNotFoundError(LookupError):
     """Raised when a package has no package-in-proposed entry anywhere."""
 
 
+# Facts fields that change on every run but carry no classification signal.
+# Excluded from the write-if-different comparison so a no-op refresh preserves
+# facts.yaml's mtime and does not needlessly re-run the orchestrator.
+_VOLATILE_FACTS = frozenset({"generated-at", "age"})
+
+
+def _strip_volatile(facts: dict) -> dict:
+    return {k: v for k, v in facts.items() if k not in _VOLATILE_FACTS}
+
+
 def _newest_input_mtime(
-    excuses_path: str, playbook_dir: str
+    excuses_path: str,
+    skills_dir: str,
+    agents_path: str = config.AGENTS_PATH,
 ) -> float:
-    """Latest mtime among the analysis inputs (excuses cache + playbook files)."""
-    inputs = [excuses_path, *glob.glob(os.path.join(playbook_dir, "*.md"))]
+    """Latest mtime among the analysis inputs (excuses cache + triage knowledge)."""
+    inputs = [excuses_path, *config.knowledge_files(skills_dir, agents_path)]
     return max(
         (os.path.getmtime(p) for p in inputs if os.path.exists(p)),
         default=0.0,
@@ -158,14 +175,20 @@ def outputs_up_to_date(
     package: str,
     *,
     reports_dir: str = config.REPORTS_DIR,
-    playbook_dir: str = config.PLAYBOOK_DIR,
+    skills_dir: str = config.SKILLS_DIR,
+    agents_path: str = config.AGENTS_PATH,
 ) -> bool:
-    """True if ``report.md`` and ``action.yaml`` exist and are newer than ``facts.yaml`` + playbook.
+    """True if ``report.md``/``action.yaml`` are newer than ``facts.yaml`` + the skills.
 
     Compares against ``facts.yaml`` (not the excuses cache directly) so that a
     cache refresh that doesn't change the package's entry does not needlessly
     re-run the LLM orchestrator.  ``facts_up_to_date`` handles the first stage;
     this handles the second.
+
+    The triage knowledge (``skills/*/SKILL.md`` and ``AGENTS.md``) is an input
+    too: editing a rule must invalidate cached results.  This globbed the old
+    ``playbook/`` directory, which Phase 11 removed -- leaving the glob empty
+    and the invalidation silently dead.
     """
     report = config.report_path(package, reports_dir)
     action = config.action_path(package, reports_dir)
@@ -173,12 +196,12 @@ def outputs_up_to_date(
     if not (os.path.exists(report) and os.path.exists(action) and os.path.exists(facts)):
         return False
     oldest_output = min(os.path.getmtime(report), os.path.getmtime(action))
-    playbook_mtimes = [
+    knowledge_mtimes = [
         os.path.getmtime(p)
-        for p in glob.glob(os.path.join(playbook_dir, "*.md"))
+        for p in config.knowledge_files(skills_dir, agents_path)
         if os.path.exists(p)
     ]
-    newest_input = max([os.path.getmtime(facts)] + playbook_mtimes, default=0.0)
+    newest_input = max([os.path.getmtime(facts)] + knowledge_mtimes, default=0.0)
     return oldest_output >= newest_input
 
 
@@ -208,7 +231,7 @@ def write_facts(
     data = excuses.load_full_excuses(excuses_path)
     entry = excuses.find_package_in_full(data, package)
     if entry is None:
-        raise PackageNotFound(f"package {package!r} is not in proposed")
+        raise PackageNotFoundError(f"package {package!r} is not in proposed")
     log(f"found {package!r} in proposed-migration report")
 
     series = devel_series or config.DEVEL_SERIES
@@ -222,7 +245,7 @@ def write_facts(
     )
 
     # Pre-fetch autopkgtest history + log excerpts so the orchestrator needs
-    # no network calls of its own (eliminates background-task issues in agy).
+    # no network calls of its own (eliminates background-task issues in the agent).
     if facts.get("autopkgtest", {}).get("regressions"):
         facts["autopkgtest"]["regressions"] = atp_fetch.enrich_regressions(
             facts["autopkgtest"]["regressions"],
@@ -239,16 +262,15 @@ def write_facts(
     facts_changed = True
     if os.path.exists(out):
         try:
-            existing = yaml.safe_load(open(out)) or {}
-            # Strip fields that change every run but carry no classification signal.
-            _VOLATILE = {"generated-at", "age"}
-            def _strip(d: dict) -> dict:
-                return {k: v for k, v in d.items() if k not in _VOLATILE}
-            if _strip(facts) == _strip(existing):
+            with open(out) as handle:
+                existing = yaml.safe_load(handle) or {}
+            if _strip_volatile(facts) == _strip_volatile(existing):
                 log(f"facts unchanged -> {out} (mtime preserved)")
                 facts_changed = False
-        except Exception:
-            pass
+        except (OSError, yaml.YAMLError) as exc:
+            # An unreadable or corrupt previous facts.yaml just means we
+            # cannot prove the content is unchanged; rewrite it.
+            log(f"could not compare against existing {out} ({exc}); rewriting")
     if facts_changed:
         with open(out, "w") as handle:
             handle.write(new_content)
@@ -280,8 +302,7 @@ def is_reportable_ftbfs(package: str, reports_dir: str = config.REPORTS_DIR) -> 
         with open(path) as fh:
             data = yaml.safe_load(fh)
         return bool(
-            isinstance(data, dict)
-            and (data.get("classification") or {}).get("reportable-ftbfs")
+            isinstance(data, dict) and (data.get("classification") or {}).get("reportable-ftbfs")
         )
     except Exception:
         return False
@@ -313,9 +334,7 @@ def write_builds(
     # Candidate: scope to the devel series. The same version can be published in
     # several series (a package carried across release cycles); scoping avoids
     # duplicate per-arch records and reflects the current migration attempt.
-    candidate_records = (
-        get_builds(package, candidate, series=series) if candidate else []
-    )
+    candidate_records = get_builds(package, candidate, series=series) if candidate else []
     # Release baseline: query UNSCOPED. The prior version is often inherited into
     # the devel series by binary copy and last actually built in an earlier series,
     # so it has no devel-series build records. Unscoped + newest-per-arch dedupe
@@ -351,13 +370,11 @@ def write_builds(
             label = diagnosis.get("label")
             # Gate: an unmet-build-dependency failure is not a reportable code FTBFS —
             # the build is waiting on its (uninstallable) build-deps. Route it to
-            # nothing-to-do and record the blocking dep(s) (per playbook/ftbfs.md).
+            # nothing-to-do and record the blocking dep(s) (per skills/investigate-ftbfs/SKILL.md).
             reportable = label not in buildlog.NON_CODE_FTBFS_LABELS
             classification["reportable-ftbfs"] = reportable
             if label == "unmet-build-dependency":
-                classification["blocked-build-deps"] = buildlog.extract_unmet_build_deps(
-                    diagnosis
-                )
+                classification["blocked-build-deps"] = buildlog.extract_unmet_build_deps(diagnosis)
             log(
                 f"build-log diagnosis: {label} ({diagnosis['confidence']}); "
                 f"reportable-ftbfs={reportable}"
