@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-06-29 (Phase 11 complete)._
+_Last updated: 2026-09-22 (post-Phase-11 stabilisation)._
 
 ---
 
@@ -17,9 +17,49 @@ and invokes an LLM agent with specific Agent Skills. It writes a human-readable 
 a structured, replayable `action.yaml`. Nothing is written to Launchpad without a
 human gate.
 
-## Status: Phase 9 + optimisations — COMPLETE ✅
+## Status: stabilised after Phase 11 ✅
 
-`make all` green: ruff + **134 pytest tests**.
+`make all` green: ruff clean + **185 pytest tests**.
+
+### Stabilisation pass (2026-09-21/22)
+
+Phase 11 landed unvalidated and left the tree red. Fixed:
+
+- **Build artifacts untracked.** A commit had accidentally included 140 files of an
+  unpacked `pkgbinarymangler-158` source tree plus its tarballs; history was rewritten
+  to drop them (never pushed, so this was safe) and `.gitignore` extended to cover the
+  sources `debug-build` unpacks into the project root. 8808 untracked files → 0;
+  `.git` 3.4M → 824K.
+- **`agy` backend dropped.** opencode is now the only orchestrator (`opencode run --auto`).
+- **Dead cache invalidation fixed.** `outputs_up_to_date()` still globbed the removed
+  `playbook/` dir, so editing a `SKILL.md` or `AGENTS.md` no longer re-triaged a package.
+  Now driven by `config.knowledge_files()`.
+- **Lint config pinned.** No ruff config existed anywhere; adopted the
+  ubuntu-sponsoring-frontdesk house rule set and fixed the 62 findings it surfaced.
+- **Tests repaired.** `test_actions.py` used the pre-Phase-11 `load_action()` API;
+  `test_orchestrator.py` tested the removed opencode-JSON token accounting and the agy
+  backend. 151 passing/12 failing → 185 passing.
+
+### Known issues (next up)
+
+- **`_extract_yaml` fails open.** The agent's verdict is regex-scraped from stdout; when
+  no YAML block is found it fabricates `op: unknown` and records it as a real action.
+  19 of 45 recorded ops in the corpus are this failure, across 7 of the 20 packages run
+  under the dispatcher.
+- **No reducer.** The dispatcher emits N independent actions per package with nothing
+  combining them, so the AGENTS.md multi-reason rule ("never skip while another blocker
+  stands") is structurally unenforceable.
+- **Per-regression fan-out.** One agent call per autopkgtest regression: cracklib2 (56
+  regressions) costs 57 invocations for what is one story. ~393 invocations across the
+  47-package corpus. Needs deterministic clustering first.
+- **`latest_result` coverage.** 83% of regression entries (285/342) have no
+  `latest_result`, so the cheapest deterministic filter isn't reaching most of the corpus.
+- **Reports are not durable.** `reports/` is gitignored and `make clean` deletes it, so
+  every triage decision ever made is one command away from being lost.
+
+## Earlier status: Phase 9 + optimisations — COMPLETE ✅
+
+`make all` green: ruff + **185 pytest tests**.
 
 ### Phase 9 delivered
 
@@ -62,7 +102,7 @@ human gate.
 - **Autopkgtest enrichment (`atp_fetch.py`)** — deterministic prep now pre-fetches history
   results and log excerpts (in parallel, 8 workers) for each REGRESSION entry and embeds
   them in `facts.yaml` as `latest_result` + `failure_excerpt`. Eliminates the background-task
-  issue in agy's `--print` mode that was causing it to exit before writing files.
+  issue in the agent's non-interactive mode that caused it to exit before writing files.
 - **`playbook/autopkgtest.md` updated** — Steps 2b (history check) and 4 (log fetch) now
   say "use pre-fetched data from facts.yaml — do not make network calls."
 - **`notes:` field in action.yaml** — orchestrator now populates a `notes:` list with
@@ -127,7 +167,9 @@ treated as a source package name.
 LP auth: first `./pmtriage execute` on a write op opens a browser for OAuth.
 Creds cached at `~/.cache/pmtriage/credentials`.
 
-Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigravity CLI.
+Backend: `opencode` only (`opencode run --auto`). The `agy` backend and the
+`PMTRIAGE_ORCHESTRATOR` switch were dropped once model quota stopped being a
+constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
 
 ## Key design decisions (already settled — don't relitigate)
 
@@ -160,7 +202,6 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
 3. **Dropped architecture** — ✅ done (`arch-restriction-nbs`).
 4. **`pmtriage team` batching/parallelism.**
 5. **Sandboxed build environment** — for re-enabling AI-driven FTBFS patch generation.
-6. **Virtual Environment Migration** — replace the brittle `subprocess.run(agy)` hack with a `--system-site-packages` venv for native SDK usage.
 ## Notes / gotchas
 
 - Full excuses file is xz-compressed on the server (despite `.yaml` extension); always
@@ -174,10 +215,10 @@ Backend: defaults to `opencode`; set `PMTRIAGE_ORCHESTRATOR=agy` to use Antigrav
 - Upstream URL lives in `debian/copyright` DEP-5 `Source:` field, not `debian/control` `Vcs-Git`.
 - `lpcli` at `~/.cargo/bin` is anonymous — fine for reads; LP writes use launchpadlib auth.
 - bubblewrap workdir at `/tmp/pmtriage-debdiff/` left intact for PPA test upload.
-- `agy --print` mode with background tasks (curl) exits after the first model response,
-  before background tasks complete → always pre-fetch data in the deterministic step.
+- The agent's non-interactive mode can exit before spawned background tasks (curl)
+  complete → always pre-fetch data in the deterministic step.
 - `policy_info["update-excuse"]` is a dict like `{"verdict": "PASS", "123456": {...}}`;
   iterate with `isdigit()` guard to skip the non-numeric `"verdict"` key.
 - `age.current-age` (float) and `generated-at` change every run → excluded from
-  write-if-different comparison via `_VOLATILE = {"generated-at", "age"}`.
+  write-if-different comparison via `prep._VOLATILE_FACTS`.
 - `DEVEL_SERIES = "stonking"` in `config.py` — update manually at cycle start (~every 6 months).
