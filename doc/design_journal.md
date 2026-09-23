@@ -1,0 +1,219 @@
+# pmtriage: Design Journal
+
+Architectural decisions and their rationale, newest entries appended at the
+end. Companion to `CONTEXT.md` (which describes the *current* state); this
+file records *why* the current state is what it is, including the reasoning
+that turned out to be wrong.
+
+---
+
+## #1 — Findings, not entries: what one agent call is worth
+
+**Date:** 2026-09-22/23
+**Status:** implemented (`4c49063`, `8c80689`, `2f7ac12`)
+
+### Context
+
+pmtriage was set aside for several months while the same ideas were worked
+out in a simpler domain (ubuntu-sponsoring-frontdesk). Returning to it, the
+tree was red — 12 failing tests, 62 ruff findings, 8808 untracked files —
+and the Phase-11 dispatcher had landed in a commit labelled "docs" without
+its own validation. Stabilising that came first; this entry covers what
+followed.
+
+### The structural difference from frontdesk
+
+Both projects have the same skeleton: deterministic Python gathers facts, an
+LLM is consulted, an action is proposed behind a human gate. They differ in
+**who holds the decision**.
+
+In frontdesk, Python owns facts, policy, verdict and writes; the LLM answers
+narrow qualitative questions and cannot reach the outside world. In pmtriage,
+the LLM owned essentially the whole decision and markdown was the executable
+control plane.
+
+That difference is not purely a mistake. Sponsoring is a **checklist** domain
+where the right answer is derivable from rules; proposed-migration is a
+**diagnosis** domain where it often is not. So the target is not "port
+frontdesk" but: deterministic classification, deterministic action shape, and
+a constrained LLM for the diagnosis that genuinely needs judgement.
+
+### The decision: architecture is payload, not identity
+
+`facts.yaml` records an autopkgtest regression once per `(trigger, arch)`
+pair, and the dispatcher turned each pair into its own agent invocation.
+But one broken reverse-dependency appears once per architecture it was
+tested on. `rich` had 7 entries that were really 2 stories: `cmd2` failing on
+6 architectures with a single root cause, plus `python-meshio` on 1.
+
+Grouping is therefore by **trigger source**, with the architecture set
+carried as payload of the finding. "cmd2's tests fail on 6 architectures" is
+one bug report, not six.
+
+Two filters also moved out of the agent and into Python, where they are cheap
+and reproducible: entries that are not genuine `REGRESSION`, and entries
+already superseded by a later passing run.
+
+Across the working set: **288 agent calls → 34**.
+
+### Two numbers that were wrong, and why
+
+Both errors came from the same root cause, and it is worth recording because
+the fix for it became the main deliverable.
+
+1. **"393 agent invocations across the corpus."** Computed over every report
+   on disk, including eight generated before `facts.py` filtered on `result`.
+   Of 342 listed entries only 74 were genuine regressions.
+
+2. **"cracklib2 costs 57 calls for one story."** Used as the headline example.
+   cracklib2's 56 entries are *all* `RUNNING`/`RUNNING-ALWAYSFAIL` — **zero**
+   genuine regressions. The correct verdict is "tests still running, wait", at
+   zero cost.
+
+Both were *working-set* metrics computed over *historical* data. The reports
+directory silently mixed a live queue with stale artifacts, and nothing in the
+tooling distinguished them.
+
+### Corollary: a third proposal that the data killed
+
+The first proposed finding key was `(trigger, arch, error-signature)`.
+Clustering the corpus on it gave 74 → 72: useless, because each regression is
+already a unique `(trigger, arch)` pair. Dropping `arch` is what actually
+works (74 → 34). The proposal survived until it was measured.
+
+A related idea — feeding past human corrections back into the prompt as
+few-shot examples — was rejected rather than deferred. It does not scale past
+a handful, applies unpredictably, and biases diagnosis in ways that cannot be
+audited.
+
+### What replaced the throwaway verification
+
+Each of these conclusions was reached by writing a scratch script and reading
+a table. That is how both wrong numbers survived as long as they did.
+
+`corpus/<pkg>_<version>/` now freezes real snapshots together with the
+dispatch result they produce, so a behaviour change arrives as a reviewable
+diff across every shape at once. The grouping change would have shown up as
+`rich` going from seven tasks to two, *before* the commit.
+
+Fixtures are curated for **shape coverage** — 21 covering all 18 distinct
+combinations of blocking reasons, build sub-verdict and routed skills — and
+several are adversarial on purpose. They are real rather than invented because
+production data holds shapes nobody would think to write by hand.
+
+Verified by injecting a regression (treating `latest_result: unknown` as
+resolved): three fixtures failed immediately.
+
+### Tri-state, again
+
+`latest_result: unknown` means *the history fetch failed*, not *the test
+passed*. Treating absence of evidence as evidence of a pass would silently
+discard real regressions. This is frontdesk's `inconclusive` rule reappearing
+in different material, and it is now pinned by tests.
+
+The same issue is unresolved on the FTBFS side: 14% of per-arch build entries
+extract no evidence at all, and generic wrapper errors (`dh_auto_build: error:
+... make returned exit code 2`) carry no root-cause signal while still looking
+like distinguishing values. `bpfcc` splits into three apparent stories when it
+is really one clang API change. Evidence-based identity is therefore weaker
+than trigger-based identity, and that gap is known rather than fixed.
+
+### Deferred: the decision record
+
+A structured record of "was the tool right about this package?" was designed
+and then **deferred**, because the evidence for it was weak:
+
+- zero cross-package trigger recurrence in the corpus, so deterministic
+  suppression of known-flaky findings has nothing to learn from yet;
+- the 104 known-bad `ALWAYSFAIL` pairs are already labelled by the archive;
+- the agent would never read the records — only a human, once, to answer
+  "is the agreement rate high enough to file bugs unattended?"
+
+That question is real but distant. Adding a `human:` block to a fixture later
+costs nothing; maintaining a labelling ceremony that never pays off does. The
+corpus is keyed by package+version so the option stays open.
+
+### Reports are perishable
+
+Refreshing the working set found that **35 of 47 packages had already
+migrated**, and 6 more had moved to a new candidate version — in roughly three
+months. `fonts-font-awesome` had changed blocker entirely, from 54 autopkgtest
+entries to a component mismatch.
+
+So `reports/` stays gitignored and disposable, and `corpus/` is the durable
+thing. This inverts the earlier framing that `make clean` was dangerous: the
+working set is *meant* to be cheap to lose. What was missing was anywhere safe
+to put the snapshots worth keeping.
+
+### Incidental findings
+
+- **Stale `builds.yaml` could mis-route.** `adwaita-icon-theme` had facts at
+  51.0-1 beside builds still describing 50.0-2. `sub-verdict` selects the
+  skill, so the pair is now version-checked before being trusted.
+- **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason
+  and no dispatcher branch handles it. Pinned as a fixture.
+- **`playbook/` was an empty leftover** from the skills migration.
+
+### Open
+
+- `_extract_yaml` fails open: a reply without a parseable YAML block becomes
+  `op: unknown` recorded as a real action (19 of 45 historical ops). The typed
+  contract to replace it is the next piece of work.
+- No reducer: the dispatcher emits N independent actions per package with
+  nothing combining them, so the multi-reason rule in `AGENTS.md` ("never skip
+  while another blocker stands") is structurally unenforceable.
+- **No runtime safeguards on the agent** — see #2.
+
+---
+
+## #2 — Agent safeguards: the gap against frontdesk
+
+**Date:** 2026-09-23
+**Status:** open — not yet implemented
+
+### Context
+
+frontdesk hardened its LLM seam deliberately (its issues #99, #100). pmtriage
+has none of it, and a comparison was overdue before starting real runs.
+
+| Safeguard | frontdesk | pmtriage |
+|---|---|---|
+| Dedicated restricted agent | `sponsoring-reviewer`, all tools disabled | none — default agent |
+| Permission gate | deny-all as second layer | **`--auto` auto-approves everything** |
+| Tool-use tripwire | any `tool_use` event → discard reply | none |
+| Misconfig detection | agent-not-found → discard reply | none |
+| Call timeout | 300s | **none** |
+| Per-item call budget | 6 | none |
+| Per-run call budget | 100 | none |
+| Untrusted text caps | 20k bug text / 30k MP diff | none on the agent path |
+| Token/cost accounting | durable, per call | none (lost when `--format json` was dropped) |
+
+### Why pmtriage is not simply "frontdesk minus hardening"
+
+frontdesk's central move — a **tool-less** agent — is not available here.
+pmtriage's skills legitimately need tools: they read report files, run `lpcli`
+for dedupe searches, and `curl | zcat` build and autopkgtest logs.
+
+So the exposure is strictly larger:
+
+- the agent runs with **full tool access** (`--auto` auto-approves bash, read,
+  write and edit);
+- it is pointed at **untrusted text** — build logs and autopkgtest output
+  contain arbitrary strings from upstream sources, and Launchpad bug text can
+  be written by anyone;
+- `debug-build` goes further, fetching sources and building packages, and is
+  invoked automatically as a pre-step for any reportable FTBFS.
+
+A prompt-injection payload in a build log is therefore reaching an agent that
+can execute shell commands, with no timeout and no budget.
+
+### Direction (not yet agreed)
+
+The tool-less pattern does not port, but the rest does: a dedicated
+`pmtriage-triage` agent restricted to the tools the skills actually use, a
+run timeout, per-package and per-run call budgets, caps on log excerpts placed
+in prompts, and restoration of `--format json` for durable cost accounting.
+
+The `_extract_yaml` fail-open (#1, Open) belongs to the same seam and should
+probably be fixed in the same pass: a reply that cannot be parsed, or that
+came from a misconfigured agent, must fail **closed**.

@@ -40,6 +40,12 @@ Phase 11 landed unvalidated and left the tree red. Fixed:
   `test_orchestrator.py` tested the removed opencode-JSON token accounting and the agy
   backend. 151 passing/12 failing → 185 passing.
 
+### Design journal
+
+`doc/design_journal.md` records *why* the current design is what it is, including
+reasoning that turned out to be wrong. Entry #1 covers the findings/grouping work and
+the fixture corpus; entry #2 records the agent-safeguard gap against frontdesk.
+
 ### Known issues (next up)
 
 - **`_extract_yaml` fails open.** The agent's verdict is regex-scraped from stdout; when
@@ -55,6 +61,11 @@ Phase 11 landed unvalidated and left the tree red. Fixed:
   is not the same as the test passing.
 - **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason and no
   dispatcher branch handles it, so it is silently unaddressed. Pinned as a corpus fixture.
+- **No agent safeguards.** The agent runs under `opencode run --auto`, which auto-approves
+  every tool, with no timeout, no call budget, no restricted agent definition and no cap on
+  the untrusted log text placed in prompts — while being pointed at build/autopkgtest logs
+  and Launchpad bug text that anyone can influence. frontdesk hardened this seam
+  deliberately; pmtriage has none of it. See `doc/design_journal.md` #2.
 
 ### Resolved since
 
