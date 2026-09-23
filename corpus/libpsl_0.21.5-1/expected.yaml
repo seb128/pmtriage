@@ -1,0 +1,16 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: libpsl
+candidate-version: 0.21.5-1
+reasons:
+- autopkgtest
+sub-verdict: null
+agent-calls: 1
+tasks:
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''curl'' (failing
+    on: armhf). Treat them as ONE finding with one root cause unless the logs prove
+    otherwise, and propose a single action covering all of those architectures.'

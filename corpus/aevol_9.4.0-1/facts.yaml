@@ -1,0 +1,28 @@
+package: aevol
+devel-series: stonking
+current-version: '-'
+candidate-version: 9.4.0-1
+is-candidate: false
+reasons:
+- autopkgtest
+verdict: REJECTED_TEMPORARILY
+excuses:
+- 'Migration status for aevol (- to 9.4.0-1): Waiting for test results, another package
+  or too young (no action required now - check later)'
+- 'Issues preventing migration:'
+- 'autopkgtest for aevol: riscv64: Test in progress'
+- 'Additional info:'
+- 30 days old
+- Also see bug 2158083 last updated on Wed Jun 24 17:26:23 2026
+autopkgtest:
+  counts:
+    RUNNING: 1
+  regressions: []
+age:
+  current-age: 30.397500000000004
+  age-requirement: 0
+linked-bugs:
+- id: '2158083'
+  source: update-excuse
+recheck-bugs: false
+generated-at: '2026-06-25T10:19:33+00:00'

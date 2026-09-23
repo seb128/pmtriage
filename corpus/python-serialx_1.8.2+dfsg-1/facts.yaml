@@ -1,0 +1,28 @@
+package: python-serialx
+devel-series: stonking
+current-version: '-'
+candidate-version: 1.8.2+dfsg-1
+is-candidate: false
+reasons:
+- autopkgtest
+- no-binaries
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for python-serialx (- to 1.8.2+dfsg-1): BLOCKED: Rejected/violates
+  migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- python-serialx has no binaries on any arch
+- nothing built yet, autopkgtest delayed
+- 'Additional info:'
+- 10 days old
+autopkgtest:
+  counts: {}
+  regressions: []
+age:
+  current-age: 10.429606481481482
+  age-requirement: 0
+linked-bugs:
+- id: verdict
+  source: update-excuse
+recheck-bugs: false
+generated-at: '2026-06-24T13:45:56+00:00'

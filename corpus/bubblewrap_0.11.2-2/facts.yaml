@@ -1,0 +1,223 @@
+package: bubblewrap
+devel-series: stonking
+current-version: 0.11.1-1
+candidate-version: 0.11.2-2
+is-candidate: false
+reasons:
+- autopkgtest
+- missingbuild
+verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+excuses:
+- 'Migration status for bubblewrap (0.11.1-1 to 0.11.2-2): BLOCKED: Maybe temporary,
+  maybe blocked but Britney is missing information (check below)'
+- 'Issues preventing migration:'
+- 'missing build on ppc64el: bubblewrap (from 0.11.2-1)'
+- arch:ppc64el not built yet, autopkgtest delayed there
+- 'autopkgtest for flatpak/1.16.6-1: amd64: Pass, amd64v3: Pass, arm64: No test results,
+  armhf: Not a regression, s390x: No test results'
+- 'autopkgtest for systemd/259.5-0ubuntu4: amd64: Not a regression, amd64v3: Not a
+  regression, arm64: Pass, armhf: Pass, i386: Not a regression, s390x: Pass'
+- 'Additional info:'
+- 38 days old
+missing-builds:
+  on-architectures:
+  - ppc64el
+  on-unimportant-architectures: []
+autopkgtest:
+  counts:
+    ALWAYSFAIL: 14
+    NEUTRAL: 16
+    OLD_PASS: 5
+    OLD_NEUTRAL: 2
+    PASS: 12
+  regressions:
+  - trigger: bubblewrap/0.11.2-2
+    arch: amd64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/b/bubblewrap/20260604_110230_3e3f2@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/amd64
+  - trigger: bubblewrap/0.11.2-2
+    arch: amd64v3
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/b/bubblewrap/20260603_190918_6df6c@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/amd64v3
+  - trigger: bubblewrap/0.11.2-2
+    arch: arm64
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/b/bubblewrap/20260604_114036_59fa4@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/arm64
+  - trigger: bubblewrap/0.11.2-2
+    arch: armhf
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/b/bubblewrap/20260603_235835_21ca2@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/armhf
+  - trigger: bubblewrap/0.11.2-2
+    arch: i386
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/i386/b/bubblewrap/20260603_184454_8931f@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/i386
+  - trigger: bubblewrap/0.11.2-2
+    arch: s390x
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/b/bubblewrap/20260604_174559_b9c1b@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/s390x
+  - trigger: bubblewrap/unknown
+    arch: riscv64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/riscv64/b/bubblewrap/20260605_202134_2fba5@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/b/bubblewrap/stonking/riscv64
+  - trigger: flatpak/1.16.6-1
+    arch: amd64
+    result: OLD_PASS
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/f/flatpak/20260529_172548_101cf@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/f/flatpak/stonking/amd64
+  - trigger: flatpak/1.16.6-1
+    arch: amd64v3
+    result: OLD_PASS
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/f/flatpak/20260528_082007_3cf9d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/f/flatpak/stonking/amd64v3
+  - trigger: flatpak/1.16.6-1
+    arch: arm64
+    result: OLD_NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/f/flatpak/20260517_175629_e8b15@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/f/flatpak/stonking/arm64
+  - trigger: flatpak/1.16.6-1
+    arch: armhf
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/f/flatpak/20260515_154950_2df8c@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/f/flatpak/stonking/armhf
+  - trigger: flatpak/1.16.6-1
+    arch: s390x
+    result: OLD_NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/f/flatpak/20260519_051009_de0e4@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/f/flatpak/stonking/s390x
+  - trigger: glycin/unknown
+    arch: riscv64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/riscv64/g/glycin/20260515_152148_d774b@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/glycin/stonking/riscv64
+  - trigger: gnome-desktop/44.5-1ubuntu1
+    arch: amd64v3
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/g/gnome-desktop/20260528_080711_e29cd@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gnome-desktop/stonking/amd64v3
+  - trigger: gnome-desktop/44.5-1ubuntu1
+    arch: arm64
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/g/gnome-desktop/20260517_183203_f21b1@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gnome-desktop/stonking/arm64
+  - trigger: gnome-desktop/44.5-1ubuntu1
+    arch: riscv64
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/riscv64/g/gnome-desktop/20260515_164537_487c1@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gnome-desktop/stonking/riscv64
+  - trigger: gnome-desktop/44.5-1ubuntu1
+    arch: s390x
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/g/gnome-desktop/20260519_053122_f5ebd@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gnome-desktop/stonking/s390x
+  - trigger: gnome-desktop/unknown
+    arch: amd64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/g/gnome-desktop/20260516_174003_e4da4@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gnome-desktop/stonking/amd64
+  - trigger: gnome-desktop/unknown
+    arch: armhf
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/g/gnome-desktop/20260515_155146_6143d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gnome-desktop/stonking/armhf
+  - trigger: laniakea/0.1.1-5
+    arch: armhf
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/l/laniakea/20260601_210027_c41b6@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/l/laniakea/stonking/armhf
+  - trigger: laniakea/0.1.1-5
+    arch: i386
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/i386/l/laniakea/20260601_210028_67da7@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/l/laniakea/stonking/i386
+  - trigger: laniakea/0.1.1-5
+    arch: s390x
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/l/laniakea/20260601_210020_e299e@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/l/laniakea/stonking/s390x
+  - trigger: opam/2.5.0-1
+    arch: arm64
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/o/opam/20260517_185836_b96c8@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/o/opam/stonking/arm64
+  - trigger: opam/2.5.0-1
+    arch: s390x
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/o/opam/20260519_054555_12003@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/o/opam/stonking/s390x
+  - trigger: opam/unknown
+    arch: amd64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/o/opam/20260516_174057_ede16@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/o/opam/stonking/amd64
+  - trigger: opam/unknown
+    arch: armhf
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/o/opam/20260515_155344_42afe@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/o/opam/stonking/armhf
+  - trigger: systemd/259.5-0ubuntu4
+    arch: amd64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/s/systemd/20260604_214357_0d09d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/amd64
+  - trigger: systemd/259.5-0ubuntu4
+    arch: amd64v3
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/s/systemd/20260603_225840_c49a0@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/amd64v3
+  - trigger: systemd/259.5-0ubuntu4
+    arch: arm64
+    result: OLD_PASS
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/s/systemd/20260604_121620_8f34c@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/arm64
+  - trigger: systemd/259.5-0ubuntu4
+    arch: armhf
+    result: OLD_PASS
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/s/systemd/20260604_010414_78781@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/armhf
+  - trigger: systemd/259.5-0ubuntu4
+    arch: i386
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/i386/s/systemd/20260603_200450_df27b@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/i386
+  - trigger: systemd/259.5-0ubuntu4
+    arch: s390x
+    result: OLD_PASS
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/s/systemd/20260604_203455_c9ee9@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/s390x
+  - trigger: systemd/unknown
+    arch: riscv64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/riscv64/s/systemd/20260605_203215_b5c6d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/systemd/stonking/riscv64
+  - trigger: xdg-desktop-portal/1.21.1+ds-1ubuntu4
+    arch: arm64
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/x/xdg-desktop-portal/20260517_184808_80204@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/x/xdg-desktop-portal/stonking/arm64
+  - trigger: xdg-desktop-portal/1.21.1+ds-1ubuntu4
+    arch: riscv64
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/riscv64/x/xdg-desktop-portal/20260530_202617_8fe05@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/x/xdg-desktop-portal/stonking/riscv64
+  - trigger: xdg-desktop-portal/1.21.1+ds-1ubuntu4
+    arch: s390x
+    result: NEUTRAL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/x/xdg-desktop-portal/20260519_054147_f492f@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/x/xdg-desktop-portal/stonking/s390x
+  - trigger: xdg-desktop-portal/unknown
+    arch: armhf
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/x/xdg-desktop-portal/20260515_155358_c1a4e@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/x/xdg-desktop-portal/stonking/armhf
+age:
+  current-age: 38.59241898148148
+  age-requirement: 0
+recheck-bugs: false
+generated-at: '2026-06-23T06:42:30+00:00'

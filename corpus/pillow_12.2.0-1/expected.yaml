@@ -1,0 +1,31 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: pillow
+candidate-version: 12.2.0-1
+reasons:
+- autopkgtest
+- depends
+sub-verdict: null
+agent-calls: 5
+tasks:
+- skill: investigate-bug-already-linked
+  instruction: Evaluate if the linked bug covers all current blockers.
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''spyder''
+    (failing on: amd64, arm64, armhf, i386). Treat them as ONE finding with one root
+    cause unless the logs prove otherwise, and propose a single action covering all
+    of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''trollimage''
+    (failing on: amd64, ppc64el). Treat them as ONE finding with one root cause unless
+    the logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''willow''
+    (failing on: amd64, amd64v3, arm64, armhf, i386, ppc64el, s390x). Treat them as
+    ONE finding with one root cause unless the logs prove otherwise, and propose a
+    single action covering all of those architectures.'
+- skill: report-mir
+  instruction: Evaluate ONLY the component mismatch for dependency 'libavif16'.

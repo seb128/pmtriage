@@ -1,0 +1,85 @@
+package: liborcus
+devel-series: stonking
+current-version: 0.21.0-4
+candidate-version: 0.21.0-11
+is-candidate: false
+reasons:
+- autopkgtest
+- depends
+- missingbuild
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for liborcus (0.21.0-4 to 0.21.0-11): BLOCKED: Rejected/violates
+  migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- liborcus-0.21-0/amd64 in main cannot depend on libarrow2300 in universe
+- liborcus-0.21-0/amd64 in main cannot depend on libparquet2300 in universe
+- liborcus-0.21-0/amd64v3 in main cannot depend on libarrow2300 in universe
+- liborcus-0.21-0/amd64v3 in main cannot depend on libparquet2300 in universe
+- liborcus-0.21-0/arm64 in main cannot depend on libparquet2300 in universe
+- liborcus-0.21-0/arm64 in main cannot depend on libarrow2300 in universe
+- liborcus-0.21-0/ppc64el in main cannot depend on libarrow2300 in universe
+- liborcus-0.21-0/ppc64el in main cannot depend on libparquet2300 in universe
+- 'Impossible Depends: liborcus -> libarrow2300/23.0.1-11/amd64'
+- 'Impossible Depends: liborcus -> libarrow2300/23.0.1-11/amd64v3'
+- 'Impossible Depends: liborcus -> libarrow2300/23.0.1-11/arm64'
+- 'Impossible Depends: liborcus -> libarrow2300/23.0.1-11/ppc64el'
+- 'Impossible Depends: liborcus -> libparquet2300/23.0.1-11/amd64'
+- 'Impossible Depends: liborcus -> libparquet2300/23.0.1-11/amd64v3'
+- 'Impossible Depends: liborcus -> libparquet2300/23.0.1-11/arm64'
+- 'Impossible Depends: liborcus -> libparquet2300/23.0.1-11/ppc64el'
+- 'missing build on riscv64: liborcus-0.21-0, liborcus-bin, liborcus-dev, liborcus-mso-0.21-0,
+  liborcus-parser-0.21-0, liborcus-spreadsheet-model-0.21-0, python3-orcus (from 0.21.0-4)'
+- arch:riscv64 not built yet, autopkgtest delayed there
+- 'Additional info:'
+- 44 days old
+missing-builds:
+  on-architectures:
+  - riscv64
+  on-unimportant-architectures: []
+autopkgtest:
+  counts:
+    PASS: 4
+    ALWAYSFAIL: 9
+  regressions:
+  - trigger: liborcus/0.21.0-11
+    arch: i386
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/i386/libo/liborcus/20260509_202028_f790c@/log.gz
+  - trigger: liborcus/unknown
+    arch: amd64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/libo/liborcus/20260516_082331_90779@/log.gz
+  - trigger: liborcus/unknown
+    arch: armhf
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/libo/liborcus/20260514_023421_be5cd@/log.gz
+  - trigger: libreoffice/4:26.2.2.2-0ubuntu1
+    arch: amd64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/libr/libreoffice/20260516_090000_ae08d@/log.gz
+  - trigger: libreoffice/4:26.2.2.2-0ubuntu1
+    arch: amd64v3
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/libr/libreoffice/20260528_201347_abe7f@/log.gz
+  - trigger: libreoffice/4:26.2.2.2-0ubuntu1
+    arch: arm64
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/libr/libreoffice/20260516_044402_046e5@/log.gz
+  - trigger: libreoffice/4:26.2.2.2-0ubuntu1
+    arch: armhf
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/libr/libreoffice/20260514_031018_49fe6@/log.gz
+  - trigger: libreoffice/4:26.2.2.2-0ubuntu1
+    arch: s390x
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/libr/libreoffice/20260518_003533_bbbf8@/log.gz
+  - trigger: libreoffice/unknown
+    arch: ppc64el
+    result: ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/libr/libreoffice/20260514_175041_923ca@/log.gz
+age:
+  current-age: 44.39900462962962
+  age-requirement: 0
+recheck-bugs: false
+generated-at: '2026-06-22T18:54:56+00:00'

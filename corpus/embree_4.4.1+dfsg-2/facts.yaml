@@ -1,0 +1,35 @@
+package: embree
+devel-series: stonking
+current-version: 4.4.0+dfsg-1
+candidate-version: 4.4.1+dfsg-2
+is-candidate: false
+reasons:
+- autopkgtest
+- missingbuild
+verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+excuses:
+- 'Migration status for embree (4.4.0+dfsg-1 to 4.4.1+dfsg-2): BLOCKED: Maybe temporary,
+  maybe blocked but Britney is missing information (check below)'
+- 'Issues preventing migration:'
+- 'missing build on amd64v3: embree-tools, libembree-dev, libembree4-4 (from 4.3.3+dfsg-1)'
+- arch:amd64v3 not built yet, autopkgtest delayed there
+- 'Additional info:'
+- 75 days old
+- Also see bug 2161642 last updated on Thu Jul 23 14:02:13 2026
+missing-builds:
+  on-architectures:
+  - amd64v3
+  on-unimportant-architectures: []
+autopkgtest:
+  counts:
+    PASS: 5
+    NEUTRAL: 4
+  regressions: []
+age:
+  current-age: 75.0190162037037
+  age-requirement: 0
+linked-bugs:
+- id: '2161642'
+  source: update-excuse
+recheck-bugs: false
+generated-at: '2026-09-09T07:06:54+00:00'

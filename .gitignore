@@ -1,4 +1,9 @@
 # Ephemeral / fetched working state — never committed.
+#
+# reports/ is the live working set: regenerated cheaply from the excuses
+# snapshot, outdated within weeks as packages migrate or get a new candidate.
+# Snapshots worth keeping are promoted deliberately into corpus/ instead
+# (./pmtriage corpus --promote <pkg>), which IS committed.
 /data/
 /reports/
 /scratch/

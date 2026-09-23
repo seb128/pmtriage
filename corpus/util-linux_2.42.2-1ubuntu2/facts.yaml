@@ -1,0 +1,603 @@
+package: util-linux
+devel-series: stonking
+current-version: 2.41.3-3ubuntu2
+candidate-version: 2.42.2-1ubuntu2
+is-candidate: false
+reasons:
+- autopkgtest
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for util-linux (2.41.3-3ubuntu2 to 2.42.2-1ubuntu2): BLOCKED:
+  Rejected/violates migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- 'autopkgtest for calamares/3.3.14-0ubuntu29: amd64: Pass, amd64v3: Pass, arm64:
+  Pass, armhf: Pass, ppc64el: Pass, s390x: Not a regression'
+- 'autopkgtest for courier-authlib/0.72.6-4: amd64: Pass, amd64v3: Pass'
+- 'autopkgtest for cyrus-imapd/3.12.2-1build1: amd64v3: Pass, i386: Pass'
+- 'autopkgtest for deepin-util-dfm/1.4.4-1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, ppc64el: Pass, s390x: Test in progress'
+- 'autopkgtest for evolution-data-server/3.56.2-8: amd64: Pass, amd64v3: Pass, arm64:
+  Pass, armhf: Pass, ppc64el: Pass'
+- 'autopkgtest for hyprland/0.55.4+ds-2: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for libdata-uuid-libuuid-perl/0.05-6build3: amd64v3: Pass'
+- 'autopkgtest for livecd-rootfs/26.10.10: amd64: No test results, amd64v3: No test
+  results, arm64: No test results, armhf: No test results, i386: No test results,
+  ppc64el: No test results'
+- 'autopkgtest for livecd-rootfs/26.10.12: s390x: No test results'
+- "autopkgtest for openjdk-27/27~34ea-1: amd64: Pass, amd64v3: Pass, arm64: Pass,\
+  \ armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Regression \u267B"
+- "autopkgtest for openjdk-28/28~13ea-1: amd64: Pass, amd64v3: Pass, arm64: Pass,\
+  \ armhf: Pass, ppc64el: Pass, s390x: Regression \u267B"
+- 'autopkgtest for postgresql-18/18.4-1ubuntu2: amd64v3: Pass, i386: Not a regression'
+- 'autopkgtest for postgresql-18/18.6-3build1: amd64: Pass, arm64: Pass, armhf: Pass,
+  ppc64el: Pass'
+- 'autopkgtest for python3.14/3.14.7-4ubuntu1: amd64: Pass, amd64v3: Pass, arm64:
+  Pass, armhf: Not a regression, i386: Not a regression, ppc64el: Pass, s390x: Not
+  a regression'
+- "autopkgtest for python3.15/3.15.0~rc2-2ubuntu1: amd64: Pass, amd64v3: Pass, arm64:\
+  \ Pass, armhf: Not a regression, ppc64el: Pass, s390x: Regression \u267B"
+- "autopkgtest for sbd/1.5.2-5ubuntu3: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:\
+  \ Pass, ppc64el: Pass, s390x: Regression \u267B"
+- "autopkgtest for snapd/2.77.1+ubuntu26.10.1: amd64: Pass, amd64v3: Pass, arm64:\
+  \ No test results, armhf: No test results, ppc64el: No test results, s390x: Regression\
+  \ \u267B"
+- 'autopkgtest for systemd/261.2-1ubuntu1: amd64: Not a regression, amd64v3: Not a
+  regression, arm64: Pass, armhf: Pass, i386: Not a regression, ppc64el: Pass, s390x:
+  Not a regression'
+- "autopkgtest for tpm2-tss/4.1.3-7ubuntu1: amd64: Not a regression, amd64v3: Not\
+  \ a regression, arm64: Not a regression, armhf: Not a regression, ppc64el: Not a\
+  \ regression, s390x: Regression \u267B"
+- "autopkgtest for xrt/unknown: amd64: Regression \u267B"
+- 'Additional info:'
+- 5 days old
+- Also see bug 2125968 last updated on Tue Sep 30 02:07:27 2025
+- Also see bug 2166882 last updated on Wed Sep  9 13:07:40 2026
+autopkgtest:
+  counts:
+    PASS: 704
+    NEUTRAL: 166
+    ALWAYSFAIL: 191
+    OLD_PASS: 39
+    RUNNING: 1
+    OLD_NEUTRAL: 7
+    REGRESSION: 7
+  regressions:
+  - trigger: openjdk-27/27~34ea-1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/o/openjdk-27/20260920_092830_c1586@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/o/openjdk-27/stonking/s390x
+    latest_result: pass
+  - trigger: openjdk-28/28~13ea-1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/o/openjdk-28/20260922_201547_46122@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/o/openjdk-28/stonking/s390x
+    latest_result: pass
+  - trigger: python3.15/3.15.0~rc2-2ubuntu1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/p/python3.15/20260920_161859_4b2c1@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/p/python3.15/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "25149s Obtaining file:///tmp/autopkgtest.VB05rp/autopkgtest_tmp/packages/fibpy\n\
+      25149s   Installing build dependencies: started\n25149s   Running command installing\
+      \ build dependencies\n25151s   Using pip 26.1.2 from /tmp/autopkgtest.VB05rp/autopkgtest_tmp/ve/lib/python3.15/site-packages/pip\
+      \ (python 3.15)\n25151s   Looking in links: /usr/share/python-wheels/\n25151s\
+      \   Processing /usr/share/python-wheels/setuptools-78.1.1-py3-none-any.whl\n\
+      25152s   Installing collected packages: setuptools\n25153s   Successfully installed\
+      \ setuptools-78.1.1\n25153s   Running command Checking if build backend supports\
+      \ build_editable\n25153s   Installing build dependencies: finished with status\
+      \ 'done'\n25153s   Checking if build backend supports build_editable: started\n\
+      25155s   Running command Getting requirements to build editable\n25155s   Checking\
+      \ if build backend supports build_editable: finished with status 'done'\n25155s\
+      \   Getting requirements to build editable: started\n25157s   running egg_info\n\
+      25157s   writing fibpy.egg-info/PKG-INFO\n25157s   writing dependency_links\
+      \ to fibpy.egg-info/dependency_links.txt\n25157s   writing top-level names to\
+      \ fibpy.egg-info/top_level.txt\n25157s   reading manifest file 'fibpy.egg-info/SOURCES.txt'\n\
+      25157s   writing manifest file 'fibpy.egg-info/SOURCES.txt'\n25157s   Getting\
+      \ requirements to build editable: finished with status 'done'\n25157s   Preparing\
+      \ editable metadata (pyproject.toml): started\n25157s   Running command Preparing\
+      \ editable metadata (pyproject.toml)\n25158s   running dist_info\n25158s   creating\
+      \ /tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info\n25158s   writing /tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info/PKG-INFO\n\
+      25158s   writing dependency_links to /tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info/dependency_links.txt\n\
+      25158s   writing top-level names to /tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info/top_level.txt\n\
+      25158s   writing manifest file '/tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info/SOURCES.txt'\n\
+      25158s   reading manifest file '/tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info/SOURCES.txt'\n\
+      25158s   writing manifest file '/tmp/pip-modern-metadata-6jl5u1ub/fibpy.egg-info/SOURCES.txt'\n\
+      25158s   creating '/tmp/pip-modern-metadata-6jl5u1ub/fibpy-42.0.0.dist-info'\n\
+      25158s   Running command Building editable for fibpy (pyproject.toml)\n25158s\
+      \   Preparing editable metadata (pyproject.toml): finished with status 'done'\n\
+      25158s Building wheels for collected packages: fibpy\n25158s   Building editable\
+      \ for fibpy (pyproject.toml): started\n25160s   running editable_wheel\n25160s\
+      \   creating /tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info\n\
+      25160s   writing /tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info/PKG-INFO\n\
+      25160s   writing dependency_links to /tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info/dependency_links.txt\n\
+      25160s   writing top-level names to /tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info/top_level.txt\n\
+      25160s   writing manifest file '/tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info/SOURCES.txt'\n\
+      25160s   reading manifest file '/tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info/SOURCES.txt'\n\
+      25160s   writing manifest file '/tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy.egg-info/SOURCES.txt'\n\
+      25160s   creating '/tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy-42.0.0.dist-info'\n\
+      25160s   creating /tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy-42.0.0.dist-info/WHEEL\n\
+      25160s   running build_py\n25160s   Editable install will be performed using\
+      \ a meta path finder.\n25160s \n25160s   Options like `package-data`, `include/exclude-package-data`\
+      \ or\n25160s   `packages.find.exclude/include` may have no effect.\n25160s \n\
+      25160s   adding '__editable___fibpy_42_0_0_finder.py'\n25160s   adding '__editable__.fibpy-42.0.0.pth'\n\
+      25160s   creating '/tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78/tmpz4dl6vgp/.tmp-qu4fv8es/fibpy-42.0.0-0.editable-py3-none-any.whl'\
+      \ and adding '/tmp/tmpvo1_hpdmfibpy-42.0.0-0.editable-py3-none-any.whl' to it\n\
+      25160s   adding 'fibpy-42.0.0.dist-info/METADATA'\n25160s   adding 'fibpy-42.0.0.dist-info/WHEEL'\n\
+      25160s   adding 'fibpy-42.0.0.dist-info/top_level.txt'\n25160s   adding 'fibpy-42.0.0.dist-info/zip-safe'\n\
+      25160s   adding 'fibpy-42.0.0.dist-info/RECORD'\n25160s   /tmp/pip-build-env-fu_ogq46/overlay/lib/python3.15/site-packages/setuptools/command/editable_wheel.py:342:\
+      \ InformationOnly: Editable installation.\n25160s   !!\n25160s \n25160s    \
+      \       ********************************************************************************\n\
+      25160s           Please be careful with folders in your working directory with\
+      \ the same\n25160s           name as your package as they may take precedence\
+      \ during imports.\n25160s           ********************************************************************************\n\
+      25160s \n25160s   !!\n25160s     with strategy, WheelFile(wheel_path, \"w\"\
+      ) as wheel_obj:\n25160s   Building editable for fibpy (pyproject.toml): finished\
+      \ with status 'done'\n25160s   Created wheel for fibpy: filename=fibpy-42.0.0-0.editable-py3-none-any.whl\
+      \ size=2830 sha256=427a6e297b20977437b22dfcf726fd793bd2aa50ff6bfe401dc47b4df9220d6d\n\
+      25160s   Stored in directory: /tmp/pip-ephem-wheel-cache-wbnvpqgj/wheels/33/e8/6d/8b19503f529c1f27f9ceb76ec4ff822ee13a98139ec0e60c78\n\
+      25160s Successfully built fibpy\n25160s Installing collected packages: fibpy\n\
+      25160s Successfully installed fibpy-42.0.0\n25163s Found existing installation:\
+      \ fibpy 42.0.0\n25163s Uninstalling fibpy-42.0.0:\n25163s   Successfully uninstalled\
+      \ fibpy-42.0.0\n25164s WARNING: Skipping fibc as it is not installed.\n25164s\
+      \ WARNING: Skipping setuptools as it is not installed.\n25164s \n25164s Ran\
+      \ \e[1;36m6\e[0m tests.\n25164s \n25164s \e[1;32mOK\e[0m\n25166s WARNING: Skipping\
+      \ fibpy as it is not installed.\n25166s WARNING: Skipping fibc as it is not\
+      \ installed.\n25166s WARNING: Skipping setuptools as it is not installed.\n\
+      25167s autopkgtest [16:18:35]: test module-install-virtualenv: -----------------------]\n\
+      25170s autopkgtest [16:18:38]: test module-install-virtualenv:  - - - - - -\
+      \ - - - - results - - - - - - - - - -\n25170s module-install-virtualenv PASS\n\
+      25175s autopkgtest [16:18:43]: @@@@@@@@@@@@@@@@@@@@ summary\n25175s testsuite\
+      \            PASS\n25175s testsuite-dbg        FAIL timed out\n25175s failing-tests\
+      \        PASS\n25175s failing-tests-dbg    PASS\n25175s module-install-local\
+      \ PASS\n25175s module-install-user  PASS\n25175s module-install-venv  PASS\n\
+      25175s module-install-virtualenv PASS"
+  - trigger: sbd/1.5.2-5ubuntu3
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/s/sbd/20260922_194603_4d3ba@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/sbd/stonking/s390x
+    latest_result: tmpfail
+  - trigger: snapd/2.77.1+ubuntu26.10.1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/s/snapd/20260922_145513_33a06@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/snapd/stonking/s390x
+    latest_result: fail
+    failure_excerpt: '2006s Processing triggers for libc-bin (2.44-1ubuntu1) ...
+
+      2015s Processing triggers for man-db (2.13.1-1build1) ...
+
+      2033s Processing triggers for libglib2.0-0t64:s390x (2.90.0-1) ...
+
+      2034s No schema files found: doing nothing.
+
+      2034s Setting up libglib2.0-dev:s390x (2.90.0-1) ...
+
+      2034s Processing triggers for dbus (1.16.2-5ubuntu2) ...
+
+      2034s Processing triggers for dbus-broker (37-5ubuntu5) ...
+
+      2035s Processing triggers for sgml-base (1.31+nmu1build1) ...
+
+      2035s Setting up docutils-common (0.23+dfsg-2) ...
+
+      2035s Processing triggers for sgml-base (1.31+nmu1build1) ...
+
+      2035s Setting up python3-docutils (0.23+dfsg-2) ...
+
+      2088s autopkgtest [14:49:11]: test integrationtests: [-----------------------
+
+      2093s + mkdir -p /etc/systemd/system/snapd.service.d/
+
+      2093s + [  !=  ]
+
+      2093s + systemctl daemon-reload
+
+      2097s + printf %s\n -950
+
+      2097s + cat /proc/meminfo
+
+      2097s + echo ubuntu:ubuntu
+
+      2097s + chpasswd
+
+      2097s MemTotal:        4086772 kB
+
+      2097s MemFree:         2141084 kB
+
+      2097s MemAvailable:    3740624 kB
+
+      2097s Buffers:           54224 kB
+
+      2097s Cached:          1621300 kB
+
+      2097s SwapCached:            0 kB
+
+      2097s Active:            74504 kB
+
+      2097s Inactive:        1574932 kB
+
+      2097s Active(anon):      74504 kB
+
+      2097s Inactive(anon):        0 kB
+
+      2097s Active(file):          0 kB
+
+      2097s Inactive(file):  1574932 kB
+
+      2097s Unevictable:       87348 kB
+
+      2097s Mlocked:            9176 kB
+
+      2097s SwapTotal:             0 kB
+
+      2097s SwapFree:              0 kB
+
+      2097s Zswap:                 0 kB
+
+      2097s Zswapped:              0 kB
+
+      2097s Dirty:            120352 kB
+
+      2097s Writeback:             0 kB
+
+      2097s AnonPages:         61304 kB
+
+      2097s Mapped:            84696 kB
+
+      2097s Shmem:             19440 kB
+
+      2097s KReclaimable:     122720 kB
+
+      2097s Slab:             177312 kB
+
+      2097s SReclaimable:     122720 kB
+
+      2097s SUnreclaim:        54592 kB
+
+      2097s KernelStack:        2160 kB
+
+      2097s PageTables:         5164 kB
+
+      2097s SecPageTables:         0 kB
+
+      2097s NFS_Unstable:          0 kB
+
+      2097s Bounce:                0 kB
+
+      2097s WritebackTmp:          0 kB
+
+      2097s CommitLimit:     2043384 kB
+
+      2097s Committed_AS:     328908 kB
+
+      2097s VmallocTotal:   534773760 kB
+
+      2097s VmallocUsed:        7288 kB
+
+      2097s VmallocChunk:          0 kB
+
+      2097s Percpu:             4320 kB
+
+      2097s AnonHugePages:         0 kB
+
+      2097s ShmemHugePages:        0 kB
+
+      2097s ShmemPmdMapped:        0 kB
+
+      2097s FileHugePages:     51200 kB
+
+      2097s FilePmdMapped:         0 kB
+
+      2097s CmaTotal:              0 kB
+
+      2097s CmaFree:               0 kB
+
+      2097s Balloon:               0 kB
+
+      2097s GPUActive:             0 kB
+
+      2097s GPUReclaim:            0 kB
+
+      2097s HugePages_Total:       0
+
+      2097s HugePages_Free:        0
+
+      2097s HugePages_Rsvd:        0
+
+      2097s HugePages_Surp:        0
+
+      2097s Hugepagesize:       1024 kB
+
+      2097s Hugetlb:               0 kB
+
+      2097s DirectMap4k:       83960 kB
+
+      2097s DirectMap1M:     4110336 kB
+
+      2097s DirectMap2G:           0 kB
+
+      2104s + [ -d /etc/ssh/sshd_config.d ]
+
+      2104s + printf PermitRootLogin=yes\nPasswordAuthentication=yes
+
+      2104s + systemctl is-active ssh.service
+
+      2104s + systemctl reload ssh.service
+
+      2104s active
+
+      2104s + apt -qq list snapd
+
+      2104s + grep -q -- -proposed
+
+      2108s + apt -qq list snapd
+
+      2108s + grep -q -- -updates
+
+      2110s + export SNAP_REEXEC=0
+
+      2110s + mkdir -p /etc/systemd/system/snapd.service.d
+
+      2110s + cat
+
+      2110s + systemctl daemon-reload
+
+      2112s + systemctl restart snapd
+
+      2127s + snap install --classic go
+
+      2242s 2026-09-22T14:53:59Z INFO Waiting for automatic snapd restart...
+
+      2412s error: cannot perform the following tasks:
+
+      2412s - Download snap "core24" (2129) from channel "stable" (received an unexpected
+      http response code (502) when trying to download https://canonical-bos01.cdn.snapcraftcontent.com/download-origin/canonical-lgw01/dwTAh7MZZ01zyriOZErqd1JynQLiOGvM_2129.snap?interactive=1&token=1790100000_7f75ef7ee3c15b3d6267f421879eb3b7006e151c)
+
+      2413s autopkgtest [14:54:36]: test integrationtests: -----------------------]
+
+      2421s autopkgtest [14:54:44]: test integrationtests:  - - - - - - - - - - results
+      - - - - - - - - - -
+
+      2421s integrationtests     FAIL non-zero exit status 1
+
+      2428s autopkgtest [14:54:51]: @@@@@@@@@@@@@@@@@@@@ summary
+
+      2428s integrationtests     FAIL non-zero exit status 1'
+  - trigger: tpm2-tss/4.1.3-7ubuntu1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/t/tpm2-tss/20260922_172504_9f610@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/t/tpm2-tss/stonking/s390x
+    latest_result: fail
+    failure_excerpt: '5474s PASS: test/unit/tctildr-tcti
+
+      5474s PASS: test/unit/tctildr-getinfo
+
+      5474s PASS: test/unit/dlopen-fail
+
+      5474s PASS: test/unit/dlopen-UINT8-marshal
+
+      5474s PASS: test/unit/dlopen-TPM2B-marshal
+
+      5474s PASS: test/unit/dlopen-TPMU-marshal
+
+      5475s PASS: test/unit/UINT8-marshal
+
+      5475s PASS: test/unit/UINT16-marshal
+
+      5475s PASS: test/unit/UINT32-marshal
+
+      5475s PASS: test/unit/UINT64-marshal
+
+      5475s PASS: test/unit/TPMA-marshal
+
+      5475s PASS: test/unit/TPM2B-marshal
+
+      5475s PASS: test/unit/TPMS-marshal
+
+      5476s PASS: test/unit/TPML-marshal
+
+      5476s PASS: test/unit/TPMT-marshal
+
+      5476s PASS: test/unit/TPMU-marshal
+
+      5476s PASS: test/unit/sys-execute
+
+      5476s PASS: test/unit/dlopen_tss2_rc
+
+      5477s PASS: test/unit/tss2_rc
+
+      5477s PASS: test/unit/tcti-mssim
+
+      5477s PASS: test/unit/tcti-swtpm
+
+      5477s PASS: test/unit/tcti-libtpms
+
+      5477s PASS: test/unit/tcti-device
+
+      5477s PASS: test/unit/tcti-pcap
+
+      5478s PASS: test/unit/tcti-cmd
+
+      5478s PASS: test/unit/tcti-spi-helper
+
+      5478s PASS: test/unit/tcti-spi-ltt2go
+
+      5478s PASS: test/unit/tcti-spidev
+
+      5478s PASS: test/unit/tcti-spi-ftdi
+
+      5478s PASS: test/unit/tcti-i2c-helper
+
+      5479s PASS: test/unit/tcti-i2c-ftdi
+
+      5479s PASS: test/unit/esys-context-null
+
+      5479s PASS: test/unit/esys-resubmissions
+
+      5480s PASS: test/unit/esys-sequence-finish
+
+      5480s PASS: test/unit/esys-tcti-rcs
+
+      5480s PASS: test/unit/esys-tpm-rcs
+
+      5480s PASS: test/unit/esys-getpollhandles
+
+      5480s PASS: test/unit/esys-ac-getcapability
+
+      5480s PASS: test/unit/esys-ac-send
+
+      5480s PASS: test/unit/esys-policy-ac-sendselect
+
+      5480s PASS: test/unit/esys-nulltcti
+
+      5480s PASS: test/unit/esys-crypto
+
+      5481s PASS: test/unit/esys-vendor
+
+      5481s PASS: test/unit/fapi-json
+
+      5481s PASS: test/unit/fapi-helpers
+
+      5481s PASS: test/unit/fapi-io
+
+      5481s PASS: test/unit/fapi-profiles
+
+      5482s PASS: test/unit/fapi-config
+
+      5482s PASS: test/unit/fapi-get-web-cert
+
+      5482s SKIP: test/unit/fapi-eventlog
+
+      5482s PASS: test/unit/fapi-ima-eventlog
+
+      5482s PASS: test/unit/fapi-check-ima-log
+
+      5483s PASS: test/unit/tss2_policy
+
+      5624s ERROR: test/integration/sys-asymmetric-encrypt-decrypt.int
+
+      5765s ERROR: test/integration/sys-nv-policy-locality.int
+
+      5906s ERROR: test/integration/sys-nv-readwrite.int
+
+      6048s ERROR: test/integration/sys-hmac-auth.int
+
+      6188s ERROR: test/integration/sys-primary-rsa-2K-aes128cfb.int
+
+      6330s ERROR: test/integration/sys-create-keyedhash-sha1-hmac.int
+
+      6471s ERROR: test/integration/sys-encrypt-decrypt.int
+
+      6612s ERROR: test/integration/sys-encrypt-decrypt-2.int
+
+      6753s ERROR: test/integration/sys-evict-ctrl.int
+
+      6894s ERROR: test/integration/sys-get-random.int
+
+      7035s ERROR: test/integration/sys-stir-random.int
+
+      7175s ERROR: test/integration/sys-hierarchy-change-auth.int
+
+      7316s ERROR: test/integration/sys-abi-version.int
+
+      7457s ERROR: test/integration/sys-pcr-extension.int
+
+      7597s ERROR: test/integration/sys-self-test.int
+
+      7739s ERROR: test/integration/sys-start-auth-session.int
+
+      7879s ERROR: test/integration/sys-sys-initialize.int
+
+      8021s ERROR: test/integration/sys-tpm-properties.int
+
+      8162s ERROR: test/integration/sys-system-api.int
+
+      8303s ERROR: test/integration/sys-policy-template.int
+
+      8445s ERROR: test/integration/sys-create-loaded.int
+
+      8586s ERROR: test/integration/sys-policy-authorizeNV.int
+
+      8728s ERROR: test/integration/sys-param-encrypt-decrypt.int
+
+      8870s ERROR: test/integration/sys-read-clock.int
+
+      9012s ERROR: test/integration/sys-mac.int
+
+      9153s ERROR: test/integration/sys-hmac.int
+
+      9294s ERROR: test/tpmclient/tpmclient.int
+
+      9435s ERROR: test/integration/dlopen-esys-get-random.int
+
+      9576s ERROR: test/integration/esys-act-set-timeout.int
+
+      9718s ERROR: test/integration/esys-certify-creation.int
+
+      9859s ERROR: test/integration/esys-certifyX509.int
+
+      10000s ERROR: test/integration/esys-certify.int
+
+      10142s ERROR: test/integration/esys-check-auth-with-trailing-zero.int
+
+      10283s ERROR: test/integration/esys-clear-control.int
+
+      10424s ERROR: test/integration/esys-clockset.int
+
+      10565s ERROR: test/integration/esys-clockset-audit.int
+
+      10706s ERROR: test/integration/esys-commit.int
+
+      10848s ERROR: test/integration/esys-create-fail.int
+
+      10989s ERROR: test/integration/esys-create-password-auth.int
+
+      11130s ERROR: test/integration/esys-create-policy-auth.int
+
+      11271s ERROR: test/integration/esys-create-primary-ecc-hmac.int
+
+      11276s autopkgtest [17:24:37]: ERROR: timed out on command "su -s /bin/bash
+      ubuntu -c set -e; exec /tmp/autopkgtest.vTc2uP/wrapper.sh --artifacts=/tmp/autopkgtest.vTc2uP/testsuite-artifacts
+      --chdir=/tmp/autopkgtest.vTc2uP/build.i1M/src --env=AUTOPKGTEST_TESTBED_ARCH=s390x
+      --env=AUTOPKGTEST_TEST_ARCH=s390x --env=DEB_BUILD_OPTIONS=parallel=1 --env=DEBIAN_FRONTEND=noninteractive
+      --env=LANG=C.UTF-8 --unset-env=LANGUAGE --unset-env=LC_ADDRESS --unset-env=LC_ALL
+      --unset-env=LC_COLLATE --unset-env=LC_CTYPE --unset-env=LC_IDENTIFICATION --unset-env=LC_MEASUREMENT
+      --unset-env=LC_MESSAGES --unset-env=LC_MONETARY --unset-env=LC_NAME --unset-env=LC_NUMERIC
+      --unset-env=LC_PAPER --unset-env=LC_TELEPHONE --unset-env=LC_TIME --script-pid-file=/tmp/autopkgtest_script_pid
+      --source-profile --stderr=/tmp/autopkgtest.vTc2uP/testsuite-stderr --stdout=/tmp/autopkgtest.vTc2uP/testsuite-stdout
+      --tmp=/tmp/autopkgtest.vTc2uP/autopkgtest_tmp --env=ADT_TEST_TRIGGERS=util-linux/2.42.2-1ubuntu2
+      --make-executable=/tmp/autopkgtest.vTc2uP/build.i1M/src/debian/tests/testsuite
+      -- /tmp/autopkgtest.vTc2uP/build.i1M/src/debian/tests/testsuite" (kind: test)
+
+      11276s autopkgtest [17:24:37]: test testsuite: -----------------------]
+
+      11282s testsuite            FAIL timed out
+
+      11282s autopkgtest [17:24:43]: test testsuite:  - - - - - - - - - - results
+      - - - - - - - - - -
+
+      11287s autopkgtest [17:24:48]: @@@@@@@@@@@@@@@@@@@@ summary
+
+      11287s testsuite            FAIL timed out'
+  - trigger: xrt/unknown
+    arch: amd64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/x/xrt/20260922_135044_3f385@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/x/xrt/stonking/amd64
+    latest_result: tmpfail
+age:
+  current-age: 5.077349537037037
+  age-requirement: 0
+linked-bugs:
+- id: '2125968'
+  source: update-excuse
+- id: '2166882'
+  source: update-excuse
+recheck-bugs: false
+generated-at: '2026-09-22T22:01:40+00:00'

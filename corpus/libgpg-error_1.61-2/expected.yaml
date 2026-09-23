@@ -1,0 +1,20 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: libgpg-error
+candidate-version: 1.61-2
+reasons:
+- autopkgtest
+- missingbuild
+sub-verdict: ftbfs
+agent-calls: 2
+tasks:
+- skill: investigate-bug-already-linked
+  instruction: Evaluate if the linked bug covers all current blockers.
+- skill: investigate-autopkgtest
+  resolved-without-agent: true
+  op: nothing-to-do
+- skill: investigate-ftbfs
+  instruction: Evaluate the missingbuild as a potential FTBFS.

@@ -1,0 +1,690 @@
+package: libheif
+devel-series: stonking
+current-version: 1.23.1-1
+candidate-version: 1.23.3-1
+is-candidate: false
+reasons:
+- autopkgtest
+- missingbuild
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for libheif (1.23.1-1 to 1.23.3-1): BLOCKED: Rejected/violates
+  migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- 'autopkgtest for cimg/3.5.2+dfsg-2: amd64: Pass, amd64v3: Pass, arm64: Test in progress,
+  armhf: Test in progress, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for gimp/3.2.4-3: amd64: No test results, amd64v3: No test results,
+  arm64: Test in progress, armhf: Test in progress, ppc64el: No test results, s390x:
+  No test results'
+- 'autopkgtest for glycin/2.2~alpha.6+ds-0ubuntu1: amd64: Pass, amd64v3: Pass, arm64:
+  Test in progress, armhf: Test in progress (will not be considered a regression),
+  i386: Pass, ppc64el: Pass, s390x: Test in progress (will not be considered a regression)'
+- 'autopkgtest for hyprgraphics/0.5.1-2build2: amd64: Pass, amd64v3: Pass, arm64:
+  Test in progress, armhf: Test in progress, ppc64el: Pass, s390x: Pass'
+- "autopkgtest for imagemagick/8:7.1.2.27+dfsg1-1: amd64: Pass, amd64v3: Pass, arm64:\
+  \ Test in progress, armhf: Test in progress (will not be considered a regression),\
+  \ i386: Not a regression, ppc64el: Regression \u267B  , s390x: Pass"
+- 'autopkgtest for libheif/1.23.3-1: amd64: Pass, amd64v3: Pass, arm64: Test in progress,
+  armhf: Test in progress (will not be considered a regression), i386: Pass, s390x:
+  Pass'
+- "autopkgtest for libheif/unknown: ppc64el: Regression \u267B"
+- 'autopkgtest for node-sharp/0.34.5-3: amd64: Pass, amd64v3: Pass, arm64: Test in
+  progress, armhf: Test in progress (will not be considered a regression), ppc64el:
+  Pass, s390x: Not a regression'
+- "autopkgtest for rust-libheif-sys/5.2.0-1: amd64: Regression \u267B  , amd64v3:\
+  \ Regression \u267B  , arm64: Test in progress, armhf: Test in progress, ppc64el:\
+  \ Regression \u267B  , s390x: Regression \u267B"
+- 'missing build on riscv64: heif-gdk-pixbuf, heif-thumbnailer, heif-view, libheif-dev,
+  libheif-examples, libheif-plugin-aomdec, libheif-plugin-aomenc, libheif-plugin-dav1d,
+  libheif-plugin-ffmpegdec, libheif-plugin-j2kdec, libheif-plugin-j2kenc, libheif-plugin-jpegdec,
+  libheif-plugin-jpegenc, libheif-plugin-kvazaar, libheif-plugin-libde265, libheif-plugin-rav1e,
+  libheif-plugin-svtenc, libheif-plugin-x265, libheif-plugins-all, libheif1 (from
+  1.23.2-1)'
+- arch:riscv64 not built yet, autopkgtest delayed there
+- 'Additional info:'
+- 0 days old
+missing-builds:
+  on-architectures:
+  - riscv64
+  on-unimportant-architectures: []
+autopkgtest:
+  counts:
+    PASS: 23
+    RUNNING: 12
+    NEUTRAL: 4
+    RUNNING-ALWAYSFAIL: 7
+    ALWAYSFAIL: 7
+    REGRESSION: 6
+  regressions:
+  - trigger: imagemagick/8:7.1.2.27+dfsg1-1
+    arch: ppc64el
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/i/imagemagick/20260904_012440_60b81@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/i/imagemagick/stonking/ppc64el
+    latest_result: tmpfail
+  - trigger: libheif/unknown
+    arch: ppc64el
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/libh/libheif/20260904_004131_32c3e@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/libh/libheif/stonking/ppc64el
+    latest_result: tmpfail
+  - trigger: rust-libheif-sys/5.2.0-1
+    arch: amd64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/r/rust-libheif-sys/20260904_004625_a6f62@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/r/rust-libheif-sys/stonking/amd64
+    latest_result: fail
+    failure_excerpt: "308s 40 |     if #[cfg(feature = \"rustc-dep-of-std\")] {\n\
+      308s    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n308s    |\n308s    = note:\
+      \ expected values for `feature` are: `align`, `const-extern-fn`, `default`,\
+      \ `extra_traits`, `std`, and `use_std`\n308s    = help: consider adding `rustc-dep-of-std`\
+      \ as a feature in `Cargo.toml`\n308s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n308s \n308s\
+      \ warning: unexpected `cfg` condition value: `rustc-dep-of-std`\n308s    -->\
+      \ /usr/share/cargo/registry/libc-0.2.178/src/unix/mod.rs:425:9\n308s     |\n\
+      308s 425 |         feature = \"rustc-dep-of-std\"\n308s     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\
+      308s     |\n308s     = note: expected values for `feature` are: `align`, `const-extern-fn`,\
+      \ `default`, `extra_traits`, `std`, and `use_std`\n308s     = help: consider\
+      \ adding `rustc-dep-of-std` as a feature in `Cargo.toml`\n308s     = note: see\
+      \ <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for\
+      \ more information about checking conditional configuration\n308s \n308s warning:\
+      \ unexpected `cfg` condition value: `rustc-dep-of-std`\n308s    --> /usr/share/cargo/registry/libc-0.2.178/src/unix/mod.rs:506:48\n\
+      308s     |\n308s 506 |     } else if #[cfg(all(target_os = \"android\", feature\
+      \ = \"rustc-dep-of-std\"))] {\n308s     |                                  \
+      \              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n308s     |\n308s     = note: expected\
+      \ values for `feature` are: `align`, `const-extern-fn`, `default`, `extra_traits`,\
+      \ `std`, and `use_std`\n308s     = help: consider adding `rustc-dep-of-std`\
+      \ as a feature in `Cargo.toml`\n308s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n308s \n309s\
+      \    Compiling libheif-sys v5.2.0+1.21.2 (/usr/share/cargo/registry/libheif-sys-5.2.0)\n\
+      309s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CRATE_NAME=build_script_build\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ CARGO_PRIMARY_PACKAGE=1 CARGO_SBOM_PATH='' LD_LIBRARY_PATH=/tmp/tmp.it0ivQ9OrF/target/debug/deps\
+      \ rustc --crate-name build_script_build --edition=2021 build.rs --error-format=json\
+      \ --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin\
+      \ --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)'\
+      \ --check-cfg 'cfg(feature, values(\"default\", \"latest\", \"v1_21\"))' -C\
+      \ metadata=103698b8e5be27f6 -C extra-filename=-c15f9660d4e145c4 --out-dir /tmp/tmp.it0ivQ9OrF/target/debug/build/libheif-sys-c15f9660d4e145c4\
+      \ -C incremental=/tmp/tmp.it0ivQ9OrF/target/debug/incremental -L dependency=/tmp/tmp.it0ivQ9OrF/target/debug/deps\
+      \ --extern system_deps=/tmp/tmp.it0ivQ9OrF/target/debug/deps/libsystem_deps-5a7d579fd2dcf12d.rlib`\n\
+      309s warning: unexpected `cfg` condition value: `embedded-libheif`\n309s   -->\
+      \ build.rs:47:7\n309s    |\n309s 47 | #[cfg(feature = \"embedded-libheif\")]\n\
+      309s    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n309s    |\n309s    = note: expected\
+      \ values for `feature` are: `default`, `latest`, and `v1_21`\n309s    = help:\
+      \ consider adding `embedded-libheif` as a feature in `Cargo.toml`\n309s    =\
+      \ note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n309s    = note:\
+      \ `#[warn(unexpected_cfgs)]` on by default\n309s \n309s warning: unexpected\
+      \ `cfg` condition value: `use-bindgen`\n309s    --> build.rs:189:7\n309s   \
+      \  |\n309s 189 | #[cfg(feature = \"use-bindgen\")]\n309s     |       ^^^^^^^^^^^^^^^^^^^^^^^\n\
+      309s     |\n309s     = note: expected values for `feature` are: `default`, `latest`,\
+      \ and `v1_21`\n309s     = help: consider adding `use-bindgen` as a feature in\
+      \ `Cargo.toml`\n309s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n309s \n309s\
+      \ warning: unexpected `cfg` condition value: `use-bindgen`\n309s   --> build.rs:25:11\n\
+      309s    |\n309s 25 |     #[cfg(feature = \"use-bindgen\")]\n309s    |      \
+      \     ^^^^^^^^^^^^^^^^^^^^^^^\n309s    |\n309s    = note: expected values for\
+      \ `feature` are: `default`, `latest`, and `v1_21`\n309s    = help: consider\
+      \ adding `use-bindgen` as a feature in `Cargo.toml`\n309s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n309s \n309s\
+      \ warning: unexpected `cfg` condition value: `embedded-libheif`\n309s    -->\
+      \ build.rs:141:11\n309s     |\n309s 141 |     #[cfg(feature = \"embedded-libheif\"\
+      )]\n309s     |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n309s     |\n309s    \
+      \ = note: expected values for `feature` are: `default`, `latest`, and `v1_21`\n\
+      309s     = help: consider adding `embedded-libheif` as a feature in `Cargo.toml`\n\
+      309s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n309s \n309s\
+      \ warning: `libc` (lib) generated 8 warnings\n309s    Compiling cfg-if v1.0.4\n\
+      309s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CRATE_NAME=cfg_if\
+      \ CARGO_MANIFEST_DIR=/tmp/tmp.it0ivQ9OrF/registry/cfg-if-1.0.4 CARGO_MANIFEST_PATH=/tmp/tmp.it0ivQ9OrF/registry/cfg-if-1.0.4/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Alex Crichton <alex@alexcrichton.com>' CARGO_PKG_DESCRIPTION='A\
+      \ macro to ergonomically define an item depending on a large number of #[cfg]\n\
+      309s parameters. Structured like an if-else chain, the first matching branch\
+      \ is the\n309s item that gets emitted.\n309s ' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE='MIT\
+      \ OR Apache-2.0' CARGO_PKG_LICENSE_FILE='' CARGO_PKG_NAME=cfg-if CARGO_PKG_README=README.md\
+      \ CARGO_PKG_REPOSITORY='https://github.com/rust-lang/cfg-if' CARGO_PKG_RUST_VERSION=1.32\
+      \ CARGO_PKG_VERSION=1.0.4 CARGO_PKG_VERSION_MAJOR=1 CARGO_PKG_VERSION_MINOR=0\
+      \ CARGO_PKG_VERSION_PATCH=4 CARGO_PKG_VERSION_PRE='' LD_LIBRARY_PATH=/tmp/tmp.it0ivQ9OrF/target/debug/deps\
+      \ rustc --crate-name cfg_if --edition=2018 /tmp/tmp.it0ivQ9OrF/registry/cfg-if-1.0.4/src/lib.rs\
+      \ --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat\
+      \ --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2\
+      \ --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=96c2c0ffe5ff0a91\
+      \ -C extra-filename=-3dd627e794cecf9b --out-dir /tmp/tmp.it0ivQ9OrF/target/x86_64-unknown-linux-gnu/debug/deps\
+      \ --target x86_64-unknown-linux-gnu -L dependency=/tmp/tmp.it0ivQ9OrF/target/x86_64-unknown-linux-gnu/debug/deps\
+      \ -L dependency=/tmp/tmp.it0ivQ9OrF/target/debug/deps --cap-lints warn -C debuginfo=2\
+      \ -C strip=none --cap-lints warn -C linker=x86_64-linux-gnu-gcc -C link-arg=-Wl,-Bsymbolic-functions\
+      \ -C link-arg=-flto=auto -C link-arg=-ffat-lto-objects -C link-arg=-Wl,-z,relro\
+      \ --remap-path-prefix /usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0\
+      \ --remap-path-prefix /tmp/tmp.it0ivQ9OrF/registry=/usr/share/cargo/registry\
+      \ -Cforce-frame-pointers=yes`\n309s warning: `libheif-sys` (build script) generated\
+      \ 4 warnings\n309s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE='' CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI='' CARGO_CFG_TARGET_ARCH=x86_64\
+      \ CARGO_CFG_TARGET_ENDIAN=little CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_FEATURE=fxsr,sse,sse2 CARGO_CFG_TARGET_HAS_ATOMIC=16,32,64,8,ptr\
+      \ CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64 CARGO_CFG_TARGET_VENDOR=unknown\
+      \ CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=x86_64-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.it0ivQ9OrF/registry=/usr/share/cargo/registry-Cforce-frame-pointers=yes'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=x86_64-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.it0ivQ9OrF/target/debug:/tmp/tmp.it0ivQ9OrF/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/x86_64-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=2 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.it0ivQ9OrF/target/x86_64-unknown-linux-gnu/debug/build/libheif-sys-5e3d5377d3b2c101/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=x86_64-unknown-linux-gnu\
+      \ /tmp/tmp.it0ivQ9OrF/target/debug/build/libheif-sys-c15f9660d4e145c4/build-script-build`\n\
+      309s [libheif-sys 5.2.0+1.21.2] cargo:rerun-if-changed=build.rs\n309s [libheif-sys\
+      \ 5.2.0+1.21.2] cargo:rerun-if-changed=wrapper.h\n309s [libheif-sys 5.2.0+1.21.2]\
+      \ cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      309s [libheif-sys 5.2.0+1.21.2] cargo:error=You MUST enable one of the crate\
+      \ features to specify minimal supported version of 'libheif' API (e.g. v1_17).\n\
+      309s error: failed to run custom build command for `libheif-sys v5.2.0+1.21.2\
+      \ (/usr/share/cargo/registry/libheif-sys-5.2.0)`\n309s \n309s Caused by:\n309s\
+      \   process didn't exit successfully: `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE='' CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI='' CARGO_CFG_TARGET_ARCH=x86_64\
+      \ CARGO_CFG_TARGET_ENDIAN=little CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_FEATURE=fxsr,sse,sse2 CARGO_CFG_TARGET_HAS_ATOMIC=16,32,64,8,ptr\
+      \ CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64 CARGO_CFG_TARGET_VENDOR=unknown\
+      \ CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=x86_64-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.it0ivQ9OrF/registry=/usr/share/cargo/registry-Cforce-frame-pointers=yes'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=x86_64-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.it0ivQ9OrF/target/debug:/tmp/tmp.it0ivQ9OrF/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/x86_64-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=2 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.it0ivQ9OrF/target/x86_64-unknown-linux-gnu/debug/build/libheif-sys-5e3d5377d3b2c101/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=x86_64-unknown-linux-gnu\
+      \ /tmp/tmp.it0ivQ9OrF/target/debug/build/libheif-sys-c15f9660d4e145c4/build-script-build`\
+      \ (exit status: 1)\n309s   --- stdout\n309s   cargo:rerun-if-changed=build.rs\n\
+      309s   cargo:rerun-if-changed=wrapper.h\n309s   cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      309s   cargo:error=You MUST enable one of the crate features to specify minimal\
+      \ supported version of 'libheif' API (e.g. v1_17).\n309s autopkgtest [00:46:21]:\
+      \ test librust-libheif-sys-dev:: -----------------------]\n310s librust-libheif-sys-dev:\
+      \ FLAKY non-zero exit status 101\n310s autopkgtest [00:46:22]: test librust-libheif-sys-dev::\
+      \  - - - - - - - - - - results - - - - - - - - - -\n310s autopkgtest [00:46:22]:\
+      \ @@@@@@@@@@@@@@@@@@@@ summary\n310s rust-libheif-sys:@   FLAKY non-zero exit\
+      \ status 101\n310s librust-libheif-sys-dev:default FAIL non-zero exit status\
+      \ 101\n310s librust-libheif-sys-dev:latest FAIL non-zero exit status 101\n310s\
+      \ librust-libheif-sys-dev:v1_21 FAIL non-zero exit status 101\n310s librust-libheif-sys-dev:\
+      \ FLAKY non-zero exit status 101"
+  - trigger: rust-libheif-sys/5.2.0-1
+    arch: amd64v3
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/r/rust-libheif-sys/20260904_004606_ed444@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/r/rust-libheif-sys/stonking/amd64v3
+    latest_result: fail
+    failure_excerpt: "286s 40 |     if #[cfg(feature = \"rustc-dep-of-std\")] {\n\
+      286s    |              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n286s    |\n286s    = note:\
+      \ expected values for `feature` are: `align`, `const-extern-fn`, `default`,\
+      \ `extra_traits`, `std`, and `use_std`\n286s    = help: consider adding `rustc-dep-of-std`\
+      \ as a feature in `Cargo.toml`\n286s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n286s \n286s\
+      \ warning: unexpected `cfg` condition value: `rustc-dep-of-std`\n286s    -->\
+      \ /usr/share/cargo/registry/libc-0.2.178/src/unix/mod.rs:425:9\n286s     |\n\
+      286s 425 |         feature = \"rustc-dep-of-std\"\n286s     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\
+      286s     |\n286s     = note: expected values for `feature` are: `align`, `const-extern-fn`,\
+      \ `default`, `extra_traits`, `std`, and `use_std`\n286s     = help: consider\
+      \ adding `rustc-dep-of-std` as a feature in `Cargo.toml`\n286s     = note: see\
+      \ <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for\
+      \ more information about checking conditional configuration\n286s \n286s warning:\
+      \ unexpected `cfg` condition value: `rustc-dep-of-std`\n286s    --> /usr/share/cargo/registry/libc-0.2.178/src/unix/mod.rs:506:48\n\
+      286s     |\n286s 506 |     } else if #[cfg(all(target_os = \"android\", feature\
+      \ = \"rustc-dep-of-std\"))] {\n286s     |                                  \
+      \              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n286s     |\n286s     = note: expected\
+      \ values for `feature` are: `align`, `const-extern-fn`, `default`, `extra_traits`,\
+      \ `std`, and `use_std`\n286s     = help: consider adding `rustc-dep-of-std`\
+      \ as a feature in `Cargo.toml`\n286s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n286s \n286s\
+      \    Compiling libheif-sys v5.2.0+1.21.2 (/usr/share/cargo/registry/libheif-sys-5.2.0)\n\
+      286s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CRATE_NAME=build_script_build\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ CARGO_PRIMARY_PACKAGE=1 CARGO_SBOM_PATH='' LD_LIBRARY_PATH=/tmp/tmp.3vkKuHqLD5/target/debug/deps\
+      \ rustc --crate-name build_script_build --edition=2021 build.rs --error-format=json\
+      \ --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin\
+      \ --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)'\
+      \ --check-cfg 'cfg(feature, values(\"default\", \"latest\", \"v1_21\"))' -C\
+      \ metadata=103698b8e5be27f6 -C extra-filename=-c15f9660d4e145c4 --out-dir /tmp/tmp.3vkKuHqLD5/target/debug/build/libheif-sys-c15f9660d4e145c4\
+      \ -C incremental=/tmp/tmp.3vkKuHqLD5/target/debug/incremental -L dependency=/tmp/tmp.3vkKuHqLD5/target/debug/deps\
+      \ --extern system_deps=/tmp/tmp.3vkKuHqLD5/target/debug/deps/libsystem_deps-5a7d579fd2dcf12d.rlib`\n\
+      286s warning: unexpected `cfg` condition value: `embedded-libheif`\n286s   -->\
+      \ build.rs:47:7\n286s    |\n286s 47 | #[cfg(feature = \"embedded-libheif\")]\n\
+      286s    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n286s    |\n286s    = note: expected\
+      \ values for `feature` are: `default`, `latest`, and `v1_21`\n286s    = help:\
+      \ consider adding `embedded-libheif` as a feature in `Cargo.toml`\n286s    =\
+      \ note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n286s    = note:\
+      \ `#[warn(unexpected_cfgs)]` on by default\n286s \n286s warning: unexpected\
+      \ `cfg` condition value: `use-bindgen`\n286s    --> build.rs:189:7\n286s   \
+      \  |\n286s 189 | #[cfg(feature = \"use-bindgen\")]\n286s     |       ^^^^^^^^^^^^^^^^^^^^^^^\n\
+      286s     |\n286s     = note: expected values for `feature` are: `default`, `latest`,\
+      \ and `v1_21`\n286s     = help: consider adding `use-bindgen` as a feature in\
+      \ `Cargo.toml`\n286s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n286s \n286s\
+      \ warning: unexpected `cfg` condition value: `use-bindgen`\n286s   --> build.rs:25:11\n\
+      286s    |\n286s 25 |     #[cfg(feature = \"use-bindgen\")]\n286s    |      \
+      \     ^^^^^^^^^^^^^^^^^^^^^^^\n286s    |\n286s    = note: expected values for\
+      \ `feature` are: `default`, `latest`, and `v1_21`\n286s    = help: consider\
+      \ adding `use-bindgen` as a feature in `Cargo.toml`\n286s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n286s \n286s\
+      \ warning: unexpected `cfg` condition value: `embedded-libheif`\n286s    -->\
+      \ build.rs:141:11\n286s     |\n286s 141 |     #[cfg(feature = \"embedded-libheif\"\
+      )]\n286s     |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n286s     |\n286s    \
+      \ = note: expected values for `feature` are: `default`, `latest`, and `v1_21`\n\
+      286s     = help: consider adding `embedded-libheif` as a feature in `Cargo.toml`\n\
+      286s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n286s \n287s\
+      \ warning: `libc` (lib) generated 8 warnings\n287s    Compiling cfg-if v1.0.4\n\
+      287s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CRATE_NAME=cfg_if\
+      \ CARGO_MANIFEST_DIR=/tmp/tmp.3vkKuHqLD5/registry/cfg-if-1.0.4 CARGO_MANIFEST_PATH=/tmp/tmp.3vkKuHqLD5/registry/cfg-if-1.0.4/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Alex Crichton <alex@alexcrichton.com>' CARGO_PKG_DESCRIPTION='A\
+      \ macro to ergonomically define an item depending on a large number of #[cfg]\n\
+      287s parameters. Structured like an if-else chain, the first matching branch\
+      \ is the\n287s item that gets emitted.\n287s ' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE='MIT\
+      \ OR Apache-2.0' CARGO_PKG_LICENSE_FILE='' CARGO_PKG_NAME=cfg-if CARGO_PKG_README=README.md\
+      \ CARGO_PKG_REPOSITORY='https://github.com/rust-lang/cfg-if' CARGO_PKG_RUST_VERSION=1.32\
+      \ CARGO_PKG_VERSION=1.0.4 CARGO_PKG_VERSION_MAJOR=1 CARGO_PKG_VERSION_MINOR=0\
+      \ CARGO_PKG_VERSION_PATCH=4 CARGO_PKG_VERSION_PRE='' LD_LIBRARY_PATH=/tmp/tmp.3vkKuHqLD5/target/debug/deps\
+      \ rustc --crate-name cfg_if --edition=2018 /tmp/tmp.3vkKuHqLD5/registry/cfg-if-1.0.4/src/lib.rs\
+      \ --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat\
+      \ --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2\
+      \ --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=96c2c0ffe5ff0a91\
+      \ -C extra-filename=-3dd627e794cecf9b --out-dir /tmp/tmp.3vkKuHqLD5/target/x86_64-unknown-linux-gnu/debug/deps\
+      \ --target x86_64-unknown-linux-gnu -L dependency=/tmp/tmp.3vkKuHqLD5/target/x86_64-unknown-linux-gnu/debug/deps\
+      \ -L dependency=/tmp/tmp.3vkKuHqLD5/target/debug/deps --cap-lints warn -C debuginfo=2\
+      \ -C strip=none --cap-lints warn -C linker=x86_64-linux-gnu-gcc -C link-arg=-Wl,-Bsymbolic-functions\
+      \ -C link-arg=-flto=auto -C link-arg=-ffat-lto-objects -C link-arg=-Wl,-z,relro\
+      \ --remap-path-prefix /usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0\
+      \ --remap-path-prefix /tmp/tmp.3vkKuHqLD5/registry=/usr/share/cargo/registry\
+      \ -Cforce-frame-pointers=yes`\n287s warning: `libheif-sys` (build script) generated\
+      \ 4 warnings\n287s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE='' CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI='' CARGO_CFG_TARGET_ARCH=x86_64\
+      \ CARGO_CFG_TARGET_ENDIAN=little CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_FEATURE=fxsr,sse,sse2 CARGO_CFG_TARGET_HAS_ATOMIC=16,32,64,8,ptr\
+      \ CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64 CARGO_CFG_TARGET_VENDOR=unknown\
+      \ CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=x86_64-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.3vkKuHqLD5/registry=/usr/share/cargo/registry-Cforce-frame-pointers=yes'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=x86_64-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.3vkKuHqLD5/target/debug:/tmp/tmp.3vkKuHqLD5/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/x86_64-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=2 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.3vkKuHqLD5/target/x86_64-unknown-linux-gnu/debug/build/libheif-sys-5e3d5377d3b2c101/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=x86_64-unknown-linux-gnu\
+      \ /tmp/tmp.3vkKuHqLD5/target/debug/build/libheif-sys-c15f9660d4e145c4/build-script-build`\n\
+      287s [libheif-sys 5.2.0+1.21.2] cargo:rerun-if-changed=build.rs\n287s [libheif-sys\
+      \ 5.2.0+1.21.2] cargo:rerun-if-changed=wrapper.h\n287s [libheif-sys 5.2.0+1.21.2]\
+      \ cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      287s [libheif-sys 5.2.0+1.21.2] cargo:error=You MUST enable one of the crate\
+      \ features to specify minimal supported version of 'libheif' API (e.g. v1_17).\n\
+      287s error: failed to run custom build command for `libheif-sys v5.2.0+1.21.2\
+      \ (/usr/share/cargo/registry/libheif-sys-5.2.0)`\n287s \n287s Caused by:\n287s\
+      \   process didn't exit successfully: `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE='' CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI='' CARGO_CFG_TARGET_ARCH=x86_64\
+      \ CARGO_CFG_TARGET_ENDIAN=little CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_FEATURE=fxsr,sse,sse2 CARGO_CFG_TARGET_HAS_ATOMIC=16,32,64,8,ptr\
+      \ CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64 CARGO_CFG_TARGET_VENDOR=unknown\
+      \ CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=x86_64-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.3vkKuHqLD5/registry=/usr/share/cargo/registry-Cforce-frame-pointers=yes'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=x86_64-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.3vkKuHqLD5/target/debug:/tmp/tmp.3vkKuHqLD5/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/x86_64-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=2 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.3vkKuHqLD5/target/x86_64-unknown-linux-gnu/debug/build/libheif-sys-5e3d5377d3b2c101/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=x86_64-unknown-linux-gnu\
+      \ /tmp/tmp.3vkKuHqLD5/target/debug/build/libheif-sys-c15f9660d4e145c4/build-script-build`\
+      \ (exit status: 1)\n287s   --- stdout\n287s   cargo:rerun-if-changed=build.rs\n\
+      287s   cargo:rerun-if-changed=wrapper.h\n287s   cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      287s   cargo:error=You MUST enable one of the crate features to specify minimal\
+      \ supported version of 'libheif' API (e.g. v1_17).\n287s autopkgtest [00:46:03]:\
+      \ test librust-libheif-sys-dev:: -----------------------]\n288s librust-libheif-sys-dev:\
+      \ FLAKY non-zero exit status 101\n288s autopkgtest [00:46:04]: test librust-libheif-sys-dev::\
+      \  - - - - - - - - - - results - - - - - - - - - -\n288s autopkgtest [00:46:04]:\
+      \ @@@@@@@@@@@@@@@@@@@@ summary\n288s rust-libheif-sys:@   FLAKY non-zero exit\
+      \ status 101\n288s librust-libheif-sys-dev:default FAIL non-zero exit status\
+      \ 101\n288s librust-libheif-sys-dev:latest FAIL non-zero exit status 101\n288s\
+      \ librust-libheif-sys-dev:v1_21 FAIL non-zero exit status 101\n288s librust-libheif-sys-dev:\
+      \ FLAKY non-zero exit status 101"
+  - trigger: rust-libheif-sys/5.2.0-1
+    arch: ppc64el
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/r/rust-libheif-sys/20260904_004745_62601@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/r/rust-libheif-sys/stonking/ppc64el
+    latest_result: fail
+    failure_excerpt: "365s \n365s warning: unexpected `cfg` condition value: `rustc-dep-of-std`\n\
+      365s   --> /usr/share/cargo/registry/libc-0.2.178/src/lib.rs:40:14\n365s   \
+      \ |\n365s 40 |     if #[cfg(feature = \"rustc-dep-of-std\")] {\n365s    |  \
+      \            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n365s    |\n365s    = note: expected\
+      \ values for `feature` are: `align`, `const-extern-fn`, `default`, `extra_traits`,\
+      \ `std`, and `use_std`\n365s    = help: consider adding `rustc-dep-of-std` as\
+      \ a feature in `Cargo.toml`\n365s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n365s \n365s\
+      \ warning: unexpected `cfg` condition value: `rustc-dep-of-std`\n365s    -->\
+      \ /usr/share/cargo/registry/libc-0.2.178/src/unix/mod.rs:425:9\n365s     |\n\
+      365s 425 |         feature = \"rustc-dep-of-std\"\n365s     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n\
+      365s     |\n365s     = note: expected values for `feature` are: `align`, `const-extern-fn`,\
+      \ `default`, `extra_traits`, `std`, and `use_std`\n365s     = help: consider\
+      \ adding `rustc-dep-of-std` as a feature in `Cargo.toml`\n365s     = note: see\
+      \ <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for\
+      \ more information about checking conditional configuration\n365s \n365s warning:\
+      \ unexpected `cfg` condition value: `rustc-dep-of-std`\n365s    --> /usr/share/cargo/registry/libc-0.2.178/src/unix/mod.rs:506:48\n\
+      365s     |\n365s 506 |     } else if #[cfg(all(target_os = \"android\", feature\
+      \ = \"rustc-dep-of-std\"))] {\n365s     |                                  \
+      \              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n365s     |\n365s     = note: expected\
+      \ values for `feature` are: `align`, `const-extern-fn`, `default`, `extra_traits`,\
+      \ `std`, and `use_std`\n365s     = help: consider adding `rustc-dep-of-std`\
+      \ as a feature in `Cargo.toml`\n365s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n365s \n366s\
+      \    Compiling libheif-sys v5.2.0+1.21.2 (/usr/share/cargo/registry/libheif-sys-5.2.0)\n\
+      366s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CRATE_NAME=build_script_build\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ CARGO_PRIMARY_PACKAGE=1 CARGO_SBOM_PATH='' LD_LIBRARY_PATH=/tmp/tmp.PNcKjNFYub/target/debug/deps\
+      \ rustc --crate-name build_script_build --edition=2021 build.rs --error-format=json\
+      \ --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin\
+      \ --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)'\
+      \ --check-cfg 'cfg(feature, values(\"default\", \"latest\", \"v1_21\"))' -C\
+      \ metadata=4b73e98b93bf29b5 -C extra-filename=-fdd1157a3b2cd59a --out-dir /tmp/tmp.PNcKjNFYub/target/debug/build/libheif-sys-fdd1157a3b2cd59a\
+      \ -C incremental=/tmp/tmp.PNcKjNFYub/target/debug/incremental -L dependency=/tmp/tmp.PNcKjNFYub/target/debug/deps\
+      \ --extern system_deps=/tmp/tmp.PNcKjNFYub/target/debug/deps/libsystem_deps-02a3f138a000ef67.rlib`\n\
+      366s warning: unexpected `cfg` condition value: `embedded-libheif`\n366s   -->\
+      \ build.rs:47:7\n366s    |\n366s 47 | #[cfg(feature = \"embedded-libheif\")]\n\
+      366s    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n366s    |\n366s    = note: expected\
+      \ values for `feature` are: `default`, `latest`, and `v1_21`\n366s    = help:\
+      \ consider adding `embedded-libheif` as a feature in `Cargo.toml`\n366s    =\
+      \ note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n366s    = note:\
+      \ `#[warn(unexpected_cfgs)]` on by default\n366s \n366s warning: unexpected\
+      \ `cfg` condition value: `use-bindgen`\n366s    --> build.rs:189:7\n366s   \
+      \  |\n366s 189 | #[cfg(feature = \"use-bindgen\")]\n366s     |       ^^^^^^^^^^^^^^^^^^^^^^^\n\
+      366s     |\n366s     = note: expected values for `feature` are: `default`, `latest`,\
+      \ and `v1_21`\n366s     = help: consider adding `use-bindgen` as a feature in\
+      \ `Cargo.toml`\n366s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n366s \n366s\
+      \ warning: unexpected `cfg` condition value: `use-bindgen`\n366s   --> build.rs:25:11\n\
+      366s    |\n366s 25 |     #[cfg(feature = \"use-bindgen\")]\n366s    |      \
+      \     ^^^^^^^^^^^^^^^^^^^^^^^\n366s    |\n366s    = note: expected values for\
+      \ `feature` are: `default`, `latest`, and `v1_21`\n366s    = help: consider\
+      \ adding `use-bindgen` as a feature in `Cargo.toml`\n366s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n366s \n366s\
+      \ warning: unexpected `cfg` condition value: `embedded-libheif`\n366s    -->\
+      \ build.rs:141:11\n366s     |\n366s 141 |     #[cfg(feature = \"embedded-libheif\"\
+      )]\n366s     |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n366s     |\n366s    \
+      \ = note: expected values for `feature` are: `default`, `latest`, and `v1_21`\n\
+      366s     = help: consider adding `embedded-libheif` as a feature in `Cargo.toml`\n\
+      366s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n366s \n366s\
+      \ warning: `libheif-sys` (build script) generated 4 warnings\n366s      Running\
+      \ `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS='' CARGO_CFG_FEATURE=''\
+      \ CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI=elfv2 CARGO_CFG_TARGET_ARCH=powerpc64\
+      \ CARGO_CFG_TARGET_ENDIAN=little CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_HAS_ATOMIC=16,32,64,8,ptr CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64\
+      \ CARGO_CFG_TARGET_VENDOR=unknown CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=powerpc64le-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.PNcKjNFYub/registry=/usr/share/cargo/registry'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=powerpc64le-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.PNcKjNFYub/target/debug:/tmp/tmp.PNcKjNFYub/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/powerpc64le-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=2 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.PNcKjNFYub/target/powerpc64le-unknown-linux-gnu/debug/build/libheif-sys-47365e870474acbf/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=powerpc64le-unknown-linux-gnu\
+      \ /tmp/tmp.PNcKjNFYub/target/debug/build/libheif-sys-fdd1157a3b2cd59a/build-script-build`\n\
+      366s [libheif-sys 5.2.0+1.21.2] cargo:rerun-if-changed=build.rs\n366s [libheif-sys\
+      \ 5.2.0+1.21.2] cargo:rerun-if-changed=wrapper.h\n366s [libheif-sys 5.2.0+1.21.2]\
+      \ cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      366s [libheif-sys 5.2.0+1.21.2] cargo:error=You MUST enable one of the crate\
+      \ features to specify minimal supported version of 'libheif' API (e.g. v1_17).\n\
+      366s error: failed to run custom build command for `libheif-sys v5.2.0+1.21.2\
+      \ (/usr/share/cargo/registry/libheif-sys-5.2.0)`\n366s \n366s Caused by:\n366s\
+      \   process didn't exit successfully: `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE='' CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI=elfv2 CARGO_CFG_TARGET_ARCH=powerpc64\
+      \ CARGO_CFG_TARGET_ENDIAN=little CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_HAS_ATOMIC=16,32,64,8,ptr CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64\
+      \ CARGO_CFG_TARGET_VENDOR=unknown CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=powerpc64le-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.PNcKjNFYub/registry=/usr/share/cargo/registry'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=powerpc64le-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.PNcKjNFYub/target/debug:/tmp/tmp.PNcKjNFYub/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/powerpc64le-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=2 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.PNcKjNFYub/target/powerpc64le-unknown-linux-gnu/debug/build/libheif-sys-47365e870474acbf/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=powerpc64le-unknown-linux-gnu\
+      \ /tmp/tmp.PNcKjNFYub/target/debug/build/libheif-sys-fdd1157a3b2cd59a/build-script-build`\
+      \ (exit status: 1)\n366s   --- stdout\n366s   cargo:rerun-if-changed=build.rs\n\
+      366s   cargo:rerun-if-changed=wrapper.h\n366s   cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      366s   cargo:error=You MUST enable one of the crate features to specify minimal\
+      \ supported version of 'libheif' API (e.g. v1_17).\n366s warning: build failed,\
+      \ waiting for other jobs to finish...\n367s warning: `libc` (lib) generated\
+      \ 8 warnings\n367s autopkgtest [00:47:42]: test librust-libheif-sys-dev:: -----------------------]\n\
+      368s autopkgtest [00:47:43]: test librust-libheif-sys-dev::  - - - - - - - -\
+      \ - - results - - - - - - - - - -\n368s librust-libheif-sys-dev: FLAKY non-zero\
+      \ exit status 101\n368s autopkgtest [00:47:43]: @@@@@@@@@@@@@@@@@@@@ summary\n\
+      368s rust-libheif-sys:@   FLAKY non-zero exit status 101\n368s librust-libheif-sys-dev:default\
+      \ FAIL non-zero exit status 101\n368s librust-libheif-sys-dev:latest FAIL non-zero\
+      \ exit status 101\n368s librust-libheif-sys-dev:v1_21 FAIL non-zero exit status\
+      \ 101\n368s librust-libheif-sys-dev: FLAKY non-zero exit status 101"
+  - trigger: rust-libheif-sys/5.2.0-1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/r/rust-libheif-sys/20260904_010308_b968d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/r/rust-libheif-sys/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "933s \n934s warning: `version-compare` (lib) generated 5 warnings\n\
+      934s    Compiling heck v0.5.0\n934s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo\
+      \ CARGO_CRATE_NAME=heck CARGO_MANIFEST_DIR=/tmp/tmp.pMaghwMbgD/registry/heck-0.5.0-1+really0.5.0\
+      \ CARGO_MANIFEST_PATH=/tmp/tmp.pMaghwMbgD/registry/heck-0.5.0-1+really0.5.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='' CARGO_PKG_DESCRIPTION='heck is a case conversion library.'\
+      \ CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE='MIT OR Apache-2.0' CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=heck CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/withoutboats/heck'\
+      \ CARGO_PKG_RUST_VERSION=1.56 CARGO_PKG_VERSION=0.5.0 CARGO_PKG_VERSION_MAJOR=0\
+      \ CARGO_PKG_VERSION_MINOR=5 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ LD_LIBRARY_PATH=/tmp/tmp.pMaghwMbgD/target/debug/deps rustc --crate-name heck\
+      \ --edition=2021 /tmp/tmp.pMaghwMbgD/registry/heck-0.5.0-1+really0.5.0/src/lib.rs\
+      \ --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat\
+      \ --crate-type lib --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2\
+      \ --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=fbdc7fcdaa64e56f\
+      \ -C extra-filename=-10b5d85751d60e5a --out-dir /tmp/tmp.pMaghwMbgD/target/debug/deps\
+      \ -L dependency=/tmp/tmp.pMaghwMbgD/target/debug/deps --cap-lints warn`\n934s\
+      \    Compiling system-deps v7.0.8\n934s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo\
+      \ CARGO_CRATE_NAME=system_deps CARGO_MANIFEST_DIR=/tmp/tmp.pMaghwMbgD/registry/system-deps-7.0.8\
+      \ CARGO_MANIFEST_PATH=/tmp/tmp.pMaghwMbgD/registry/system-deps-7.0.8/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Guillaume Desmottes <guillaume.desmottes@collabora.com>:Josh\
+      \ Triplett <josh@joshtriplett.org>' CARGO_PKG_DESCRIPTION='Discover and configure\
+      \ system dependencies from declarative dependencies in Cargo.toml' CARGO_PKG_HOMEPAGE=''\
+      \ CARGO_PKG_LICENSE='MIT OR Apache-2.0' CARGO_PKG_LICENSE_FILE='' CARGO_PKG_NAME=system-deps\
+      \ CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/gdesmott/system-deps'\
+      \ CARGO_PKG_RUST_VERSION=1.78.0 CARGO_PKG_VERSION=7.0.8 CARGO_PKG_VERSION_MAJOR=7\
+      \ CARGO_PKG_VERSION_MINOR=0 CARGO_PKG_VERSION_PATCH=8 CARGO_PKG_VERSION_PRE=''\
+      \ LD_LIBRARY_PATH=/tmp/tmp.pMaghwMbgD/target/debug/deps rustc --crate-name system_deps\
+      \ --edition=2018 /tmp/tmp.pMaghwMbgD/registry/system-deps-7.0.8/src/lib.rs --error-format=json\
+      \ --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type lib\
+      \ --emit=dep-info,metadata,link -C embed-bitcode=no -C debuginfo=2 --check-cfg\
+      \ 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values())' -C metadata=6af2e109a5efc612\
+      \ -C extra-filename=-08fffcb1347012b1 --out-dir /tmp/tmp.pMaghwMbgD/target/debug/deps\
+      \ -L dependency=/tmp/tmp.pMaghwMbgD/target/debug/deps --extern cfg_expr=/tmp/tmp.pMaghwMbgD/target/debug/deps/libcfg_expr-0c853d8c80f617e2.rmeta\
+      \ --extern heck=/tmp/tmp.pMaghwMbgD/target/debug/deps/libheck-10b5d85751d60e5a.rmeta\
+      \ --extern pkg_config=/tmp/tmp.pMaghwMbgD/target/debug/deps/libpkg_config-28320b7bebc76a0b.rmeta\
+      \ --extern toml=/tmp/tmp.pMaghwMbgD/target/debug/deps/libtoml-c0f37c6068167f5e.rmeta\
+      \ --extern version_compare=/tmp/tmp.pMaghwMbgD/target/debug/deps/libversion_compare-28d755e49990a784.rmeta\
+      \ --cap-lints warn`\n938s    Compiling libc v0.2.178\n938s      Running `CARGO=/usr/lib/rust-1.93/bin/cargo\
+      \ CARGO_CRATE_NAME=build_script_build CARGO_MANIFEST_DIR=/tmp/tmp.pMaghwMbgD/registry/libc-0.2.178\
+      \ CARGO_MANIFEST_PATH=/tmp/tmp.pMaghwMbgD/registry/libc-0.2.178/Cargo.toml CARGO_PKG_AUTHORS='The\
+      \ Rust Project Developers' CARGO_PKG_DESCRIPTION='Raw FFI bindings to platform\
+      \ libraries like libc.' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE='MIT OR Apache-2.0'\
+      \ CARGO_PKG_LICENSE_FILE='' CARGO_PKG_NAME=libc CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/rust-lang/libc'\
+      \ CARGO_PKG_RUST_VERSION=1.63 CARGO_PKG_VERSION=0.2.178 CARGO_PKG_VERSION_MAJOR=0\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=178 CARGO_PKG_VERSION_PRE=''\
+      \ LD_LIBRARY_PATH=/tmp/tmp.pMaghwMbgD/target/debug/deps rustc --crate-name build_script_build\
+      \ --edition=2021 /tmp/tmp.pMaghwMbgD/registry/libc-0.2.178/build.rs --error-format=json\
+      \ --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin\
+      \ --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 '--allow=clippy::used_underscore_binding'\
+      \ --allow=unused_qualifications '--warn=clippy::unnecessary_semicolon' '--allow=clippy::unnecessary_cast'\
+      \ '--allow=clippy::uninlined_format_args' '--warn=clippy::ptr_as_ptr' '--allow=clippy::non_minimal_cfg'\
+      \ '--allow=clippy::missing_safety_doc' '--warn=clippy::map_unwrap_or' '--warn=clippy::manual_assert'\
+      \ '--allow=clippy::identity_op' '--warn=clippy::explicit_iter_loop' '--allow=clippy::expl_impl_clone_on_copy'\
+      \ --cfg 'feature=\"default\"' --cfg 'feature=\"std\"' --check-cfg 'cfg(docsrs,test)'\
+      \ --check-cfg 'cfg(feature, values(\"align\", \"const-extern-fn\", \"default\"\
+      , \"extra_traits\", \"std\", \"use_std\"))' -C metadata=814cb9c45e011385 -C\
+      \ extra-filename=-07c102ce0c64856a --out-dir /tmp/tmp.pMaghwMbgD/target/debug/build/libc-07c102ce0c64856a\
+      \ -L dependency=/tmp/tmp.pMaghwMbgD/target/debug/deps --cap-lints warn`\n940s\
+      \      Running `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE=default,std CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI=''\
+      \ CARGO_CFG_TARGET_ARCH=s390x CARGO_CFG_TARGET_ENDIAN=big CARGO_CFG_TARGET_ENV=gnu\
+      \ CARGO_CFG_TARGET_FAMILY=unix CARGO_CFG_TARGET_FEATURE=miscellaneous-extensions-2,miscellaneous-extensions-3,vector,vector-enhancements-1,vector-enhancements-2,vector-packed-decimal,vector-packed-decimal-enhancement\
+      \ CARGO_CFG_TARGET_HAS_ATOMIC=128,16,32,64,8,ptr CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64\
+      \ CARGO_CFG_TARGET_VENDOR=unknown CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=s390x-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.pMaghwMbgD/registry=/usr/share/cargo/registry-Ctarget-feature=+backchain'\
+      \ CARGO_FEATURE_DEFAULT=1 CARGO_FEATURE_STD=1 CARGO_MANIFEST_DIR=/tmp/tmp.pMaghwMbgD/registry/libc-0.2.178\
+      \ CARGO_MANIFEST_PATH=/tmp/tmp.pMaghwMbgD/registry/libc-0.2.178/Cargo.toml CARGO_PKG_AUTHORS='The\
+      \ Rust Project Developers' CARGO_PKG_DESCRIPTION='Raw FFI bindings to platform\
+      \ libraries like libc.' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE='MIT OR Apache-2.0'\
+      \ CARGO_PKG_LICENSE_FILE='' CARGO_PKG_NAME=libc CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/rust-lang/libc'\
+      \ CARGO_PKG_RUST_VERSION=1.63 CARGO_PKG_VERSION=0.2.178 CARGO_PKG_VERSION_MAJOR=0\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=178 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=s390x-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.pMaghwMbgD/target/debug:/tmp/tmp.pMaghwMbgD/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/s390x-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=1 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.pMaghwMbgD/target/s390x-unknown-linux-gnu/debug/build/libc-83f07af24eeeb7ac/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=s390x-unknown-linux-gnu /tmp/tmp.pMaghwMbgD/target/debug/build/libc-07c102ce0c64856a/build-script-build`\n\
+      940s [libc 0.2.178] cargo:rerun-if-changed=build.rs\n940s [libc 0.2.178] cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_FREEBSD_VERSION\n\
+      940s [libc 0.2.178] cargo:rustc-cfg=freebsd12\n940s [libc 0.2.178] cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_MUSL_V1_2_3\n\
+      940s [libc 0.2.178] cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_LINUX_TIME_BITS64\n\
+      940s [libc 0.2.178] cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_GNU_FILE_OFFSET_BITS\n\
+      940s [libc 0.2.178] cargo:rerun-if-env-changed=RUST_LIBC_UNSTABLE_GNU_TIME_BITS\n\
+      940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(emscripten_old_stat_abi)\n940s\
+      \ [libc 0.2.178] cargo:rustc-check-cfg=cfg(espidf_time32)\n940s [libc 0.2.178]\
+      \ cargo:rustc-check-cfg=cfg(freebsd10)\n940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(freebsd11)\n\
+      940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(freebsd12)\n940s [libc 0.2.178]\
+      \ cargo:rustc-check-cfg=cfg(freebsd13)\n940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(freebsd14)\n\
+      940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(freebsd15)\n940s [libc 0.2.178]\
+      \ cargo:rustc-check-cfg=cfg(gnu_file_offset_bits64)\n940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(gnu_time_bits64)\n\
+      940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(libc_deny_warnings)\n940s [libc\
+      \ 0.2.178] cargo:rustc-check-cfg=cfg(linux_time_bits64)\n940s [libc 0.2.178]\
+      \ cargo:rustc-check-cfg=cfg(musl_v1_2_3)\n940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(vxworks_lt_25_09)\n\
+      940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(target_os,values(\"switch\",\"\
+      aix\",\"ohos\",\"hurd\",\"rtems\",\"visionos\",\"nuttx\",\"cygwin\"))\n940s\
+      \ [libc 0.2.178] cargo:rustc-check-cfg=cfg(target_env,values(\"illumos\",\"\
+      wasi\",\"aix\",\"ohos\",\"nto71_iosock\",\"nto80\"))\n940s [libc 0.2.178] cargo:rustc-check-cfg=cfg(target_arch,values(\"\
+      loongarch64\",\"mips32r6\",\"mips64r6\",\"csky\"))\n940s    Compiling libheif-sys\
+      \ v5.2.0+1.21.2 (/usr/share/cargo/registry/libheif-sys-5.2.0)\n940s      Running\
+      \ `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CRATE_NAME=build_script_build CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ CARGO_PRIMARY_PACKAGE=1 CARGO_SBOM_PATH='' LD_LIBRARY_PATH=/tmp/tmp.pMaghwMbgD/target/debug/deps\
+      \ rustc --crate-name build_script_build --edition=2021 build.rs --error-format=json\
+      \ --json=diagnostic-rendered-ansi,artifacts,future-incompat --crate-type bin\
+      \ --emit=dep-info,link -C embed-bitcode=no -C debuginfo=2 --check-cfg 'cfg(docsrs,test)'\
+      \ --check-cfg 'cfg(feature, values(\"default\", \"latest\", \"v1_21\"))' -C\
+      \ metadata=41ec4f98e90ebf3a -C extra-filename=-9de28647d5a227ea --out-dir /tmp/tmp.pMaghwMbgD/target/debug/build/libheif-sys-9de28647d5a227ea\
+      \ -C incremental=/tmp/tmp.pMaghwMbgD/target/debug/incremental -L dependency=/tmp/tmp.pMaghwMbgD/target/debug/deps\
+      \ --extern system_deps=/tmp/tmp.pMaghwMbgD/target/debug/deps/libsystem_deps-08fffcb1347012b1.rlib`\n\
+      941s warning: unexpected `cfg` condition value: `embedded-libheif`\n941s   -->\
+      \ build.rs:47:7\n941s    |\n941s 47 | #[cfg(feature = \"embedded-libheif\")]\n\
+      941s    |       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n941s    |\n941s    = note: expected\
+      \ values for `feature` are: `default`, `latest`, and `v1_21`\n941s    = help:\
+      \ consider adding `embedded-libheif` as a feature in `Cargo.toml`\n941s    =\
+      \ note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n941s    = note:\
+      \ `#[warn(unexpected_cfgs)]` on by default\n941s \n941s warning: unexpected\
+      \ `cfg` condition value: `use-bindgen`\n941s    --> build.rs:189:7\n941s   \
+      \  |\n941s 189 | #[cfg(feature = \"use-bindgen\")]\n941s     |       ^^^^^^^^^^^^^^^^^^^^^^^\n\
+      941s     |\n941s     = note: expected values for `feature` are: `default`, `latest`,\
+      \ and `v1_21`\n941s     = help: consider adding `use-bindgen` as a feature in\
+      \ `Cargo.toml`\n941s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n941s \n941s\
+      \ warning: unexpected `cfg` condition value: `use-bindgen`\n941s   --> build.rs:25:11\n\
+      941s    |\n941s 25 |     #[cfg(feature = \"use-bindgen\")]\n941s    |      \
+      \     ^^^^^^^^^^^^^^^^^^^^^^^\n941s    |\n941s    = note: expected values for\
+      \ `feature` are: `default`, `latest`, and `v1_21`\n941s    = help: consider\
+      \ adding `use-bindgen` as a feature in `Cargo.toml`\n941s    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n941s \n941s\
+      \ warning: unexpected `cfg` condition value: `embedded-libheif`\n941s    -->\
+      \ build.rs:141:11\n941s     |\n941s 141 |     #[cfg(feature = \"embedded-libheif\"\
+      )]\n941s     |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n941s     |\n941s    \
+      \ = note: expected values for `feature` are: `default`, `latest`, and `v1_21`\n\
+      941s     = help: consider adding `embedded-libheif` as a feature in `Cargo.toml`\n\
+      941s     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html>\
+      \ for more information about checking conditional configuration\n941s \n942s\
+      \ warning: `libheif-sys` (build script) generated 4 warnings\n942s      Running\
+      \ `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS='' CARGO_CFG_FEATURE=''\
+      \ CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI='' CARGO_CFG_TARGET_ARCH=s390x\
+      \ CARGO_CFG_TARGET_ENDIAN=big CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_FEATURE=miscellaneous-extensions-2,miscellaneous-extensions-3,vector,vector-enhancements-1,vector-enhancements-2,vector-packed-decimal,vector-packed-decimal-enhancement\
+      \ CARGO_CFG_TARGET_HAS_ATOMIC=128,16,32,64,8,ptr CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64\
+      \ CARGO_CFG_TARGET_VENDOR=unknown CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=s390x-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.pMaghwMbgD/registry=/usr/share/cargo/registry-Ctarget-feature=+backchain'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=s390x-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.pMaghwMbgD/target/debug:/tmp/tmp.pMaghwMbgD/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/s390x-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=1 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.pMaghwMbgD/target/s390x-unknown-linux-gnu/debug/build/libheif-sys-309fe6383b92bb6d/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=s390x-unknown-linux-gnu /tmp/tmp.pMaghwMbgD/target/debug/build/libheif-sys-9de28647d5a227ea/build-script-build`\n\
+      942s [libheif-sys 5.2.0+1.21.2] cargo:rerun-if-changed=build.rs\n942s [libheif-sys\
+      \ 5.2.0+1.21.2] cargo:rerun-if-changed=wrapper.h\n942s [libheif-sys 5.2.0+1.21.2]\
+      \ cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      942s [libheif-sys 5.2.0+1.21.2] cargo:error=You MUST enable one of the crate\
+      \ features to specify minimal supported version of 'libheif' API (e.g. v1_17).\n\
+      942s error: failed to run custom build command for `libheif-sys v5.2.0+1.21.2\
+      \ (/usr/share/cargo/registry/libheif-sys-5.2.0)`\n942s \n942s Caused by:\n942s\
+      \   process didn't exit successfully: `CARGO=/usr/lib/rust-1.93/bin/cargo CARGO_CFG_DEBUG_ASSERTIONS=''\
+      \ CARGO_CFG_FEATURE='' CARGO_CFG_PANIC=unwind CARGO_CFG_TARGET_ABI='' CARGO_CFG_TARGET_ARCH=s390x\
+      \ CARGO_CFG_TARGET_ENDIAN=big CARGO_CFG_TARGET_ENV=gnu CARGO_CFG_TARGET_FAMILY=unix\
+      \ CARGO_CFG_TARGET_FEATURE=miscellaneous-extensions-2,miscellaneous-extensions-3,vector,vector-enhancements-1,vector-enhancements-2,vector-packed-decimal,vector-packed-decimal-enhancement\
+      \ CARGO_CFG_TARGET_HAS_ATOMIC=128,16,32,64,8,ptr CARGO_CFG_TARGET_OS=linux CARGO_CFG_TARGET_POINTER_WIDTH=64\
+      \ CARGO_CFG_TARGET_VENDOR=unknown CARGO_CFG_UNIX='' CARGO_ENCODED_RUSTFLAGS='-Cdebuginfo=2-Cstrip=none--cap-lintswarn-Clinker=s390x-linux-gnu-gcc-Clink-arg=-Wl,-Bsymbolic-functions-Clink-arg=-flto=auto-Clink-arg=-ffat-lto-objects-Clink-arg=-Wl,-z,relro--remap-path-prefix/usr/share/cargo/registry/libheif-sys-5.2.0=/usr/share/cargo/registry/libheif-sys-5.2.0--remap-path-prefix/tmp/tmp.pMaghwMbgD/registry=/usr/share/cargo/registry-Ctarget-feature=+backchain'\
+      \ CARGO_MANIFEST_DIR=/usr/share/cargo/registry/libheif-sys-5.2.0 CARGO_MANIFEST_LINKS=heif\
+      \ CARGO_MANIFEST_PATH=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\
+      \ CARGO_PKG_AUTHORS='Kirill Kuzminykh <cykooz@gmail.com>' CARGO_PKG_DESCRIPTION='libheif\
+      \ bindings' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=MIT CARGO_PKG_LICENSE_FILE=''\
+      \ CARGO_PKG_NAME=libheif-sys CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://github.com/cykooz/libheif-sys'\
+      \ CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=5.2.0+1.21.2 CARGO_PKG_VERSION_MAJOR=5\
+      \ CARGO_PKG_VERSION_MINOR=2 CARGO_PKG_VERSION_PATCH=0 CARGO_PKG_VERSION_PRE=''\
+      \ DEBUG=true HOST=s390x-unknown-linux-gnu LD_LIBRARY_PATH='/tmp/tmp.pMaghwMbgD/target/debug:/tmp/tmp.pMaghwMbgD/target/debug/deps:/usr/lib/rust-1.93/lib/rustlib/s390x-unknown-linux-gnu/lib'\
+      \ NUM_JOBS=1 OPT_LEVEL=0 OUT_DIR=/tmp/tmp.pMaghwMbgD/target/s390x-unknown-linux-gnu/debug/build/libheif-sys-309fe6383b92bb6d/out\
+      \ PROFILE=debug RUSTC=rustc RUSTDOC=rustdoc TARGET=s390x-unknown-linux-gnu /tmp/tmp.pMaghwMbgD/target/debug/build/libheif-sys-9de28647d5a227ea/build-script-build`\
+      \ (exit status: 1)\n942s   --- stdout\n942s   cargo:rerun-if-changed=build.rs\n\
+      942s   cargo:rerun-if-changed=wrapper.h\n942s   cargo:rerun-if-changed=/usr/share/cargo/registry/libheif-sys-5.2.0/Cargo.toml\n\
+      942s   cargo:error=You MUST enable one of the crate features to specify minimal\
+      \ supported version of 'libheif' API (e.g. v1_17).\n943s autopkgtest [01:03:01]:\
+      \ test librust-libheif-sys-dev:: -----------------------]\n944s autopkgtest\
+      \ [01:03:02]: test librust-libheif-sys-dev::  - - - - - - - - - - results -\
+      \ - - - - - - - - -\n944s librust-libheif-sys-dev: FLAKY non-zero exit status\
+      \ 101\n945s autopkgtest [01:03:03]: @@@@@@@@@@@@@@@@@@@@ summary\n945s rust-libheif-sys:@\
+      \   FLAKY non-zero exit status 101\n945s librust-libheif-sys-dev:default FAIL\
+      \ non-zero exit status 101\n945s librust-libheif-sys-dev:latest FAIL non-zero\
+      \ exit status 101\n945s librust-libheif-sys-dev:v1_21 FAIL non-zero exit status\
+      \ 101\n945s librust-libheif-sys-dev: FLAKY non-zero exit status 101"
+age:
+  current-age: 0.26056712962962963
+  age-requirement: 0
+recheck-bugs: false
+generated-at: '2026-09-04T11:44:38+00:00'

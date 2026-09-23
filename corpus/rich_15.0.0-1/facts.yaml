@@ -1,0 +1,580 @@
+package: rich
+devel-series: stonking
+current-version: 13.9.4-1.2
+candidate-version: 15.0.0-1
+is-candidate: false
+reasons:
+- autopkgtest
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for rich (13.9.4-1.2 to 15.0.0-1): BLOCKED: Rejected/violates
+  migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- 'autopkgtest for cdsetool/0.2.13-1build1: arm64: Pass'
+- "autopkgtest for cmd2/3.2.0+ds-1ubuntu1: amd64: Regression \u267B  , amd64v3: Regression\
+  \ \u267B  , arm64: Regression \u267B  , armhf: Regression \u267B  , ppc64el: Regression\
+  \ \u267B  , riscv64: Not a regression, s390x: Regression \u267B"
+- 'autopkgtest for greenbone-feed-sync/25.1.7-1: amd64v3: No test results, armhf:
+  No test results'
+- 'autopkgtest for ocrmypdf/16.13.0+dfsg1-1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for pdm/2.23.1-4: amd64v3: No test results, ppc64el: No test results'
+- 'autopkgtest for pontos/25.8.1-1: amd64: Pass, amd64v3: Pass, arm64: Pass, ppc64el:
+  Pass, s390x: Pass'
+- 'autopkgtest for pytest-codspeed/4.2.0-2: amd64v3: Pass, arm64: Pass'
+- 'autopkgtest for pytest-codspeed/5.0.1-1: amd64: Pass'
+- 'autopkgtest for python-cyclopts/3.12.0-3: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for python-inline-snapshot/0.31.1-1: amd64v3: Pass, ppc64el: Pass'
+- 'autopkgtest for python-inline-snapshot/0.32.5-1: amd64: Pass, arm64: Pass, armhf:
+  Pass, s390x: Pass'
+- "autopkgtest for python-meshio/7.0.0-really-5.3.5-7: amd64: Pass, amd64v3: Pass,\
+  \ arm64: Pass, armhf: Pass, ppc64el: Pass, s390x: Regression \u267B"
+- 'autopkgtest for python-npe2/0.8.1-1: amd64v3: Pass, ppc64el: Pass'
+- 'autopkgtest for python-npe2/0.8.2-1: amd64: Pass, arm64: Pass, armhf: Pass, s390x:
+  Pass'
+- 'autopkgtest for python-rich-rst/1.3.1+dfsg-3: amd64v3: Pass, armhf: Pass, ppc64el:
+  Pass'
+- 'autopkgtest for pytrydan/0.8.1-2build1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for streamrip/2.1.0-1: amd64: Not a regression, amd64v3: No test results,
+  ppc64el: No test results, s390x: No test results'
+- 'autopkgtest for textual-image/0.12.0-1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for typer/0.19.2-1: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:
+  Pass, ppc64el: Pass, s390x: Pass'
+- 'Additional info:'
+- 33 days old
+autopkgtest:
+  counts:
+    OLD_PASS: 54
+    PASS: 177
+    ALWAYSFAIL: 54
+    REGRESSION: 7
+    NEUTRAL: 18
+    OLD_NEUTRAL: 7
+  regressions:
+  - trigger: cmd2/3.2.0+ds-1ubuntu1
+    arch: amd64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/c/cmd2/20260622_133308_cb8ec@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/c/cmd2/stonking/amd64
+    latest_result: fail
+    failure_excerpt: "372s Building dependency tree...\n372s Reading state information...\n\
+      372s Solving dependencies...\n372s The following packages will be REMOVED:\n\
+      372s   libncurses6* librtmp1*\n372s 0 upgraded, 0 newly installed, 2 to remove\
+      \ and 0 not upgraded.\n372s After this operation, 489 kB disk space will be\
+      \ freed.\n372s (Reading database ... \n(Reading database ... 5%\n(Reading database\
+      \ ... 10%\n(Reading database ... 15%\n(Reading database ... 20%\n(Reading database\
+      \ ... 25%\n(Reading database ... 30%\n(Reading database ... 35%\n(Reading database\
+      \ ... 40%\n(Reading database ... 45%\n(Reading database ... 50%\n(Reading database\
+      \ ... 55%\n(Reading database ... 60%\n(Reading database ... 65%\n(Reading database\
+      \ ... 70%\n(Reading database ... 75%\n(Reading database ... 80%\n(Reading database\
+      \ ... 85%\n(Reading database ... 90%\n(Reading database ... 95%\n(Reading database\
+      \ ... 100%\n(Reading database ... 36475 files and directories currently installed.)\n\
+      372s Removing libncurses6:amd64 (6.6+20251231-1) ...\n372s Removing librtmp1:amd64\
+      \ (2.4+20151223.gitfa8646d.1-3) ...\n372s Processing triggers for libc-bin (2.43-2ubuntu2)\
+      \ ...\n375s Reading package lists...\n376s Building dependency tree...\n376s\
+      \ Reading state information...\n376s Solving dependencies...\n376s The following\
+      \ NEW packages will be installed:\n376s   python3-all python3-cmd2 python3-pyperclip\
+      \ python3-rich-argparse\n376s   python3-wcwidth\n376s 0 upgraded, 5 newly installed,\
+      \ 0 to remove and 0 not upgraded.\n376s Need to get 179 kB of archives.\n376s\
+      \ After this operation, 1512 kB of additional disk space will be used.\n376s\
+      \ Get:1 http://ftpmaster.internal/ubuntu stonking/main amd64 python3-all amd64\
+      \ 3.14.3-0ubuntu2 [884 B]\n376s Get:2 http://ftpmaster.internal/ubuntu stonking-proposed/main\
+      \ amd64 python3-rich-argparse all 1.8.0-2 [19.8 kB]\n376s Get:3 http://ftpmaster.internal/ubuntu\
+      \ stonking/main amd64 python3-wcwidth all 0.2.14+dfsg1-1build1 [26.5 kB]\n376s\
+      \ Get:4 http://ftpmaster.internal/ubuntu stonking/main amd64 python3-pyperclip\
+      \ all 1.11.0-1build1 [11.2 kB]\n376s Get:5 http://ftpmaster.internal/ubuntu\
+      \ stonking/main amd64 python3-cmd2 all 3.2.0+ds-1ubuntu1 [121 kB]\n376s Fetched\
+      \ 179 kB in 0s (6060 kB/s)\n376s Selecting previously unselected package python3-all.\n\
+      376s (Reading database ... \n(Reading database ... 5%\n(Reading database ...\
+      \ 10%\n(Reading database ... 15%\n(Reading database ... 20%\n(Reading database\
+      \ ... 25%\n(Reading database ... 30%\n(Reading database ... 35%\n(Reading database\
+      \ ... 40%\n(Reading database ... 45%\n(Reading database ... 50%\n(Reading database\
+      \ ... 55%\n(Reading database ... 60%\n(Reading database ... 65%\n(Reading database\
+      \ ... 70%\n(Reading database ... 75%\n(Reading database ... 80%\n(Reading database\
+      \ ... 85%\n(Reading database ... 90%\n(Reading database ... 95%\n(Reading database\
+      \ ... 100%\n(Reading database ... 36464 files and directories currently installed.)\n\
+      376s Preparing to unpack .../python3-all_3.14.3-0ubuntu2_amd64.deb ...\n376s\
+      \ Unpacking python3-all (3.14.3-0ubuntu2) ...\n376s Selecting previously unselected\
+      \ package python3-rich-argparse.\n376s Preparing to unpack .../python3-rich-argparse_1.8.0-2_all.deb\
+      \ ...\n376s Unpacking python3-rich-argparse (1.8.0-2) ...\n376s Selecting previously\
+      \ unselected package python3-wcwidth.\n376s Preparing to unpack .../python3-wcwidth_0.2.14+dfsg1-1build1_all.deb\
+      \ ...\n376s Unpacking python3-wcwidth (0.2.14+dfsg1-1build1) ...\n376s Selecting\
+      \ previously unselected package python3-pyperclip.\n376s Preparing to unpack\
+      \ .../python3-pyperclip_1.11.0-1build1_all.deb ...\n376s Unpacking python3-pyperclip\
+      \ (1.11.0-1build1) ...\n376s Selecting previously unselected package python3-cmd2.\n\
+      376s Preparing to unpack .../python3-cmd2_3.2.0+ds-1ubuntu1_all.deb ...\n376s\
+      \ Unpacking python3-cmd2 (3.2.0+ds-1ubuntu1) ...\n376s Setting up python3-all\
+      \ (3.14.3-0ubuntu2) ...\n376s Setting up python3-pyperclip (1.11.0-1build1)\
+      \ ...\n376s Setting up python3-wcwidth (0.2.14+dfsg1-1build1) ...\n376s Setting\
+      \ up python3-rich-argparse (1.8.0-2) ...\n377s Setting up python3-cmd2 (3.2.0+ds-1ubuntu1)\
+      \ ...\n379s autopkgtest [13:33:05]: test autodep8-python3: set -e ; for py in\
+      \ $(py3versions -r 2>/dev/null) ; do cd \"$AUTOPKGTEST_TMP\" ; echo \"Testing\
+      \ with $py:\" ; $py -c \"import cmd2; print(cmd2)\" ; done\n379s autopkgtest\
+      \ [13:33:05]: test autodep8-python3: [-----------------------\n379s Testing\
+      \ with python3.14:\n379s <module 'cmd2' from '/usr/lib/python3/dist-packages/cmd2/__init__.py'>\n\
+      379s autopkgtest [13:33:05]: test autodep8-python3: -----------------------]\n\
+      380s autopkgtest [13:33:06]: test autodep8-python3:  - - - - - - - - - - results\
+      \ - - - - - - - - - -\n380s autodep8-python3     PASS (superficial)\n380s autopkgtest\
+      \ [13:33:06]: @@@@@@@@@@@@@@@@@@@@ summary\n380s unittests            FAIL non-zero\
+      \ exit status 1\n380s autodep8-python3     PASS (superficial)"
+  - trigger: cmd2/3.2.0+ds-1ubuntu1
+    arch: amd64v3
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/c/cmd2/20260622_121014_06307@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/c/cmd2/stonking/amd64v3
+    latest_result: fail
+    failure_excerpt: "(Reading database ... 55%\n(Reading database ... 60%\n(Reading\
+      \ database ... 65%\n(Reading database ... 70%\n(Reading database ... 75%\n(Reading\
+      \ database ... 80%\n(Reading database ... 85%\n(Reading database ... 90%\n(Reading\
+      \ database ... 95%\n(Reading database ... 100%\n(Reading database ... 36428\
+      \ files and directories currently installed.)\n260s Preparing to unpack .../python3-rich_15.0.0-1_all.deb\
+      \ ...\n260s Unpacking python3-rich (15.0.0-1) over (13.9.4-1.2) ...\n260s Preparing\
+      \ to unpack .../libuv1t64_1.52.1-4_amd64v3.deb ...\n260s Unpacking libuv1t64:amd64\
+      \ (1.52.1-4) over (1.51.0-2ubuntu1) ...\n260s Preparing to unpack .../libjs-sphinxdoc_9.1.0-4_all.deb\
+      \ ...\n260s Unpacking libjs-sphinxdoc (9.1.0-4) over (8.2.3-12) ...\n260s Preparing\
+      \ to unpack .../python3-attr_26.1.0-1_all.deb ...\n260s Unpacking python3-attr\
+      \ (26.1.0-1) over (25.4.0-1build1) ...\n260s Preparing to unpack .../python3-jwt_2.12.1-1_all.deb\
+      \ ...\n260s Unpacking python3-jwt (2.12.1-1) over (2.10.1-4ubuntu1) ...\n261s\
+      \ Setting up python3-attr (26.1.0-1) ...\n261s Setting up python3-jwt (2.12.1-1)\
+      \ ...\n261s Setting up python3-rich (15.0.0-1) ...\n261s Setting up libuv1t64:amd64\
+      \ (1.52.1-4) ...\n261s Setting up libjs-sphinxdoc (9.1.0-4) ...\n261s Processing\
+      \ triggers for libc-bin (2.43-2ubuntu2) ...\n262s Reading package lists...\n\
+      262s Building dependency tree...\n262s Reading state information...\n262s Solving\
+      \ dependencies...\n263s 0 upgraded, 0 newly installed, 0 to remove and 0 not\
+      \ upgraded.\n266s Reading package lists...\n266s Building dependency tree...\n\
+      266s Reading state information...\n266s Solving dependencies...\n266s The following\
+      \ NEW packages will be installed:\n266s   python3-all python3-cmd2 python3-pyperclip\
+      \ python3-rich-argparse\n266s   python3-wcwidth\n267s 0 upgraded, 5 newly installed,\
+      \ 0 to remove and 0 not upgraded.\n267s Need to get 179 kB of archives.\n267s\
+      \ After this operation, 1512 kB of additional disk space will be used.\n267s\
+      \ Get:1 http://ftpmaster.internal/ubuntu stonking/main amd64v3 python3-all amd64\
+      \ 3.14.3-0ubuntu2 [898 B]\n267s Get:2 http://ftpmaster.internal/ubuntu stonking-proposed/main\
+      \ amd64v3 python3-rich-argparse all 1.8.0-2 [19.8 kB]\n267s Get:3 http://ftpmaster.internal/ubuntu\
+      \ stonking/main amd64v3 python3-wcwidth all 0.2.14+dfsg1-1build1 [26.5 kB]\n\
+      267s Get:4 http://ftpmaster.internal/ubuntu stonking/main amd64v3 python3-pyperclip\
+      \ all 1.11.0-1build1 [11.2 kB]\n267s Get:5 http://ftpmaster.internal/ubuntu\
+      \ stonking/main amd64v3 python3-cmd2 all 3.2.0+ds-1ubuntu1 [121 kB]\n267s Fetched\
+      \ 179 kB in 1s (212 kB/s)\n267s Selecting previously unselected package python3-all.\n\
+      267s (Reading database ... \n(Reading database ... 5%\n(Reading database ...\
+      \ 10%\n(Reading database ... 15%\n(Reading database ... 20%\n(Reading database\
+      \ ... 25%\n(Reading database ... 30%\n(Reading database ... 35%\n(Reading database\
+      \ ... 40%\n(Reading database ... 45%\n(Reading database ... 50%\n(Reading database\
+      \ ... 55%\n(Reading database ... 60%\n(Reading database ... 65%\n(Reading database\
+      \ ... 70%\n(Reading database ... 75%\n(Reading database ... 80%\n(Reading database\
+      \ ... 85%\n(Reading database ... 90%\n(Reading database ... 95%\n(Reading database\
+      \ ... 100%\n(Reading database ... 36467 files and directories currently installed.)\n\
+      267s Preparing to unpack .../python3-all_3.14.3-0ubuntu2_amd64v3.deb ...\n267s\
+      \ Unpacking python3-all (3.14.3-0ubuntu2) ...\n267s Selecting previously unselected\
+      \ package python3-rich-argparse.\n267s Preparing to unpack .../python3-rich-argparse_1.8.0-2_all.deb\
+      \ ...\n267s Unpacking python3-rich-argparse (1.8.0-2) ...\n267s Selecting previously\
+      \ unselected package python3-wcwidth.\n267s Preparing to unpack .../python3-wcwidth_0.2.14+dfsg1-1build1_all.deb\
+      \ ...\n267s Unpacking python3-wcwidth (0.2.14+dfsg1-1build1) ...\n267s Selecting\
+      \ previously unselected package python3-pyperclip.\n267s Preparing to unpack\
+      \ .../python3-pyperclip_1.11.0-1build1_all.deb ...\n267s Unpacking python3-pyperclip\
+      \ (1.11.0-1build1) ...\n267s Selecting previously unselected package python3-cmd2.\n\
+      267s Preparing to unpack .../python3-cmd2_3.2.0+ds-1ubuntu1_all.deb ...\n267s\
+      \ Unpacking python3-cmd2 (3.2.0+ds-1ubuntu1) ...\n267s Setting up python3-all\
+      \ (3.14.3-0ubuntu2) ...\n267s Setting up python3-pyperclip (1.11.0-1build1)\
+      \ ...\n267s Setting up python3-wcwidth (0.2.14+dfsg1-1build1) ...\n268s Setting\
+      \ up python3-rich-argparse (1.8.0-2) ...\n268s Setting up python3-cmd2 (3.2.0+ds-1ubuntu1)\
+      \ ...\n270s autopkgtest [12:10:11]: test autodep8-python3: set -e ; for py in\
+      \ $(py3versions -r 2>/dev/null) ; do cd \"$AUTOPKGTEST_TMP\" ; echo \"Testing\
+      \ with $py:\" ; $py -c \"import cmd2; print(cmd2)\" ; done\n270s autopkgtest\
+      \ [12:10:11]: test autodep8-python3: [-----------------------\n270s Testing\
+      \ with python3.14:\n270s <module 'cmd2' from '/usr/lib/python3/dist-packages/cmd2/__init__.py'>\n\
+      271s autopkgtest [12:10:12]: test autodep8-python3: -----------------------]\n\
+      271s autopkgtest [12:10:12]: test autodep8-python3:  - - - - - - - - - - results\
+      \ - - - - - - - - - -\n271s autodep8-python3     PASS (superficial)\n272s autopkgtest\
+      \ [12:10:13]: @@@@@@@@@@@@@@@@@@@@ summary\n272s unittests            FAIL non-zero\
+      \ exit status 1\n272s autodep8-python3     PASS (superficial)"
+  - trigger: cmd2/3.2.0+ds-1ubuntu1
+    arch: arm64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/c/cmd2/20260622_125308_dcab0@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/c/cmd2/stonking/arm64
+    latest_result: fail
+    failure_excerpt: "(Reading database ... 55%\n(Reading database ... 60%\n(Reading\
+      \ database ... 65%\n(Reading database ... 70%\n(Reading database ... 75%\n(Reading\
+      \ database ... 80%\n(Reading database ... 85%\n(Reading database ... 90%\n(Reading\
+      \ database ... 95%\n(Reading database ... 100%\n(Reading database ... 36596\
+      \ files and directories currently installed.)\n414s Preparing to unpack .../python3-rich_15.0.0-1_all.deb\
+      \ ...\n415s Unpacking python3-rich (15.0.0-1) over (13.9.4-1.2) ...\n415s Preparing\
+      \ to unpack .../libuv1t64_1.52.1-4_arm64.deb ...\n415s Unpacking libuv1t64:arm64\
+      \ (1.52.1-4) over (1.51.0-2ubuntu1) ...\n415s Preparing to unpack .../libjs-sphinxdoc_9.1.0-4_all.deb\
+      \ ...\n415s Unpacking libjs-sphinxdoc (9.1.0-4) over (8.2.3-12) ...\n415s Preparing\
+      \ to unpack .../python3-attr_26.1.0-1_all.deb ...\n415s Unpacking python3-attr\
+      \ (26.1.0-1) over (25.4.0-1build1) ...\n415s Preparing to unpack .../python3-jwt_2.12.1-1_all.deb\
+      \ ...\n415s Unpacking python3-jwt (2.12.1-1) over (2.10.1-4ubuntu1) ...\n415s\
+      \ Setting up python3-attr (26.1.0-1) ...\n415s Setting up python3-jwt (2.12.1-1)\
+      \ ...\n415s Setting up python3-rich (15.0.0-1) ...\n416s Setting up libuv1t64:arm64\
+      \ (1.52.1-4) ...\n416s Setting up libjs-sphinxdoc (9.1.0-4) ...\n416s Processing\
+      \ triggers for libc-bin (2.43-2ubuntu2) ...\n416s Reading package lists...\n\
+      417s Building dependency tree...\n417s Reading state information...\n417s Solving\
+      \ dependencies...\n417s 0 upgraded, 0 newly installed, 0 to remove and 0 not\
+      \ upgraded.\n421s Reading package lists...\n421s Building dependency tree...\n\
+      421s Reading state information...\n421s Solving dependencies...\n422s The following\
+      \ NEW packages will be installed:\n422s   python3-all python3-cmd2 python3-pyperclip\
+      \ python3-rich-argparse\n422s   python3-wcwidth\n422s 0 upgraded, 5 newly installed,\
+      \ 0 to remove and 0 not upgraded.\n422s Need to get 179 kB of archives.\n422s\
+      \ After this operation, 1512 kB of additional disk space will be used.\n422s\
+      \ Get:1 http://ftpmaster.internal/ubuntu stonking/main arm64 python3-all arm64\
+      \ 3.14.3-0ubuntu2 [884 B]\n422s Get:2 http://ftpmaster.internal/ubuntu stonking-proposed/main\
+      \ arm64 python3-rich-argparse all 1.8.0-2 [19.8 kB]\n422s Get:3 http://ftpmaster.internal/ubuntu\
+      \ stonking/main arm64 python3-wcwidth all 0.2.14+dfsg1-1build1 [26.5 kB]\n422s\
+      \ Get:4 http://ftpmaster.internal/ubuntu stonking/main arm64 python3-pyperclip\
+      \ all 1.11.0-1build1 [11.2 kB]\n422s Get:5 http://ftpmaster.internal/ubuntu\
+      \ stonking/main arm64 python3-cmd2 all 3.2.0+ds-1ubuntu1 [121 kB]\n422s Fetched\
+      \ 179 kB in 0s (3679 kB/s)\n422s Selecting previously unselected package python3-all.\n\
+      422s (Reading database ... \n(Reading database ... 5%\n(Reading database ...\
+      \ 10%\n(Reading database ... 15%\n(Reading database ... 20%\n(Reading database\
+      \ ... 25%\n(Reading database ... 30%\n(Reading database ... 35%\n(Reading database\
+      \ ... 40%\n(Reading database ... 45%\n(Reading database ... 50%\n(Reading database\
+      \ ... 55%\n(Reading database ... 60%\n(Reading database ... 65%\n(Reading database\
+      \ ... 70%\n(Reading database ... 75%\n(Reading database ... 80%\n(Reading database\
+      \ ... 85%\n(Reading database ... 90%\n(Reading database ... 95%\n(Reading database\
+      \ ... 100%\n(Reading database ... 36635 files and directories currently installed.)\n\
+      422s Preparing to unpack .../python3-all_3.14.3-0ubuntu2_arm64.deb ...\n422s\
+      \ Unpacking python3-all (3.14.3-0ubuntu2) ...\n422s Selecting previously unselected\
+      \ package python3-rich-argparse.\n422s Preparing to unpack .../python3-rich-argparse_1.8.0-2_all.deb\
+      \ ...\n422s Unpacking python3-rich-argparse (1.8.0-2) ...\n422s Selecting previously\
+      \ unselected package python3-wcwidth.\n422s Preparing to unpack .../python3-wcwidth_0.2.14+dfsg1-1build1_all.deb\
+      \ ...\n422s Unpacking python3-wcwidth (0.2.14+dfsg1-1build1) ...\n422s Selecting\
+      \ previously unselected package python3-pyperclip.\n422s Preparing to unpack\
+      \ .../python3-pyperclip_1.11.0-1build1_all.deb ...\n422s Unpacking python3-pyperclip\
+      \ (1.11.0-1build1) ...\n422s Selecting previously unselected package python3-cmd2.\n\
+      422s Preparing to unpack .../python3-cmd2_3.2.0+ds-1ubuntu1_all.deb ...\n422s\
+      \ Unpacking python3-cmd2 (3.2.0+ds-1ubuntu1) ...\n422s Setting up python3-all\
+      \ (3.14.3-0ubuntu2) ...\n422s Setting up python3-pyperclip (1.11.0-1build1)\
+      \ ...\n423s Setting up python3-wcwidth (0.2.14+dfsg1-1build1) ...\n423s Setting\
+      \ up python3-rich-argparse (1.8.0-2) ...\n423s Setting up python3-cmd2 (3.2.0+ds-1ubuntu1)\
+      \ ...\n425s autopkgtest [12:53:04]: test autodep8-python3: set -e ; for py in\
+      \ $(py3versions -r 2>/dev/null) ; do cd \"$AUTOPKGTEST_TMP\" ; echo \"Testing\
+      \ with $py:\" ; $py -c \"import cmd2; print(cmd2)\" ; done\n425s autopkgtest\
+      \ [12:53:04]: test autodep8-python3: [-----------------------\n426s Testing\
+      \ with python3.14:\n426s <module 'cmd2' from '/usr/lib/python3/dist-packages/cmd2/__init__.py'>\n\
+      426s autopkgtest [12:53:05]: test autodep8-python3: -----------------------]\n\
+      427s autopkgtest [12:53:06]: test autodep8-python3:  - - - - - - - - - - results\
+      \ - - - - - - - - - -\n427s autodep8-python3     PASS (superficial)\n427s autopkgtest\
+      \ [12:53:06]: @@@@@@@@@@@@@@@@@@@@ summary\n427s unittests            FAIL non-zero\
+      \ exit status 1\n427s autodep8-python3     PASS (superficial)"
+  - trigger: cmd2/3.2.0+ds-1ubuntu1
+    arch: armhf
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/c/cmd2/20260622_195930_a40cf@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/c/cmd2/stonking/armhf
+    latest_result: fail
+    failure_excerpt: "177s Installing new version of config file /etc/apparmor.d/lsusb\
+      \ ...\n177s Installing new version of config file /etc/apparmor.d/os-prober\
+      \ ...\n177s Installing new version of config file /etc/apparmor.d/plasmashell\
+      \ ...\n177s Installing new version of config file /etc/apparmor.d/proftpd ...\n\
+      177s Installing new version of config file /etc/apparmor.d/systemd-detect-virt\
+      \ ...\n177s Installing new version of config file /etc/apparmor.d/tnftp ...\n\
+      177s Installing new version of config file /etc/apparmor.d/transmission ...\n\
+      177s Installing new version of config file /etc/apparmor.d/tunables/coreutils\
+      \ ...\n177s Installing new version of config file /etc/apparmor.d/who ...\n\
+      179s Reloading AppArmor profiles \n181s Setting up libglib2.0-data (2.88.1-2)\
+      \ ...\n181s Setting up librtmp1:armhf (2.6-1) ...\n181s Setting up libatomic1:armhf\
+      \ (16.1.0-2ubuntu1) ...\n181s Setting up sudo (1.9.17p2-7ubuntu1) ...\n181s\
+      \ update-alternatives: warning: forcing reinstallation of alternative /usr/lib/cargo/bin/sudo\
+      \ because link group sudo is broken\n181s Setting up libjs-sphinxdoc (9.1.0-4)\
+      \ ...\n181s Setting up libldap2:armhf (2.6.10+dfsg-1ubuntu6) ...\n181s Setting\
+      \ up libpsl5t64:armhf (0.21.5-1) ...\n181s Setting up libglib2.0-0t64:armhf\
+      \ (2.88.1-2) ...\n181s No schema files found: doing nothing.\n181s Setting up\
+      \ gir1.2-glib-2.0:armhf (2.88.1-2) ...\n181s Setting up libgirepository-2.0-0:armhf\
+      \ (2.88.1-2) ...\n181s Setting up gir1.2-girepository-3.0:armhf (2.88.1-2) ...\n\
+      181s Processing triggers for libc-bin (2.43-2ubuntu2) ...\n181s Processing triggers\
+      \ for systemd (259.5-0ubuntu3) ...\n181s Processing triggers for man-db (2.13.1-1build1)\
+      \ ...\n182s Processing triggers for procps (2:4.0.4-9ubuntu1) ...\n182s Reading\
+      \ package lists...\n183s Building dependency tree...\n183s Reading state information...\n\
+      183s Solving dependencies...\n183s 0 upgraded, 0 newly installed, 0 to remove\
+      \ and 0 not upgraded.\n188s Reading package lists...\n188s Building dependency\
+      \ tree...\n188s Reading state information...\n188s Solving dependencies...\n\
+      189s The following NEW packages will be installed:\n189s   python3-all python3-cmd2\
+      \ python3-pyperclip python3-rich-argparse\n189s   python3-wcwidth\n189s 0 upgraded,\
+      \ 5 newly installed, 0 to remove and 0 not upgraded.\n189s Need to get 179 kB\
+      \ of archives.\n189s After this operation, 1512 kB of additional disk space\
+      \ will be used.\n189s Get:1 http://ftpmaster.internal/ubuntu stonking/main armhf\
+      \ python3-all armhf 3.14.3-0ubuntu2 [884 B]\n189s Get:2 http://ftpmaster.internal/ubuntu\
+      \ stonking-proposed/main armhf python3-rich-argparse all 1.8.0-2 [19.8 kB]\n\
+      189s Get:3 http://ftpmaster.internal/ubuntu stonking/main armhf python3-wcwidth\
+      \ all 0.2.14+dfsg1-1build1 [26.5 kB]\n189s Get:4 http://ftpmaster.internal/ubuntu\
+      \ stonking/main armhf python3-pyperclip all 1.11.0-1build1 [11.2 kB]\n189s Get:5\
+      \ http://ftpmaster.internal/ubuntu stonking/main armhf python3-cmd2 all 3.2.0+ds-1ubuntu1\
+      \ [121 kB]\n189s Fetched 179 kB in 0s (1378 kB/s)\n189s Selecting previously\
+      \ unselected package python3-all.\n189s (Reading database ... \n(Reading database\
+      \ ... 5%\n(Reading database ... 10%\n(Reading database ... 15%\n(Reading database\
+      \ ... 20%\n(Reading database ... 25%\n(Reading database ... 30%\n(Reading database\
+      \ ... 35%\n(Reading database ... 40%\n(Reading database ... 45%\n(Reading database\
+      \ ... 50%\n(Reading database ... 55%\n(Reading database ... 60%\n(Reading database\
+      \ ... 65%\n(Reading database ... 70%\n(Reading database ... 75%\n(Reading database\
+      \ ... 80%\n(Reading database ... 85%\n(Reading database ... 90%\n(Reading database\
+      \ ... 95%\n(Reading database ... 100%\n(Reading database ... 36210 files and\
+      \ directories currently installed.)\n189s Preparing to unpack .../python3-all_3.14.3-0ubuntu2_armhf.deb\
+      \ ...\n189s Unpacking python3-all (3.14.3-0ubuntu2) ...\n189s Selecting previously\
+      \ unselected package python3-rich-argparse.\n190s Preparing to unpack .../python3-rich-argparse_1.8.0-2_all.deb\
+      \ ...\n190s Unpacking python3-rich-argparse (1.8.0-2) ...\n190s Selecting previously\
+      \ unselected package python3-wcwidth.\n190s Preparing to unpack .../python3-wcwidth_0.2.14+dfsg1-1build1_all.deb\
+      \ ...\n190s Unpacking python3-wcwidth (0.2.14+dfsg1-1build1) ...\n190s Selecting\
+      \ previously unselected package python3-pyperclip.\n190s Preparing to unpack\
+      \ .../python3-pyperclip_1.11.0-1build1_all.deb ...\n190s Unpacking python3-pyperclip\
+      \ (1.11.0-1build1) ...\n190s Selecting previously unselected package python3-cmd2.\n\
+      190s Preparing to unpack .../python3-cmd2_3.2.0+ds-1ubuntu1_all.deb ...\n190s\
+      \ Unpacking python3-cmd2 (3.2.0+ds-1ubuntu1) ...\n190s Setting up python3-all\
+      \ (3.14.3-0ubuntu2) ...\n190s Setting up python3-pyperclip (1.11.0-1build1)\
+      \ ...\n190s Setting up python3-wcwidth (0.2.14+dfsg1-1build1) ...\n190s Setting\
+      \ up python3-rich-argparse (1.8.0-2) ...\n190s Setting up python3-cmd2 (3.2.0+ds-1ubuntu1)\
+      \ ...\n193s autopkgtest [19:59:27]: test autodep8-python3: set -e ; for py in\
+      \ $(py3versions -r 2>/dev/null) ; do cd \"$AUTOPKGTEST_TMP\" ; echo \"Testing\
+      \ with $py:\" ; $py -c \"import cmd2; print(cmd2)\" ; done\n193s autopkgtest\
+      \ [19:59:27]: test autodep8-python3: [-----------------------\n193s Testing\
+      \ with python3.14:\n193s <module 'cmd2' from '/usr/lib/python3/dist-packages/cmd2/__init__.py'>\n\
+      194s autopkgtest [19:59:28]: test autodep8-python3: -----------------------]\n\
+      194s autodep8-python3     PASS (superficial)\n194s autopkgtest [19:59:28]: test\
+      \ autodep8-python3:  - - - - - - - - - - results - - - - - - - - - -\n195s autopkgtest\
+      \ [19:59:29]: @@@@@@@@@@@@@@@@@@@@ summary\n195s unittests            FAIL non-zero\
+      \ exit status 1\n195s autodep8-python3     PASS (superficial)"
+  - trigger: cmd2/3.2.0+ds-1ubuntu1
+    arch: ppc64el
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/c/cmd2/20260622_123909_cb06e@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/c/cmd2/stonking/ppc64el
+    latest_result: fail
+    failure_excerpt: "(Reading database ... 55%\n(Reading database ... 60%\n(Reading\
+      \ database ... 65%\n(Reading database ... 70%\n(Reading database ... 75%\n(Reading\
+      \ database ... 80%\n(Reading database ... 85%\n(Reading database ... 90%\n(Reading\
+      \ database ... 95%\n(Reading database ... 100%\n(Reading database ... 36589\
+      \ files and directories currently installed.)\n333s Preparing to unpack .../python3-rich_15.0.0-1_all.deb\
+      \ ...\n333s Unpacking python3-rich (15.0.0-1) over (13.9.4-1.2) ...\n333s Preparing\
+      \ to unpack .../libuv1t64_1.52.1-4_ppc64el.deb ...\n333s Unpacking libuv1t64:ppc64el\
+      \ (1.52.1-4) over (1.51.0-2ubuntu1) ...\n333s Preparing to unpack .../libjs-sphinxdoc_9.1.0-4_all.deb\
+      \ ...\n333s Unpacking libjs-sphinxdoc (9.1.0-4) over (8.2.3-12) ...\n333s Preparing\
+      \ to unpack .../python3-attr_26.1.0-1_all.deb ...\n333s Unpacking python3-attr\
+      \ (26.1.0-1) over (25.4.0-1build1) ...\n333s Preparing to unpack .../python3-jwt_2.12.1-1_all.deb\
+      \ ...\n333s Unpacking python3-jwt (2.12.1-1) over (2.10.1-4ubuntu1) ...\n333s\
+      \ Setting up python3-attr (26.1.0-1) ...\n333s Setting up python3-jwt (2.12.1-1)\
+      \ ...\n334s Setting up python3-rich (15.0.0-1) ...\n334s Setting up libuv1t64:ppc64el\
+      \ (1.52.1-4) ...\n334s Setting up libjs-sphinxdoc (9.1.0-4) ...\n334s Processing\
+      \ triggers for libc-bin (2.43-2ubuntu2) ...\n335s Reading package lists...\n\
+      335s Building dependency tree...\n335s Reading state information...\n335s Solving\
+      \ dependencies...\n335s 0 upgraded, 0 newly installed, 0 to remove and 0 not\
+      \ upgraded.\n339s Reading package lists...\n339s Building dependency tree...\n\
+      339s Reading state information...\n339s Solving dependencies...\n339s The following\
+      \ NEW packages will be installed:\n339s   python3-all python3-cmd2 python3-pyperclip\
+      \ python3-rich-argparse\n339s   python3-wcwidth\n339s 0 upgraded, 5 newly installed,\
+      \ 0 to remove and 0 not upgraded.\n339s Need to get 179 kB of archives.\n339s\
+      \ After this operation, 1512 kB of additional disk space will be used.\n339s\
+      \ Get:1 http://ftpmaster.internal/ubuntu stonking/main ppc64el python3-all ppc64el\
+      \ 3.14.3-0ubuntu2 [888 B]\n339s Get:2 http://ftpmaster.internal/ubuntu stonking-proposed/main\
+      \ ppc64el python3-rich-argparse all 1.8.0-2 [19.8 kB]\n339s Get:3 http://ftpmaster.internal/ubuntu\
+      \ stonking/main ppc64el python3-wcwidth all 0.2.14+dfsg1-1build1 [26.5 kB]\n\
+      339s Get:4 http://ftpmaster.internal/ubuntu stonking/main ppc64el python3-pyperclip\
+      \ all 1.11.0-1build1 [11.2 kB]\n339s Get:5 http://ftpmaster.internal/ubuntu\
+      \ stonking/main ppc64el python3-cmd2 all 3.2.0+ds-1ubuntu1 [121 kB]\n340s Fetched\
+      \ 179 kB in 0s (7647 kB/s)\n340s Selecting previously unselected package python3-all.\n\
+      340s (Reading database ... \n(Reading database ... 5%\n(Reading database ...\
+      \ 10%\n(Reading database ... 15%\n(Reading database ... 20%\n(Reading database\
+      \ ... 25%\n(Reading database ... 30%\n(Reading database ... 35%\n(Reading database\
+      \ ... 40%\n(Reading database ... 45%\n(Reading database ... 50%\n(Reading database\
+      \ ... 55%\n(Reading database ... 60%\n(Reading database ... 65%\n(Reading database\
+      \ ... 70%\n(Reading database ... 75%\n(Reading database ... 80%\n(Reading database\
+      \ ... 85%\n(Reading database ... 90%\n(Reading database ... 95%\n(Reading database\
+      \ ... 100%\n(Reading database ... 36628 files and directories currently installed.)\n\
+      340s Preparing to unpack .../python3-all_3.14.3-0ubuntu2_ppc64el.deb ...\n340s\
+      \ Unpacking python3-all (3.14.3-0ubuntu2) ...\n340s Selecting previously unselected\
+      \ package python3-rich-argparse.\n340s Preparing to unpack .../python3-rich-argparse_1.8.0-2_all.deb\
+      \ ...\n340s Unpacking python3-rich-argparse (1.8.0-2) ...\n340s Selecting previously\
+      \ unselected package python3-wcwidth.\n340s Preparing to unpack .../python3-wcwidth_0.2.14+dfsg1-1build1_all.deb\
+      \ ...\n340s Unpacking python3-wcwidth (0.2.14+dfsg1-1build1) ...\n340s Selecting\
+      \ previously unselected package python3-pyperclip.\n340s Preparing to unpack\
+      \ .../python3-pyperclip_1.11.0-1build1_all.deb ...\n340s Unpacking python3-pyperclip\
+      \ (1.11.0-1build1) ...\n340s Selecting previously unselected package python3-cmd2.\n\
+      340s Preparing to unpack .../python3-cmd2_3.2.0+ds-1ubuntu1_all.deb ...\n340s\
+      \ Unpacking python3-cmd2 (3.2.0+ds-1ubuntu1) ...\n340s Setting up python3-all\
+      \ (3.14.3-0ubuntu2) ...\n340s Setting up python3-pyperclip (1.11.0-1build1)\
+      \ ...\n340s Setting up python3-wcwidth (0.2.14+dfsg1-1build1) ...\n340s Setting\
+      \ up python3-rich-argparse (1.8.0-2) ...\n340s Setting up python3-cmd2 (3.2.0+ds-1ubuntu1)\
+      \ ...\n343s autopkgtest [12:39:04]: test autodep8-python3: set -e ; for py in\
+      \ $(py3versions -r 2>/dev/null) ; do cd \"$AUTOPKGTEST_TMP\" ; echo \"Testing\
+      \ with $py:\" ; $py -c \"import cmd2; print(cmd2)\" ; done\n343s autopkgtest\
+      \ [12:39:04]: test autodep8-python3: [-----------------------\n343s Testing\
+      \ with python3.14:\n343s <module 'cmd2' from '/usr/lib/python3/dist-packages/cmd2/__init__.py'>\n\
+      344s autopkgtest [12:39:05]: test autodep8-python3: -----------------------]\n\
+      345s autodep8-python3     PASS (superficial)\n345s autopkgtest [12:39:06]: test\
+      \ autodep8-python3:  - - - - - - - - - - results - - - - - - - - - -\n345s autopkgtest\
+      \ [12:39:06]: @@@@@@@@@@@@@@@@@@@@ summary\n345s unittests            FAIL non-zero\
+      \ exit status 1\n345s autodep8-python3     PASS (superficial)"
+  - trigger: cmd2/3.2.0+ds-1ubuntu1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/c/cmd2/20260622_140008_2f713@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/c/cmd2/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "401s Unpacking libglib2.0-data (2.88.1-2) over (2.88.0-1) ...\n\
+      401s Preparing to unpack .../5-python3-rich_15.0.0-1_all.deb ...\n401s Unpacking\
+      \ python3-rich (15.0.0-1) over (13.9.4-1.2) ...\n401s Preparing to unpack .../6-libuv1t64_1.52.1-4_s390x.deb\
+      \ ...\n401s Unpacking libuv1t64:s390x (1.52.1-4) over (1.51.0-2ubuntu1) ...\n\
+      401s Preparing to unpack .../7-libjs-sphinxdoc_9.1.0-4_all.deb ...\n401s Unpacking\
+      \ libjs-sphinxdoc (9.1.0-4) over (8.2.3-12) ...\n401s Preparing to unpack .../8-python3-attr_26.1.0-1_all.deb\
+      \ ...\n402s Unpacking python3-attr (26.1.0-1) over (25.4.0-1build1) ...\n402s\
+      \ Preparing to unpack .../9-python3-jwt_2.12.1-1_all.deb ...\n402s Unpacking\
+      \ python3-jwt (2.12.1-1) over (2.10.1-4ubuntu1) ...\n402s Setting up python3-attr\
+      \ (26.1.0-1) ...\n403s Setting up python3-jwt (2.12.1-1) ...\n403s Setting up\
+      \ python3-rich (15.0.0-1) ...\n404s Setting up libuv1t64:s390x (1.52.1-4) ...\n\
+      404s Setting up libglib2.0-data (2.88.1-2) ...\n404s Setting up libatomic1:s390x\
+      \ (16.1.0-2ubuntu1) ...\n404s Setting up sudo (1.9.17p2-7ubuntu1) ...\n404s\
+      \ update-alternatives: warning: forcing reinstallation of alternative /usr/lib/cargo/bin/sudo\
+      \ because link group sudo is broken\n404s Setting up libjs-sphinxdoc (9.1.0-4)\
+      \ ...\n404s Setting up libglib2.0-0t64:s390x (2.88.1-2) ...\n404s No schema\
+      \ files found: doing nothing.\n404s Setting up gir1.2-glib-2.0:s390x (2.88.1-2)\
+      \ ...\n404s Setting up libgirepository-2.0-0:s390x (2.88.1-2) ...\n404s Setting\
+      \ up gir1.2-girepository-3.0:s390x (2.88.1-2) ...\n404s Processing triggers\
+      \ for man-db (2.13.1-1build1) ...\n407s Processing triggers for libc-bin (2.43-2ubuntu2)\
+      \ ...\n411s Reading package lists...\n412s Building dependency tree...\n412s\
+      \ Reading state information...\n412s Solving dependencies...\n413s 0 upgraded,\
+      \ 0 newly installed, 0 to remove and 0 not upgraded.\n421s Reading package lists...\n\
+      422s Building dependency tree...\n422s Reading state information...\n422s Solving\
+      \ dependencies...\n422s The following NEW packages will be installed:\n422s\
+      \   python3-all python3-cmd2 python3-pyperclip python3-rich-argparse\n422s \
+      \  python3-wcwidth\n422s 0 upgraded, 5 newly installed, 0 to remove and 0 not\
+      \ upgraded.\n422s Need to get 179 kB of archives.\n422s After this operation,\
+      \ 1512 kB of additional disk space will be used.\n422s Get:1 http://ftpmaster.internal/ubuntu\
+      \ stonking/main s390x python3-all s390x 3.14.3-0ubuntu2 [886 B]\n422s Get:2\
+      \ http://ftpmaster.internal/ubuntu stonking-proposed/main s390x python3-rich-argparse\
+      \ all 1.8.0-2 [19.8 kB]\n422s Get:3 http://ftpmaster.internal/ubuntu stonking/main\
+      \ s390x python3-wcwidth all 0.2.14+dfsg1-1build1 [26.5 kB]\n422s Get:4 http://ftpmaster.internal/ubuntu\
+      \ stonking/main s390x python3-pyperclip all 1.11.0-1build1 [11.2 kB]\n422s Get:5\
+      \ http://ftpmaster.internal/ubuntu stonking/main s390x python3-cmd2 all 3.2.0+ds-1ubuntu1\
+      \ [121 kB]\n423s Fetched 179 kB in 0s (3488 kB/s)\n423s Selecting previously\
+      \ unselected package python3-all.\n423s (Reading database ... \n(Reading database\
+      \ ... 5%\n(Reading database ... 10%\n(Reading database ... 15%\n(Reading database\
+      \ ... 20%\n(Reading database ... 25%\n(Reading database ... 30%\n(Reading database\
+      \ ... 35%\n(Reading database ... 40%\n(Reading database ... 45%\n(Reading database\
+      \ ... 50%\n(Reading database ... 55%\n(Reading database ... 60%\n(Reading database\
+      \ ... 65%\n(Reading database ... 70%\n(Reading database ... 75%\n(Reading database\
+      \ ... 80%\n(Reading database ... 85%\n(Reading database ... 90%\n(Reading database\
+      \ ... 95%\n(Reading database ... 100%\n(Reading database ... 36685 files and\
+      \ directories currently installed.)\n423s Preparing to unpack .../python3-all_3.14.3-0ubuntu2_s390x.deb\
+      \ ...\n423s Unpacking python3-all (3.14.3-0ubuntu2) ...\n423s Selecting previously\
+      \ unselected package python3-rich-argparse.\n423s Preparing to unpack .../python3-rich-argparse_1.8.0-2_all.deb\
+      \ ...\n423s Unpacking python3-rich-argparse (1.8.0-2) ...\n423s Selecting previously\
+      \ unselected package python3-wcwidth.\n423s Preparing to unpack .../python3-wcwidth_0.2.14+dfsg1-1build1_all.deb\
+      \ ...\n423s Unpacking python3-wcwidth (0.2.14+dfsg1-1build1) ...\n423s Selecting\
+      \ previously unselected package python3-pyperclip.\n423s Preparing to unpack\
+      \ .../python3-pyperclip_1.11.0-1build1_all.deb ...\n423s Unpacking python3-pyperclip\
+      \ (1.11.0-1build1) ...\n423s Selecting previously unselected package python3-cmd2.\n\
+      423s Preparing to unpack .../python3-cmd2_3.2.0+ds-1ubuntu1_all.deb ...\n423s\
+      \ Unpacking python3-cmd2 (3.2.0+ds-1ubuntu1) ...\n423s Setting up python3-all\
+      \ (3.14.3-0ubuntu2) ...\n423s Setting up python3-pyperclip (1.11.0-1build1)\
+      \ ...\n424s Setting up python3-wcwidth (0.2.14+dfsg1-1build1) ...\n425s Setting\
+      \ up python3-rich-argparse (1.8.0-2) ...\n425s Setting up python3-cmd2 (3.2.0+ds-1ubuntu1)\
+      \ ...\n432s autopkgtest [14:00:00]: test autodep8-python3: set -e ; for py in\
+      \ $(py3versions -r 2>/dev/null) ; do cd \"$AUTOPKGTEST_TMP\" ; echo \"Testing\
+      \ with $py:\" ; $py -c \"import cmd2; print(cmd2)\" ; done\n432s autopkgtest\
+      \ [14:00:00]: test autodep8-python3: [-----------------------\n433s Testing\
+      \ with python3.14:\n434s <module 'cmd2' from '/usr/lib/python3/dist-packages/cmd2/__init__.py'>\n\
+      434s autopkgtest [14:00:02]: test autodep8-python3: -----------------------]\n\
+      436s autodep8-python3     PASS (superficial)\n436s autopkgtest [14:00:04]: test\
+      \ autodep8-python3:  - - - - - - - - - - results - - - - - - - - - -\n437s autopkgtest\
+      \ [14:00:05]: @@@@@@@@@@@@@@@@@@@@ summary\n437s unittests            FAIL non-zero\
+      \ exit status 1\n437s autodep8-python3     PASS (superficial)"
+  - trigger: python-meshio/7.0.0-really-5.3.5-7
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/p/python-meshio/20260624_164432_407d2@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/p/python-meshio/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "438s Setting up libatomic1:s390x (16.1.0-2ubuntu1) ...\n438s\
+      \ Setting up sudo (1.9.17p2-7ubuntu1) ...\n438s update-alternatives: warning:\
+      \ forcing reinstallation of alternative /usr/lib/cargo/bin/sudo because link\
+      \ group sudo is broken\n439s Setting up libjs-sphinxdoc (9.1.0-4) ...\n439s\
+      \ Setting up libbinutils:s390x (2.46.50.20260608-1ubuntu1) ...\n439s Setting\
+      \ up libldap2:s390x (2.6.10+dfsg-1ubuntu6) ...\n439s Setting up libctf0:s390x\
+      \ (2.46.50.20260608-1ubuntu1) ...\n439s Setting up libgnutls30t64:s390x (3.8.12-2ubuntu1.1)\
+      \ ...\n439s Setting up binutils-s390x-linux-gnu (2.46.50.20260608-1ubuntu1)\
+      \ ...\n439s Setting up telnet (0.17+2.8-2ubuntu1) ...\n439s Setting up libpsl5t64:s390x\
+      \ (0.21.5-1) ...\n439s Setting up binutils (2.46.50.20260608-1ubuntu1) ...\n\
+      439s Setting up libglib2.0-0t64:s390x (2.88.1-2) ...\n439s No schema files found:\
+      \ doing nothing.\n439s Setting up librtmp1:s390x (2.6-1) ...\n439s Setting up\
+      \ gir1.2-glib-2.0:s390x (2.88.1-2) ...\n439s Setting up libgirepository-2.0-0:s390x\
+      \ (2.88.1-2) ...\n439s Setting up libfwupd3:s390x (2.1.1-1ubuntu4) ...\n439s\
+      \ Setting up gir1.2-girepository-3.0:s390x (2.88.1-2) ...\n439s Setting up fwupd\
+      \ (2.1.1-1ubuntu4) ...\n439s fwupd-refresh.service is a disabled or a static\
+      \ unit not running, not starting it.\n439s fwupd.service is a disabled or a\
+      \ static unit not running, not starting it.\n439s Processing triggers for systemd\
+      \ (259.5-0ubuntu3) ...\n440s Processing triggers for man-db (2.13.1-1build1)\
+      \ ...\n442s Processing triggers for dbus (1.16.2-5ubuntu1) ...\n442s Processing\
+      \ triggers for procps (2:4.0.4-9ubuntu1) ...\n442s Processing triggers for libc-bin\
+      \ (2.43-2ubuntu2) ...\n444s Reading package lists...\n445s Building dependency\
+      \ tree...\n445s Reading state information...\n446s Solving dependencies...\n\
+      447s 0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded.\n452s Reading\
+      \ package lists...\n453s Building dependency tree...\n453s Reading state information...\n\
+      453s Solving dependencies...\n453s Some packages could not be installed. This\
+      \ may mean that you have\n453s requested an impossible situation or if you are\
+      \ using the unstable\n453s distribution that some required packages have not\
+      \ yet been created\n453s or been moved out of Incoming.\n453s The following\
+      \ information may help to resolve the situation:\n453s \n453s The following\
+      \ packages have unmet dependencies:\n453s  satisfy:command-line : Depends: python3-all\
+      \ but it is not going to be installed\n453s                         Depends:\
+      \ python3-meshio but it is not going to be installed\n453s                 \
+      \        Depends: meshio-tools but it is not going to be installed\n453s   \
+      \                      Depends: python3-pytest but it is not going to be installed\n\
+      453s                         Depends: python3-dolfin but it is not going to\
+      \ be installed\n453s                         Depends: python3-dolfin-real but\
+      \ it is not going to be installed\n453s                         Depends: python3-h5py\
+      \ but it is not going to be installed\n453s                         Depends:\
+      \ python3-netcdf4 but it is not going to be installed\n453s E: Unable to satisfy\
+      \ dependencies. Reached two conflicting assignments:\n453s    1. python3-dolfin-real:s390x=2019.2.0~legacy20240219.1c52e83-30\
+      \ is selected for install because:\n453s       1. satisfy:command-line:s390x=1\
+      \ is selected for install\n453s       2. satisfy:command-line:s390x Depends\
+      \ python3-dolfin-real\n453s       3. python3-dolfin-real:s390x is available\
+      \ in versions 2019.2.0~legacy20240219.1c52e83-30, 2019.2.0~legacy20240219.1c52e83-27build1\n\
+      453s          [selected python3-dolfin-real:s390x]\n453s       For context,\
+      \ additional choices that could not be installed:\n453s       * In python3-dolfin-real:s390x\
+      \ is available in versions 2019.2.0~legacy20240219.1c52e83-30, 2019.2.0~legacy20240219.1c52e83-27build1:\n\
+      453s         - python3-dolfin-real:s390x=2019.2.0~legacy20240219.1c52e83-27build1\
+      \ is not selected for install\n453s    2. python3-dolfin-real:s390x=2019.2.0~legacy20240219.1c52e83-30\
+      \ Depends libpetsc-real3.24 (>= 3.24.5+dfsg1)\n453s       but none of the choices\
+      \ are installable:\n453s       [no choices]\n453s autopkgtest: WARNING: Test\
+      \ dependencies are unsatisfiable with using apt pinning. Retrying with using\
+      \ all packages from stonking-proposed\n454s Reading package lists...\n455s Building\
+      \ dependency tree...\n455s Reading state information...\n455s Solving dependencies...\n\
+      455s Some packages could not be installed. This may mean that you have\n455s\
+      \ requested an impossible situation or if you are using the unstable\n455s distribution\
+      \ that some required packages have not yet been created\n455s or been moved\
+      \ out of Incoming.\n455s The following information may help to resolve the situation:\n\
+      455s \n455s The following packages have unmet dependencies:\n455s  satisfy:command-line\
+      \ : Depends: python3-all but it is not going to be installed\n455s         \
+      \                Depends: python3-meshio but it is not going to be installed\n\
+      455s                         Depends: meshio-tools but it is not going to be\
+      \ installed\n455s                         Depends: python3-pytest but it is\
+      \ not going to be installed\n455s                         Depends: python3-dolfin\
+      \ but it is not going to be installed\n455s                         Depends:\
+      \ python3-dolfin-real but it is not going to be installed\n455s            \
+      \             Depends: python3-h5py but it is not going to be installed\n455s\
+      \                         Depends: python3-netcdf4 but it is not going to be\
+      \ installed\n455s E: Unable to satisfy dependencies. Reached two conflicting\
+      \ assignments:\n455s    1. python3-dolfin:s390x is selected for install because:\n\
+      455s       1. satisfy:command-line:s390x=1 is selected for install\n455s   \
+      \    2. satisfy:command-line:s390x Depends python3-dolfin\n455s    2. python3-dolfin:s390x\
+      \ Depends python3-petsc4py (< 3.25)\n455s       but none of the choices are\
+      \ installable:\n455s       - python3-petsc4py:s390x=3.24.4-1ubuntu2 is not selected\
+      \ for install\n455s test-msh2xdmf        FAIL badpkg\n455s blame: python-meshio\n\
+      455s badpkg: Test dependencies are unsatisfiable. A common reason is that your\
+      \ testbed is out of date with respect to the archive, and you need to use a\
+      \ current testbed or run apt-get update or use -U.\n455s autopkgtest [16:44:29]:\
+      \ @@@@@@@@@@@@@@@@@@@@ summary\n455s test-meshio          FAIL badpkg\n455s\
+      \ blame: python-meshio\n455s badpkg: Test dependencies are unsatisfiable. A\
+      \ common reason is that your testbed is out of date with respect to the archive,\
+      \ and you need to use a current testbed or run apt-get update or use -U.\n455s\
+      \ test-msh2xdmf        FAIL badpkg\n455s blame: python-meshio\n455s badpkg:\
+      \ Test dependencies are unsatisfiable. A common reason is that your testbed\
+      \ is out of date with respect to the archive, and you need to use a current\
+      \ testbed or run apt-get update or use -U."
+age:
+  current-age: 33.575081018518524
+  age-requirement: 0
+recheck-bugs: false
+generated-at: '2026-06-26T23:13:09+00:00'

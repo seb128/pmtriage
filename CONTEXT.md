@@ -49,13 +49,49 @@ Phase 11 landed unvalidated and left the tree red. Fixed:
 - **No reducer.** The dispatcher emits N independent actions per package with nothing
   combining them, so the AGENTS.md multi-reason rule ("never skip while another blocker
   stands") is structurally unenforceable.
-- **Per-regression fan-out.** One agent call per autopkgtest regression: cracklib2 (56
-  regressions) costs 57 invocations for what is one story. ~393 invocations across the
-  47-package corpus. Needs deterministic clustering first.
-- **`latest_result` coverage.** 83% of regression entries (285/342) have no
-  `latest_result`, so the cheapest deterministic filter isn't reaching most of the corpus.
-- **Reports are not durable.** `reports/` is gitignored and `make clean` deletes it, so
-  every triage decision ever made is one command away from being lost.
+- **`latest_result` coverage.** Many regression entries have no `latest_result`, so the
+  cheapest deterministic filter isn't reaching all of the working set. Note that
+  `unknown` is deliberately **not** treated as resolved — the history fetch failed, which
+  is not the same as the test passing.
+- **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason and no
+  dispatcher branch handles it, so it is silently unaddressed. Pinned as a corpus fixture.
+
+### Resolved since
+
+- **Per-regression fan-out — fixed.** Autopkgtest regressions are now grouped into
+  findings by trigger source (`findings.py`), with architecture as payload rather than
+  identity. Non-`REGRESSION` and already-superseded entries are filtered deterministically.
+  Across the working set this went from 288 agent calls to 34. When filtering leaves
+  nothing, the dispatcher emits `op: nothing-to-do` itself rather than falling through to
+  a misleading "no recognizable issues found".
+- **Durability — addressed differently than planned.** `reports/` stays gitignored: it is
+  a live working set, regenerated in seconds, and measurably perishable (35 of 47
+  packages had migrated within three months; 6 more had moved to a new candidate version).
+  What is durable instead is `corpus/` — see below.
+
+## Fixture corpus (`corpus/`)
+
+Committed, curated, and replayed by the tests. Each fixture is one real package at one
+candidate version: frozen `facts.yaml` (+ `builds.yaml`), plus `expected.yaml` recording
+the deterministic dispatch result, plus `NOTES.md` saying why it is kept.
+
+```
+./pmtriage corpus                      # list fixtures
+./pmtriage corpus --promote <pkg>      # freeze the current report as a fixture
+./pmtriage corpus --bless              # re-record golden files after an intended change
+make bless                             # same
+```
+
+21 fixtures cover all 18 distinct dispatch shapes (reasons × sub-verdict × routed skills),
+plus three kept deliberately for their diagnostic value (`rich` grouping, `glib2.0`
+fan-out, `acl` mixed verdict). Several are adversarial on purpose: `cracklib2` (56
+entries, every one still RUNNING), `adwaita-icon-theme` (facts at 51.0-1 beside a
+`builds.yaml` still describing 50.0-2), `bubblewrap` (37 entries, none a genuine
+regression).
+
+The value is reviewability: a dispatcher change shows up as a diff in `expected.yaml`
+across every shape at once, before it is committed. Verified by injecting a regression
+(treating `latest_result: unknown` as resolved) — three fixtures failed immediately.
 
 ## Earlier status: Phase 9 + optimisations — COMPLETE ✅
 
@@ -157,6 +193,9 @@ export PATH="$HOME/.cargo/bin:$PATH"   # only needed so the agent can reach lpcl
 ./pmtriage <name> -v         # -v/--verbose: progress to stderr
 ./pmtriage <name> -f         # -f/--force: re-run even if up to date
 ./pmtriage <name> --refresh  # force re-download of excuses cache
+./pmtriage corpus            # list the committed fixture corpus
+./pmtriage corpus --promote <pkg>   # freeze a report as a fixture
+./pmtriage corpus --bless    # re-record golden files (review the diff!)
 make all                     # ruff + pytest
 ```
 
@@ -190,7 +229,11 @@ constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
   `facts`, `builds`, `buildlog`, `fetch`, `prep`, `atp_fetch`, `actions`, `orchestrator`, `status`.
 - `skills/` — Extensible Agent Skills containing `SKILL.md` for specific tasks (`investigate-autopkgtest`, `investigate-ftbfs`, `report-mir`, etc.).
 - `AGENTS.md` — Agent's global rules and standing instructions.
-- `reports/<pkg>/` — `facts.yaml`, `builds.yaml`, `report.md`, `action.yaml` (gitignored).
+- `reports/<pkg>/` — `facts.yaml`, `builds.yaml`, `report.md`, `action.yaml`. Gitignored:
+  this is the live working set, cheap to regenerate and perishable.
+- `corpus/<pkg>_<version>/` — committed fixtures: frozen `facts.yaml`/`builds.yaml`,
+  golden `expected.yaml`, and `NOTES.md`. Promoted deliberately, never as a side effect
+  of a run. `make clean` does not touch it.
 - `data/` — `update_excuses_full.yaml`, `package-team-mapping.json` (gitignored).
 - `tests/` — fixture-driven; launchpadlib + executor stubbed (no real LP calls).
 

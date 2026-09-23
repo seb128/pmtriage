@@ -1,0 +1,223 @@
+package: pillow
+devel-series: stonking
+current-version: 12.1.1-2ubuntu1
+candidate-version: 12.2.0-1
+is-candidate: false
+reasons:
+- autopkgtest
+- depends
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for pillow (12.1.1-2ubuntu1 to 12.2.0-1): BLOCKED: Rejected/violates
+  migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- python3-pil/amd64 in main cannot depend on libavif16 in universe
+- python3-pil/amd64v3 in main cannot depend on libavif16 in universe
+- python3-pil/arm64 in main cannot depend on libavif16 in universe
+- python3-pil/armhf in main cannot depend on libavif16 in universe
+- python3-pil/ppc64el in main cannot depend on libavif16 in universe
+- python3-pil/riscv64 in main cannot depend on libavif16 in universe
+- python3-pil/s390x in main cannot depend on libavif16 in universe
+- 'autopkgtest for aplpy/2.2.0-2: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:
+  Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for bioxtasraw/2.3.1-1build1: arm64: Pass, armhf: No test results,
+  ppc64el: Pass, s390x: No test results'
+- 'autopkgtest for blockdiag/3.0.0+dfsg-5: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for cairosvg/2.8.2-1: arm64: Pass, armhf: Pass, i386: Pass, ppc64el:
+  Pass, s390x: Pass'
+- 'autopkgtest for cairosvg/2.9.0-1: amd64: Pass, amd64v3: Pass'
+- 'autopkgtest for calibre/9.2.1+ds+~0.10.5-2build1: amd64: Pass, amd64v3: Pass, arm64:
+  Pass, armhf: Pass, s390x: No test results'
+- 'autopkgtest for cctbx/2026.2+ds2+~3.27.0+ds1-1: arm64: Pass, s390x: Pass'
+- 'autopkgtest for endesive/2.19.2+dfsg-1: amd64v3: Pass, arm64: Pass, armhf: Pass,
+  i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for fdroidserver/2.4.3-1: s390x: Pass'
+- 'autopkgtest for fdroidserver/2.4.4-1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass'
+- 'autopkgtest for flowblade/2.24.1-2: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:
+  Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for fpdf2/2.8.4-2: amd64: Pass, armhf: Pass, i386: Pass, ppc64el: Pass,
+  s390x: Pass'
+- 'autopkgtest for gajim/2.4.3-1: amd64v3: Pass, arm64: Pass, armhf: Pass, ppc64el:
+  Pass, s390x: Pass'
+- 'autopkgtest for gavodachs/2.11+dfsg-2: arm64: Pass, armhf: Not a regression, i386:
+  Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for ginga/5.5.1-1: arm64: Pass, armhf: Pass, i386: Pass, ppc64el: Pass,
+  s390x: Pass'
+- 'autopkgtest for ginga/6.0.0-1: amd64: Pass, amd64v3: Pass'
+- 'autopkgtest for glymur/0.14.7-1: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:
+  Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for hplip/3.24.4+dfsg0-0ubuntu8: amd64: Pass, amd64v3: Pass, arm64:
+  Pass, armhf: Pass, ppc64el: Pass, riscv64: Pass, s390x: Pass'
+- 'autopkgtest for hydrapaper/3.3.1-2build1: arm64: Not a regression, i386: Not a
+  regression, s390x: No test results'
+- 'autopkgtest for invesalius/3.1.99998-7build1: arm64: Not a regression, armhf: No
+  test results, ppc64el: Not a regression, s390x: Not a regression'
+- 'autopkgtest for last-align/1651-1: arm64: Pass, s390x: Pass'
+- 'autopkgtest for last-align/1651-2: amd64: Pass, amd64v3: Pass, ppc64el: Pass'
+- 'autopkgtest for lazygal/0.11-2: amd64v3: Pass, armhf: Pass, i386: Pass, s390x:
+  Pass'
+- 'autopkgtest for lazygal/0.12-1: amd64: Pass, arm64: Pass, ppc64el: Pass'
+- 'autopkgtest for libpillowfight/0.3.1-2.1build1: amd64v3: Pass, arm64: Pass, s390x:
+  Pass'
+- 'autopkgtest for luma.core/2.5.1-1: amd64v3: Pass, arm64: Pass, armhf: Pass, ppc64el:
+  Pass, s390x: Pass'
+- 'autopkgtest for luma.core/2.5.3-1: amd64: Pass'
+- 'autopkgtest for mantis-xray/3.2.2-1build1: amd64v3: Pass, arm64: Pass, armhf: Pass,
+  i386: Pass, s390x: Pass'
+- 'autopkgtest for mantis-xray/3.2.9-1: amd64: Pass, ppc64el: Pass'
+- 'autopkgtest for mapproxy/6.0.1+dfsg-2: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for multiqc/1.21+dfsg-3: amd64v3: Pass, arm64: Pass, armhf: Pass, i386:
+  Pass, s390x: Pass'
+- 'autopkgtest for napari/0.7.0~a3-1: amd64: Pass, amd64v3: Pass, armhf: No test results,
+  i386: Pass, s390x: No test results'
+- 'autopkgtest for neo/0.14.3-1: amd64v3: Pass, arm64: Pass, armhf: Pass, i386: Pass,
+  s390x: Pass'
+- 'autopkgtest for ocrmypdf/16.13.0+dfsg1-1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for onnx/1.20.0-4: amd64: Pass'
+- 'autopkgtest for openpyxl/3.1.5+dfsg-3: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for orange-spectroscopy/0.9.1-1: amd64v3: Pass, arm64: Pass, ppc64el:
+  Pass, s390x: No test results'
+- 'autopkgtest for psd-tools/1.12.1+dfsg.1-1: amd64v3: Pass, arm64: Pass, s390x: Pass'
+- 'autopkgtest for pyacidobasic/3.3-2: amd64v3: Pass, arm64: Pass, armhf: Pass, i386:
+  Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for pydecorate/0.5.0-1: amd64v3: Pass, arm64: Pass, armhf: Pass, ppc64el:
+  Pass, s390x: Pass'
+- 'autopkgtest for pyglet/2.0.17+ds-3: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:
+  Pass, i386: Pass, s390x: Pass'
+- 'autopkgtest for python-dicompylercore/0.5.6-3: amd64v3: No test results, armhf:
+  No test results'
+- 'autopkgtest for python-fabio/2025.10.0-3: amd64: Pass, armhf: Pass'
+- 'autopkgtest for python-imageio/2.37.2-1: amd64v3: Pass, arm64: Pass, armhf: Pass,
+  i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for python-imageio/2.37.3-1: amd64: Pass'
+- 'autopkgtest for python-nexpy/2.0.0-2: amd64v3: Pass, arm64: Pass, armhf: Pass,
+  i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for python-reportlab/4.4.10-1: amd64v3: Not a regression, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for python-term-image/0.7.2-1: amd64v3: Pass, arm64: Pass, armhf: Pass,
+  i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for python-term-image/0.7.2-2: amd64: Pass'
+- 'autopkgtest for sasview/6.1.2-2: amd64: Pass, amd64v3: Pass, arm64: Pass, armhf:
+  Pass, i386: Pass, s390x: Not a regression'
+- 'autopkgtest for silx/2.2.1+dfsg-5build1: amd64v3: Pass, arm64: Pass'
+- 'autopkgtest for sphinx-astropy/1.10-1: amd64v3: Pass'
+- 'autopkgtest for sphinx-gallery/0.19.0-2: amd64v3: Pass, arm64: Pass, armhf: Pass,
+  i386: Pass, s390x: Pass'
+- "autopkgtest for spyder/6.1.3+ds-5: amd64v3: Pass, armhf: Regression \u267B  , i386:\
+  \ Regression \u267B  , s390x: Not a regression"
+- "autopkgtest for spyder/6.1.3+ds-6: amd64: Regression \u267B"
+- "autopkgtest for spyder/unknown: arm64: Regression \u267B  , ppc64el: Not a regression"
+- 'autopkgtest for streamrip/2.1.0-1: amd64v3: No test results, arm64: No test results,
+  armhf: No test results, i386: No test results, s390x: No test results'
+- 'autopkgtest for textual-image/0.12.0-1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- "autopkgtest for trollimage/1.28.0-1build1: amd64: Regression \u267B  , amd64v3:\
+  \ Pass, arm64: Pass, armhf: Pass, ppc64el: Regression \u267B  , s390x: Pass"
+- 'autopkgtest for vinetto/1:0.9.14+dfsg-1: amd64: Not a regression, amd64v3: No test
+  results, arm64: No test results, armhf: No test results, s390x: No test results'
+- "autopkgtest for willow/1.11.0-0.1ubuntu1: amd64: Regression \u267B  , amd64v3:\
+  \ Regression \u267B  , arm64: Regression \u267B  , armhf: Regression \u267B  , i386:\
+  \ Regression \u267B  , ppc64el: Regression \u267B  , s390x: Regression \u267B"
+- 'autopkgtest for wxmplot/0.9.58-1build1: amd64: Pass, amd64v3: Pass, arm64: Pass,
+  armhf: Pass, i386: Pass, ppc64el: Pass, s390x: Pass'
+- 'autopkgtest for xraylarch/0.9.81+ds1-3: amd64: Pass, amd64v3: Pass'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/amd64'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/amd64v3'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/arm64'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/armhf'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/ppc64el'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/riscv64'
+- 'Impossible Depends: pillow -> libavif16/1.3.0-1ubuntu4/s390x'
+- 'Additional info:'
+- 46 days old
+autopkgtest:
+  counts:
+    OLD_PASS: 223
+    PASS: 447
+    ALWAYSFAIL: 155
+    NEUTRAL: 51
+    OLD_NEUTRAL: 19
+    REGRESSION: 13
+  regressions:
+  - trigger: spyder/6.1.3+ds-5
+    arch: armhf
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/s/spyder/20260513_064758_c4570@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/spyder/stonking/armhf
+  - trigger: spyder/6.1.3+ds-5
+    arch: i386
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/i386/s/spyder/20260622_114101_9b2be@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/spyder/stonking/i386
+  - trigger: spyder/6.1.3+ds-6
+    arch: amd64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/s/spyder/20260622_122030_484f4@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/spyder/stonking/amd64
+  - trigger: spyder/unknown
+    arch: arm64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/s/spyder/20260620_094223_7087d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/s/spyder/stonking/arm64
+  - trigger: trollimage/1.28.0-1build1
+    arch: amd64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/t/trollimage/20260622_141309_e3402@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/t/trollimage/stonking/amd64
+  - trigger: trollimage/1.28.0-1build1
+    arch: ppc64el
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/t/trollimage/20260622_132944_0fadf@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/t/trollimage/stonking/ppc64el
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: amd64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64/w/willow/20260622_141333_c6628@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/amd64
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: amd64v3
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/amd64v3/w/willow/20260622_123632_8bb7d@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/amd64v3
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: arm64
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/arm64/w/willow/20260622_132435_b1403@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/arm64
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: armhf
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/armhf/w/willow/20260622_123307_04076@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/armhf
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: i386
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/i386/w/willow/20260622_121736_c5f10@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/i386
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: ppc64el
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/ppc64el/w/willow/20260622_133222_b981f@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/ppc64el
+  - trigger: willow/1.11.0-0.1ubuntu1
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/w/willow/20260622_141533_e77d6@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/w/willow/stonking/s390x
+component-mismatches:
+- binary: python3-pil
+  dep: libavif16
+  dep-component: universe
+age:
+  current-age: 46.82958333333334
+  age-requirement: 0
+linked-bugs:
+- id: verdict
+  source: update-excuse
+recheck-bugs: false
+generated-at: '2026-06-24T12:37:50+00:00'

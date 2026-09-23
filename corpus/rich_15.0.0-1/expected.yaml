@@ -1,0 +1,21 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: rich
+candidate-version: 15.0.0-1
+reasons:
+- autopkgtest
+sub-verdict: null
+agent-calls: 2
+tasks:
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''cmd2'' (failing
+    on: amd64, amd64v3, arm64, armhf, ppc64el, s390x). Treat them as ONE finding with
+    one root cause unless the logs prove otherwise, and propose a single action covering
+    all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''python-meshio''
+    (failing on: s390x). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'

@@ -1,0 +1,280 @@
+package: cracklib2
+devel-series: stonking
+current-version: 2.9.6-5.2build3
+candidate-version: 2.9.6-5.3
+is-candidate: false
+reasons:
+- autopkgtest
+- missingbuild
+verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+excuses:
+- 'Migration status for cracklib2 (2.9.6-5.2build3 to 2.9.6-5.3): BLOCKED: Maybe temporary,
+  maybe blocked but Britney is missing information (check below)'
+- 'Issues preventing migration:'
+- 'missing build on riscv64: cracklib-runtime, libcrack2, libcrack2-dev, python3-cracklib
+  (from 2.9.6-5.2build3)'
+- arch:riscv64 not built yet, autopkgtest delayed there
+- 'autopkgtest for 389-ds-base: amd64: Test in progress, amd64v3: Test in progress,
+  arm64: Test in progress, armhf: Test in progress, ppc64el: Test in progress, s390x:
+  Test in progress'
+- 'autopkgtest for clevis: amd64: Test in progress, amd64v3: Test in progress, arm64:
+  Test in progress, armhf: Test in progress, ppc64el: Test in progress, s390x: Test
+  in progress'
+- 'autopkgtest for cpu: amd64: Test in progress, amd64v3: Test in progress, arm64:
+  Test in progress, armhf: Test in progress, ppc64el: Test in progress, s390x: Test
+  in progress'
+- 'autopkgtest for libcrypt-cracklib-perl: amd64: Test in progress, amd64v3: Test
+  in progress, arm64: Test in progress, armhf: Test in progress, ppc64el: Test in
+  progress, s390x: Test in progress'
+- 'autopkgtest for mariadb: amd64: Test in progress, amd64v3: Test in progress, arm64:
+  Test in progress, armhf: Test in progress, ppc64el: Test in progress, s390x: Test
+  in progress'
+- 'autopkgtest for netatalk: amd64: Test in progress, amd64v3: Test in progress, arm64:
+  Test in progress, armhf: Test in progress, ppc64el: Test in progress, s390x: Test
+  in progress (will not be considered a regression)'
+- 'autopkgtest for openldap: amd64: Test in progress, amd64v3: Test in progress, arm64:
+  Test in progress, armhf: Test in progress, i386: Test in progress, ppc64el: Test
+  in progress, s390x: Test in progress'
+- 'autopkgtest for ruby-password: amd64: Test in progress, amd64v3: Test in progress,
+  arm64: Test in progress, armhf: Test in progress, ppc64el: Test in progress, s390x:
+  Test in progress'
+- 'Additional info:'
+- 0 days old
+missing-builds:
+  on-architectures:
+  - riscv64
+  on-unimportant-architectures: []
+autopkgtest:
+  counts:
+    RUNNING: 48
+    RUNNING-ALWAYSFAIL: 8
+  regressions:
+  - trigger: 389-ds-base
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: 389-ds-base
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: 389-ds-base
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: 389-ds-base
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: 389-ds-base
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: 389-ds-base
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: clevis
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: clevis
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: clevis
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: clevis
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: clevis
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: clevis
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: cpu
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: cpu
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: cpu
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: cpu
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: cpu
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: cpu
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: libcrypt-cracklib-perl
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: libcrypt-cracklib-perl
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: libcrypt-cracklib-perl
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: libcrypt-cracklib-perl
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: libcrypt-cracklib-perl
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: libcrypt-cracklib-perl
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: mariadb
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: mariadb
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: mariadb
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: mariadb
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: mariadb
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: mariadb
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: netatalk
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: netatalk
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: netatalk
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: netatalk
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: netatalk
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: netatalk
+    arch: s390x
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: i386
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: openldap
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: ruby-password
+    arch: amd64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: ruby-password
+    arch: amd64v3
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: ruby-password
+    arch: arm64
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: ruby-password
+    arch: armhf
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: ruby-password
+    arch: ppc64el
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: ruby-password
+    arch: s390x
+    result: RUNNING
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: amd64
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: amd64v3
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: arm64
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: armhf
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: i386
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: ppc64el
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+  - trigger: sudo
+    arch: s390x
+    result: RUNNING-ALWAYSFAIL
+    log: https://autopkgtest.ubuntu.com/running
+age:
+  current-age: 0.0
+  age-requirement: 0
+recheck-bugs: false
+generated-at: '2026-06-22T18:58:38+00:00'

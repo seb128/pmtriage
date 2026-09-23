@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scr
 from pmtriage_lib import (  # noqa: E402
     actions,
     config,
+    corpus,
     excuses,
     fetch,
     orchestrator,
@@ -377,6 +378,56 @@ def _build_execute_parser() -> argparse.ArgumentParser:
     return p
 
 
+def cmd_corpus(args: argparse.Namespace) -> int:
+    """Promote a report into the fixture corpus, or re-bless the golden files."""
+    if args.promote:
+        try:
+            dest = corpus.promote(args.promote, note=args.note or "")
+        except FileNotFoundError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(f"promoted -> {dest}", file=sys.stderr)
+        return 0
+
+    if args.bless:
+        results = corpus.bless()
+        changed = [name for name, did in results if did]
+        for name in changed:
+            print(f"  changed: {name}", file=sys.stderr)
+        print(
+            f"blessed {len(results)} fixture(s), {len(changed)} changed."
+            + (" Review the diff before committing." if changed else ""),
+            file=sys.stderr,
+        )
+        return 0
+
+    fixtures = corpus.iter_fixtures()
+    print(f"{len(fixtures)} fixture(s):", file=sys.stderr)
+    for path in fixtures:
+        _, _, expected = corpus.load_fixture(path)
+        calls = expected.get("agent-calls", "?") if expected else "?"
+        print(f"  {os.path.basename(path):<34} {calls} agent call(s)", file=sys.stderr)
+    return 0
+
+
+def _build_corpus_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="pmtriage corpus",
+        description=(
+            "Manage the curated fixture corpus: frozen real package snapshots "
+            "replayed by the tests to keep dispatcher changes reviewable."
+        ),
+    )
+    p.add_argument("--promote", metavar="PKG", help="freeze this package's current report")
+    p.add_argument("--note", help="why this fixture is worth keeping (stored as NOTES.md)")
+    p.add_argument(
+        "--bless",
+        action="store_true",
+        help="regenerate every expected.yaml after an intended behaviour change",
+    )
+    return p
+
+
 def main(argv: list[str] | None = None) -> int:
     if argv is None:
         argv = sys.argv[1:]
@@ -390,6 +441,9 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv[1:])
         args.verbose = getattr(args, "verbose", False)
         return cmd_execute(args)
+
+    if argv[0] == "corpus":
+        return cmd_corpus(_build_corpus_parser().parse_args(argv[1:]))
 
     parser = _build_triage_parser()
     args = parser.parse_args(argv)

@@ -1,0 +1,31 @@
+package: adwaita-icon-theme
+candidate-version: 50.0-2
+current-version: 50.0-1
+candidate-builds:
+- arch: amd64
+  state: Dependency wait
+  buildlog_url: https://launchpad.net/ubuntu/+source/adwaita-icon-theme/50.0-2/+build/32978410/+files/buildlog_ubuntu-stonking-amd64.adwaita-icon-theme_50.0-2_BUILDING.txt.gz
+  datebuilt: '2026-06-16 23:16:01.409092+00:00'
+  title: amd64 build of adwaita-icon-theme 50.0-2 in ubuntu stonking PROPOSED
+release-builds:
+- arch: amd64
+  state: Successfully built
+  buildlog_url: https://launchpad.net/ubuntu/+source/adwaita-icon-theme/50.0-1/+build/32399150/+files/buildlog_ubuntu-resolute-amd64.adwaita-icon-theme_50.0-1_BUILDING.txt.gz
+  datebuilt: '2026-03-20 08:49:55.298314+00:00'
+  title: amd64 build of adwaita-icon-theme 50.0-1 in ubuntu resolute PROPOSED
+classification:
+  sub-verdict: dependency-wait
+  failed: []
+  regressions: []
+  pre-existing-failures: []
+  failed-to-upload: []
+  chroot-problem: []
+  building: []
+  built: []
+  dependency-wait:
+  - amd64
+  superseded: []
+  missing-arches:
+  - amd64
+  buildlog-urls: {}
+generated-at: '2026-06-22T18:55:25+00:00'

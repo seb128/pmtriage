@@ -1,0 +1,69 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: glib2.0
+candidate-version: 2.89.4-2
+reasons:
+- autopkgtest
+sub-verdict: null
+agent-calls: 14
+tasks:
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''auto-multiple-choice''
+    (failing on: arm64). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''dbusada''
+    (failing on: arm64). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''firewalld''
+    (failing on: arm64, s390x). Treat them as ONE finding with one root cause unless
+    the logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''flatpak''
+    (failing on: arm64). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''gtk+2.0''
+    (failing on: i386). Treat them as ONE finding with one root cause unless the logs
+    prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''librsvg''
+    (failing on: i386). Treat them as ONE finding with one root cause unless the logs
+    prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''libvirt''
+    (failing on: arm64). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''libvirt-hwe''
+    (failing on: armhf). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''mir'' (failing
+    on: ppc64el). Treat them as ONE finding with one root cause unless the logs prove
+    otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''onioncircuits''
+    (failing on: arm64). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''openssh''
+    (failing on: armhf). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''qemu-hwe''
+    (failing on: armhf). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''surf'' (failing
+    on: s390x). Treat them as ONE finding with one root cause unless the logs prove
+    otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''tinysparql''
+    (failing on: amd64, amd64v3, arm64, ppc64el, s390x). Treat them as ONE finding
+    with one root cause unless the logs prove otherwise, and propose a single action
+    covering all of those architectures.'
