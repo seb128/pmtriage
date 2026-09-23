@@ -345,3 +345,98 @@ treating the fail-open parser as the cause.
 The general lesson is smaller than the bug but more annoying: an unpinned
 model default is an untracked variable sitting underneath every comparison,
 and it stayed invisible precisely because it was never printed.
+
+---
+
+## #4 — Surviving model churn: shrink the judgement surface
+
+**Date:** 2026-09-23
+**Status:** direction agreed; verdict-eval harness and provenance not yet built
+
+### Context
+
+Discovering that both `adwaita-icon-theme` runs had been judged by Gemini 2.5
+(#3 postscript) prompted the broader question: if the system's behaviour
+depends on a model, what happens as models change — new versions, different
+vendors, eventually local open-weight models?
+
+This matters more for pmtriage than for a one-off tool, because the goal is a
+service that files Launchpad bugs. A service whose verdicts drift when a model
+is swapped is not one a team can rely on, and "the model said so" is not an
+answer to "why did you file this?".
+
+### The question is two questions
+
+**Format consistency** — does the agent emit parseable output? — should never
+have been model-dependent. The `op: unknown` run looks like a model problem
+but is a missing contract: fail-closed parsing, a retry on malformed output,
+or constrained decoding. Left unfixed it will recur on every future model, so
+it is not really about models at all.
+
+**Judgement consistency** — does the agent reach the same verdict? — is
+irreducibly model-dependent. It cannot be engineered away. The only available
+move is to shrink the surface it applies to.
+
+### The strategy is already in motion
+
+The findings work (#1) cut autopkgtest agent calls from 288 to 34. That was
+framed as a cost reduction, but it is equally a *model-dependence* reduction:
+every regression now filtered deterministically is a decision no model makes,
+and therefore a decision that cannot change when the model does. `cracklib2`
+went from 56 agent calls to a Python verdict — its triage is now permanently
+model-independent.
+
+This suggests the metric actually worth tracking: **the fraction of verdicts
+decided by Python rather than by a model.** Drive that up and model churn
+stops being existential and becomes a quality question about a shrinking
+remainder.
+
+### `action.yaml` is the portability interface
+
+`corpus/` already freezes deterministic dispatch in `expected.yaml`. It does
+not freeze verdicts. Adding that turns "can we switch models?" from a leap of
+faith into a measurement: run the fixtures through model X, compare `op` /
+`target` / `tags` against a human-blessed reference, report the diff.
+
+That is only possible because actions are op-based. `op: file-bug, target:
+ubuntu/+source/foo` is mechanically comparable; a paragraph of reasoning is
+not. The structured-action decision, made early for replayability, turns out
+to double as the model-portability interface.
+
+Hence a rule worth holding explicitly: **never let prose carry a decision.**
+The moment a verdict depends on wording, model migration becomes unmeasurable.
+Bodies and reports are for humans; `op` and its fields are the contract.
+
+### Consequences
+
+- **Provenance on every action**, not just patches. Today only `patch-model`
+  is recorded, and only for `patch-proposed`. Without model, timestamp and
+  pipeline version on every action, a behaviour change cannot be attributed to
+  a model swap. This is also what makes a filed bug accountable.
+- **Tiered models.** Classifying well-extracted facts is a far easier task
+  than reading a build failure and producing a working patch. Those two will
+  reach open-weight viability on very different timelines, so `PMTRIAGE_MODEL`
+  and `PMTRIAGE_PATCH_MODEL` being separately configurable is already correct,
+  and they should be separately *evaluated* too.
+- **Extraction quality is what makes weak models viable.** The #3 excerpt work
+  cut 6107 chars to 2482 while adding the missing failure. That is not only
+  cheaper — it is the difference between fitting a small-context local model
+  and not. Every improvement to the deterministic layer widens the set of
+  models capable of the job, so #3's lesson and the open-weight ambition point
+  the same way.
+
+### The honest limit
+
+Not all of this goes local. `debug-build` — diagnose a build failure, locate
+the upstream fix, produce a working patch — sits near the frontier. The
+realistic end state is hybrid: cheap or local models for the high-volume
+classification being steadily shrunk, frontier models for the rare hard cases.
+Another argument for keeping the two paths separately configured.
+
+### Next
+
+Build the verdict-eval harness. It is cheap now that the corpus exists, and it
+is what makes every future model question answerable by measurement instead of
+argument. It needs a human-blessed reference verdict per fixture — which does
+not exist yet, and which the live queue will produce as a by-product of
+working through real packages.

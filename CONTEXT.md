@@ -39,6 +39,8 @@ direction:
 - **#3** — the first real run after the findings work produced a *confident
   and wrong* verdict, because of the evidence it was given rather than the
   model. This is the most important one.
+- **#4** — surviving model churn: shrink the judgement surface, and why
+  `action.yaml` doubles as the model-portability interface.
 
 ### Where we actually got to (2026-09-23)
 
@@ -295,6 +297,10 @@ constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
 - **debug-build triggers for ALL reportable FTBFS** — even known failures may have
   upstream/Debian fixes. Local patch generation is currently **DISABLED** pending a sandboxed build environment.
 - **Full upstream URLs in bug bodies** — never short hashes.
+- **Never let prose carry a decision.** `op` and its typed fields are the
+  contract; bodies and reports are for humans. This keeps actions mechanically
+  comparable, which is what makes a model swap measurable rather than a leap of
+  faith (journal #4).
 
 ## Layout / where things live
 
@@ -340,7 +346,15 @@ three different conclusions:
    timeout, per-package/per-run budgets, remaining untrusted-text caps,
    `--format json` accounting, `debug-build` sandbox gate. Spec in journal #2
    and `doc/SANDBOX.md`.
-4. **Work the live queue** and let real cases drive the rest. 12 packages were
+4. **Verdict-eval harness + action provenance.** `corpus/` freezes deterministic
+   dispatch but not verdicts. Add a human-blessed reference verdict per fixture
+   and a runner that replays them through a given model, diffing `op` /
+   `target` / `tags`. Record model + timestamp + pipeline version on every
+   action (today only `patch-model`, only for patches). This is what makes
+   model swaps — including eventual local open-weight models — a measurement
+   rather than a leap of faith. See journal #4. The reference verdicts are a
+   by-product of working the live queue, so this trails item 5.
+5. **Work the live queue** and let real cases drive the rest. 12 packages were
    in proposed as of 2026-09-23; `util-linux` has the widest fan-out (6 calls),
    `gettext`/`pocl` are clean FTBFS with no linked bug. All FTBFS cases trigger
    `debug-build`, which is slow, expensive, and the least sandbox-compatible
