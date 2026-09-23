@@ -237,3 +237,86 @@ be the piece that is only ever run inside the sandbox.
 The `_extract_yaml` fail-open (#1, Open) belongs to the same seam and should
 probably be fixed in the same pass: a reply that cannot be parsed, or that
 came from a misconfigured agent, must fail **closed**.
+
+---
+
+## #3 — The first real run was wrong, and the prompt was why
+
+**Date:** 2026-09-23
+**Status:** implemented (log extraction); the wider lesson is open
+
+### What happened
+
+The first package triaged after the findings work was `adwaita-icon-theme`.
+It ran cleanly: 76s, one agent call, `op: nothing-to-do`. The report was
+well-structured and cited specifics — the sole regression was
+`gtk+3.0`'s `1065494-futureproofing` test, explicitly marked `FLAKY` by the
+runner, exercising `dpkg-repack` behaviour that an icon theme cannot plausibly
+influence. Reasonable, and reviewable-looking.
+
+It was also wrong. The run had **two** failing tests:
+
+```
+installed-tests           FAIL  non-zero exit status 2
+1065494-futureproofing    FLAKY non-zero exit status 1
+```
+
+`installed-tests` failed on `gtk+/treeview.test (Child process killed by
+signal 6)` — a SIGABRT. The agent never mentioned it.
+
+### Why
+
+`_fetch_log_excerpt` returned the last 100 lines of the log. In a 4112-line
+autopkgtest log the trailing summary block *names* every test, but the detail
+for the failure sat at line 3572, roughly 540 lines outside the window. The
+agent received two test names, detail for neither, and one of them helpfully
+labelled `FLAKY`. It reasoned about the one it could reason about.
+
+This is a deterministic-layer failure, not a model failure. The evidence
+needed to reach the right answer was never put in front of the agent, and
+nothing in the pipeline noticed that a named failure had gone unexamined.
+
+### What changed
+
+`extract_log_excerpt` now parses the log structurally: the summary block
+yields every outcome, and each non-passing test contributes the region around
+the failure markers inside its own section. Runs that die before any test
+executes (testbed timeouts, unsatisfiable build-deps, `badpkg`) have no
+summary at all, and are now reported via their terminating error — anchored on
+the *last* match, since long runs log recoverable errors early.
+
+Measured across ten real logs the excerpt is both smaller and more
+informative: `pcsc-lite` 604KB → 1.2KB, `libheif` 796KB → 12KB (capped),
+`adwaita-icon-theme` 6107 → 2482 chars *while gaining* the failure it had been
+missing. Line, per-test and total character caps bound the worst case; the
+summary block is emitted first so truncation can never hide a failure's
+existence.
+
+### The lesson worth keeping
+
+Three things are worth carrying forward, none of which are about this bug.
+
+**Confident prose is the failure mode.** The wrong report did not look wrong.
+It was specific, structured and plausible, and would have passed review in a
+batch of thirty. Reviewability is not a property of the output's *style*; it
+depends on the reviewer being able to check the evidence, which in turn
+depends on the evidence being present.
+
+**Extraction quality outranks prompt quality.** No instruction to "consider all
+failures" would have helped, because the detail was absent from the input.
+Effort spent on deterministic evidence-gathering has better returns than effort
+spent on prompt wording.
+
+**Don't extend the action vocabulary from a single example.** On the flaky
+reading, `retry-autopkgtest` looked like an obviously missing op. With the real
+failure being a SIGABRT it is no longer clear a retry is right at all. The
+missing-op question stands on its own merits and should be decided from several
+real cases, not from one that had been misdiagnosed.
+
+### Open
+
+The pipeline still cannot tell when an agent has ignored part of its evidence.
+Here a named failure went unexamined and nothing flagged it. A cheap structural
+check — every non-passing test in the summary must be mentioned in the report,
+or the verdict is `inconclusive` — would have caught this, and is a better use
+of the deferred "confidence" idea from #1 than anything proposed there.

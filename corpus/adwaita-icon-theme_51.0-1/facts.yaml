@@ -26,85 +26,131 @@ autopkgtest:
     log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/g/gtk+3.0/20260919_091107_e6c62@/log.gz
     history: https://autopkgtest.ubuntu.com/packages/g/gtk+3.0/stonking/s390x
     latest_result: fail
-    failure_excerpt: "2726s Setting up libxres1:s390x (2:1.2.1-2) ...\n2726s Setting\
-      \ up libwayland-client0:s390x (1.26.0-1) ...\n2726s Setting up libatk1.0-0t64:s390x\
-      \ (2.62.0-1) ...\n2726s Setting up fontconfig-config (2.17.1-5ubuntu1) ...\n\
-      2728s Setting up libxcursor1:s390x (1:1.2.3-1build1) ...\n2728s Setting up libavahi-common3:s390x\
-      \ (0.8-18ubuntu1.1) ...\n2728s Setting up dconf-service (0.49.0-4) ...\n2728s\
-      \ Setting up libthai0:s390x (0.1.30-3) ...\n2728s Setting up libatspi2.0-0t64:s390x\
-      \ (2.62.0-1) ...\n2728s Setting up libwayland-cursor0:s390x (1.26.0-1) ...\n\
-      2728s Setting up libfontconfig1:s390x (2.17.1-5ubuntu1) ...\n2728s Setting up\
-      \ libavahi-client3:s390x (0.8-18ubuntu1.1) ...\n2728s Setting up libatk-bridge2.0-0t64:s390x\
-      \ (2.62.0-1) ...\n2728s Setting up fontconfig (2.17.1-5ubuntu1) ...\n2730s Regenerating\
-      \ fonts cache... done.\n2730s Setting up dconf-gsettings-backend:s390x (0.49.0-4)\
-      \ ...\n2730s Setting up libpango-1.0-0:s390x (1.58.0-1) ...\n2730s Setting up\
-      \ libcairo2:s390x (1.18.4-3) ...\n2730s Setting up libcairo-gobject2:s390x (1.18.4-3)\
-      \ ...\n2730s Setting up libpangoft2-1.0-0:s390x (1.58.0-1) ...\n2730s Setting\
-      \ up libcups2t64:s390x (2.4.16-1ubuntu3) ...\n2730s Setting up libgtk-3-common\
-      \ (3.24.52-0ubuntu1) ...\n2730s Setting up libpangocairo-1.0-0:s390x (1.58.0-1)\
-      \ ...\n2730s Setting up librsvg2-2:s390x (2.62.1+dfsg-1) ...\n2730s Setting\
-      \ up libheif-plugin-aomdec:s390x (1.23.3-1) ...\n2730s Setting up libheif1:s390x\
-      \ (1.23.3-1) ...\n2730s Setting up glycin-loaders (2.2.1+ds-1ubuntu1) ...\n\
-      2730s Setting up libglycin-2-0:s390x (2.2.1+ds-1ubuntu1) ...\n2730s Setting\
-      \ up glycin-thumbnailers (2.2.1+ds-1ubuntu1) ...\n2730s Setting up libgdk-pixbuf-2.0-0:s390x\
-      \ (2.44.7+dfsg-1) ...\n2730s Setting up gtk-update-icon-cache (4.24.0+ds-1)\
-      \ ...\n2730s Setting up adwaita-icon-theme (51.0-1) ...\n2730s update-alternatives:\
-      \ using /usr/share/icons/Adwaita/cursor.theme to provide /usr/share/icons/default/index.theme\
-      \ (x-cursor-theme) in auto mode\n2730s Processing triggers for libc-bin (2.44-1ubuntu1)\
-      \ ...\n2736s Processing triggers for man-db (2.13.1-1build1) ...\n2746s Processing\
-      \ triggers for libglib2.0-0t64:s390x (2.90.0-1) ...\n2747s Setting up libgtk-3-0t64:s390x\
-      \ (3.24.52-0ubuntu1) ...\n2747s Processing triggers for libc-bin (2.44-1ubuntu1)\
-      \ ...\n2774s autopkgtest [09:10:23]: test 1065494-futureproofing: [-----------------------\n\
-      2778s + exec\n2778s + export DEBIAN_FRONTEND=noninteractive\n2778s + n=0\n2778s\
-      \ + failed=0\n2778s + binary_package=libgtk-3-0t64\n2778s + future_binary_package=libgtk-3-0xyz\n\
-      2778s + pwd\n2778s + srcdir=/tmp/autopkgtest.DsdlpI/build.rUz/src\n2778s + mktemp\
-      \ -d\n2778s + tmpdir=/tmp/tmp.wvVXWyt0DU\n2778s + cd /tmp/tmp.wvVXWyt0DU\n2778s\
-      \ + [ -e /tmp/autopkgtest.DsdlpI/build.rUz/src/debian/tests/manual/local-1065494.sources\
-      \ ]\n2778s + dpkg-query -W dpkg-repack\n2778s dpkg-repack\t1.55\n2778s + dpkg-architecture\
-      \ -qDEB_HOST_MULTIARCH\n2779s dpkg-architecture: warning: cannot determine CC\
-      \ system type, falling back to default (native compilation)\n2779s + this_tuple=s390x-linux-gnu\n\
-      2779s + dpkg-query -s libgtk-3-0t64\n2779s Package: libgtk-3-0t64\n2779s Status:\
-      \ install ok installed\n2779s Priority: optional\n2779s Section: libs\n2779s\
-      \ Installed-Size: 9642\n2779s Maintainer: Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>\n\
-      2779s Architecture: s390x\n2779s Multi-Arch: same\n2779s Source: gtk+3.0\n2779s\
-      \ Version: 3.24.52-0ubuntu1\n2779s Provides: gtk3-binver-3.0.0, libgtk-3-0 (=\
-      \ 3.24.52-0ubuntu1)\n2779s Depends: adwaita-icon-theme, hicolor-icon-theme,\
-      \ shared-mime-info, libatk-bridge2.0-0t64 (>= 2.15.1), libatk1.0-0t64 (>= 2.35.1),\
-      \ libc6 (>= 2.38), libcairo-gobject2 (>= 1.14.0), libcairo2 (>= 1.14.0), libcolord2\
-      \ (>= 0.1.10), libcups2t64 (>= 2.3~b6), libepoxy0 (>= 1.4.3), libfontconfig1\
-      \ (>= 2.12.6), libfribidi0 (>= 0.19.7), libgdk-pixbuf-2.0-0 (>= 2.40.0), libglib2.0-0t64\
-      \ (>= 2.78.0), libharfbuzz0b (>= 2.2.0), libpango-1.0-0 (>= 1.45.5), libpangocairo-1.0-0\
-      \ (>= 1.44.0), libpangoft2-1.0-0 (>= 1.44.0), libwayland-client0 (>= 1.23),\
-      \ libwayland-cursor0 (>= 1.23), libwayland-egl1 (>= 1.23), libx11-6 (>= 2:1.4.99.1),\
-      \ libxcomposite1 (>= 1:0.4.6), libxcursor1 (>> 1.1.2), libxdamage1 (>= 1:1.1),\
-      \ libxext6, libxfixes3, libxi6 (>= 2:1.2.99.4), libxinerama1 (>= 2:1.1.4), libxkbcommon0\
-      \ (>= 0.5.0), libxrandr2 (>= 2:1.5.0), libgtk-3-common (>= 3.24.52-0ubuntu1)\n\
-      2779s Recommends: ibus-gtk3, libgtk-3-bin, librsvg2-common\n2779s Suggests:\
-      \ gvfs\n2779s Breaks: libgtk-layer-shell0 (<< 0.9.0)\n2779s Conffiles:\n2779s\
-      \  /etc/gtk-3.0/settings.ini 17193df36387c79f30763b729b8a49a9\n2779s Description:\
-      \ GTK graphical user interface library\n2779s  GTK is a multi-platform toolkit\
-      \ for creating graphical user\n2779s  interfaces. Offering a complete set of\
-      \ widgets, GTK is suitable\n2779s  for projects ranging from small one-off tools\
-      \ to complete application\n2779s  suites.\n2779s  .\n2779s  This package contains\
-      \ the shared libraries.\n2779s Homepage: https://www.gtk.org/\n2779s Original-Maintainer:\
-      \ Debian GNOME Maintainers <pkg-gnome-maintainers@lists.alioth.debian.org>\n\
-      2779s + dpkg-query -W -f ${Version} libgtk-3-0t64\n2779s + binary_version=3.24.52-0ubuntu1\n\
-      2779s + dpkg-repack --generate libgtk-3-0t64\n2781s dpkg-repack: warning: unknown\
-      \ information field 'Original-Maintainer' in input data in stanza in dpkg's\
-      \ status file\n2781s dpkg-repack: info: created dpkg-repack.libgtk-3-0t64.4o_vrg\
-      \ for libgtk-3-0t64\n2781s dpkg-repack: info: to build use: \"dpkg-deb --build\
-      \ dpkg-repack.libgtk-3-0t64.4o_vrg .\"\n2781s + grep -q ^Breaks: dpkg-repack.libgtk-3-0t64.4o_vrg/DEBIAN/control\n\
-      2781s + grep -q ^Provides: dpkg-repack.libgtk-3-0t64.4o_vrg/DEBIAN/control\n\
-      2781s + grep -q ^Replaces: dpkg-repack.libgtk-3-0t64.4o_vrg/DEBIAN/control\n\
-      2782s autopkgtest [09:10:31]: test 1065494-futureproofing: -----------------------]\n\
-      2792s autopkgtest [09:10:41]: test 1065494-futureproofing:  - - - - - - - -\
-      \ - - results - - - - - - - - - -\n2792s 1065494-futureproofing FLAKY non-zero\
-      \ exit status 1\n2798s autopkgtest [09:10:47]: @@@@@@@@@@@@@@@@@@@@ summary\n\
-      2798s build                PASS (superficial)\n2798s python3-gi           PASS\
-      \ (superficial)\n2798s installed-tests      FAIL non-zero exit status 2\n2798s\
-      \ 1065494-futureproofing FLAKY non-zero exit status 1"
+    failure_excerpt: '== autopkgtest summary ==
+
+      build PASS (superficial)
+
+      python3-gi PASS (superficial)
+
+      installed-tests FAIL non-zero exit status 2
+
+      1065494-futureproofing FLAKY non-zero exit status 1
+
+
+      == failure detail: installed-tests (FAIL) ==
+
+      2287s ok - gtk+/gestures.test
+
+      2287s # Running test: gtk+/a11ytree.test
+
+      2289s ok - gtk+/a11ytree.test
+
+      2289s # Running test: gtk+/css/nodes/test-css-nodes.test
+
+      2290s ok - gtk+/css/nodes/test-css-nodes.test
+
+      2290s # Running test: gtk+/listbox.test
+
+      2291s ok - gtk+/listbox.test
+
+      2291s # Running test: gtk+/a11ymisc.test
+
+      2291s ok - gtk+/a11ymisc.test
+
+      2291s # Running test: gtk+/builderparser.test
+
+      2291s ok - gtk+/builderparser.test
+
+      2291s # Running test: gtk+/entry.test
+
+      2292s ok - gtk+/entry.test
+
+      2292s # Running test: gtk+/treemodel.test
+
+      2293s ok - gtk+/treemodel.test
+
+      2294s # Running test: gtk+/treeview.test
+
+      2307s # FAIL: gtk+/treeview.test (Child process killed by signal 6)
+
+      2307s not ok - gtk+/treeview.test
+
+      2307s # Running test: gtk+/notify.test
+
+      2308s dbus-daemon[2652]: [session uid=1000 pid=2652 pidfd=5] Activating service
+      name=''ca.desrt.dconf'' requested by '':1.43'' (uid=1000 pid=4785 comm="/usr/libexec/installed-tests/gtk+/notify
+      --tap" label="unconfined")
+
+      2308s dbus-daemon[2652]: [session uid=1000 pid=2652 pidfd=5] Successfully activated
+      service ''ca.desrt.dconf''
+
+      2310s ok - gtk+/notify.test
+
+      ...
+
+      2318s # Running test: gtk+/typename.test
+
+      2318s ok - gtk+/typename.test
+
+      2318s # Running test: gtk+/a11yvalue.test
+
+      2318s ok - gtk+/a11yvalue.test
+
+      2318s # Running test: gtk+/no-gtk-init.test
+
+      2318s ok - gtk+/no-gtk-init.test
+
+      2318s # Running test: gtk+/a11ychildren.test
+
+      2319s ok - gtk+/a11ychildren.test
+
+      2319s # Running test: gtk+/spinbutton.test
+
+      2319s ok - gtk+/spinbutton.test
+
+      2319s # Running test: gtk+/recentmanager.test
+
+      2321s ok - gtk+/recentmanager.test
+
+      2321s # Running test: gtk+/textbuffer.test
+
+      2323s ok - gtk+/textbuffer.test
+
+      2323s # Running test: gtk+/builder.test
+
+      2324s ok - gtk+/builder.test
+
+      2324s # Running test: gtk+/regression-tests.test
+
+      2324s ok - gtk+/regression-tests.test
+
+      2324s # SUMMARY: total=58; passed=57; skipped=0; failed=1; user=10.8s; system=8.3s;
+      maxrss=88064
+
+      2324s # FAIL: gtk+/treeview.test (Child process killed by signal 6)
+
+
+      == failure detail: 1065494-futureproofing (FLAKY) ==
+
+      2778s + exec
+
+      2778s + export DEBIAN_FRONTEND=noninteractive
+
+      2778s + n=0
+
+      2778s + failed=0
+
+      2778s + binary_package=libgtk-3-0t64
+
+      2778s + future_binary_package=libgtk-3-0xyz
+
+      2778s + pwd
+
+      2778s + srcdir=/tmp/autopkgtest.DsdlpI/build.rUz/src
+
+      2778s + mktemp -d'
 age:
-  current-age: 4.45236111111111
+  current-age: 4.827106481481482
   age-requirement: 0
 recheck-bugs: false
-generated-at: '2026-09-22T22:01:22+00:00'
+generated-at: '2026-09-23T08:26:41+00:00'
