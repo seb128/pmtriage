@@ -61,11 +61,13 @@ the fixture corpus; entry #2 records the agent-safeguard gap against frontdesk.
   is not the same as the test passing.
 - **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason and no
   dispatcher branch handles it, so it is silently unaddressed. Pinned as a corpus fixture.
-- **No agent safeguards.** The agent runs under `opencode run --auto`, which auto-approves
-  every tool, with no timeout, no call budget, no restricted agent definition and no cap on
-  the untrusted log text placed in prompts — while being pointed at build/autopkgtest logs
-  and Launchpad bug text that anyone can influence. frontdesk hardened this seam
-  deliberately; pmtriage has none of it. See `doc/design_journal.md` #2.
+- **No agent safeguards, and no sandbox.** The agent runs under `opencode run --auto`,
+  which auto-approves every tool, with no timeout, no call budget, no restricted agent
+  definition and no cap on the untrusted log text placed in prompts — while being pointed
+  at build/autopkgtest logs and Launchpad bug text that anyone can influence. It also runs
+  directly on the workstation, whereas the sponsoring bot runs inside a multipass VM.
+  Since pmtriage's skills genuinely need tools (read, `lpcli`, `curl`), containment matters
+  more here than there, not less. See `doc/design_journal.md` #2.
 
 ### Resolved since
 

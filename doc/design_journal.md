@@ -178,6 +178,7 @@ has none of it, and a comparison was overdue before starting real runs.
 
 | Safeguard | frontdesk | pmtriage |
 |---|---|---|
+| **Runs inside a sandbox** | **multipass VM** | **no — directly on the host** |
 | Dedicated restricted agent | `sponsoring-reviewer`, all tools disabled | none — default agent |
 | Permission gate | deny-all as second layer | **`--auto` auto-approves everything** |
 | Tool-use tripwire | any `tool_use` event → discard reply | none |
@@ -187,6 +188,11 @@ has none of it, and a comparison was overdue before starting real runs.
 | Per-run call budget | 100 | none |
 | Untrusted text caps | 20k bug text / 30k MP diff | none on the agent path |
 | Token/cost accounting | durable, per call | none (lost when `--format json` was dropped) |
+
+frontdesk's hardening is **layered**, and the outermost layer is the one that
+matters most: the bot runs in a multipass VM, so even a total failure of the
+agent config is contained. The tool-less agent, the permission deny-list and
+the `tool_use` tripwire are successively tighter rings inside that.
 
 ### Why pmtriage is not simply "frontdesk minus hardening"
 
@@ -205,14 +211,28 @@ So the exposure is strictly larger:
   invoked automatically as a pre-step for any reportable FTBFS.
 
 A prompt-injection payload in a build log is therefore reaching an agent that
-can execute shell commands, with no timeout and no budget.
+can execute shell commands, with no timeout and no budget — **and, unlike
+frontdesk, directly on the developer's workstation rather than inside a
+disposable VM.**
 
 ### Direction (not yet agreed)
 
-The tool-less pattern does not port, but the rest does: a dedicated
-`pmtriage-triage` agent restricted to the tools the skills actually use, a
-run timeout, per-package and per-run call budgets, caps on log excerpts placed
-in prompts, and restoration of `--format json` for durable cost accounting.
+The tool-less pattern does not port, which makes the **sandbox** the load-bearing
+safeguard here rather than a backstop. frontdesk can treat the VM as defence in
+depth because the agent inside it can do nothing anyway; pmtriage's agent is
+*meant* to fetch, read and build, so containment is the only layer that holds
+when a log turns hostile.
+
+Beyond that the rest of frontdesk's rings port more or less directly: a
+dedicated `pmtriage-triage` agent restricted to the tools the skills actually
+use (read, plus bash narrowed to `curl`/`zcat`/`lpcli`), a run timeout,
+per-package and per-run call budgets, caps on log excerpts placed in prompts,
+and restoration of `--format json` for durable cost accounting.
+
+Note that `debug-build` is the hardest case: it fetches sources and runs a
+package build, which is both the most dangerous operation and the one least
+compatible with a narrow tool allow-list. It may deserve its own agent, or to
+be the piece that is only ever run inside the sandbox.
 
 The `_extract_yaml` fail-open (#1, Open) belongs to the same seam and should
 probably be fixed in the same pass: a reply that cannot be parsed, or that
