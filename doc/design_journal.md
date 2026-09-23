@@ -320,3 +320,28 @@ Here a named failure went unexamined and nothing flagged it. A cheap structural
 check — every non-passing test in the summary must be mentioned in the report,
 or the verdict is `inconclusive` — would have caught this, and is a better use
 of the deferred "confidence" idea from #1 than anything proposed there.
+
+### Postscript: which model was judging
+
+Both runs were produced by **Gemini 2.5**, not by the model in the session
+where they were being reviewed. `PMTRIAGE_MODEL` is unset, so pmtriage passes
+no `--model` and opencode falls back to its own configured default — a detail
+nobody was tracking while comparing the two runs.
+
+This does not change the diagnosis above: the detail of the `installed-tests`
+failure was absent from the prompt, so no model could have reached the right
+answer, and better prompting would not have helped either. But it does open a
+second-order question the fix alone cannot answer — whether a stronger model,
+handed the same two test names and detail for neither, would have said "I
+cannot tell" instead of confidently analysing the one it could reason about.
+That is a question about calibration rather than evidence, and it is now
+testable: pin the model, hold the facts fixed, and compare.
+
+It also supplies a third candidate explanation for the `op: unknown` second
+run, alongside "ran the old extractor" and "backend outage": a model that
+simply did not emit a clean fenced YAML block. Worth separating before
+treating the fail-open parser as the cause.
+
+The general lesson is smaller than the bug but more annoying: an unpinned
+model default is an untracked variable sitting underneath every comparison,
+and it stayed invisible precisely because it was never printed.

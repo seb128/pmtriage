@@ -57,6 +57,13 @@ trustworthy verdict:
    older than the change. Verify with the `grep -c "== autopkgtest summary =="`
    check in `doc/SANDBOX.md` before drawing any conclusion from it.
 
+**Both runs were judged by Gemini 2.5, not by the session's chat model.**
+`PMTRIAGE_MODEL` is unset, so pmtriage passes no `--model` and opencode uses
+its own configured default. This matters twice over: an unpinned default can
+shift between runs, and `op: unknown` is plausibly a model that did not emit a
+clean fenced YAML block rather than a pipeline fault. Pin the model explicitly
+when comparing runs.
+
 So the immediate task is not "start the next thing" — it is to establish what
 that second run actually did.
 
