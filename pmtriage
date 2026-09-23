@@ -401,12 +401,48 @@ def cmd_corpus(args: argparse.Namespace) -> int:
         )
         return 0
 
+    if args.verdict:
+        if not args.op:
+            print("--verdict requires --op", file=sys.stderr)
+            return 1
+        try:
+            dest = corpus.record_verdict(
+                args.verdict,
+                op=args.op,
+                agreed=args.agreed,
+                note=args.note or "",
+                model=args.judged_model or "",
+                target=args.target,
+                tags=args.tag,
+            )
+        except (FileNotFoundError, ValueError) as exc:
+            print(str(exc), file=sys.stderr)
+            return 1
+        print(f"recorded verdict -> {dest}", file=sys.stderr)
+        return 0
+
     fixtures = corpus.iter_fixtures()
     print(f"{len(fixtures)} fixture(s):", file=sys.stderr)
+    blessed = 0
     for path in fixtures:
         _, _, expected = corpus.load_fixture(path)
         calls = expected.get("agent-calls", "?") if expected else "?"
-        print(f"  {os.path.basename(path):<34} {calls} agent call(s)", file=sys.stderr)
+        verdict = corpus.load_verdict(path)
+        if verdict:
+            blessed += 1
+            agreed = verdict.get("agreed")
+            mark = {True: "agreed", False: "DISAGREED", None: "recorded"}.get(agreed, "recorded")
+            suffix = f"  verdict: {verdict.get('op')} ({mark})"
+        else:
+            suffix = ""
+        print(
+            f"  {os.path.basename(path):<34} {calls} agent call(s){suffix}",
+            file=sys.stderr,
+        )
+    print(
+        f"{blessed}/{len(fixtures)} have a human reference verdict.",
+        file=sys.stderr,
+    )
     return 0
 
 
@@ -424,6 +460,30 @@ def _build_corpus_parser() -> argparse.ArgumentParser:
         "--bless",
         action="store_true",
         help="regenerate every expected.yaml after an intended behaviour change",
+    )
+    v = p.add_argument_group(
+        "reference verdicts",
+        "Record what a reviewer concluded a fixture actually needed. Never "
+        "generated, never touched by --bless; this is what a model's action "
+        "is measured against.",
+    )
+    v.add_argument("--verdict", metavar="FIXTURE", help="record a verdict for this fixture")
+    v.add_argument("--op", help="the op the reviewer decided on (required with --verdict)")
+    v.add_argument("--target", help="target for the decided op, when it has one")
+    v.add_argument("--tag", action="append", help="expected tag (repeatable)")
+    v.add_argument("--judged-model", help="the model whose verdict was being judged")
+    agree = v.add_mutually_exclusive_group()
+    agree.add_argument(
+        "--agreed",
+        action="store_true",
+        default=None,
+        help="the model's verdict matched the reviewer's",
+    )
+    agree.add_argument(
+        "--disagreed",
+        dest="agreed",
+        action="store_false",
+        help="the model got it wrong (the case worth recording)",
     )
     return p
 

@@ -150,3 +150,90 @@ def test_snapshot_ignores_builds_for_another_version(reports, tmp_path):
     snapshot = corpus.dispatch_snapshot("w", facts, builds)
     assert snapshot["sub-verdict"] is None
     assert [t["skill"] for t in snapshot["tasks"]] == ["investigate-ftbfs"]
+
+
+# --- reference verdicts ---
+
+
+def _fixture(tmp_path, name="foo_1.0-1"):
+    d = tmp_path / name
+    d.mkdir()
+    (d / "facts.yaml").write_text("package: foo\n")
+    return str(tmp_path)
+
+
+def test_record_and_load_verdict(tmp_path):
+    root = _fixture(tmp_path)
+    corpus.record_verdict("foo_1.0-1", op="file-bug", corpus_dir=root, target="ubuntu/+source/foo")
+    got = corpus.load_verdict(os.path.join(root, "foo_1.0-1"))
+    assert got["op"] == "file-bug"
+    assert got["target"] == "ubuntu/+source/foo"
+    assert "date" in got
+
+
+def test_load_verdict_absent_is_none(tmp_path):
+    root = _fixture(tmp_path)
+    assert corpus.load_verdict(os.path.join(root, "foo_1.0-1")) is None
+
+
+def test_record_verdict_resolves_bare_package_name(tmp_path):
+    root = _fixture(tmp_path)
+    corpus.record_verdict("foo", op="skip", corpus_dir=root)
+    assert corpus.load_verdict(os.path.join(root, "foo_1.0-1"))["op"] == "skip"
+
+
+def test_record_verdict_rejects_ambiguous_package(tmp_path):
+    root = _fixture(tmp_path)
+    _fixture(tmp_path, "foo_2.0-1")
+    with pytest.raises(ValueError, match="ambiguous"):
+        corpus.record_verdict("foo", op="skip", corpus_dir=root)
+
+
+def test_record_verdict_unknown_fixture(tmp_path):
+    root = _fixture(tmp_path)
+    with pytest.raises(FileNotFoundError):
+        corpus.record_verdict("nope", op="skip", corpus_dir=root)
+
+
+def test_disagreement_is_recorded(tmp_path):
+    """`agreed: false` is the case the corpus exists to capture."""
+    root = _fixture(tmp_path)
+    corpus.record_verdict(
+        "foo", op="inconclusive", agreed=False, model="gemini-2.5", corpus_dir=root
+    )
+    got = corpus.load_verdict(os.path.join(root, "foo_1.0-1"))
+    assert got["agreed"] is False
+    assert got["judged-model"] == "gemini-2.5"
+
+
+def test_bless_does_not_touch_verdicts(tmp_path):
+    root = _fixture(tmp_path)
+    path = corpus.record_verdict("foo", op="skip", corpus_dir=root, note="reasoning")
+    before = open(path).read()
+    corpus.bless(corpus_dir=root)
+    assert open(path).read() == before
+
+
+def test_compare_verdict_matching():
+    verdict = {"op": "file-bug", "target": "ubuntu/+source/foo", "tags": ["b", "a"]}
+    action = {"op": "file-bug", "target": "ubuntu/+source/foo", "tags": ["a", "b"]}
+    assert corpus.compare_verdict(verdict, action) == []
+
+
+def test_compare_verdict_reports_op_mismatch():
+    diffs = corpus.compare_verdict({"op": "file-bug"}, {"op": "nothing-to-do"})
+    assert len(diffs) == 1
+    assert "op" in diffs[0]
+
+
+def test_compare_verdict_ignores_unconstrained_fields():
+    """A reviewer who recorded only an op is asserting only that."""
+    action = {"op": "skip", "target": "whatever", "tags": ["x"]}
+    assert corpus.compare_verdict({"op": "skip"}, action) == []
+
+
+def test_compare_verdict_ignores_prose():
+    """Prose must never carry a decision, so it is not compared."""
+    verdict = {"op": "skip", "note": "one wording"}
+    action = {"op": "skip", "body": "a completely different wording"}
+    assert corpus.compare_verdict(verdict, action) == []
