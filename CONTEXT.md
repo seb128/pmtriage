@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-09-22 (post-Phase-11 stabilisation)._
+_Last updated: 2026-09-23 (autopkgtest log extraction; moving to the sandbox)._
 
 ---
 
@@ -19,7 +19,83 @@ human gate.
 
 ## Status: stabilised after Phase 11 ✅
 
-`make all` green: ruff clean + **185 pytest tests**.
+`make all` green: ruff clean + **338 pytest tests**.
+
+## Read this first if you are resuming
+
+Work is now moving **into the multipass sandbox** (`doc/SANDBOX.md`). Copilot
+CLI sessions do not travel with you — they live in the host's local session
+store and are not synced — so this file plus `doc/design_journal.md` and
+`corpus/` are the handoff.
+
+The three journal entries carry the reasoning; read them before changing
+direction:
+
+- **#1** — why one agent call is worth a *finding*, not an entry (grouping by
+  trigger source; 288 → 34 calls). Also records two figures I got wrong and a
+  proposal that was killed after investigation.
+- **#2** — the agent-safeguard gap against ubuntu-sponsoring-frontdesk, and
+  why frontdesk's tool-less pattern does **not** port.
+- **#3** — the first real run after the findings work produced a *confident
+  and wrong* verdict, because of the evidence it was given rather than the
+  model. This is the most important one.
+
+### Where we actually got to (2026-09-23)
+
+`adwaita-icon-theme` was triaged twice, and neither run has yet produced a
+trustworthy verdict:
+
+1. **First run** (76s, one call): `op: nothing-to-do`, well-argued, **wrong**.
+   The gtk+3.0 run had two failing tests and the agent analysed only the
+   `FLAKY` one, never mentioning `installed-tests FAIL` — a SIGABRT in
+   `gtk+/treeview.test`. Cause: the log excerpt was a blind 100-line tail that
+   captured the summary block naming both failures but the detail of neither.
+   Fixed in `c7fbbd6` (see #3); the excerpt now parses the log structurally.
+2. **Second run** (112s): `op: unknown` — "malformed YAML or no YAML block".
+   **Unresolved.** It is not yet known whether this run used the new extractor:
+   prep reported `facts unchanged`, which it also prints when the checkout is
+   older than the change. Verify with the `grep -c "== autopkgtest summary =="`
+   check in `doc/SANDBOX.md` before drawing any conclusion from it.
+
+So the immediate task is not "start the next thing" — it is to establish what
+that second run actually did.
+
+### Known issues (next up)
+
+- **`_extract_yaml` fails open, and it is now biting.** The agent's verdict is
+  regex-scraped from stdout; when no YAML block is found it fabricates
+  `op: unknown` and records it as a real action. Worse, `opencode` **exits 0
+  when its backend fails** and prints an error payload that is valid YAML, so
+  a backend outage is recorded as a triage verdict with no `op` key at all.
+  Observed live on both counts. Fail-closed parsing is the fix.
+- **Nothing checks the agent against its own evidence.** In the
+  `adwaita-icon-theme` case a named failure went unexamined and nothing
+  flagged it. A cheap structural check — every non-passing test in the summary
+  must be accounted for in the report, or the verdict is `inconclusive` —
+  would have caught it. See journal #3.
+- **No reducer.** The dispatcher emits N independent actions per package with
+  nothing combining them, so the AGENTS.md multi-reason rule ("never skip
+  while another blocker stands") is structurally unenforceable.
+- **`latest_result` coverage.** Many regression entries have no
+  `latest_result`, so the cheapest deterministic filter isn't reaching all of
+  the working set. Note that `unknown` is deliberately **not** treated as
+  resolved — the history fetch failed, which is not the same as the test
+  passing.
+- **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason
+  and no dispatcher branch handles it, so it is silently unaddressed. Pinned
+  as a corpus fixture.
+- **No agent safeguards.** The agent runs under `opencode run --auto`, which
+  auto-approves every tool, with no timeout, no call budget, no restricted
+  agent definition and no cap on Launchpad bug text placed in prompts. Log
+  excerpts *are* now capped (12KB, `c7fbbd6`). Since pmtriage's skills
+  genuinely need tools, containment matters more here than in frontdesk, not
+  less — so running inside the VM is currently the only layer. See
+  `doc/SANDBOX.md` and journal #2.
+- **`retry-autopkgtest` — an open question, deliberately not answered.**
+  `actions.WRITE_OPS` has no such op, which looked like an obvious gap when
+  `adwaita-icon-theme` appeared to be a flaky test. With the real failure
+  being a SIGABRT it is no longer clear a retry is even right. Decide this
+  from several real cases, not from one that had been misdiagnosed.
 
 ### Stabilisation pass (2026-09-21/22)
 
@@ -44,30 +120,8 @@ Phase 11 landed unvalidated and left the tree red. Fixed:
 
 `doc/design_journal.md` records *why* the current design is what it is, including
 reasoning that turned out to be wrong. Entry #1 covers the findings/grouping work and
-the fixture corpus; entry #2 records the agent-safeguard gap against frontdesk.
-
-### Known issues (next up)
-
-- **`_extract_yaml` fails open.** The agent's verdict is regex-scraped from stdout; when
-  no YAML block is found it fabricates `op: unknown` and records it as a real action.
-  19 of 45 recorded ops in the corpus are this failure, across 7 of the 20 packages run
-  under the dispatcher.
-- **No reducer.** The dispatcher emits N independent actions per package with nothing
-  combining them, so the AGENTS.md multi-reason rule ("never skip while another blocker
-  stands") is structurally unenforceable.
-- **`latest_result` coverage.** Many regression entries have no `latest_result`, so the
-  cheapest deterministic filter isn't reaching all of the working set. Note that
-  `unknown` is deliberately **not** treated as resolved — the history fetch failed, which
-  is not the same as the test passing.
-- **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason and no
-  dispatcher branch handles it, so it is silently unaddressed. Pinned as a corpus fixture.
-- **No agent safeguards, and no sandbox.** The agent runs under `opencode run --auto`,
-  which auto-approves every tool, with no timeout, no call budget, no restricted agent
-  definition and no cap on the untrusted log text placed in prompts — while being pointed
-  at build/autopkgtest logs and Launchpad bug text that anyone can influence. It also runs
-  directly on the workstation, whereas the sponsoring bot runs inside a multipass VM.
-  Since pmtriage's skills genuinely need tools (read, `lpcli`, `curl`), containment matters
-  more here than there, not less. See `doc/design_journal.md` #2.
+the fixture corpus; #2 records the agent-safeguard gap against frontdesk; #3 records the
+first wrong verdict and why the evidence, not the model, caused it.
 
 ### Resolved since
 
@@ -252,12 +306,46 @@ constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
 
 ## Next steps — resume here
 
-**Backlog (in rough priority):**
+**Do this first.** Establish what the second `adwaita-icon-theme` run did.
+Confirm the sandbox checkout is at `c7fbbd6` or later and that
+`reports/adwaita-icon-theme/facts.yaml` contains `== autopkgtest summary ==`
+(see `doc/SANDBOX.md`). Then re-run and look at the verdict. Three outcomes,
+three different conclusions:
+
+- A verdict that now names `installed-tests` / `treeview.test` → the
+  extraction fix worked; the open question becomes what the *right* action is
+  for a SIGABRT in a consumer's test suite.
+- `op: nothing-to-do` still citing only the flaky test → the evidence was not
+  the whole problem, and the skill's decision logic needs work too.
+- `op: unknown` again → that is the `_extract_yaml` fail-open, independent of
+  extraction, and it jumps the queue.
+
+**Then, in rough priority:**
+
+1. **Fail-closed agent output.** Replace the regex-scraped `_extract_yaml`
+   with a typed contract that refuses to record a verdict it could not parse,
+   and that recognises a backend error payload for what it is. `opencode`
+   exits 0 on backend failure, so the return code cannot be trusted.
+2. **Evidence-accountability check.** Every non-passing test in the facts must
+   be accounted for in the report, or the verdict is `inconclusive`. Cheap,
+   deterministic, and would have caught the first wrong verdict (journal #3).
+3. **Agent safeguards** — restricted `pmtriage-triage` agent, tripwires, 300s
+   timeout, per-package/per-run budgets, remaining untrusted-text caps,
+   `--format json` accounting, `debug-build` sandbox gate. Spec in journal #2
+   and `doc/SANDBOX.md`.
+4. **Work the live queue** and let real cases drive the rest. 12 packages were
+   in proposed as of 2026-09-23; `util-linux` has the widest fan-out (6 calls),
+   `gettext`/`pocl` are clean FTBFS with no linked bug. All FTBFS cases trigger
+   `debug-build`, which is slow, expensive, and the least sandbox-compatible
+   part of the system.
+
+**Older backlog (unchanged):**
 1. **`unsatisfiable-dep`** — skill added; validate with libheif re-triage.
 2. **`failed-to-upload`** — `sub-verdict: failed-to-upload`; no live example yet.
 3. **Dropped architecture** — ✅ done (`arch-restriction-nbs`).
 4. **`pmtriage team` batching/parallelism.**
 5. **Sandboxed build environment** — for re-enabling AI-driven FTBFS patch generation.
+
 ## Notes / gotchas
 
 - Full excuses file is xz-compressed on the server (despite `.yaml` extension); always
@@ -278,3 +366,8 @@ constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
 - `age.current-age` (float) and `generated-at` change every run → excluded from
   write-if-different comparison via `prep._VOLATILE_FACTS`.
 - `DEVEL_SERIES = "stonking"` in `config.py` — update manually at cycle start (~every 6 months).
+- `facts unchanged ... (mtime preserved)` means the *content* matched, which also happens
+  when the checkout predates a change to fact-gathering. It is not proof that `-f` picked
+  up new code — verify the commit (`doc/SANDBOX.md`).
+- `opencode` exits **0** when its backend fails, and prints an error payload that is valid
+  YAML, so `_extract_yaml` parses it as a dict and records it as an action.
