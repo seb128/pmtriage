@@ -242,8 +242,15 @@ operation as cases are added and refined.
   NBS, retry-build (no-build-logs), MIR/component-mismatches, debug-build skill +
   debdiff attachment. Remaining: `failed-to-upload`, dropped-architecture.
 - Any heavier orchestration framework (langchain/langgraph/temporal).
-- A database or long-term record-keeping of triaged packages.
-- Asserting on / evaluating LLM output quality in automated tests.
+- A database. Long-term record-keeping *is* now in scope in one narrow form: an
+  append-only run history and archive-population snapshot in the XDG cache
+  (`pmtriage metrics`), recording counts, enums and identifiers only — never log
+  excerpts or agent prose. It exists to answer "what does the bot catch, what does it
+  miss, what does a verdict cost" by measurement instead of argument. Per-package triage
+  state remains disposable: once a package migrates we still drop it.
+- Asserting on / evaluating LLM output quality in automated tests. Human *reference*
+  verdicts are now capturable per fixture (`pmtriage corpus --verdict`), but the eval
+  runner that replays them against a model is still future work.
 - Batching/parallelism strategy for whole-team runs (noted, deferred).
 
 ## Further Notes
@@ -324,7 +331,24 @@ dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validate
 - Refactored human gate to handle a batch of actions sequentially ("Batch Generate, Sequential Review" design).
 - `AGENTS.md` now absorbs global rules.
 
+**Phase 12 (Observation layer):**
+- Structural autopkgtest log extraction replacing a blind tail that had produced a
+  confident, wrong verdict (journal #3). Extraction quality outranks prompt quality.
+- Human reference verdicts per fixture (`pmtriage corpus --verdict`), comparing
+  `op`/`target`/`tags` and deliberately never prose.
+- Append-only run history and archive-population snapshot (`pmtriage metrics`) in the
+  XDG cache, with `--export` because that cache is not regenerable inside a disposable
+  sandbox VM.
+- `classify_parse` separates bad model YAML from a backend outage *without* changing the
+  known fail-open — measure before fixing.
+- `make all`: ruff + **395 tests** green.
+
 **Backlog (agreed, not yet built):**
+- Token accounting: probe which `opencode --format json` event carries assistant text
+  (needs a live backend), then enable the already-written NDJSON parser.
+- Fail-closed agent output contract to replace the regex-scraped `_extract_yaml`.
+- Model-eval runner replaying fixtures against a given model and diffing the reference
+  verdicts — the point at which model swaps become measurable (journal #4).
 - `pmtriage team` batching/parallelism.
 - Reduce cache_read token cost.
 - LLM build-log sub-agent (fallback on `diagnosis.label == unknown`).

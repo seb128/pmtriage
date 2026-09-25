@@ -132,6 +132,16 @@ pmtriage/
   config: NONE
 ```
 
+Outside the repo, in the XDG cache (`PMTRIAGE_METRICS_DIR` overrides):
+
+```
+~/.cache/pmtriage/
+  credentials           # Launchpad OAuth
+  metrics/
+    runs.jsonl          # one record per triage run, plus human gate decisions
+    population.jsonl    # archive-wide snapshots of what is stuck in proposed
+```
+
 Notes:
 - **Minimal config.** Team is a CLI argument **to the `team` subcommand only**; the excuses
   URL is a constant baked into the fetch script. `DEVEL_SERIES` is **hardcoded** in
@@ -140,8 +150,14 @@ Notes:
 - The devel series name is still substituted from `facts.yaml` in playbook/scripts (never
   hardcoded in templates) — only the source query was removed.
 - **Durable/committed knowledge = `playbook/` + `scripts/` + `AGENTS.md`.**
-  `data/` and `reports/` are gitignored. No database; we don't keep records long-term —
-  once a package migrates we drop it.
+  `data/` and `reports/` are gitignored and disposable — once a package migrates we drop
+  it. There is still **no database**, but there *is* long-term record-keeping: an
+  append-only run history in `~/.cache/pmtriage/metrics/` (`runs.jsonl`,
+  `population.jsonl`). It is deliberately outside both VCS and `reports/`, because it must
+  survive a run being overwritten and must not bloat the repo. Only counts, enums and
+  identifiers are stored — never log excerpts or agent prose, so a hostile autopkgtest log
+  cannot write into the trail. Unlike everything else in this list it is **not
+  regenerable**; `pmtriage metrics --export` is the mitigation. See design journal #5.
 
 ---
 
@@ -153,6 +169,9 @@ invocation. Subcommands:
 - `pmtriage package <name>` — triage a single package (found anywhere in the report; no team).
 - `pmtriage team <name>` — expand the team section to its package list and triage each.
 - `pmtriage execute <name>` — replay the recorded `action.yaml` for a package.
+- `pmtriage corpus …` — manage the curated fixture corpus and human reference verdicts.
+- `pmtriage metrics …` — report the run history; `--snapshot` records the archive
+  population, `--export DIR` lifts the history out of a disposable sandbox VM.
 
 The wrapper does deterministic prep (fetch yaml if stale → run base-facts script → write
 `facts.yaml`), then calls **`opencode run`** with the orchestrator role from `AGENTS.md`,
@@ -424,7 +443,28 @@ Three categories of work in two sessions.
 - **Python Dispatcher**: Rewrote `orchestrator.py` to deterministically parse `facts.yaml` and delegate independent work items (e.g., each autopkgtest regression) to distinct skill runs, preventing the LLM from juggling multiple issues simultaneously.
 - **Batch Generate, Sequential Review**: The orchestrator now outputs an array of actions (`actions: []` in `action.yaml`). The CLI human gate sequentially prompts for each one.
 
-### Phase 12+ — Next cases (one per session)
+### Phase 12 — Observation layer: verdict capture + run history (COMPLETE)
+- **Structured log extraction** (`atp_fetch.extract_log_excerpt`): parse the autopkgtest
+  summary and each failing test's own section rather than tailing the log. A blind 100-line
+  tail had produced a *confident and wrong* verdict — the failure detail sat ~540 lines
+  above the window. Extraction quality outranks prompt quality; see journal #3.
+- **Human reference verdicts** (`pmtriage corpus --verdict`, `corpus.compare_verdict`):
+  `verdict.yaml` per fixture, comparing `op`/`target`/`tags` only. Prose is excluded by
+  design, and `--bless` must never touch it. The seed for a model-eval harness (journal #4).
+- **Run history** (`metrics.py`, `pmtriage metrics`): append-only JSONL in the XDG cache
+  recording what the bot ran on, what it concluded, what it cost, and what a human decided
+  at the gate — plus an archive-wide population snapshot computed from the excuses cache
+  with no agent at all. The gap between the two is what the bot is missing. Immediately
+  useful: **438 of 1278** sources in proposed carry more than one blocking reason, which no
+  reducer handles; and of 120 sources with `no-binaries`, **none** carry it alone.
+- **`classify_parse`** separates a model emitting bad YAML from an `opencode` backend
+  outage (which exits 0 and prints a JSON error payload that YAML accepts as a verdict).
+  Deliberately an *observation* alongside the fail-open rather than a fix to it — measuring
+  first tells us which fix that seam actually needs.
+- **`parse_agent_output`** is dual-mode (NDJSON / plain text) with a permanent fallback.
+  Token accounting remains blocked on a live backend for the probe. **395 tests.**
+
+### Phase 13+ — Next cases (one per session)
 
 #### Remaining order (may be reordered as we learn):
 1. **`failed-to-upload`** — upload-log bug; `sub-verdict: failed-to-upload` in
