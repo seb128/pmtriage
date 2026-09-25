@@ -19,7 +19,7 @@ human gate.
 
 ## Status: stabilised after Phase 11 ✅
 
-`make all` green: ruff clean + **338 pytest tests**.
+`make all` green: ruff clean + **395 pytest tests**.
 
 ## Read this first if you are resuming
 

@@ -26,15 +26,11 @@ The by-team YAML (`update_excuses_by_team.yaml`) is no longer used.
   **opencode** driving and **vscode** available.
 - Model is **swappable via opencode's own config**: Copilot Enterprise now, a local
   model later — no change to our code or playbook.
-- **Launchpad access is split by purpose (hybrid):**
-  - **Reads** (devel series, bug status, build status, autopkgtest) use the native
-    **`launchpadlib`** Python API — structured, typed, anonymous — in the deterministic
-    scripts. (`lpcli` has no machine-readable output mode, so scraping its tables from
-    Python would be brittle; an upstream `--format json` FR may revisit this later.)
-  - **Writes** (bug filing, subscriptions) and the **replayable `action.yaml`** go through
-    **`lpcli`** (<https://github.com/canonical/lpcli>), so the proposed action is a
-    human-inspectable, verbatim command at the gate and `pmtriage execute` can replay it.
-    `lpcli` is also the interface the opencode agent itself uses as a skill.
+- **Launchpad access is split by actor:**
+  - The deterministic scripts use the native **`launchpadlib`** Python API for reads and
+    for approved writes from `pmtriage execute`.
+  - **`lpcli`** is reserved for the opencode agent's own Launchpad lookups during a run,
+    where a CLI is the right interface for an LLM.
 
 ## Environment & references (concrete locators — current state)
 
@@ -164,10 +160,10 @@ Notes:
 ## CLI / entry point
 
 A thin **wrapper / Workshop action** (`pmtriage`) abstracts the underlying `opencode`
-invocation. Subcommands:
+invocation. Entry points:
 
-- `pmtriage package <name>` — triage a single package (found anywhere in the report; no team).
-- `pmtriage team <name>` — expand the team section to its package list and triage each.
+- `pmtriage <name>` — auto-detect `<name>` as a team from the package-team mapping, or as
+  a source package otherwise.
 - `pmtriage execute <name>` — replay the recorded `action.yaml` for a package.
 - `pmtriage corpus …` — manage the curated fixture corpus and human reference verdicts.
 - `pmtriage metrics …` — report the run history; `--snapshot` records the archive
@@ -183,7 +179,7 @@ pointing at `reports/<pkg>/facts.yaml` + `playbook/`.
 - Team mapping (`package-team-mapping.json`, TTL 24 h): `fetch.ensure_fresh_team_mapping()`.
 Force re-download with `--refresh`. Reusing one snapshot per run keeps data consistent.
 
-**Skip-if-fresh (analysis caching):** re-running `package`/`team` on an already-triaged
+**Skip-if-fresh (analysis caching):** re-running `pmtriage <name>` on an already-triaged
 package **skips** when `report.md` *and* `action.yaml` exist and are newer than every input
 (the excuses cache **and** the `playbook/*.md` files — classification depends on both).
 `prep.outputs_up_to_date()` is checked in the CLI before prep/opencode; `-f`/`--force`

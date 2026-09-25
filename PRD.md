@@ -32,11 +32,9 @@ operation as cases are added and refined.
    work a specific example end-to-end.
 3. As a packaging-team member, I want to triage an entire team section, so that I can
    process the whole backlog in one run.
-4. As a packaging-team member, I want the system to disambiguate package vs. team
-   explicitly via `pmtriage package <name>` / `pmtriage team <name>`, so that I never get
-   silent misclassification. `package <name>` takes no team argument — a package's blockage
-   data is identical across teams, so the system finds the first matching entry anywhere in
-   the report; team is only the worklist selector for `pmtriage team <name>`.
+4. As a packaging-team member, I want `pmtriage <name>` to auto-detect whether
+   `<name>` is a team from the package-team mapping or otherwise a source package, so that
+   the common command stays short while package triage remains team-independent.
 5. As a packaging-team member, I want the latest proposed-migration data fetched
    automatically, so that I always triage against fresh information.
 6. As a packaging-team member, I want a deterministic base-facts bundle written per
