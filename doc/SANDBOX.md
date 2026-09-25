@@ -55,8 +55,9 @@ VM exists to provide. Resume from the committed docs instead.
 
 ```sh
 git clone <this repo> ~/hacking/pmtriage && cd ~/hacking/pmtriage
-make all                        # expect: ruff clean + 338 tests passing
+make all                        # expect: ruff clean + 395 tests passing
 ./pmtriage corpus               # expect: 21 fixtures listed
+./pmtriage metrics --snapshot   # cheap, no agent; seeds the denominator
 ./pmtriage <package> -v
 ```
 
@@ -77,6 +78,75 @@ in use rather than assuming `-f` was enough:
 git log --oneline -1
 grep -c "== autopkgtest summary ==" reports/<pkg>/facts.yaml   # extractor c7fbbd6
 ```
+
+## Before destroying a VM
+
+```sh
+./pmtriage metrics --export /path/on/a/host/mount
+```
+
+The run history in `~/.cache/pmtriage/metrics/` is the one thing in the VM
+that is **not regenerable**. `reports/` and `data/` rebuild in seconds; the
+metrics trail does not rebuild at all. Export is idempotent, so exporting from
+successive VMs into the same directory accumulates one continuous history
+rather than the newest clobbering the rest. See `design_journal.md` #5.
+
+`PMTRIAGE_METRICS_DIR` can point straight at a mounted host directory if you
+would rather not remember the export step. The trade-off is that a mount is a
+write path out of the sandbox, so only do this with a directory that holds
+nothing else.
+
+## Resuming a session in a fresh VM
+
+Copilot CLI sessions do not travel (see *Getting the code in*), so a VM
+session always starts cold. The repository is the entire handoff, and these
+files in this order are the fastest way back to context:
+
+| file | the question it answers |
+|---|---|
+| `README.md` | what is this, and how do I run it |
+| `CONTEXT.md` | what is the state, and what should I do next |
+| `doc/design_journal.md` | why is it built this way (read #3, #4, #5 first) |
+| `AGENTS.md` | what is the orchestrator actually instructed to do |
+| this file | what is different about running inside the VM |
+
+A prompt that reliably re-establishes context in a new session:
+
+> This is pmtriage, an agentic CLI that triages Ubuntu packages stuck in
+> proposed-migration. I am resuming work in a fresh session inside a sandbox
+> VM, so you have no prior context.
+>
+> Read `README.md` and `CONTEXT.md` first (especially "Read this first if you
+> are resuming" and "Next steps"), then `doc/design_journal.md` entries #3, #4
+> and #5, then `doc/SANDBOX.md`. `AGENTS.md` is the orchestrator's own
+> instructions, not yours — read it to understand the system, but you are
+> working *on* the tool, not acting as the triage agent.
+>
+> Then confirm the environment is sound before changing anything: `make all`
+> should be ruff-clean with 395 tests passing, and `./pmtriage corpus` should
+> list 21 fixtures. Tell me what you found and what you think the next step
+> is, and wait — do not start implementing.
+
+Two things a fresh session will not know unless told, and both have already
+cost a wrong conclusion once:
+
+- **`PMTRIAGE_MODEL` is unset**, so `opencode` picks its own default. The
+  model judging a triage is therefore *not* the model you are chatting with.
+  Both `adwaita-icon-theme` runs were judged by Gemini 2.5 while the design
+  discussion was with a different model. Pin it before comparing anything.
+- **`opencode` exits 0 when its backend fails.** A green exit code is not
+  evidence a run succeeded; check the verdict. `./pmtriage metrics` now
+  separates that case (`parse: backend-error`) from a model emitting bad YAML.
+
+## A delegated agent can destroy uncommitted work
+
+Recorded because it happened while writing this file: a sub-agent given the
+repo and a commit instruction discarded another writer's **unstaged** changes,
+which are unrecoverable — no stash, no dangling objects, no reflog entry.
+
+Commit or stash before delegating anything that will touch git. This is a
+sandbox concern only in the sense that the VM makes an agent's reach feel
+smaller than it is: containment protects the host, not your working tree.
 
 ## Safeguards still missing
 

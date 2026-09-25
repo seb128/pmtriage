@@ -26,9 +26,11 @@ human gate.
 Work is now moving **into the multipass sandbox** (`doc/SANDBOX.md`). Copilot
 CLI sessions do not travel with you — they live in the host's local session
 store and are not synced — so this file plus `doc/design_journal.md` and
-`corpus/` are the handoff.
+`corpus/` are the handoff. `doc/SANDBOX.md` has a ready-made prompt for
+re-establishing context in a cold session, and `README.md` is the front door
+if you want the shape of the system before the state of it.
 
-The three journal entries carry the reasoning; read them before changing
+The journal entries carry the reasoning; read them before changing
 direction:
 
 - **#1** — why one agent call is worth a *finding*, not an entry (grouping by
@@ -41,6 +43,10 @@ direction:
   model. This is the most important one.
 - **#4** — surviving model churn: shrink the judgement surface, and why
   `action.yaml` doubles as the model-portability interface.
+- **#5** — the bot had no memory of its own behaviour. Why the problem was
+  *retention* rather than analysis, why the run history records counts and
+  enums but never prose, and why the known `_extract_yaml` fail-open is now
+  measured rather than fixed.
 
 ### Where we actually got to (2026-09-23)
 
