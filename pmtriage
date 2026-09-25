@@ -5,6 +5,8 @@ Usage:
 
   pmtriage <name>          triage a package or team (auto-detected)
   pmtriage execute <name>  replay the recorded action.yaml for a package
+  pmtriage corpus ...      manage the curated fixture corpus
+  pmtriage metrics ...     report the run history and archive snapshot
 
 If <name> matches a team in the package-team mapping, all of that team's
 packages currently in proposed are triaged.  Otherwise <name> is treated as a
@@ -21,15 +23,18 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "scripts"))
 
+import yaml  # noqa: E402
 from pmtriage_lib import (  # noqa: E402
     actions,
     config,
     corpus,
     excuses,
     fetch,
+    metrics,
     orchestrator,
     prep,
 )
@@ -192,11 +197,14 @@ def _triage_one(
     # Stage 3: run main orchestrator unless report+action are newer than inputs.
     orchestrator_ran = False
     if force or not prep.outputs_up_to_date(package):
+        started = time.monotonic()
         try:
-            orchestrator.run_orchestrator(package, model=model, status=status)
+            task_records = orchestrator.run_orchestrator(package, model=model, status=status)
         except orchestrator.OrchestratorError as exc:
+            _record_run(package, started, outcome="agent-failed", status=status)
             print(f"\n{package}: {exc}", file=sys.stderr)
             return 1
+        _record_run(package, started, outcome="ok", tasks=task_records, status=status)
         orchestrator_ran = True
         status(f"done: {package!r} (see reports/{package}/report.md)")
     else:
@@ -204,6 +212,43 @@ def _triage_one(
 
     _print_conclusion(package, orchestrator_ran=orchestrator_ran)
     return 0
+
+
+def _record_run(
+    package: str,
+    started: float,
+    *,
+    outcome: str,
+    tasks: list[dict] | None = None,
+    status: Status | None = None,
+) -> None:
+    """Append one run to the metrics trail.
+
+    Reads the blockers back from facts.yaml rather than threading them through
+    the call chain: the file is already on disk, and a metrics hook should not
+    reshape the code it observes.  Failures are swallowed -- losing a metrics
+    line must never cost a verdict.
+    """
+    facts: dict = {}
+    try:
+        with open(config.facts_path(package)) as handle:
+            facts = yaml.safe_load(handle) or {}
+    except (OSError, yaml.YAMLError):
+        pass
+
+    try:
+        metrics.record_run(
+            package=package,
+            reasons=facts.get("reasons") or [],
+            candidate_version=facts.get("candidate-version"),
+            devel_series=facts.get("devel-series") or "",
+            duration_s=time.monotonic() - started,
+            outcome=outcome,
+            tasks=tasks or [],
+            warn=status,
+        )
+    except Exception:  # noqa: BLE001 - metrics must never break a run
+        pass
 
 
 def cmd_triage(args: argparse.Namespace) -> int:
@@ -275,6 +320,10 @@ def cmd_execute(args: argparse.Namespace) -> int:
         return 1
 
     rc = 0
+    # What a human decided about each proposal, recorded for the metrics
+    # trail.  Nothing consumes these yet: they are the seed for a feedback
+    # mechanism, and designing one without data would be guesswork.
+    decisions: list[dict[str, str]] = []
     print(f"\nRecorded actions for {args.name!r}:")
     for action in action_list:
         print(_action_summary(action))
@@ -286,8 +335,10 @@ def cmd_execute(args: argparse.Namespace) -> int:
                 result = actions.execute_action(action)
             except actions.ActionError as exc:
                 print(str(exc), file=sys.stderr)
+                decisions.append({"op": op, "decision": "error"})
                 rc = 1
                 continue
+            decisions.append({"op": op, "decision": "no-write-needed"})
             print(f"\n{args.name}: {result.message} (no write needed)")
             continue
 
@@ -296,9 +347,12 @@ def cmd_execute(args: argparse.Namespace) -> int:
             try:
                 answer = input("\nProceed? [y/N] ").strip().lower()
             except (EOFError, KeyboardInterrupt):
+                decisions.append({"op": op, "decision": "aborted"})
+                _record_gate(args.name, decisions, status=status)
                 print("\nAborted.")
                 return 1
             if answer not in {"y", "yes"}:
+                decisions.append({"op": op, "decision": "rejected"})
                 print("Aborted.")
                 rc = 1
                 continue
@@ -308,10 +362,24 @@ def cmd_execute(args: argparse.Namespace) -> int:
             result = actions.execute_action(action, writer=writer)
         except actions.ActionError as exc:
             print(str(exc), file=sys.stderr)
+            decisions.append({"op": op, "decision": "error"})
             rc = 1
             continue
+        decisions.append({"op": op, "decision": "approved"})
         print(f"\n{args.name}: {result.message}")
+
+    _record_gate(args.name, decisions, status=status)
     return rc
+
+
+def _record_gate(package: str, decisions: list[dict], *, status: Status | None = None) -> None:
+    """Append the human gate outcome, never failing the command."""
+    if not decisions:
+        return
+    try:
+        metrics.record_gate(package=package, decisions=decisions, warn=status)
+    except Exception:  # noqa: BLE001 - metrics must never break a run
+        pass
 
 
 def _add_prep_flags(p: argparse.ArgumentParser) -> None:
@@ -446,6 +514,130 @@ def cmd_corpus(args: argparse.Namespace) -> int:
     return 0
 
 
+def _fmt_pct(value: float | None) -> str:
+    return "n/a" if value is None else f"{value * 100:.1f}%"
+
+
+def cmd_metrics(args: argparse.Namespace) -> int:
+    """Report, snapshot or export the run history."""
+    status = Status(enabled=getattr(args, "verbose", False))
+
+    if args.export:
+        written = metrics.export(args.export)
+        if not written:
+            print("nothing to export (no metrics recorded yet)", file=sys.stderr)
+            return 1
+        for line in written:
+            print(f"exported -> {line}", file=sys.stderr)
+        return 0
+
+    if args.snapshot:
+        fetch.ensure_fresh_full(max_age_hours=args.max_age_hours, status=status)
+        data = excuses.load_full_excuses(config.FULL_EXCUSES_PATH)
+        stats = metrics.population_stats(
+            data.get("sources") or [], routed=set(orchestrator.ROUTED_REASONS)
+        )
+        metrics.record_population(stats=stats, warn=status)
+        print(
+            f"snapshot: {stats['sources-in-proposed']} source(s) in proposed, "
+            f"{stats['multi-reason']} with >1 reason, "
+            f"{stats['unroutable']} the dispatcher cannot route",
+            file=sys.stderr,
+        )
+        return 0
+
+    runs = metrics.read(metrics.runs_path())
+    population = metrics.latest_population()
+    if not runs and not population:
+        print(
+            "no metrics recorded yet.\n"
+            f"  runs are appended to {metrics.runs_path()}\n"
+            "  take an archive snapshot with: ./pmtriage metrics --snapshot",
+            file=sys.stderr,
+        )
+        return 0
+
+    s = metrics.summarise(runs, population)
+
+    print(f"\nRun history ({metrics.runs_path()})")
+    print(f"  runs           {s['runs']} over {s['packages']} package(s)")
+    print(f"  tasks          {s['tasks']} ({s['agent-calls']} agent call(s))")
+    print(f"  decided by Python  {_fmt_pct(s['deterministic-share'])}")
+    if s["tokens"]:
+        print(f"  tokens         {s['tokens']:,}   cost ${s['cost']:.4f}")
+    else:
+        print("  tokens         not recorded (needs --format json; see journal #5)")
+
+    if s["ops"]:
+        print("\n  verdicts proposed")
+        for op, count in s["ops"].items():
+            print(f"    {op:<22} {count}")
+
+    if s["parse"]:
+        print("\n  agent output quality")
+        for parse, count in s["parse"].items():
+            note = {
+                "backend-error": "  <- outage recorded as a verdict",
+                "no-op-field": "  <- malformed reply accepted as an action",
+                "no-yaml": "  <- no usable verdict",
+            }.get(parse, "")
+            print(f"    {parse:<22} {count}{note}")
+
+    if s["by-reason"]:
+        print("\n  blockers triaged")
+        for reason, counts in s["by-reason"].items():
+            print(f"    {reason:<22} {counts['runs']} run(s), {counts['agent-calls']} call(s)")
+
+    if s["gate-decisions"]:
+        print("\n  human gate")
+        for decision, count in s["gate-decisions"].items():
+            print(f"    {decision:<22} {count}")
+
+    if population:
+        age = metrics.latest_population_age_hours()
+        when = f", {age:.0f}h old" if age is not None else ""
+        print(f"\nArchive ({population.get('ts')}{when})")
+        print(f"  in proposed    {population.get('sources-in-proposed')}")
+        print(f"  >1 blocker     {population.get('multi-reason')}  (no reducer handles these)")
+        print(f"  unroutable     {population.get('unroutable')}")
+        unrouted = population.get("unrouted-reasons") or []
+        if unrouted:
+            print(f"  unrouted reasons  {', '.join(unrouted)}")
+        print(f"  triaged        {_fmt_pct(s['coverage'])} of proposed")
+        for reason, count in (population.get("reasons") or {}).items():
+            print(f"    {reason:<22} {count}")
+    else:
+        print("\nNo archive snapshot yet: ./pmtriage metrics --snapshot")
+
+    print()
+    return 0
+
+
+def _build_metrics_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        prog="pmtriage metrics",
+        description=(
+            "Report the run history kept in the XDG cache. Records what the bot "
+            "did, what it cost, and how that compares with what is actually "
+            "stuck in proposed."
+        ),
+    )
+    p.add_argument(
+        "--snapshot",
+        action="store_true",
+        help="record an archive-wide snapshot of what is stuck in proposed",
+    )
+    p.add_argument(
+        "--export",
+        metavar="DIR",
+        help="copy the metrics files out (the cache is not regenerable; do this "
+        "before recreating a sandbox VM)",
+    )
+    p.add_argument("--max-age-hours", type=float, default=6.0)
+    p.add_argument("-v", "--verbose", action="store_true")
+    return p
+
+
 def _build_corpus_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="pmtriage corpus",
@@ -501,6 +693,9 @@ def main(argv: list[str] | None = None) -> int:
         args = parser.parse_args(argv[1:])
         args.verbose = getattr(args, "verbose", False)
         return cmd_execute(args)
+
+    if argv[0] == "metrics":
+        return cmd_metrics(_build_metrics_parser().parse_args(argv[1:]))
 
     if argv[0] == "corpus":
         return cmd_corpus(_build_corpus_parser().parse_args(argv[1:]))

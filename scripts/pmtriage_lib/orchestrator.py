@@ -8,9 +8,11 @@ skill, and aggregates the resulting actions.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
+import time
 from typing import Any
 
 import yaml
@@ -19,6 +21,12 @@ from . import config, findings
 from .status import Status, resolve
 
 OPENCODE_BIN = "opencode"
+
+#: Blocking reasons ``build_dispatcher_tasks`` has a branch for.  Declared
+#: rather than inferred so the metrics snapshot can report what fraction of
+#: the archive the dispatcher can say anything about at all -- and so adding a
+#: branch without updating this shows up as a failing test.
+ROUTED_REASONS = frozenset({"autopkgtest", "missingbuild", "depends"})
 
 
 class OrchestratorError(RuntimeError):
@@ -64,6 +72,140 @@ def _extract_yaml(text: str) -> tuple[dict[str, Any], str]:
         "op": "unknown",
         "reason": "Agent produced malformed YAML or no YAML block",
     }, text.strip()
+
+
+#: Marker keys of a backend error payload.  ``opencode`` exits 0 when its
+#: backend fails and prints a JSON error object; JSON is a YAML subset, so
+#: ``_extract_yaml`` parses it as a perfectly good mapping and records an
+#: outage as a triage verdict.
+_ERROR_KEYS = ("Error", "error", "errors")
+
+
+def classify_parse(action: dict[str, Any]) -> str:
+    """Classify how well the agent's output parsed, for the metrics trail.
+
+    Deliberately a separate observation rather than a change to
+    ``_extract_yaml``: the fail-open behaviour is a known issue with its own
+    fix, and measuring how often it fires should not perturb what it does.
+
+    Returns one of:
+
+    ``ok``
+        A mapping carrying an ``op``.
+    ``no-yaml``
+        Nothing parseable; ``_extract_yaml`` produced its fallback.
+    ``backend-error``
+        An error payload from the backend, recorded today as if it were a
+        verdict.
+    ``no-op-field``
+        Parsed, but with no ``op`` -- a malformed reply that still slips
+        through as an action.
+    """
+    if not isinstance(action, dict):
+        return "no-yaml"
+    op = action.get("op")
+    if op == "unknown" and "malformed YAML" in str(action.get("reason", "")):
+        return "no-yaml"
+    if op:
+        return "ok"
+    if any(key in action for key in _ERROR_KEYS):
+        return "backend-error"
+    return "no-op-field"
+
+
+def parse_agent_output(stdout: str) -> tuple[str, dict[str, Any]]:
+    """Split agent stdout into assistant text and token usage.
+
+    Two shapes are handled, sniffed rather than configured:
+
+    **NDJSON** -- what ``opencode --format json`` emits: one JSON event per
+    line, carrying token counts and cost that are otherwise invisible.
+
+    **Plain text** -- what a bare ``opencode run`` emits, and what every
+    existing verdict has been parsed from.
+
+    The fallback is permanent, not transitional.  Token accounting is worth
+    having but it is not worth a run: if the event stream is not what we
+    expect -- a backend change, a different tool, an error payload -- the text
+    path still yields a verdict, just without the numbers.  It is also what
+    makes swapping the backend possible later.
+    """
+    empty: dict[str, Any] = {}
+    if not stdout or not stdout.strip():
+        return stdout, empty
+
+    first = stdout.strip().splitlines()[0]
+    try:
+        probe = json.loads(first)
+    except (json.JSONDecodeError, ValueError):
+        return stdout, empty
+    if not isinstance(probe, dict) or "type" not in probe:
+        # Valid JSON but not an event stream -- most likely a backend error
+        # payload, which the caller still needs to see as text so that
+        # classify_parse can recognise it.
+        return stdout, empty
+
+    return _parse_ndjson(stdout)
+
+
+#: Event fields that have carried assistant text across opencode versions.
+#: Tried in order; the first non-empty one wins.
+_TEXT_FIELDS = ("text", "content", "message")
+
+
+def _parse_ndjson(stdout: str) -> tuple[str, dict[str, Any]]:
+    """Reassemble assistant text and sum token usage from an event stream."""
+    chunks: list[str] = []
+    tokens = {"input": 0, "output": 0, "reasoning": 0, "cache-read": 0, "cache-write": 0}
+    cost = 0.0
+    saw_usage = False
+
+    for raw in stdout.splitlines():
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            event = json.loads(raw)
+        except (json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(event, dict):
+            continue
+
+        kind = event.get("type", "")
+        part = event.get("part") if isinstance(event.get("part"), dict) else {}
+
+        if kind == "step_finish" or "tokens" in part:
+            counts = part.get("tokens") or {}
+            cache = counts.get("cache") or {}
+            tokens["input"] += counts.get("input", 0) or 0
+            tokens["output"] += counts.get("output", 0) or 0
+            tokens["reasoning"] += counts.get("reasoning", 0) or 0
+            tokens["cache-read"] += cache.get("read", 0) or 0
+            tokens["cache-write"] += cache.get("write", 0) or 0
+            cost += part.get("cost", 0.0) or 0.0
+            saw_usage = True
+            continue
+
+        # Text may live on the event or on its part, under any of several
+        # names depending on the version -- take the first that has content.
+        for source in (part, event):
+            for field in _TEXT_FIELDS:
+                value = source.get(field)
+                if isinstance(value, str) and value:
+                    chunks.append(value)
+                    break
+            else:
+                continue
+            break
+
+    usage: dict[str, Any] = {}
+    if saw_usage:
+        usage = {"tokens": tokens, "cost": round(cost, 6)}
+
+    text = "".join(chunks)
+    # An event stream we could not pull text from is worse than useless for
+    # the verdict, so hand back the raw stdout and let the text path try.
+    return (text or stdout), usage
 
 
 def builds_match_facts(facts: dict[str, Any], builds: dict[str, Any] | None) -> bool:
@@ -254,8 +396,14 @@ def run_orchestrator(
     cwd: str = config.PROJECT_ROOT,
     check: bool = True,
     status: Status | None = None,
-) -> None:
-    """Run the orchestrator sequentially for all issues in facts.yaml."""
+) -> list[dict[str, Any]]:
+    """Run the orchestrator sequentially for all issues in facts.yaml.
+
+    Returns one record per dispatched task -- skill, op, parse quality, model,
+    duration and token usage -- for the metrics trail.  The file writes are
+    unchanged; the return value is additive, and callers that ignore it behave
+    exactly as before.
+    """
     log = resolve(status)
     facts_path = config.facts_path(package)
     builds_path = os.path.join(config.PROJECT_ROOT, "reports", package, "builds.yaml")
@@ -276,11 +424,12 @@ def run_orchestrator(
         os.makedirs(os.path.dirname(config.action_path(package)), exist_ok=True)
         with open(config.action_path(package), "w") as f:
             yaml.dump({"actions": []}, f, sort_keys=False)
-        return
+        return []
 
     effective_model = model or config.MODEL
 
     actions = []
+    records: list[dict[str, Any]] = []
     report_lines = [f"# Triage Report for {package}\n"]
 
     for idx, task in enumerate(tasks):
@@ -293,6 +442,13 @@ def run_orchestrator(
             action = task["action"]
             log(f"{package}: resolved '{skill}' deterministically; skipping agent call.")
             actions.append(action)
+            records.append(
+                {
+                    "skill": skill,
+                    "resolved-without-agent": True,
+                    "op": action.get("op"),
+                }
+            )
             report_lines.append(f"## {skill}")
             report_lines.append(task.get("summary", ""))
             report_lines.append(f"\n**Action Proposed:** `{action.get('op', 'unknown')}`\n")
@@ -314,6 +470,7 @@ def run_orchestrator(
         )
 
         cmd = build_cmd(prompt, effective_model)
+        started = time.monotonic()
 
         try:
             # We capture stdout to parse the YAML codeblock.
@@ -324,8 +481,21 @@ def run_orchestrator(
                 if check:
                     raise OrchestratorError(f"Agent failed (exit {proc.returncode})")
 
-            action, explanation = _extract_yaml(proc.stdout)
+            text, usage = parse_agent_output(proc.stdout)
+            action, explanation = _extract_yaml(text)
             actions.append(action)
+            records.append(
+                {
+                    "skill": skill,
+                    "resolved-without-agent": False,
+                    "op": action.get("op"),
+                    "parse": classify_parse(action),
+                    "model": effective_model,
+                    "exit-code": proc.returncode,
+                    "duration-s": round(time.monotonic() - started, 1),
+                    **usage,
+                }
+            )
 
             report_lines.append(f"## {skill}")
             report_lines.append(explanation)
@@ -348,6 +518,8 @@ def run_orchestrator(
     with open(report_path, "w") as f:
         f.write("\n".join(report_lines))
     log(f"Wrote combined report to {report_path}")
+
+    return records
 
 
 def run_debug_build(

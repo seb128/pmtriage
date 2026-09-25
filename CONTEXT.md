@@ -287,8 +287,20 @@ export PATH="$HOME/.cargo/bin:$PATH"   # only needed so the agent can reach lpcl
 ./pmtriage corpus            # list the committed fixture corpus
 ./pmtriage corpus --promote <pkg>   # freeze a report as a fixture
 ./pmtriage corpus --bless    # re-record golden files (review the diff!)
+./pmtriage corpus --verdict <pkg> --op <op>   # record a human reference verdict
+./pmtriage metrics           # what the bot has done, and what it cost
+./pmtriage metrics --snapshot        # record what is stuck in proposed right now
+./pmtriage metrics --export <dir>    # lift the history out of a disposable VM
 make all                     # ruff + pytest
 ```
+
+**Metrics live in `~/.cache/pmtriage/metrics/` (`PMTRIAGE_METRICS_DIR` to
+override), not in VCS, and are *not regenerable*.** `runs.jsonl` is appended
+once per triage run and once per human gate; `population.jsonl` holds
+archive-wide snapshots. Wiping a sandbox VM loses the history permanently, so
+`--export` before recreating one — it is idempotent, so exports from
+successive VMs accumulate rather than clobber. Only counts, enums and
+identifiers are recorded; never log excerpts or agent prose. See journal #5.
 
 `<name>` is auto-detected: if it matches a team in the package-team mapping,
 all of that team's packages currently in proposed are triaged; otherwise it is
@@ -350,10 +362,21 @@ three different conclusions:
 
 **Then, in rough priority:**
 
+0. **Let the metrics accumulate, and take the token probe.** The run log now
+   exists (journal #5) but every number in it reads zero. Run
+   `./pmtriage metrics --snapshot` occasionally, and
+   `./pmtriage metrics --export <dir>` **before recreating a sandbox VM** —
+   the cache is not regenerable. The one unfinished piece is token accounting:
+   determine which `opencode --format json` event carries the assistant text,
+   then add `--format json` to `build_cmd` and verify `_parse_ndjson` against
+   a real stream. It needs a working backend, so it is sandbox work.
 1. **Fail-closed agent output.** Replace the regex-scraped `_extract_yaml`
    with a typed contract that refuses to record a verdict it could not parse,
    and that recognises a backend error payload for what it is. `opencode`
    exits 0 on backend failure, so the return code cannot be trusted.
+   `classify_parse` now *measures* this without changing it — check
+   `./pmtriage metrics` for the `parse` histogram before choosing the fix,
+   since bad YAML and a backend outage want different answers.
 2. **Evidence-accountability check.** Every non-passing test in the facts must
    be accounted for in the report, or the verdict is `inconclusive`. Cheap,
    deterministic, and would have caught the first wrong verdict (journal #3).

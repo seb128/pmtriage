@@ -440,3 +440,140 @@ is what makes every future model question answerable by measurement instead of
 argument. It needs a human-blessed reference verdict per fixture — which does
 not exist yet, and which the live queue will produce as a by-product of
 working through real packages.
+
+---
+
+## #5 — Start keeping the receipts
+
+*Context: the bot had no memory of its own behaviour.*
+
+### The problem was retention, not analysis
+
+The questions worth asking — what does the bot actually catch, what does it
+miss, what does a verdict cost, where do humans disagree with it — all sound
+like analysis problems. They are not. `action.yaml` is overwritten on every
+run and `reports/` is gitignored and disposable, so **every run destroyed the
+previous one's record**. Nothing accumulated. The analysis was never hard; the
+data simply did not exist.
+
+That reframing decided the shape of the work. The change is not a dashboard or
+a scoring model. It is: start writing things down, in a form that is still
+useful in six months.
+
+### Two populations, and only one of them is expensive
+
+- **Numerator** — what the bot ran on and concluded. Needs a run log, and only
+  grows as packages are actually triaged.
+- **Denominator** — what is genuinely stuck in proposed. Computable from the
+  excuses cache in seconds, with no agent and no run at all.
+
+"What is the bot missing" is the gap between them, and the denominator half is
+nearly free. Measured immediately, without writing a line of the run log:
+
+| measure | value |
+|---|---|
+| sources in proposed | 1278 |
+| `autopkgtest` / `missingbuild` / `depends` | 662 / 314 / 260 |
+| `no-binaries` | 120 — but **0** have it as their only reason |
+| unroutable (no reason the dispatcher handles) | 7 |
+| **>1 blocking reason** | **438 (34%)** |
+
+The last row is the one that matters. AGENTS.md has a multi-reason rule; there
+is no reducer, so that rule is unenforceable on a third of the archive. That
+was a suspicion before and is now a number — which is exactly the point of
+the exercise.
+
+The `no-binaries` row is a smaller lesson in the same direction: 120 sources
+carry it, but not one carries it *alone*. Building a `no-binaries` skill would
+have been work aimed at an empty set. Measuring the denominator first is cheap
+insurance against that.
+
+### What is recorded, and what is deliberately not
+
+Two append-only JSONL files in `~/.cache/pmtriage/metrics/` — the shape
+frontdesk already proved with its 721-entry `audit.jsonl`: durable, greppable,
+no schema migration, survives a crash mid-write.
+
+**No untrusted free text is ever recorded.** No log excerpts, no bug bodies,
+no agent prose — only counts, enums and identifiers. Three reasons, and the
+third is the real one: it keeps the file small, it keeps it safe to share, and
+it means **a hostile autopkgtest log cannot write into the metrics trail**.
+That last property is the same instinct as journal #4's rule that prose must
+never carry a decision, applied to storage rather than to control flow.
+
+Two fields carry more weight than their size suggests:
+
+- **`parse`** (`ok` / `no-yaml` / `backend-error` / `no-op-field`) measures the
+  `_extract_yaml` fail-open directly. Today `op: unknown` conflates a model
+  that emitted bad YAML with an `opencode` backend outage — and since opencode
+  *exits 0* and prints a JSON error payload, which YAML parses happily, an
+  outage is currently recorded as though it were a verdict. This separates the
+  two without changing the behaviour.
+- **`counts.deterministic` / `counts.tasks`** is journal #4's metric made
+  concrete: the fraction of verdicts decided by Python rather than by a model.
+  The single number that says whether model churn is becoming *less* of a risk
+  over time.
+
+### Measure the known bug before fixing it
+
+`_extract_yaml`'s fail-open is backlog item 1 and it is tempting to fix it in
+the same change. Deliberately not done. `classify_parse` is a pure
+**observation** bolted alongside it, perturbing nothing.
+
+The ordering is the argument. Fixing it first would make the pipeline
+fail-closed and we would never learn how often it was firing, or which of the
+three causes dominated — bad YAML, backend outage, or malformed reply. A month
+of `parse` counts turns "we should probably fix that" into "this fired 40
+times and 38 were outages", which is a different fix. Measurement is cheap and
+reversible; a behaviour change is neither.
+
+### The durability caveat, accepted with eyes open
+
+Unlike `reports/`, this data is **not regenerable**. Wipe the sandbox VM and it
+is gone for good. That is a real cost of choosing the cache over VCS, and the
+right answer was not to put append-only run logs in git. `--export` is the
+mitigation and it is load-bearing, not decorative: it is idempotent, so
+successive exports from successive VMs accumulate into a single trail instead
+of the newest clobbering the rest. Run it before recreating a VM.
+
+A related trap surfaced immediately and is worth recording: the first test run
+wrote **18 fixture records into the real cache**, because a few tests did not
+pass an explicit directory. Append-only and non-regenerable means that
+contamination is permanent. The fix is an autouse `conftest.py` fixture that
+redirects `PMTRIAGE_METRICS_DIR` for the entire suite — making it *impossible*
+rather than merely discouraged. Any store with those two properties needs that
+guard on day one.
+
+### Still blocked: token accounting
+
+The one genuinely unfinished piece. It needs `opencode --format json`, but
+stdout then carries NDJSON events instead of plain text, and the verdict YAML
+is currently scraped from plain stdout. Which event carries the assistant text
+is **unknown** — the backend errored on every probe from the host.
+
+`parse_agent_output` is therefore written dual-mode: sniff the first non-empty
+line, treat the stream as NDJSON only if it parses as JSON *with a `type`
+key*, otherwise fall back to today's text path. The fallback is permanent, not
+transitional. Token counts are worth having; they are not worth a verdict. It
+is also, incidentally, what makes swapping the backend possible later — the
+same argument journal #4 made about `action.yaml` being the accidental
+model-portability interface.
+
+Note the subtlety in the sniff: a backend *error* payload is valid JSON but has
+no `type`, so it must fall through to the text path — otherwise
+`classify_parse` never sees it and an outage becomes invisible exactly when it
+matters.
+
+### Deliberately out of scope
+
+- **No feedback loop.** Gate decisions are recorded; nothing consumes them.
+  Building on them before there is data would be guessing, and guessing is
+  what this whole change exists to stop.
+- **No dashboards, no timeseries database.** JSONL and a summary command. If
+  it outgrows that, the data is already in a shape a real tool can ingest.
+
+### Next
+
+Let it accumulate. The six questions the schema was designed to answer are
+answerable now, but every one of them currently reads zero. The token probe is
+the only piece needing the sandbox; everything else just needs runs.
