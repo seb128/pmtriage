@@ -547,3 +547,35 @@ def test_run_with_opted_out_model_records_opencode_default(pkg_paths, monkeypatc
     records = orchestrator.run_orchestrator("widget")
     assert "--model" not in captured[0]
     assert records[0]["model"] == config.OPENCODE_DEFAULT
+
+
+def test_shared_failure_becomes_one_agent_call():
+    facts = {
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {"regressions": [
+            {"trigger": t, "arch": "s390x", "latest_result": "fail",
+             "failure-fingerprint": ["a1b2c3d4e5f6"]}
+            for t in ("ada-bar-codes/1", "gprconfig-kb/1", "libtemplates-parser/1")
+        ]},
+    }
+    tasks = orchestrator.build_dispatcher_tasks("gprbuild", facts, None)
+    assert len(tasks) == 1
+    text = tasks[0]["instruction"]
+    for source in ("ada-bar-codes", "gprconfig-kb", "libtemplates-parser"):
+        assert source in text
+    assert "ONE bug" in text
+
+
+def test_duplicate_bug_targets_are_flagged_not_merged():
+    actions = [
+        {"op": "file-bug", "target": "ubuntu/+source/gprbuild", "title": "a"},
+        {"op": "file-bug", "target": "ubuntu/+source/gprbuild", "title": "b",
+         "notes": ["existing"]},
+        {"op": "file-bug", "target": "ubuntu/+source/other", "title": "c"},
+        {"op": "nothing-to-do"},
+    ]
+    assert orchestrator.flag_duplicate_bugs(actions) == 2
+    assert len(actions) == 4  # nothing merged or dropped
+    assert "2 file-bug proposals" in actions[0]["notes"][0]
+    assert actions[1]["notes"][0] == "existing"
+    assert "notes" not in actions[2]

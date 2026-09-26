@@ -657,3 +657,16 @@ def test_testbed_failure_versus_test_failure_is_different():
     assert compare_failures(failure_signature(cand), failure_signature(base)) == (
         "different-failure"
     )
+
+
+def test_fingerprint_ignores_test_names():
+    """gprbuild: different consumer tests, same failing line -> shared hash."""
+    from pmtriage_lib.atp_fetch import failure_fingerprint
+
+    a = _log([("link-with-shared", [f"809s {_TASKING}"])], [("link-with-shared", "FAIL")])
+    b = _log([("gnatgcc-not-gcc", [f"851s {_TASKING}", "853s Error: Command not found"])],
+             [("gnatgcc-not-gcc", "FAIL")])
+    fa = failure_fingerprint(failure_signature(a))
+    fb = failure_fingerprint(failure_signature(b))
+    assert fa and set(fa) & set(fb)
+    assert all(len(h) == 12 and int(h, 16) >= 0 for h in fa + fb)  # hashes, not text

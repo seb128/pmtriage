@@ -32,15 +32,79 @@ autopkgtest:
     result: REGRESSION
     log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/a/ada-bar-codes/20260921_132746_4a29a@/log.gz
     history: https://autopkgtest.ubuntu.com/packages/a/ada-bar-codes/stonking/s390x
+    history-summary:
+      baseline: sometimes-fails-without-candidate
+      window: 15
+      with-candidate:
+        pass: 0
+        fail: 3
+        other: 2
+        latest:
+          result: fail
+          date: '2026-09-21 13:27:46'
+          version: 005-3build2
+      without-candidate:
+        pass: 4
+        fail: 3
+        other: 1
+        latest:
+          result: pass
+          date: '2026-09-14 01:22:54'
+          version: 005-3build2
+      migration-reference:
+        pass: 1
+        fail: 1
+        other: 0
+        latest:
+          result: pass
+          date: '2026-08-15 21:14:29'
+          version: 005-3build2
+      same-failure-without-candidate: same-failure
+      compared-run:
+        date: '2026-09-01 12:09:01'
+        version: 005-3build2
     latest_result: fail
     failure_excerpt: "== autopkgtest summary ==\nlink-with-shared FAIL non-zero exit\
       \ status 1\n\n== failure detail: link-with-shared (FAIL) ==\n809s \n809s raised\
       \ TASKING_ERROR : System.Tasking.Stages.Activate_Tasks: Failure during activation"
+    failure-fingerprint:
+    - cbdc0099e1e3
   - trigger: gprconfig-kb/25.0.0-2
     arch: s390x
     result: REGRESSION
     log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/g/gprconfig-kb/20260918_174213_f3df5@/log.gz
     history: https://autopkgtest.ubuntu.com/packages/g/gprconfig-kb/stonking/s390x
+    history-summary:
+      baseline: sometimes-fails-without-candidate
+      window: 10
+      with-candidate:
+        pass: 0
+        fail: 4
+        other: 2
+        latest:
+          result: fail
+          date: '2026-09-18 17:42:13'
+          version: 25.0.0-2
+      without-candidate:
+        pass: 2
+        fail: 1
+        other: 0
+        latest:
+          result: pass
+          date: '2026-09-14 01:24:18'
+          version: 25.0.0-2
+      migration-reference:
+        pass: 1
+        fail: 0
+        other: 0
+        latest:
+          result: pass
+          date: '2024-03-30 10:42:33'
+          version: 24.0.0-1
+      same-failure-without-candidate: same-failure
+      compared-run:
+        date: '2026-09-13 22:05:03'
+        version: 25.0.0-2
     latest_result: fail
     failure_excerpt: "== autopkgtest summary ==\nstatic-lib-cross SKIP Test lists\
       \ explicitly supported architectures, but the current architecture s390x isn't\
@@ -51,18 +115,54 @@ autopkgtest:
       \ must only call gcc-14.\n851s \n851s raised TASKING_ERROR : System.Tasking.Stages.Activate_Tasks:\
       \ Failure during activation\n851s /tmp/autopkgtest.Tek7Yg/build.NsQ/src/debian/tests/gnatgcc-not-gcc:\
       \ 34: ./m: not found\n853s Error: Command not found"
+    failure-fingerprint:
+    - cbdc0099e1e3
+    - e9771084c450
   - trigger: libtemplates-parser/25.0.0-2build3
     arch: s390x
     result: REGRESSION
     log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/libt/libtemplates-parser/20260918_180519_b84ef@/log.gz
     history: https://autopkgtest.ubuntu.com/packages/libt/libtemplates-parser/stonking/s390x
+    history-summary:
+      baseline: sometimes-fails-without-candidate
+      window: 20
+      with-candidate:
+        pass: 0
+        fail: 1
+        other: 2
+        latest:
+          result: fail
+          date: '2026-09-18 18:05:19'
+          version: 25.0.0-2build3
+      without-candidate:
+        pass: 1
+        fail: 11
+        other: 0
+        latest:
+          result: fail
+          date: '2026-09-22 14:32:19'
+          version: unknown
+      migration-reference:
+        pass: 1
+        fail: 3
+        other: 1
+        latest:
+          result: fail
+          date: '2026-09-26 10:15:39'
+          version: 25.0.0-2build3
+      same-failure-without-candidate: same-failure
+      compared-run:
+        date: '2026-09-26 10:15:39'
+        version: 25.0.0-2build3
     latest_result: fail
     failure_excerpt: "== autopkgtest summary ==\nlink-with-shared FAIL non-zero exit\
       \ status 1\ntemplatespp PASS\n\n== failure detail: link-with-shared (FAIL) ==\n\
       1309s \n1309s raised TASKING_ERROR : System.Tasking.Stages.Activate_Tasks: Failure\
       \ during activation"
+    failure-fingerprint:
+    - cbdc0099e1e3
 age:
   current-age: 10.38945601851852
   age-requirement: 0
 recheck-bugs: false
-generated-at: '2026-09-26T09:45:28+00:00'
+generated-at: '2026-09-26T17:05:39+00:00'

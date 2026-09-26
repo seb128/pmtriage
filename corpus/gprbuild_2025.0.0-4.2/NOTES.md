@@ -10,4 +10,4 @@ Kept because it fooled everyone at least once:
 - Opus 5.5 proposed three bugs without the summary; with it, it got two of three right by reading the full page itself.
 - Both models propose one action per finding for a single root cause: the case for the reducer.
 
-The frozen facts.yaml predates `history-summary`; the saved ada-bar-codes and libtemplates-parser pages in tests/fixtures/atp_history/ carry the evidence.
+Facts refreshed 2026-09-26 (same candidate) so the fixture pins the deterministic answers: every regression carries `history-summary` with `baseline: sometimes-fails-without-candidate` and `same-failure-without-candidate: same-failure`, and all three share the `failure-fingerprint` line of the TASKING_ERROR — so the dispatcher now makes ONE agent call for the three consumers instead of three (journal #9). The facts the #7 comparison ran on predate all of this; the saved ada-bar-codes and libtemplates-parser pages in tests/fixtures/atp_history/ carry that evidence.

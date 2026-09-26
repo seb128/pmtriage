@@ -847,3 +847,49 @@ Python. It would move a whole class of verdicts out of model judgement
 signature heuristics are a day old. Promote it once corpus fixtures show it
 holding. The signature is also the missing "same root cause" test for the
 reducer.
+
+---
+
+## #9 — One cause, one finding
+
+**Date:** 2026-09-26
+**Status:** implemented
+
+Findings were grouped by trigger source, which folds one tested package's
+architectures together (#1) but gives one finding per *consumer*. gprbuild
+broke three consumers with one `TASKING_ERROR`, so it cost three agent calls
+and — in the first comparison run — three `file-bug` proposals for one
+cause, even though Opus's own report said they belonged in one bug.
+
+Two layers, in this order:
+
+1. **Before the calls.** Prep records a `failure-fingerprint` per
+   regression: 12-hex hashes of the signature's distinctive lines (#8), with
+   test names dropped — gprbuild's consumers run differently named tests
+   (`link-with-shared`, `gnatgcc-not-gcc`) and gprconfig-kb has an extra
+   error line; what they share is the failing line itself. Findings sharing
+   any hash merge (transitively) into one finding naming every source, with
+   an instruction to propose one action and at most one bug. Findings without
+   a fingerprint never merge: no evidence of a shared cause is not a shared
+   cause. Hashes rather than text keep the facts free of log content (#5).
+2. **After the calls.** `file-bug` proposals sharing a target get a note so
+   the duplication is visible at the gate. Deliberately not an automatic
+   merge: combining two bug bodies could swallow a genuinely separate issue.
+
+Merging before is preferred because it makes the calls agree by
+construction: in the re-run, three separate calls on gprbuild's findings
+came back `nothing-to-do`, `file-bug`, `nothing-to-do`. One call cannot
+disagree with itself, and it is cheaper.
+
+Live: gprbuild 3 calls → 1 (all three share the TASKING_ERROR hash);
+dhcpcd and flatpak-builder unchanged. The gprbuild fixture was refreshed with
+today's facts so the corpus pins the merge; its reference verdict stands.
+
+Risk accepted: over-merging on a line that is distinctive enough to pass the
+filters but common across unrelated failures. The instruction asks the agent
+to say so if the logs show the merged findings are unrelated — worth
+watching for in the corpus.
+
+Still open from the old "reducer" item: the AGENTS.md multi-reason rule. All
+per-reason actions are kept and shown, so a `skip` cannot silently hide a
+sibling blocker in the output, but nothing *checks* it either.

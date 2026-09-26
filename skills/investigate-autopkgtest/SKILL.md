@@ -56,10 +56,15 @@ you are invoked. You can rely on all of the following:
   and is dropped. Entries with
   `latest_result: unknown` are *not* dropped — the history fetch simply failed,
   so you must still investigate them.
-- **You are given one finding, not one entry.** Your instruction names a single
+- **You are given one finding, not one entry.** Your instruction names a
   *trigger source* (e.g. `cmd2`), and lists every architecture it fails on.
   Treat those architectures as one story with one root cause unless the logs
   prove otherwise, and propose a **single** action covering all of them.
+- **Sometimes one finding spans several tested packages.** When prep finds the
+  same failure line in their logs (a shared `failure-fingerprint`), they are
+  merged and your instruction names every source. One candidate breaking
+  several consumers the same way is one bug, not one per consumer: if a bug is
+  warranted, file **one** that lists them all.
 
 So begin at the linked-bug check, then go straight to Step 2.
 

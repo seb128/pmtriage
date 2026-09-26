@@ -55,6 +55,8 @@ direction:
   gap shrank on rescoring; the lesson is about incomplete history.
 - **#8** — the same-error check: comparing failure signatures with a run
   without the candidate, and the two ways the first version was wrong.
+- **#9** — one cause, one finding: merging consumers that fail the same way
+  before the agent is called, and flagging duplicate bug targets after.
 
 ### Where we actually got to (2026-09-23)
 
@@ -384,11 +386,12 @@ two of them disagreements (`gprbuild`, `rust-libadwaita`).
    (`same-` / `partly-same-` / `different-failure` / `not-compared`).
    Candidate for later: let `same-failure` decide `nothing-to-do` in Python
    once fixtures confirm it.
-2. **Reducer across findings — next.** `gprbuild` would have filed three
-   bugs for one root cause, from both models. Group `file-bug` proposals by
-   target and a shared failure signature before the gate
-   (`atp_fetch.failure_signature` now exists for exactly this); also
-   enforces the AGENTS.md multi-reason rule.
+2. ~~**Reducer across findings.**~~ Done (#9): findings whose logs share a
+   failure line merge into one agent call before dispatch (gprbuild 3 → 1),
+   and `file-bug` proposals sharing a target are flagged at the gate. The
+   multi-reason "never skip while another blocker stands" rule is *not*
+   yet enforced — per-reason actions are all kept and shown, but nothing
+   checks a `skip` against a sibling blocker.
 3. **Run timeout** (first of the safeguards, now with a live case: a 303s
    Sonnet call, 652s for one package). Then the rest of journal #2's list:
    restricted agent, tripwires, budgets, untrusted-text caps, debug-build gate.

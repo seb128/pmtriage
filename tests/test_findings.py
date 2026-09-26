@@ -144,3 +144,67 @@ def test_entries_are_carried_through_for_the_agent_to_read():
 def test_missing_trigger_does_not_crash():
     result, _ = findings.autopkgtest_findings(_facts({"arch": "amd64"}))
     assert result[0]["source"] == "unknown"
+
+
+# --------------------------------------------------------------------------
+# merging findings that share a failure line
+# --------------------------------------------------------------------------
+
+
+def _reg(trigger, arch="s390x", fingerprint=None):
+    entry = {"trigger": trigger, "arch": arch, "latest_result": "fail"}
+    if fingerprint is not None:
+        entry["failure-fingerprint"] = fingerprint
+    return entry
+
+
+def test_shared_failure_line_merges_different_trigger_sources():
+    """The gprbuild shape: three consumers, one TASKING_ERROR, one finding."""
+    tasking = "a1b2c3d4e5f6"
+    facts = _facts(
+        _reg("ada-bar-codes/005-3build2", fingerprint=[tasking, "111111111111"]),
+        _reg("gprconfig-kb/25.0.0-2", fingerprint=[tasking, "222222222222"]),
+        _reg("libtemplates-parser/25.0.0-2build3", fingerprint=[tasking]),
+    )
+    result, _ = findings.autopkgtest_findings(facts)
+    assert len(result) == 1
+    f = result[0]
+    assert f["shared-failure"] is True
+    assert f["sources"] == ["ada-bar-codes", "gprconfig-kb", "libtemplates-parser"]
+    assert len(f["entries"]) == 3
+
+
+def test_merge_is_transitive():
+    facts = _facts(
+        _reg("a/1", fingerprint=["aaaaaaaaaaaa"]),
+        _reg("b/1", fingerprint=["aaaaaaaaaaaa", "bbbbbbbbbbbb"]),
+        _reg("c/1", fingerprint=["bbbbbbbbbbbb"]),
+    )
+    result, _ = findings.autopkgtest_findings(facts)
+    assert [f["sources"] for f in result] == [["a", "b", "c"]]
+
+
+def test_distinct_failures_stay_separate():
+    facts = _facts(
+        _reg("a/1", fingerprint=["aaaaaaaaaaaa"]),
+        _reg("b/1", fingerprint=["bbbbbbbbbbbb"]),
+    )
+    result, _ = findings.autopkgtest_findings(facts)
+    assert [f["source"] for f in result] == ["a", "b"]
+    assert not any(f.get("shared-failure") for f in result)
+
+
+def test_missing_fingerprints_never_merge():
+    """No evidence of a shared cause is not a shared cause."""
+    facts = _facts(_reg("a/1"), _reg("b/1"), _reg("c/1", fingerprint=[]))
+    result, _ = findings.autopkgtest_findings(facts)
+    assert [f["source"] for f in result] == ["a", "b", "c"]
+
+
+def test_merged_finding_unions_arches():
+    facts = _facts(
+        _reg("a/1", arch="s390x", fingerprint=["aaaaaaaaaaaa"]),
+        _reg("b/1", arch="armhf", fingerprint=["aaaaaaaaaaaa"]),
+    )
+    result, _ = findings.autopkgtest_findings(facts)
+    assert result[0]["arches"] == ["armhf", "s390x"]

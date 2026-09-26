@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import gzip
+import hashlib
 import html as html_lib
 import re
 import urllib.request
@@ -511,6 +512,24 @@ def compare_failures(candidate: dict[str, set[str]], baseline: dict[str, set[str
     return "different-failure"
 
 
+#: Line hashes kept per regression.  Enough to find a shared failure line,
+#: small enough to stay an identifier rather than a copy of the log.
+_MAX_FINGERPRINT_LINES = 16
+
+
+def failure_fingerprint(signature: dict[str, set[str]]) -> list[str]:
+    """Short hashes of a signature's distinctive lines, test names dropped.
+
+    Used to spot one failure breaking several *different* tested packages:
+    their tests have different names (gprbuild: ``link-with-shared`` vs
+    ``gnatgcc-not-gcc``), but the failing line is the same.  Hashes, not
+    text, so the facts never carry log content (journal #5).
+    """
+    lines = sorted({ln for lines in signature.values() for ln in lines})
+    hashes = sorted({hashlib.sha1(ln.encode()).hexdigest()[:12] for ln in lines})
+    return hashes[:_MAX_FINGERPRINT_LINES]
+
+
 def _fetch_log_text(
     log_url: str, *, fetch: Callable[[str], bytes] = _get_url
 ) -> str | None:
@@ -593,6 +612,10 @@ def enrich_regressions(
             excerpt = extract_log_excerpt(candidate_text) if candidate_text else ""
             if excerpt:
                 e["failure_excerpt"] = excerpt
+            if candidate_text:
+                fingerprint = failure_fingerprint(failure_signature(candidate_text))
+                if fingerprint:
+                    e["failure-fingerprint"] = fingerprint
 
         summary = e.get("history-summary")
         if summary and summary["baseline"] in (

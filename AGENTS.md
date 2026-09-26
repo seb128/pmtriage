@@ -91,13 +91,15 @@ The deterministic prep step has already run and produced
   `<devel-series> update-excuse nbs`.
 - `autopkgtest` → the dispatcher has already filtered `autopkgtest.regressions`
   to genuine **`REGRESSION`** entries that are still live, and grouped them by
-  **trigger source**. `ALWAYSFAIL`/`OLD_PASS`/`RUNNING` never reach you, nor do
+  **trigger source** — and merged sources whose logs share a failure line
+  (`failure-fingerprint`) into one finding. `ALWAYSFAIL`/`OLD_PASS`/`RUNNING` never reach you, nor do
   entries already superseded by a later passing run (`latest_result` of `pass`,
   `neutral` or `running`); when nothing is left, the dispatcher emits
   `op: nothing-to-do` without invoking you. So you are handed **one finding
-  spanning several architectures** — treat it as one root cause with one action,
-  not one per arch. Fetch the log (`curl -sL <log> | zcat | tail -200`) and
-  analyse. If it is a real behavioral change introduced by the candidate →
+  spanning several architectures** (and sometimes several tested packages) —
+  treat it as one root cause with one action, not one per arch or package.
+  Read the pre-fetched `failure_excerpt` and `history-summary` rather than
+  tailing the log yourself: a blind tail misses failures (journal #3). If it is a real behavioral change introduced by the candidate →
   `op: file-bug` (after a dedupe search); if pre-existing fragility or not caused
   by this candidate → `op: nothing-to-do`. Note that `latest_result: unknown`
   means the history fetch failed, **not** that the test passed — investigate it.

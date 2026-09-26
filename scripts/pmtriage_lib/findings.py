@@ -12,6 +12,10 @@ architecture) collapses those back into one finding.  ``rich`` for example has
 architectures, and ``python-meshio`` on 1.  The affected architectures are
 payload of the finding, not part of its identity -- "cmd2's tests fail on 6
 architectures" is one bug report, not six.
+
+A second pass merges findings from *different* trigger sources when prep
+found the same failure line in their logs (``failure-fingerprint``): one
+candidate breaking three consumers the same way is one story, too.
 """
 
 from __future__ import annotations
@@ -80,7 +84,66 @@ def autopkgtest_findings(facts: dict[str, Any]) -> tuple[list[dict[str, Any]], l
     for finding in grouped.values():
         finding["arches"].sort()
 
-    findings = [grouped[source] for source in sorted(grouped)]
+    findings = merge_shared_failures([grouped[source] for source in sorted(grouped)])
     # A source with one arch still failing is not deferred, even if its other
     # arches passed on a later run.
     return findings, sorted(deferred - set(grouped))
+
+
+def _fingerprint(finding: dict[str, Any]) -> set[str]:
+    return {
+        h
+        for entry in finding["entries"]
+        for h in (entry.get("failure-fingerprint") or [])
+    }
+
+
+def merge_shared_failures(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge findings whose failures share a distinctive failure line.
+
+    Grouping by trigger source folds one tested package's architectures
+    together, but one candidate breaking *several* tested packages the same
+    way still yields one finding each -- gprbuild broke ada-bar-codes,
+    gprconfig-kb and libtemplates-parser with the same TASKING_ERROR, and
+    both models proposed three bugs.  One cause is one finding: one agent
+    call, one verdict, at most one bug.
+
+    Transitive: if A shares a line with B and B with C, all three merge.
+    Findings without a fingerprint (no candidate log, no usable signature)
+    are never merged -- absence of evidence is not a shared cause.
+    """
+    prints = [_fingerprint(f) for f in findings]
+    parent = list(range(len(findings)))
+
+    def root(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i in range(len(findings)):
+        for j in range(i + 1, len(findings)):
+            if prints[i] & prints[j]:
+                parent[root(j)] = root(i)
+
+    groups: dict[int, list[dict[str, Any]]] = {}
+    for i, finding in enumerate(findings):
+        groups.setdefault(root(i), []).append(finding)
+
+    merged: list[dict[str, Any]] = []
+    for members in groups.values():
+        if len(members) == 1:
+            merged.append(members[0])
+            continue
+        sources = [m["source"] for m in members]
+        merged.append(
+            {
+                "kind": "autopkgtest",
+                "source": sources[0],
+                "sources": sources,
+                "shared-failure": True,
+                "arches": sorted({a for m in members for a in m["arches"]}),
+                "entries": [e for m in members for e in m["entries"]],
+            }
+        )
+    return sorted(merged, key=lambda f: f["source"])

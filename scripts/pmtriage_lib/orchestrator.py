@@ -336,19 +336,26 @@ def build_dispatcher_tasks(
     if "autopkgtest" in reasons:
         atp_findings, deferred = findings.autopkgtest_findings(facts)
         for finding in atp_findings:
-            source = finding["source"]
             arches = ", ".join(finding["arches"])
-            tasks.append(
-                {
-                    "skill": "investigate-autopkgtest",
-                    "instruction": (
-                        f"Evaluate ONLY the autopkgtest regressions triggered by "
-                        f"'{source}' (failing on: {arches}). Treat them as ONE finding "
-                        f"with one root cause unless the logs prove otherwise, and "
-                        f"propose a single action covering all of those architectures."
-                    ),
-                }
-            )
+            if finding.get("shared-failure"):
+                sources = ", ".join(f"'{s}'" for s in finding["sources"])
+                instruction = (
+                    f"Evaluate ONLY the autopkgtest regressions triggered by "
+                    f"{sources} (failing on: {arches}). Prep found the same failure "
+                    f"line in all of their logs (shared `failure-fingerprint`), so "
+                    f"treat them as ONE finding with one root cause and propose a "
+                    f"single action covering every one of those tested packages -- "
+                    f"if a bug is warranted, ONE bug listing all of them. If the "
+                    f"logs show they are in fact unrelated, say so in the report."
+                )
+            else:
+                instruction = (
+                    f"Evaluate ONLY the autopkgtest regressions triggered by "
+                    f"'{finding['source']}' (failing on: {arches}). Treat them as ONE "
+                    f"finding with one root cause unless the logs prove otherwise, and "
+                    f"propose a single action covering all of those architectures."
+                )
+            tasks.append({"skill": "investigate-autopkgtest", "instruction": instruction})
         if not atp_findings:
             # The excuse blames autopkgtest but nothing is left to investigate:
             # every entry was either superseded by a later run, still in
@@ -550,6 +557,9 @@ def run_orchestrator(
                 f"Command not found: {cmd[0]!r}. Is opencode installed?"
             ) from exc
 
+    if dupes := flag_duplicate_bugs(actions):
+        log(f"WARNING: {package}: {dupes} file-bug proposals share a target")
+
     # Write the batch results to action.yaml
     action_path = config.action_path(package)
     os.makedirs(os.path.dirname(action_path), exist_ok=True)
@@ -564,6 +574,34 @@ def run_orchestrator(
     log(f"Wrote combined report to {report_path}")
 
     return records
+
+
+def flag_duplicate_bugs(actions: list[dict[str, Any]]) -> int:
+    """Note on every ``file-bug`` that shares its target with another.
+
+    The safety net behind ``findings.merge_shared_failures``: findings that
+    share a cause but not a detectable failure line still come back as
+    separate bug proposals.  Merging bug bodies automatically could lose a
+    genuinely separate issue, so this only makes the duplication visible at
+    the human gate.  Returns the number of actions flagged.
+    """
+    by_target: dict[str, list[dict[str, Any]]] = {}
+    for action in actions:
+        if action.get("op") == "file-bug" and action.get("target"):
+            by_target.setdefault(str(action["target"]), []).append(action)
+    flagged = 0
+    for target, group in by_target.items():
+        if len(group) < 2:
+            continue
+        for action in group:
+            notes = list(action.get("notes") or [])
+            notes.append(
+                f"{len(group)} file-bug proposals in this run target {target}; "
+                f"check whether they are one root cause and file a single bug."
+            )
+            action["notes"] = notes
+            flagged += 1
+    return flagged
 
 
 def run_debug_build(
