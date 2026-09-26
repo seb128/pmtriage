@@ -53,6 +53,11 @@ def _notes_block(action: dict) -> str:
 def _action_summary(action: dict) -> str:
     """Return a human-readable summary for the action gate."""
     op = action.get("op", "?")
+    if op == actions.INVALID_OP:
+        return (
+            f"  op: {op}  (NO VERDICT — parse: {action.get('parse', '?')}; "
+            f"see report.md for the raw reply; re-run to retry)"
+        )
     if op == "file-bug":
         body = action.get("body", "")
         # Indent and truncate body preview to keep it readable
@@ -211,6 +216,19 @@ def _triage_one(
         print(f"{package}: up to date (use --force to re-run)", file=sys.stderr)
 
     _print_conclusion(package, orchestrator_ran=orchestrator_ran)
+    if orchestrator_ran:
+        unparsed = [
+            r for r in (task_records or [])
+            if not r.get("resolved-without-agent") and r.get("parse") != "ok"
+        ]
+        if unparsed:
+            print(
+                f"\n{package}: {len(unparsed)} agent reply(ies) could not be parsed "
+                f"({', '.join(sorted({str(r.get('parse')) for r in unparsed}))}); "
+                f"no verdict recorded for them",
+                file=sys.stderr,
+            )
+            return 1
     return 0
 
 

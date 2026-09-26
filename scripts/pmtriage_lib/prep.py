@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import atp_fetch, buildlog, builds, config, excuses, revdeps
+from . import actions, atp_fetch, buildlog, builds, config, excuses, revdeps
 from .facts import build_facts
 from .status import Status, resolve
 
@@ -202,7 +202,13 @@ def outputs_up_to_date(
         if os.path.exists(p)
     ]
     newest_input = max([os.path.getmtime(facts)] + knowledge_mtimes, default=0.0)
-    return oldest_output >= newest_input
+    if oldest_output < newest_input:
+        return False
+    # An unparsed agent reply is not a result: never serve it from cache.
+    try:
+        return not actions.has_invalid(actions.load_actions(action))
+    except (actions.ActionError, OSError, yaml.YAMLError):
+        return False
 
 
 def write_facts(

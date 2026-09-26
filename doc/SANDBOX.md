@@ -55,7 +55,7 @@ VM exists to provide. Resume from the committed docs instead.
 
 ```sh
 git clone <this repo> ~/hacking/pmtriage && cd ~/hacking/pmtriage
-make all                        # expect: ruff clean + 395 tests passing
+make all                        # expect: ruff clean + 407 tests passing
 ./pmtriage corpus               # expect: 21 fixtures listed
 ./pmtriage metrics --snapshot   # cheap, no agent; seeds the denominator
 ./pmtriage <package> -v
@@ -123,7 +123,7 @@ A prompt that reliably re-establishes context in a new session:
 > working *on* the tool, not acting as the triage agent.
 >
 > Then confirm the environment is sound before changing anything: `make all`
-> should be ruff-clean with 395 tests passing, and `./pmtriage corpus` should
+> should be ruff-clean with 407 tests passing, and `./pmtriage corpus` should
 > list 21 fixtures. Tell me what you found and what you think the next step
 > is, and wait — do not start implementing.
 
@@ -167,5 +167,5 @@ sandbox is currently the *only* layer:
   is sandboxed.
 
 Note that `opencode` **exits 0 when its backend fails**, and the error payload
-it prints is valid YAML, so `_extract_yaml` records it as a triage verdict.
-Fail-closed parsing is part of the same seam.
+it prints is valid YAML. Parsing is now fail-closed (journal #6): such a reply
+is recorded as `parse: backend-error` with no verdict, rather than as one.

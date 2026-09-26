@@ -50,43 +50,116 @@ def test_build_cmd_passes_model_when_set():
 
 
 # --------------------------------------------------------------------------
-# _extract_yaml
+# extract_action -- fail-closed verdict extraction
 # --------------------------------------------------------------------------
 
 
-def test_extract_yaml_from_fenced_block():
+def test_extract_action_from_fenced_block():
     text = "Reasoning here.\n\n```yaml\nop: skip\nreason: covered\n```\n"
-    action, report = orchestrator._extract_yaml(text)
+    action, report, parse, source = orchestrator.extract_action(text)
     assert action == {"op": "skip", "reason": "covered"}
+    assert (parse, source) == ("ok", "yaml-block")
     assert "Reasoning here." in report
     assert "op: skip" not in report  # the block is stripped from the report
 
 
-def test_extract_yaml_from_unlabelled_fence():
-    action, _ = orchestrator._extract_yaml("text\n```\nop: nothing-to-do\n```\n")
+def test_extract_action_from_unlabelled_fence():
+    action, _, parse, source = orchestrator.extract_action(
+        "text\n```\nop: nothing-to-do\n```\n"
+    )
     assert action["op"] == "nothing-to-do"
+    assert (parse, source) == ("ok", "bare-block")
 
 
-def test_extract_yaml_falls_back_to_whole_text():
-    action, _ = orchestrator._extract_yaml("op: skip\nreason: r\n")
+def test_extract_action_falls_back_to_whole_text():
+    action, _, parse, source = orchestrator.extract_action("op: skip\nreason: r\n")
     assert action["op"] == "skip"
+    assert source == "whole-text"
 
 
-def test_extract_yaml_returns_unknown_on_prose():
-    """Known weak point: a prose-only answer is recorded as a real action.
+def test_extract_action_skips_quoted_log_before_verdict():
+    """Regression: adwaita-icon-theme 51.0-1, second run (2026-09-23).
 
-    It fails open into action.yaml rather than signalling failure, which is
-    why a chunk of the existing corpus carries ``op: unknown``.
+    The agent quoted the failing log line in a bare fence, then gave a valid
+    verdict in a ```yaml block.  The old regex took the *first* fence, parsed
+    the log line as a string, and recorded a fabricated ``op: unknown``.
     """
-    action, report = orchestrator._extract_yaml("I could not determine anything.")
-    assert action["op"] == "unknown"
-    assert "malformed YAML" in action["reason"]
+    text = (
+        "### Step 2: Log analysis\n"
+        "```\n2307s # FAIL: gtk+/treeview.test (Child process killed by signal 6)\n```\n"
+        "Chronic s390x flake.\n\n"
+        "```yaml\nop: nothing-to-do\nreason: >\n  pre-existing flake\n"
+        "notes:\n  - \"consider a gtk+3.0 bug\"\n```\n"
+    )
+    action, report, parse, source = orchestrator.extract_action(text)
+    assert action["op"] == "nothing-to-do"
+    assert action["notes"] == ["consider a gtk+3.0 bug"]
+    assert (parse, source) == ("ok", "yaml-block")
+    assert "treeview.test" in report  # the quoted evidence stays in the report
+
+
+def test_extract_action_prefers_last_yaml_block():
+    """An example block quoted early must not beat the final verdict."""
+    text = (
+        "The skill template looks like:\n```yaml\nop: file-bug\ntarget: x\n```\n"
+        "But here it does not apply.\n```yaml\nop: nothing-to-do\n```\n"
+    )
+    action, report, _, _ = orchestrator.extract_action(text)
+    assert action["op"] == "nothing-to-do"
+    assert "op: file-bug" in report
+
+
+def test_extract_action_tagged_beats_later_bare_block():
+    text = "```yaml\nop: skip\n```\nthen a log:\n```\nop: file-bug\n```\n"
+    action, _, _, source = orchestrator.extract_action(text)
+    assert action["op"] == "skip"
+    assert source == "yaml-block"
+
+
+def test_extract_action_prose_is_not_a_verdict():
+    action, report, parse, source = orchestrator.extract_action(
+        "I could not determine anything."
+    )
+    assert action is None
+    assert (parse, source) == ("no-yaml", "none")
     assert report == "I could not determine anything."
 
 
-def test_extract_yaml_returns_unknown_on_broken_yaml():
-    action, _ = orchestrator._extract_yaml("```yaml\nop: [unclosed\n```")
-    assert action["op"] == "unknown"
+def test_extract_action_broken_yaml_is_not_a_verdict():
+    action, _, parse, _ = orchestrator.extract_action("```yaml\nop: [unclosed\n```")
+    assert action is None
+    assert parse == "no-yaml"
+
+
+def test_extract_action_mapping_without_op():
+    action, _, parse, _ = orchestrator.extract_action("```yaml\nreason: forgot op\n```")
+    assert action is None
+    assert parse == "no-op-field"
+
+
+def test_extract_action_backend_error_payload():
+    """opencode exits 0 on backend failure and prints a JSON error object."""
+    payload = '{"error": {"name": "UnknownError", "data": {}}, "ref": "err_bdac596c"}'
+    action, _, parse, _ = orchestrator.extract_action(payload)
+    assert action is None
+    assert parse == "backend-error"
+
+
+def test_extract_action_empty_reply():
+    action, _, parse, _ = orchestrator.extract_action("")
+    assert action is None
+    assert parse == "no-yaml"
+
+
+def test_invalid_action_is_not_executable():
+    from pmtriage_lib import actions
+
+    placeholder = orchestrator.invalid_action("no-yaml")
+    assert placeholder["op"] == actions.INVALID_OP
+    with pytest.raises(actions.ActionError):
+        actions.validate_action(placeholder)
+    with pytest.raises(actions.ActionError):
+        actions.execute_action(placeholder)
 
 
 # --------------------------------------------------------------------------
@@ -363,7 +436,33 @@ def test_run_orchestrator_tolerates_failure_when_check_is_false(pkg_paths, monke
     monkeypatch.setattr(orchestrator.subprocess, "run", _fake_run("", returncode=1))
     orchestrator.run_orchestrator("widget", check=False)
     written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
-    assert written["actions"][0]["op"] == "unknown"
+    assert written["actions"][0]["op"] == "agent-output-invalid"
+    assert written["actions"][0]["parse"] == "no-yaml"
+
+
+def test_run_orchestrator_records_parse_and_source(pkg_paths, monkeypatch):
+    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
+    monkeypatch.setattr(
+        orchestrator.subprocess, "run",
+        _fake_run("```\nlog line\n```\n```yaml\nop: nothing-to-do\n```"),
+    )
+    records = orchestrator.run_orchestrator("widget")
+    assert records[0]["parse"] == "ok"
+    assert records[0]["verdict-source"] == "yaml-block"
+    written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
+    assert written["actions"][0]["op"] == "nothing-to-do"
+
+
+def test_run_orchestrator_backend_error_is_not_a_verdict(pkg_paths, monkeypatch):
+    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
+    monkeypatch.setattr(
+        orchestrator.subprocess, "run", _fake_run('{"error": {"name": "UnknownError"}}')
+    )
+    records = orchestrator.run_orchestrator("widget")
+    assert records[0]["parse"] == "backend-error"
+    written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
+    assert written["actions"][0]["op"] == "agent-output-invalid"
+    assert "error" not in written["actions"][0]  # the payload is not recorded as fields
 
 
 def test_run_orchestrator_reads_builds_yaml_for_routing(pkg_paths, monkeypatch):

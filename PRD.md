@@ -337,14 +337,14 @@ dep string; `classify_builds` deduplicates into `dependency-wait-deps`. Validate
 - Append-only run history and archive-population snapshot (`pmtriage metrics`) in the
   XDG cache, with `--export` because that cache is not regenerable inside a disposable
   sandbox VM.
-- `classify_parse` separates bad model YAML from a backend outage *without* changing the
-  known fail-open — measure before fixing.
-- `make all`: ruff + **395 tests** green.
+- `classify_parse` separates bad model YAML from a backend outage; since journal #6 the
+  parser is also fail-closed (no fabricated verdicts).
+- `make all`: ruff + **407 tests** green.
 
 **Backlog (agreed, not yet built):**
 - Token accounting: probe which `opencode --format json` event carries assistant text
   (needs a live backend), then enable the already-written NDJSON parser.
-- Fail-closed agent output contract to replace the regex-scraped `_extract_yaml`.
+- ~~Fail-closed agent output contract to replace the regex-scraped `_extract_yaml`.~~ Done (journal #6).
 - Model-eval runner replaying fixtures against a given model and diffing the reference
   verdicts — the point at which model swaps become measurable (journal #4).
 - `pmtriage team` batching/parallelism.

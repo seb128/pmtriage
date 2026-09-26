@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-09-23 (autopkgtest log extraction; moving to the sandbox)._
+_Last updated: 2026-09-26 (fail-closed agent output; second adwaita run explained)._
 
 ---
 
@@ -19,7 +19,7 @@ human gate.
 
 ## Status: stabilised after Phase 11 ✅
 
-`make all` green: ruff clean + **395 pytest tests**.
+`make all` green: ruff clean + **407 pytest tests**.
 
 ## Read this first if you are resuming
 
@@ -47,6 +47,9 @@ direction:
   *retention* rather than analysis, why the run history records counts and
   enums but never prose, and why the known `_extract_yaml` fail-open is now
   measured rather than fixed.
+- **#6** — the second `adwaita-icon-theme` "malformed YAML" was the parser
+  taking the wrong fence, not the model or an outage; why that overrode #5's
+  measure-first ordering, and what fail-closed now means concretely.
 
 ### Where we actually got to (2026-09-23)
 
@@ -60,10 +63,13 @@ trustworthy verdict:
    captured the summary block naming both failures but the detail of neither.
    Fixed in `c7fbbd6` (see #3); the excerpt now parses the log structurally.
 2. **Second run** (112s): `op: unknown` — "malformed YAML or no YAML block".
-   **Unresolved.** It is not yet known whether this run used the new extractor:
-   prep reported `facts unchanged`, which it also prints when the checkout is
-   older than the change. Verify with the `grep -c "== autopkgtest summary =="`
-   check in `doc/SANDBOX.md` before drawing any conclusion from it.
+   **Resolved 2026-09-26: a parser bug, not the model and not an outage.**
+   The run *did* use the new extractor (`facts.yaml` carries the summary
+   marker and predates the action). The agent analysed `treeview.test`
+   correctly and ended with a valid ```` ```yaml ```` verdict
+   (`nothing-to-do`, chronic s390x flake in gtk+3.0). `_extract_yaml` took the
+   *first* fence — a bare one quoting the log line — parsed it as a string and
+   fabricated `op: unknown`. Fixed by fail-closed `extract_action` (journal #6).
 
 **Both runs were judged by Gemini 2.5, not by the session's chat model.**
 `PMTRIAGE_MODEL` is unset, so pmtriage passes no `--model` and opencode uses
@@ -72,17 +78,17 @@ shift between runs, and `op: unknown` is plausibly a model that did not emit a
 clean fenced YAML block rather than a pipeline fault. Pin the model explicitly
 when comparing runs.
 
-So the immediate task is not "start the next thing" — it is to establish what
-that second run actually did.
+The verdict has not yet been re-recorded through the fixed parser: re-run
+with a pinned model (`-f`) and then revisit the recorded reference verdict
+(`inconclusive`, disagreed), which predates a run that did account for both
+failures.
 
 ### Known issues (next up)
 
-- **`_extract_yaml` fails open, and it is now biting.** The agent's verdict is
-  regex-scraped from stdout; when no YAML block is found it fabricates
-  `op: unknown` and records it as a real action. Worse, `opencode` **exits 0
-  when its backend fails** and prints an error payload that is valid YAML, so
-  a backend outage is recorded as a triage verdict with no `op` key at all.
-  Observed live on both counts. Fail-closed parsing is the fix.
+- **Op vocabulary is not validated at parse time.** `extract_action` requires
+  a non-empty string `op` but accepts any value; an invented op is caught
+  only later, by `validate_action` at execute time. Deliberately left open —
+  decide once the `parse`/op histograms show whether it happens.
 - **Nothing checks the agent against its own evidence.** In the
   `adwaita-icon-theme` case a named failure went unexamined and nothing
   flagged it. A cheap structural check — every non-passing test in the summary
@@ -352,19 +358,11 @@ constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
 
 ## Next steps — resume here
 
-**Do this first.** Establish what the second `adwaita-icon-theme` run did.
-Confirm the sandbox checkout is at `c7fbbd6` or later and that
-`reports/adwaita-icon-theme/facts.yaml` contains `== autopkgtest summary ==`
-(see `doc/SANDBOX.md`). Then re-run and look at the verdict. Three outcomes,
-three different conclusions:
-
-- A verdict that now names `installed-tests` / `treeview.test` → the
-  extraction fix worked; the open question becomes what the *right* action is
-  for a SIGABRT in a consumer's test suite.
-- `op: nothing-to-do` still citing only the flaky test → the evidence was not
-  the whole problem, and the skill's decision logic needs work too.
-- `op: unknown` again → that is the `_extract_yaml` fail-open, independent of
-  extraction, and it jumps the queue.
+**Do this first.** Pin `PMTRIAGE_MODEL` and re-run `adwaita-icon-theme -f`.
+The second run's saved reply already names `treeview.test` and, through the
+fixed parser, yields `nothing-to-do` — so the extraction fix worked and the
+open question is whether that verdict is *right* for a SIGABRT that recurs
+across unrelated triggers. Then update or re-record its reference verdict.
 
 **Then, in rough priority:**
 
@@ -376,13 +374,12 @@ three different conclusions:
    determine which `opencode --format json` event carries the assistant text,
    then add `--format json` to `build_cmd` and verify `_parse_ndjson` against
    a real stream. It needs a working backend, so it is sandbox work.
-1. **Fail-closed agent output.** Replace the regex-scraped `_extract_yaml`
-   with a typed contract that refuses to record a verdict it could not parse,
-   and that recognises a backend error payload for what it is. `opencode`
-   exits 0 on backend failure, so the return code cannot be trusted.
-   `classify_parse` now *measures* this without changing it — check
-   `./pmtriage metrics` for the `parse` histogram before choosing the fix,
-   since bad YAML and a backend outage want different answers.
+1. ~~**Fail-closed agent output.**~~ Done (journal #6): `extract_action`
+   takes the last `yaml` block carrying an `op`, and an unparseable reply is
+   recorded as the non-executable `agent-output-invalid` placeholder, never
+   served from cache, and fails the run. Still worth watching the `parse`
+   histogram to see whether outages or bad YAML dominate — a retry-on-
+   malformed-output policy would be decided from that.
 2. **Evidence-accountability check.** Every non-passing test in the facts must
    be accounted for in the report, or the verdict is `inconclusive`. Cheap,
    deterministic, and would have caught the first wrong verdict (journal #3).
@@ -437,4 +434,6 @@ three different conclusions:
   when the checkout predates a change to fact-gathering. It is not proof that `-f` picked
   up new code — verify the commit (`doc/SANDBOX.md`).
 - `opencode` exits **0** when its backend fails, and prints an error payload that is valid
-  YAML, so `_extract_yaml` parses it as a dict and records it as an action.
+  YAML. `extract_action` classifies it as `parse: backend-error` and records no verdict.
+- `op: agent-output-invalid` in `action.yaml` means *no verdict*; the raw reply is in
+  `report.md`. It is never executable and never cached — just re-run.

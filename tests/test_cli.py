@@ -88,6 +88,25 @@ def test_force_reruns_even_when_up_to_date(cli, stub_prep, monkeypatch):
     assert stub_prep["runs"] == ["widget"]
 
 
+def test_unparsed_agent_reply_fails_the_run(cli, stub_prep, monkeypatch, capsys):
+    """A reply with no verdict must not look like a successful triage."""
+    monkeypatch.setattr(
+        cli.orchestrator,
+        "run_orchestrator",
+        lambda package, **k: [
+            {"skill": "s", "resolved-without-agent": False, "parse": "backend-error"}
+        ],
+    )
+    rc = cli.main(["widget"])
+    assert rc == 1
+    assert "could not be parsed (backend-error)" in capsys.readouterr().err
+
+
+def test_invalid_placeholder_summary_is_loud(cli):
+    summary = cli._action_summary({"op": "agent-output-invalid", "parse": "no-yaml"})
+    assert "NO VERDICT" in summary and "no-yaml" in summary
+
+
 def test_facts_up_to_date_skips_facts_but_runs_orchestrator(cli, stub_prep, monkeypatch):
     """When facts are fresh but outputs are stale, skip write_facts but run orchestrator."""
     monkeypatch.setattr(cli.prep, "facts_up_to_date", lambda *a, **k: True)

@@ -20,16 +20,16 @@ def test_classify_parse_ok():
     assert classify_parse({"op": "file-bug", "target": "ubuntu/+source/x"}) == "ok"
 
 
-def test_classify_parse_no_yaml_fallback():
-    action = {"op": "unknown", "reason": "Agent produced malformed YAML or no YAML block"}
-    assert classify_parse(action) == "no-yaml"
+def test_classify_parse_scalar_is_no_yaml():
+    """A quoted log line parses as a YAML string, not a verdict."""
+    assert classify_parse("2307s # FAIL: gtk+/treeview.test") == "no-yaml"
 
 
 def test_classify_parse_genuine_unknown_verdict_is_ok():
     """An agent that deliberately answers 'unknown' has parsed fine.
 
-    Only the fabricated fallback counts as a parse failure; conflating the
-    two would make the fail-open metric unreadable.
+    The extractor no longer fabricates ``op: unknown``, so an ``unknown`` op
+    is always the agent's own classification (AGENTS.md "When unsure").
     """
     action = {"op": "unknown", "reason": "does not match any documented case"}
     assert classify_parse(action) == "ok"

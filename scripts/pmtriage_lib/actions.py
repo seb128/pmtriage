@@ -18,6 +18,15 @@ import yaml
 NOOP_OPS = {"skip", "nothing-to-do", "none"}
 # Verdicts that mutate Launchpad (the authenticated writer is a gated follow-up).
 WRITE_OPS = {"file-bug", "subscribe", "retry-build", "attach-patch"}
+# Placeholder recorded when the agent's reply could not be parsed.  Not a
+# verdict: it is in neither set above, so it can never be executed, and an
+# action.yaml carrying it is never served from cache.
+INVALID_OP = "agent-output-invalid"
+
+
+def has_invalid(actions: list[dict[str, Any]]) -> bool:
+    """True if any action is the unparsed-reply placeholder."""
+    return any(isinstance(a, dict) and a.get("op") == INVALID_OP for a in actions)
 
 # Required fields per write op, validated at the human gate so a malformed
 # proposal is caught before it could ever be executed.

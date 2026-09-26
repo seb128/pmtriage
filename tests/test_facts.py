@@ -107,6 +107,32 @@ def test_outputs_up_to_date(tmp_path):
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
 
+def test_outputs_with_unparsed_reply_are_never_fresh(tmp_path):
+    """An unparsed agent reply is not a result; the next run must retry it."""
+    from pmtriage_lib import prep
+
+    reports = tmp_path / "reports"
+    pkg_dir = reports / "widget"
+    pkg_dir.mkdir(parents=True)
+    agents = tmp_path / "AGENTS.md"
+    agents.write_text("rules")
+    (pkg_dir / "facts.yaml").write_text("package: widget")
+    (pkg_dir / "report.md").write_text("r")
+    (pkg_dir / "action.yaml").write_text(
+        "actions:\n- op: skip\n- op: agent-output-invalid\n  parse: no-yaml\n"
+    )
+    later = os.path.getmtime(pkg_dir / "facts.yaml") + 10
+    for name in ("report.md", "action.yaml"):
+        os.utime(pkg_dir / name, (later, later))
+    kwargs = {"reports_dir": str(reports), "skills_dir": str(tmp_path / "none"),
+              "agents_path": str(agents)}
+    assert prep.outputs_up_to_date("widget", **kwargs) is False
+
+    (pkg_dir / "action.yaml").write_text("actions:\n- op: skip\n")
+    os.utime(pkg_dir / "action.yaml", (later, later))
+    assert prep.outputs_up_to_date("widget", **kwargs) is True
+
+
 def test_facts_up_to_date(tmp_path):
     from pmtriage_lib import prep
 

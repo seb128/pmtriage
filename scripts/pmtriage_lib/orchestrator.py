@@ -48,69 +48,106 @@ def build_cmd(prompt: str, model: str = "") -> list[str]:
     return cmd
 
 
-def _extract_yaml(text: str) -> tuple[dict[str, Any], str]:
-    """Extract a YAML block from the agent's text response and return (action, remaining_text)."""
-    # Look for a yaml code block
-    match = re.search(r"```(?:yaml)?\n(.*?)\n```", text, re.DOTALL)
-    cleaned_text = text
-    if match:
-        content = match.group(1)
-        # Remove the yaml block from the text for the report
-        cleaned_text = text[: match.start()] + text[match.end() :]
-    else:
-        # Fallback to parsing the whole text
-        content = text
-    try:
-        data = yaml.safe_load(content)
-        if isinstance(data, dict):
-            return data, cleaned_text.strip()
-    except yaml.YAMLError:
-        pass
-
-    # Return a fallback action if we couldn't parse
-    return {
-        "op": "unknown",
-        "reason": "Agent produced malformed YAML or no YAML block",
-    }, text.strip()
-
-
 #: Marker keys of a backend error payload.  ``opencode`` exits 0 when its
-#: backend fails and prints a JSON error object; JSON is a YAML subset, so
-#: ``_extract_yaml`` parses it as a perfectly good mapping and records an
-#: outage as a triage verdict.
+#: backend fails and prints a JSON error object; JSON is a YAML subset, so it
+#: parses as a perfectly good mapping and must not be mistaken for a verdict.
 _ERROR_KEYS = ("Error", "error", "errors")
 
+#: Every fenced block, with its info string.  The agent's report routinely
+#: quotes log lines in bare fences *before* its verdict, so which fence is the
+#: verdict cannot be decided by position alone (adwaita-icon-theme, 51.0-1).
+_FENCE_RE = re.compile(r"^```[ \t]*([\w+-]*)[^\n]*\n(.*?)^```[ \t]*$", re.DOTALL | re.MULTILINE)
 
-def classify_parse(action: dict[str, Any]) -> str:
-    """Classify how well the agent's output parsed, for the metrics trail.
 
-    Deliberately a separate observation rather than a change to
-    ``_extract_yaml``: the fail-open behaviour is a known issue with its own
-    fix, and measuring how often it fires should not perturb what it does.
-
-    Returns one of:
+def classify_parse(action: Any) -> str:
+    """Classify a parsed candidate block.
 
     ``ok``
-        A mapping carrying an ``op``.
+        A mapping carrying a non-empty string ``op``.
     ``no-yaml``
-        Nothing parseable; ``_extract_yaml`` produced its fallback.
+        Not a mapping at all (nothing parseable, or a scalar/list).
     ``backend-error``
-        An error payload from the backend, recorded today as if it were a
-        verdict.
+        An error payload from the backend -- an outage, not a verdict.
     ``no-op-field``
-        Parsed, but with no ``op`` -- a malformed reply that still slips
-        through as an action.
+        A mapping, but with no usable ``op``.
     """
     if not isinstance(action, dict):
         return "no-yaml"
     op = action.get("op")
-    if op == "unknown" and "malformed YAML" in str(action.get("reason", "")):
-        return "no-yaml"
-    if op:
+    if isinstance(op, str) and op.strip():
         return "ok"
     if any(key in action for key in _ERROR_KEYS):
         return "backend-error"
     return "no-op-field"
+
+
+def _safe_load(content: str) -> Any:
+    try:
+        return yaml.safe_load(content)
+    except yaml.YAMLError:
+        return None
+
+
+def extract_action(text: str) -> tuple[dict[str, Any] | None, str, str, str]:
+    """Extract the agent's verdict from its reply, failing closed.
+
+    Returns ``(action, explanation, parse, source)``.  ``action`` is ``None``
+    unless ``parse == "ok"``: an unparseable reply is never turned into a
+    verdict.  ``source`` says where an accepted verdict came from
+    (``yaml-block`` / ``bare-block`` / ``whole-text``) or is ``none``.
+
+    Selection, in order:
+
+    1. the **last** fence tagged ``yaml``/``yml`` that holds a mapping with an
+       ``op`` -- the prompt asks for the verdict *after* the reasoning;
+    2. else the last untagged fence that does;
+    3. else the whole reply, if it is itself such a mapping.
+
+    When nothing qualifies, ``parse`` reports the most informative failure
+    seen: a backend error payload beats a mapping without ``op``, which beats
+    no mapping at all.
+    """
+    fences = [(m.group(1).lower(), m.group(2), m) for m in _FENCE_RE.finditer(text)]
+    tagged = [f for f in fences if f[0] in ("yaml", "yml")]
+    bare = [f for f in fences if f[0] == ""]
+
+    seen: list[str] = []
+    for source, group in (("yaml-block", tagged), ("bare-block", bare)):
+        for _tag, content, match in reversed(group):
+            data = _safe_load(content)
+            status = classify_parse(data)
+            if status == "ok":
+                explanation = text[: match.start()] + text[match.end() :]
+                return data, explanation.strip(), "ok", source
+            seen.append(status)
+
+    data = _safe_load(text)
+    status = classify_parse(data)
+    if status == "ok":
+        return data, "", "ok", "whole-text"
+    seen.append(status)
+
+    for worst in ("backend-error", "no-op-field"):
+        if worst in seen:
+            return None, text.strip(), worst, "none"
+    return None, text.strip(), "no-yaml", "none"
+
+
+def invalid_action(parse: str) -> dict[str, Any]:
+    """The placeholder recorded when the agent's reply could not be parsed.
+
+    It is deliberately *not* a verdict: its op is outside every executable
+    set, so ``validate_action``/``execute_action`` refuse it, and
+    ``prep.outputs_up_to_date`` treats an ``action.yaml`` carrying one as
+    stale so the next run retries instead of serving it from cache.
+    """
+    from .actions import INVALID_OP
+
+    return {
+        "op": INVALID_OP,
+        "parse": parse,
+        "reason": f"agent reply could not be parsed ({parse}); no verdict recorded",
+    }
 
 
 def parse_agent_output(stdout: str) -> tuple[str, dict[str, Any]]:
@@ -482,14 +519,19 @@ def run_orchestrator(
                     raise OrchestratorError(f"Agent failed (exit {proc.returncode})")
 
             text, usage = parse_agent_output(proc.stdout)
-            action, explanation = _extract_yaml(text)
+            parsed, explanation, parse, source = extract_action(text)
+            if parsed is None:
+                log(f"WARNING: {package}: '{skill}' reply could not be parsed ({parse}); "
+                    f"no verdict recorded")
+            action = parsed if parsed is not None else invalid_action(parse)
             actions.append(action)
             records.append(
                 {
                     "skill": skill,
                     "resolved-without-agent": False,
                     "op": action.get("op"),
-                    "parse": classify_parse(action),
+                    "parse": parse,
+                    "verdict-source": source,
                     "model": effective_model,
                     "exit-code": proc.returncode,
                     "duration-s": round(time.monotonic() - started, 1),

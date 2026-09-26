@@ -577,3 +577,71 @@ matters.
 Let it accumulate. The six questions the schema was designed to answer are
 answerable now, but every one of them currently reads zero. The token probe is
 the only piece needing the sandbox; everything else just needs runs.
+
+---
+
+## #6 — The "malformed YAML" was a correct verdict, discarded
+
+**Date:** 2026-09-26
+**Status:** implemented (fail-closed `extract_action`)
+
+### What happened
+
+The second `adwaita-icon-theme` run was recorded as `op: unknown`, "Agent
+produced malformed YAML or no YAML block". Three explanations were on the
+table (#3 postscript): the old log extractor, a backend outage, or a model
+that did not emit a clean block. It was none of them.
+
+- `facts.yaml` carries `== autopkgtest summary ==` and predates the action by
+  four minutes, so the new extractor was in use.
+- The saved reply analysed `gtk+/treeview.test` (SIGABRT, s390x), checked the
+  gtk+3.0 history (the same failure under many unrelated triggers; the
+  previous adwaita version passed) and ended in a well-formed
+  ```` ```yaml ```` block: `op: nothing-to-do` with `reason` and `notes`.
+- `_extract_yaml` matched ```` ```(?:yaml)?\n ```` — the **first** fence of
+  any kind. That was a bare fence quoting the log line. It parsed as a YAML
+  string, not a mapping, so the fallback fabricated `op: unknown`.
+
+### Why it overrode "measure before fixing"
+
+#5 deliberately deferred the fail-open fix so the `parse` histogram could say
+whether bad YAML or outages dominated. That argument holds for choosing
+*between policies* for genuinely bad replies. It does not apply to a
+deterministic selection bug: no amount of data changes the answer, and it
+gets worse precisely as #3's extraction improves — richer excerpts give the
+agent more log lines worth quoting in fences, ahead of its verdict.
+
+It would also have poisoned the measurement: the fabricated verdict counted
+as `no-yaml`, so the histogram would have blamed models for a parser bug.
+
+### What changed
+
+- `extract_action` picks the **last** `yaml`/`yml` fence holding a mapping
+  with a non-empty string `op`; else the last bare fence that does; else the
+  whole reply. Records `verdict-source` (`yaml-block`/`bare-block`/
+  `whole-text`) alongside `parse`.
+- It never fabricates. An unparseable reply yields no verdict and the most
+  informative failure seen: `backend-error` > `no-op-field` > `no-yaml`.
+- What is recorded in its place is `op: agent-output-invalid` with `parse`.
+  It is outside every executable op set, so `validate_action` and `execute`
+  refuse it; `outputs_up_to_date` treats an `action.yaml` carrying one as
+  stale, so it is retried rather than served from cache; the CLI prints
+  `NO VERDICT` and exits 1. A backend error payload is no longer copied into
+  the action as though its keys were fields.
+- `op: unknown` now always means the agent's own classification.
+
+Replaying the saved adwaita reply through the new parser yields
+`nothing-to-do` from the final `yaml` block. The run's verdict was lost, not
+wrong.
+
+### Open
+
+- **Op vocabulary** is not checked at parse time; an invented op surfaces only
+  at `validate_action`. Left until the histograms show it happening.
+- **Retry on malformed output** is still the policy #5 wanted data for. That
+  question is now clean to measure, because parser bugs no longer
+  masquerade as model failures.
+- Whether the recovered `nothing-to-do` is *right* for a SIGABRT recurring
+  across unrelated triggers is a triage question for a pinned-model re-run,
+  and the recorded `inconclusive` reference verdict should be revisited
+  against it.
