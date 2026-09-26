@@ -369,14 +369,13 @@ verdicts — two of them disagreements (`gprbuild`, `rust-libadwaita`).
 
 **In priority order:**
 
-1. **Baseline-history fact.** For each surviving autopkgtest regression,
-   put in `facts.yaml` what the history page already says about runs
-   *without* the candidate: the current (old) version under the same
-   trigger, and `migration-reference/0` results. This was the deciding
-   evidence in both harmful model errors of #7 and neither model fetched it
-   reliably. Deterministic, cheap, and moves those verdicts out of model
-   judgement entirely (#4). Supersedes the "refresh `latest_result` before
-   dispatch" idea, which turned out to address a ≤6h cache window only.
+1. ~~**Baseline-history fact.**~~ Done: each regression carries
+   `history-summary` with `baseline: passes-/fails-without-candidate /
+   no-baseline` (#7 postscript). The skill had been *forbidding* the agent
+   to fetch history, which explains part of Sonnet's #7 errors. Next: re-run
+   the Sonnet/Opus comparison on `gprbuild`/`rust-libadwaita` with the new
+   facts, and consider letting `fails-without-candidate` decide
+   deterministically once fixtures support it.
 2. **Reducer across findings.** `gprbuild` would have filed three bugs for
    one root cause, from both models. Minimum: group `file-bug` proposals by
    target and a shared failure signature before the gate; also enforces the

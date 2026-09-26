@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import gzip
+import html as html_lib
 import re
 import urllib.request
 from typing import Any, Callable
@@ -75,6 +76,15 @@ def _get_url(url: str, timeout: int = _TIMEOUT) -> bytes:
         return resp.read()
 
 
+def _fetch_history_html(
+    history_url: str, *, fetch: Callable[[str], bytes] = _get_url
+) -> str | None:
+    try:
+        return fetch(history_url).decode("utf-8", errors="replace")
+    except Exception:
+        return None
+
+
 def _fetch_history_result(
     history_url: str,
     candidate_pkg: str,
@@ -86,11 +96,13 @@ def _fetch_history_result(
 
     Result is one of: ``pass``, ``fail``, ``neutral``, ``tmpfail``, ``unknown``.
     """
-    try:
-        html = fetch(history_url).decode("utf-8", errors="replace")
-    except Exception:
+    html = _fetch_history_html(history_url, fetch=fetch)
+    if html is None:
         return "unknown"
+    return _latest_from_html(html, candidate_pkg, candidate_ver)
 
+
+def _latest_from_html(html: str, candidate_pkg: str, candidate_ver: str) -> str:
     trigger_token = f"{candidate_pkg}/{candidate_ver}"
     rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html, re.DOTALL)
     for row in rows:
@@ -103,6 +115,127 @@ def _fetch_history_result(
         if m:
             return m.group(1).lower()
     return "unknown"
+
+
+# --- baseline: does the test also fail without the candidate? --------------
+#
+# ``latest_result`` keeps one word from the history page.  The rest of the
+# page answers the question every autopkgtest triage turns on -- does this
+# test fail *without* the candidate? -- and in both harmful model errors of
+# journal #7 that answer was on the page and went unread.  Summarised here as
+# counts, enums, versions and dates only: never free text (journal #5).
+
+_ROW_RE = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
+_CELL_RE = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+_MIGRATION_REFERENCE = "migration-reference/0"
+_DECISIVE = ("pass", "fail")
+
+#: Newest rows considered.  Older history says little about the current
+#: archive, and a bounded window keeps the summary comparable across packages.
+HISTORY_WINDOW = 20
+
+
+def _cell_text(cell: str) -> str:
+    text = _COMMENT_RE.sub("", cell)
+    text = re.sub(r"<[^>]+>", " ", text)
+    text = html_lib.unescape(text)
+    return " ".join(text.split())
+
+
+def parse_history(html: str) -> list[dict[str, Any]]:
+    """Parse an autopkgtest history page into rows, newest first.
+
+    Columns: Version | Triggers | Env | Date | Duration | Requester | Result.
+    Rows that do not have that shape (the header, anything unexpected) are
+    skipped rather than guessed at.
+    """
+    rows: list[dict[str, Any]] = []
+    for row in _ROW_RE.findall(_COMMENT_RE.sub("", html)):
+        cells = [_cell_text(c) for c in _CELL_RE.findall(row)]
+        if len(cells) < 7 or cells[0] == "Version":
+            continue
+        date = _DATE_RE.search(cells[3])
+        result = _RESULT_RE.search(cells[6])
+        if not date:
+            continue
+        rows.append(
+            {
+                "version": cells[0],
+                "triggers": cells[1].split(),
+                "date": date.group(0),
+                "result": result.group(1).lower() if result else "other",
+            }
+        )
+    # Newest first regardless of how the page happens to order them; the
+    # dates are ISO-shaped, so string order is time order.
+    rows.sort(key=lambda r: r["date"], reverse=True)
+    return rows
+
+
+def _group(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    counts = {"pass": 0, "fail": 0, "other": 0}
+    for r in rows:
+        counts[r["result"] if r["result"] in _DECISIVE else "other"] += 1
+    out: dict[str, Any] = dict(counts)
+    decisive = next((r for r in rows if r["result"] in _DECISIVE), None)
+    if decisive:
+        out["latest"] = {k: decisive[k] for k in ("result", "date", "version")}
+    return out
+
+
+def summarise_history(
+    rows: list[dict[str, Any]],
+    candidate_pkg: str,
+    candidate_ver: str,
+    *,
+    window: int = HISTORY_WINDOW,
+) -> dict[str, Any]:
+    """Split recent runs by whether the candidate was among their triggers.
+
+    ``baseline`` is the newest pass/fail among runs *without* the candidate
+    (other triggers, older versions of the candidate, migration-reference):
+
+    ``passes-without-candidate``
+        The test passed without it -- consistent with the candidate causing
+        the failure.
+    ``fails-without-candidate``
+        The test fails without it too -- the candidate is probably not the
+        cause (broken baseline, or a transition it is merely part of).
+    ``no-baseline``
+        No decisive run without the candidate in the window.
+
+    Deliberately a hint, not a verdict: runs that bundle several new
+    packages (transitions) blur "without the candidate", so the raw groups
+    are kept alongside for whoever interprets it.
+    """
+    token = f"{candidate_pkg}/{candidate_ver}"
+    recent = rows[:window]
+    with_c = [r for r in recent if token in r["triggers"]]
+    ref = [r for r in recent if token not in r["triggers"]
+           and _MIGRATION_REFERENCE in r["triggers"]]
+    without = [r for r in recent if token not in r["triggers"]
+               and _MIGRATION_REFERENCE not in r["triggers"]]
+
+    newest = next(
+        (r for r in recent if token not in r["triggers"] and r["result"] in _DECISIVE),
+        None,
+    )
+    if newest is None:
+        baseline = "no-baseline"
+    elif newest["result"] == "pass":
+        baseline = "passes-without-candidate"
+    else:
+        baseline = "fails-without-candidate"
+
+    return {
+        "baseline": baseline,
+        "window": len(recent),
+        "with-candidate": _group(with_c),
+        "without-candidate": _group(without),
+        "migration-reference": _group(ref),
+    }
 
 
 def _strip_ts(line: str) -> str:
@@ -276,7 +409,7 @@ def enrich_regressions(
     fetch: Callable[[str], bytes] = _get_url,
     log: Callable[[str], None] | None = None,
 ) -> list[dict[str, Any]]:
-    """Add ``latest_result`` and ``failure_excerpt`` to each REGRESSION entry.
+    """Add ``latest_result``, ``history-summary`` and ``failure_excerpt`` to each REGRESSION entry.
 
     ``latest_result`` reflects the most recent history-page result for runs
     triggered by this candidate.  ``failure_excerpt`` is included only for
@@ -296,7 +429,16 @@ def enrich_regressions(
 
         latest = "unknown"
         if history_url:
-            latest = _fetch_history_result(history_url, candidate_pkg, candidate_ver, fetch=fetch)
+            # One fetch serves both: the page that yields latest_result also
+            # says whether the test fails without the candidate.
+            page = _fetch_history_html(history_url, fetch=fetch)
+            if page is not None:
+                latest = _latest_from_html(page, candidate_pkg, candidate_ver)
+                rows = parse_history(page)
+                if rows:
+                    e["history-summary"] = summarise_history(
+                        rows, candidate_pkg, candidate_ver
+                    )
         e["latest_result"] = latest
 
         if latest in ("fail", "unknown") and log_url:

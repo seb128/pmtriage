@@ -31,6 +31,8 @@ trigger of `<testpkg>/unknown` means a background run with no specific version.
 
 1. `autopkgtest.counts` — totals per result type.
 2. `autopkgtest.regressions` — non-PASS entries; focus on `result: REGRESSION`.
+   Each carries `latest_result`, `history-summary` (see Step 3) and, when
+   still failing, `failure_excerpt`.
 3. `linked-bugs` — a covering linked bug short-circuits everything (→ `skip`).
 
 ## Decision logic
@@ -51,7 +53,7 @@ you are invoked. You can rely on all of the following:
   invokes you.
 - **Superseded regressions are filtered out.** An entry whose `latest_result`
   is `pass`, `neutral` or `running` has already been answered by a later run
-  and is dropped. Do **not** re-fetch the history URL. Entries with
+  and is dropped. Entries with
   `latest_result: unknown` are *not* dropped — the history fetch simply failed,
   so you must still investigate them.
 - **You are given one finding, not one entry.** Your instruction names a single
@@ -71,12 +73,42 @@ So begin at the linked-bug check, then go straight to Step 2.
 
 Both are genuine regressions that need investigation.
 
-### Step 3: Analyse the log
+### Step 3: Does it fail without the candidate?
+
+This is the question the whole triage turns on, and it is answered
+deterministically in each entry's `history-summary` — the last 20 runs of the
+tested package on that architecture, split by whether the candidate was among
+their triggers:
+
+- `baseline: passes-without-candidate` — the newest decisive run *without*
+  the candidate passed. Consistent with the candidate causing the failure;
+  check `with-candidate` to see whether it fails consistently or only
+  sometimes.
+- `baseline: fails-without-candidate` — it fails without the candidate too:
+  an older version of the candidate, other triggers, or `migration-reference`
+  (the test with no candidate at all). The candidate is **probably not the
+  cause**; look at what the failing baseline runs have in common (often a
+  transition the candidate is only part of). Filing against the candidate
+  needs strong evidence from the log to override this.
+- `baseline: no-baseline` — nothing decisive without the candidate in the
+  window. Rely on the log.
+
+`with-candidate`, `without-candidate` and `migration-reference` each give
+`pass`/`fail`/`other` counts and the `latest` decisive run (result, date,
+version). A hint, not a verdict: runs that bundle several new packages blur
+"without the candidate". **Cite the `baseline` and the runs behind it in your
+report.** Only fetch the `history` URL yourself if `history-summary` is
+absent (the page could not be fetched or parsed at prep time).
+
+### Step 4: Analyse the log
 
 Each regression entry with `latest_result: fail` or `latest_result: unknown`
-already has a `failure_excerpt` field in `facts.yaml` containing the last
-~100 lines of the test log (pre-fetched by the deterministic prep step). Do
-**not** re-fetch the log URL — read `failure_excerpt` directly. Determine:
+already has a `failure_excerpt` in `facts.yaml`: the log's test summary block
+(every test and its outcome) followed by the failure detail from each
+non-passing test's own section — or, for runs that died before any test
+executed, the terminating error. Pre-fetched and capped by the deterministic
+prep step; read it rather than re-fetching the log, and account for **every**
+non-passing test in the summary, not just the first. Determine:
 - What specific test failed and what was the error message?
 - Is this a real behavioral change introduced by the new version (API removed,
   output format changed, file moved, library behavior changed)?
@@ -85,13 +117,17 @@ already has a `failure_excerpt` field in `facts.yaml` containing the last
 - Does the error match what changed between `current-version` and
   `candidate-version` (e.g. a PSL format change breaking a consumer's test)?
 
-### Step 4: Dedupe search and propose action
+### Step 5: Dedupe search and propose action
 
 Before filing, search for an existing bug:
 
 ```
-lpcli search <package> "autopkgtest" "<testpkg>"
+lpcli bug search --target ubuntu --package <package> --keyword "<testpkg>"
+lpcli bug search --target ubuntu --package <testpkg> --keyword "<package>"
 ```
+
+The second search covers a consumer regression reported against the consumer
+rather than the candidate.
 
 Then:
 

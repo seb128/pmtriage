@@ -1,12 +1,16 @@
 """Tests for atp_fetch — the autopkgtest history + log enrichment module."""
 
 import gzip
+import os
 
+import pytest
 from pmtriage_lib.atp_fetch import (
     _fetch_history_result,
     _fetch_log_excerpt,
     enrich_regressions,
     extract_log_excerpt,
+    parse_history,
+    summarise_history,
 )
 
 # Minimal history HTML with two rows (newest first).
@@ -310,3 +314,147 @@ def test_excerpt_is_bounded_for_many_failing_tests():
     assert len(out) <= 12000
     # The summary always survives truncation, so no failure is hidden entirely.
     assert "t19 FAIL" in out
+
+
+# --- history-summary: does the test fail without the candidate? ------------
+#
+# The three pages are real autopkgtest.ubuntu.com history pages saved on
+# 2026-09-26, one per case that decided a verdict in journal #7.
+
+_HIST_DIR = os.path.join(os.path.dirname(__file__), "fixtures", "atp_history")
+
+
+def _page(name):
+    with open(os.path.join(_HIST_DIR, name), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def test_parse_history_reads_real_rows():
+    rows = parse_history(_page("ada-bar-codes_s390x.html"))
+    assert rows, "no rows parsed"
+    newest = rows[0]
+    assert newest == {
+        "version": "005-3build2",
+        "triggers": ["gprbuild/2025.0.0-4.2"],
+        "date": "2026-09-21 13:27:46",
+        "result": "fail",
+    }
+    # Header row and HTML comments (which contain duplicate log links) ignored.
+    assert all(r["version"] != "Version" for r in rows)
+    dates = [r["date"] for r in rows]
+    assert dates == sorted(dates, reverse=True)
+
+
+def test_parse_history_splits_bundled_triggers():
+    rows = parse_history(_page("rust-libadwaita_amd64v3.html"))
+    assert any(len(r["triggers"]) > 1 for r in rows)
+
+
+@pytest.mark.parametrize(
+    "page, pkg, ver, baseline",
+    [
+        # gprbuild 4.2 breaks ada-bar-codes: passed with 4build3 on 09-14.
+        ("ada-bar-codes_s390x.html", "gprbuild", "2025.0.0-4.2",
+         "passes-without-candidate"),
+        # migration-reference itself fails: not cleanly the candidate.
+        ("libtemplates-parser_s390x.html", "gprbuild", "2025.0.0-4.2",
+         "fails-without-candidate"),
+        # old 0.9.1 fails under the rust-glib trigger: the transition.
+        ("rust-libadwaita_amd64v3.html", "rust-libadwaita", "0.9.2-1",
+         "fails-without-candidate"),
+    ],
+)
+def test_baseline_on_real_pages(page, pkg, ver, baseline):
+    summary = summarise_history(parse_history(_page(page)), pkg, ver)
+    assert summary["baseline"] == baseline
+
+
+def test_summary_groups_ada_bar_codes():
+    s = summarise_history(
+        parse_history(_page("ada-bar-codes_s390x.html")), "gprbuild", "2025.0.0-4.2"
+    )
+    assert s["with-candidate"]["pass"] == 0
+    assert s["with-candidate"]["fail"] >= 3
+    assert s["without-candidate"]["latest"] == {
+        "result": "pass", "date": "2026-09-14 01:22:54", "version": "005-3build2",
+    }
+
+
+def test_older_candidate_version_counts_as_without():
+    """gprbuild/4build3 is not the candidate gprbuild/4.2 -- exact match only."""
+    rows = [
+        {"version": "1", "triggers": ["dep/1.0-2"], "date": "2026-09-02 00:00:00",
+         "result": "fail"},
+        {"version": "1", "triggers": ["dep/1.0-1"], "date": "2026-09-01 00:00:00",
+         "result": "pass"},
+    ]
+    s = summarise_history(rows, "dep", "1.0-2")
+    assert s["baseline"] == "passes-without-candidate"
+    assert s["with-candidate"]["fail"] == 1
+
+
+def test_no_baseline_when_only_candidate_runs():
+    rows = [{"version": "1", "triggers": ["dep/1.0-2"], "date": "2026-09-02 00:00:00",
+             "result": "fail"}]
+    assert summarise_history(rows, "dep", "1.0-2")["baseline"] == "no-baseline"
+
+
+def test_non_decisive_results_do_not_set_baseline():
+    rows = [
+        {"version": "1", "triggers": ["migration-reference/0"],
+         "date": "2026-09-03 00:00:00", "result": "neutral"},
+        {"version": "1", "triggers": ["other/2"], "date": "2026-09-02 00:00:00",
+         "result": "fail"},
+    ]
+    s = summarise_history(rows, "dep", "1.0-2")
+    assert s["baseline"] == "fails-without-candidate"
+    assert s["migration-reference"]["other"] == 1
+
+
+def test_window_bounds_rows_considered():
+    rows = [{"version": "1", "triggers": ["dep/1.0-2"],
+             "date": f"2026-09-{d:02d} 00:00:00", "result": "fail"} for d in range(28, 0, -1)]
+    assert summarise_history(rows, "dep", "1.0-2", window=5)["window"] == 5
+
+
+def test_summary_carries_no_free_text():
+    """Journal #5: counts, enums, versions and dates only -- never prose."""
+    s = summarise_history(
+        parse_history(_page("rust-libadwaita_amd64v3.html")), "rust-libadwaita", "0.9.2-1"
+    )
+    allowed = {"baseline", "window", "with-candidate", "without-candidate",
+               "migration-reference"}
+    assert set(s) == allowed
+    for group in ("with-candidate", "without-candidate", "migration-reference"):
+        assert set(s[group]) <= {"pass", "fail", "other", "latest"}
+
+
+def test_enrich_adds_history_summary_with_one_fetch():
+    page = _page("ada-bar-codes_s390x.html").encode()
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if "history" in url:
+            return page
+        return _gzip(_SAMPLE_LOG)
+
+    regression = {"trigger": "ada-bar-codes/005-3build2", "arch": "s390x",
+                  "result": "REGRESSION", "history": "http://history/", "log": "http://log.gz"}
+    e = enrich_regressions([regression], "gprbuild", "2025.0.0-4.2", fetch=fetch)[0]
+    assert e["latest_result"] == "fail"
+    assert e["history-summary"]["baseline"] == "passes-without-candidate"
+    assert calls.count("http://history/") == 1
+
+
+def test_enrich_without_parseable_history_omits_summary():
+    def fetch(url):
+        if "history" in url:
+            return _HISTORY_FAIL_HTML  # minimal page: no Date/Result column shape
+        return _gzip(_SAMPLE_LOG)
+
+    regression = {"trigger": "dep/1.0-1", "arch": "amd64", "result": "REGRESSION",
+                  "history": "http://history/", "log": "http://log.gz"}
+    e = enrich_regressions([regression], "dep", "1.0-1", fetch=fetch)[0]
+    assert e["latest_result"] == "fail"
+    assert "history-summary" not in e

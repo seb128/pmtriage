@@ -733,3 +733,25 @@ Also surfaced:
 Revisit when the verdict-eval harness can replay the reference fixtures
 through a cheaper model — `gprbuild` and `rust-libadwaita` are exactly the
 cases such a model must get right.
+
+### Postscript: the skill told it not to look
+
+`investigate-autopkgtest/SKILL.md` said, of `latest_result`: "Do **not**
+re-fetch the history URL." So Sonnet not checking the baseline was
+*compliance*, and Opus found the deciding evidence by *ignoring* an
+instruction. Part of the Sonnet/Opus gap measured above was therefore
+created by our own playbook, not by the models — which weakens the model
+conclusion somewhat and strengthens the extraction one.
+
+Fixed the right way round: `atp_fetch` now summarises the history page it
+already downloads into `history-summary` (`baseline:
+passes-/fails-without-candidate` / `no-baseline`, plus pass/fail counts and
+the latest decisive run for with-candidate, without-candidate and
+migration-reference runs — counts, enums, versions and dates only). The skill
+now makes that its Step 3 and asks the agent to cite it. Checked on the saved
+pages and live: ada-bar-codes and gprconfig-kb come out
+`passes-without-candidate`; libtemplates-parser and rust-libadwaita
+`fails-without-candidate` — the manual verdicts, now from Python.
+
+The model comparison should be re-run on those two fixtures with the new
+facts before treating Sonnet as ruled out.
