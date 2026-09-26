@@ -154,3 +154,43 @@ def test_no_arch_flag_when_arch_is_none(monkeypatch):
     data = revdeps.fetch_reverse_depends("somepkg", "stonking")
     assert "-a" not in data["runtime"]["command"]
     assert "-a" not in captured[0]
+
+
+def _fixture_output(which):
+    import os
+    path = os.path.join(os.path.dirname(__file__), "fixtures", "debian", "rdepends_emoslib.txt")
+    runtime, build = open(path).read().split("=====BUILD\n")
+    return runtime if which == "runtime" else build
+
+
+def test_queries_use_src_prefix(monkeypatch):
+    captured = []
+    monkeypatch.setattr(revdeps, "_run", lambda cmd: captured.append(cmd) or "")
+    revdeps.fetch_reverse_depends("emoslib", "stonking")
+    assert all(cmd[-1] == "src:emoslib" for cmd in captured)
+
+
+def test_unknown_package_is_never_clean(monkeypatch):
+    """A bare source name used to answer "Unknown package" -> parsed as clean."""
+    monkeypatch.setattr(revdeps, "_run", lambda cmd: "b'<p>Unknown package</p>'")
+    data = revdeps.fetch_reverse_depends("emoslib", "stonking")
+    assert data["lookup-ok"] is False
+    assert data["clean"] is False
+
+
+def test_failed_lookup_is_never_clean(monkeypatch):
+    monkeypatch.setattr(revdeps, "_run", lambda cmd: "")
+    assert revdeps.fetch_reverse_depends("x", "stonking")["clean"] is False
+
+
+def test_emoslib_real_output_is_clean_with_recommends(monkeypatch):
+    monkeypatch.setattr(
+        revdeps, "_run",
+        lambda cmd: _fixture_output("build" if "-b" in cmd else "runtime"),
+    )
+    data = revdeps.fetch_reverse_depends("emoslib", "stonking")
+    assert data["clean"] is True
+    assert data["runtime"]["recommends"] == [
+        "gis-devel", "science-meteorology", "science-meteorology-dev"
+    ]
+    assert "Reverse-Recommends" in data["runtime"]["raw"]

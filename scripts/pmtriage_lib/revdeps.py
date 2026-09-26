@@ -96,20 +96,29 @@ def fetch_reverse_depends(pkg: str, series: str, arch: str | None = None) -> dic
             "has-strong-dependents": bool,   # True if depends or build-depends non-empty
         }
     """
+    # ``src:`` is required: a bare source name is looked up as a *binary*,
+    # and for a source with no same-named binary the service answers
+    # "Unknown package" -- which used to parse as "no reverse dependencies"
+    # and made any such source look safe to remove.
+    target = pkg if pkg.startswith("src:") else f"src:{pkg}"
     runtime_args = ["reverse-depends", "-r", series]
     if arch:
         runtime_args += ["-a", arch]
-    runtime_args.append(pkg)
+    runtime_args.append(target)
     runtime_cmd = " ".join(runtime_args)
 
-    build_cmd = f"reverse-depends -r {series} -b {pkg}"
+    build_args = ["reverse-depends", "-r", series, "-b", target]
+    build_cmd = " ".join(build_args)
     runtime_raw = _run(runtime_args)
-    build_raw = _run(["reverse-depends", "-r", series, "-b", pkg])
+    build_raw = _run(build_args)
 
     runtime_parsed = _parse_output(runtime_raw)
     build_parsed = _parse_output(build_raw)
 
     has_strong = bool(runtime_parsed["depends"] or build_parsed["build-depends"])
+    # Only a positive answer counts as clean; a failed or unknown lookup
+    # must never read as "nothing depends on it".
+    known = _answered(runtime_raw) and _answered(build_raw)
 
     return {
         "runtime": {
@@ -125,4 +134,15 @@ def fetch_reverse_depends(pkg: str, series: str, arch: str | None = None) -> dic
             "build-depends": build_parsed["build-depends"],
         },
         "has-strong-dependents": has_strong,
+        "lookup-ok": known,
+        "clean": known and not has_strong,
     }
+
+
+def _answered(raw: str) -> bool:
+    """True if ``raw`` is a real answer: sections, or an explicit "none found"."""
+    if not raw or "unknown package" in raw.lower():
+        return False
+    return "No reverse dependencies found" in raw or any(
+        line.rstrip() in _KNOWN_SECTIONS for line in raw.splitlines()
+    )

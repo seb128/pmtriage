@@ -110,7 +110,11 @@ body: |
   <builds.yaml classification.reverse-depends.build.raw verbatim>
   ```
 
-  <IF classification.reverse-depends.has-strong-dependents is true:>
+  <IF classification.reverse-depends.lookup-ok is false:>
+  Do NOT claim the removal is safe: the reverse-dependency lookup failed or
+  returned "Unknown package". Say so, and ask the archive admin to run
+  `reverse-depends src:<pkg>` before removing.
+  <ELSE IF classification.reverse-depends.has-strong-dependents is true:>
   Note: the reverse-dependency scan above lists packages with hard Depends or
   Build-Depends on the NBS binaries.  Those packages will need to be updated
   or removed before the NBS binaries can be safely dropped.

@@ -1,0 +1,9 @@
+Reverse-Recommends
+==================
+* gis-devel                     (for libemos-dev)
+* science-meteorology           (for libemos-bin)
+* science-meteorology-dev       (for libemos-dev)
+
+Packages without architectures listed are reverse-dependencies in: amd64, amd64v3, arm64, armhf, i386, ppc64el, riscv64, s390x
+=====BUILD
+No reverse dependencies found
