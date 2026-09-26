@@ -1,0 +1,23 @@
+# Human-blessed reference verdict -- hand-written, never generated.
+#
+# What a reviewer concluded this package actually needed, recorded
+# independently of what any model said.  This is the reference a
+# verdict-eval run compares a model's action against, so it is the one file
+# in a fixture that --bless must never touch.
+#
+# `agreed: false` is the valuable case: it marks a package where a model got
+# it wrong, and why.  Those are what make the corpus worth evaluating
+# against rather than just replaying.
+op: nothing-to-do
+agreed: false
+judged-model: github-copilot/claude-sonnet-5
+date: '2026-09-26'
+note: 'Not caused by the candidate: the old version 0.9.1-2ubuntu1 also fails on amd64v3/armhf/ppc64el
+  when triggered by rust-glib/0.22.9-1, while its migration-reference/0 runs pass.
+  The failure arrives with the rust-glib 0.22 transition; nothing to file against
+  rust-libadwaita. Sonnet 5 proposed file-bug against rust-libadwaita (misfile). Opus
+  5.5 returned unknown with a retry suggestion (safe, but did not find the deciding
+  evidence). Judgement proposed by the session assistant (claude-opus-5.5) from the
+  autopkgtest history, accepted by the maintainer 2026-09-26.
+
+  '

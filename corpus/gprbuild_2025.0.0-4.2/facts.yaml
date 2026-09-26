@@ -1,0 +1,68 @@
+package: gprbuild
+devel-series: stonking
+current-version: 2025.0.0-4build3
+candidate-version: 2025.0.0-4.2
+is-candidate: false
+reasons:
+- autopkgtest
+verdict: REJECTED_PERMANENTLY
+excuses:
+- 'Migration status for gprbuild (2025.0.0-4build3 to 2025.0.0-4.2): BLOCKED: Rejected/violates
+  migration policy/introduces a regression'
+- 'Issues preventing migration:'
+- "autopkgtest for ada-bar-codes/005-3build2: amd64: Pass, amd64v3: Pass, arm64: Not\
+  \ a regression, armhf: Not a regression, ppc64el: Pass, s390x: Regression \u267B"
+- "autopkgtest for gprconfig-kb/25.0.0-2: amd64: Pass, amd64v3: Not a regression,\
+  \ arm64: Not a regression, armhf: Pass, i386: Pass, ppc64el: Not a regression, s390x:\
+  \ Regression \u267B"
+- "autopkgtest for libtemplates-parser/25.0.0-2build3: amd64: Not a regression, amd64v3:\
+  \ Not a regression, arm64: Pass, armhf: Pass, i386: Not a regression, ppc64el: Pass,\
+  \ s390x: Regression \u267B"
+- 'Additional info:'
+- 10 days old
+autopkgtest:
+  counts:
+    PASS: 63
+    ALWAYSFAIL: 93
+    REGRESSION: 3
+    NEUTRAL: 4
+  regressions:
+  - trigger: ada-bar-codes/005-3build2
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/a/ada-bar-codes/20260921_132746_4a29a@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/a/ada-bar-codes/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "== autopkgtest summary ==\nlink-with-shared FAIL non-zero exit\
+      \ status 1\n\n== failure detail: link-with-shared (FAIL) ==\n809s \n809s raised\
+      \ TASKING_ERROR : System.Tasking.Stages.Activate_Tasks: Failure during activation"
+  - trigger: gprconfig-kb/25.0.0-2
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/g/gprconfig-kb/20260918_174213_f3df5@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/g/gprconfig-kb/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "== autopkgtest summary ==\nstatic-lib-cross SKIP Test lists\
+      \ explicitly supported architectures, but the current architecture s390x isn't\
+      \ listed.\nstatic-lib-cross SKIP Test lists explicitly supported architectures,\
+      \ but the current architecture s390x isn't listed.\ngnatgcc-not-gcc FAIL non-zero\
+      \ exit status 127\n\n== failure detail: gnatgcc-not-gcc (FAIL) ==\n851s gcc\
+      \  major version : 15\n851s gnat major version : 14\n851s A pure Ada project\
+      \ must only call gcc-14.\n851s \n851s raised TASKING_ERROR : System.Tasking.Stages.Activate_Tasks:\
+      \ Failure during activation\n851s /tmp/autopkgtest.Tek7Yg/build.NsQ/src/debian/tests/gnatgcc-not-gcc:\
+      \ 34: ./m: not found\n853s Error: Command not found"
+  - trigger: libtemplates-parser/25.0.0-2build3
+    arch: s390x
+    result: REGRESSION
+    log: https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/s390x/libt/libtemplates-parser/20260918_180519_b84ef@/log.gz
+    history: https://autopkgtest.ubuntu.com/packages/libt/libtemplates-parser/stonking/s390x
+    latest_result: fail
+    failure_excerpt: "== autopkgtest summary ==\nlink-with-shared FAIL non-zero exit\
+      \ status 1\ntemplatespp PASS\n\n== failure detail: link-with-shared (FAIL) ==\n\
+      1309s \n1309s raised TASKING_ERROR : System.Tasking.Stages.Activate_Tasks: Failure\
+      \ during activation"
+age:
+  current-age: 10.38945601851852
+  age-requirement: 0
+recheck-bugs: false
+generated-at: '2026-09-26T09:45:28+00:00'

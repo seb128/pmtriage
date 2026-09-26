@@ -1,0 +1,24 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: gprbuild
+candidate-version: 2025.0.0-4.2
+reasons:
+- autopkgtest
+sub-verdict: null
+agent-calls: 3
+tasks:
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''ada-bar-codes''
+    (failing on: s390x). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''gprconfig-kb''
+    (failing on: s390x). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
+- skill: investigate-autopkgtest
+  instruction: 'Evaluate ONLY the autopkgtest regressions triggered by ''libtemplates-parser''
+    (failing on: s390x). Treat them as ONE finding with one root cause unless the
+    logs prove otherwise, and propose a single action covering all of those architectures.'
