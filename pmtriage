@@ -585,7 +585,7 @@ def cmd_metrics(args: argparse.Namespace) -> int:
     if s["tokens"]:
         print(f"  tokens         {s['tokens']:,}   cost ${s['cost']:.4f}")
     else:
-        print("  tokens         not recorded (needs --format json; see journal #5)")
+        print("  tokens         not recorded (runs predate session-DB accounting)")
 
     if s["ops"]:
         print("\n  verdicts proposed")

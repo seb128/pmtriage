@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from . import config, findings
+from . import config, findings, usage
 from .status import Status, resolve
 
 OPENCODE_BIN = "opencode"
@@ -61,7 +61,7 @@ def _run_agent(cmd: list[str], *, cwd: str, timeout: int, capture: bool):
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
-def build_cmd(prompt: str, model: str = "") -> list[str]:
+def build_cmd(prompt: str, model: str = "", title: str = "") -> list[str]:
     """Return the ``opencode`` command line for ``prompt``.
 
     ``--auto`` auto-approves permissions: the skills need to read the report
@@ -72,6 +72,9 @@ def build_cmd(prompt: str, model: str = "") -> list[str]:
     cmd = [OPENCODE_BIN, "run", "--auto"]
     if model:
         cmd += ["--model", model]
+    if title:
+        # Unique per call, so usage.session_usage can find the session.
+        cmd += ["--title", title]
     cmd.append(prompt)
     return cmd
 
@@ -263,14 +266,14 @@ def _parse_ndjson(stdout: str) -> tuple[str, dict[str, Any]]:
                 continue
             break
 
-    usage: dict[str, Any] = {}
+    totals: dict[str, Any] = {}
     if saw_usage:
-        usage = {"tokens": tokens, "cost": round(cost, 6)}
+        totals = {"tokens": tokens, "cost": round(cost, 6)}
 
     text = "".join(chunks)
     # An event stream we could not pull text from is worse than useless for
     # the verdict, so hand back the raw stdout and let the text path try.
-    return (text or stdout), usage
+    return (text or stdout), totals
 
 
 def builds_match_facts(facts: dict[str, Any], builds: dict[str, Any] | None) -> bool:
@@ -543,7 +546,8 @@ def run_orchestrator(
             f"as the human-readable report. Explain your reasoning before the YAML block."
         )
 
-        cmd = build_cmd(prompt, effective_model)
+        title = usage.new_title(package, skill)
+        cmd = build_cmd(prompt, effective_model, title)
         started = time.monotonic()
 
         try:
@@ -561,6 +565,8 @@ def run_orchestrator(
                     "op": action["op"], "parse": "timeout", "verdict-source": "none",
                     "model": recorded_model, "exit-code": None,
                     "duration-s": round(time.monotonic() - started, 1),
+                    # A killed call still spent money; the session has it.
+                    **usage.session_usage(title),
                 })
                 report_lines.append(f"## {skill}")
                 report_lines.append(f"Agent call timed out after {config.AGENT_TIMEOUT_S}s; "
@@ -573,7 +579,8 @@ def run_orchestrator(
                 if check:
                     raise OrchestratorError(f"Agent failed (exit {proc.returncode})")
 
-            text, usage = parse_agent_output(proc.stdout)
+            text, stream_usage = parse_agent_output(proc.stdout)
+            call_usage = stream_usage or usage.session_usage(title)
             parsed, explanation, parse, source = extract_action(text)
             if parsed is None:
                 log(f"WARNING: {package}: '{skill}' reply could not be parsed ({parse}); "
@@ -590,7 +597,7 @@ def run_orchestrator(
                     "model": recorded_model,
                     "exit-code": proc.returncode,
                     "duration-s": round(time.monotonic() - started, 1),
-                    **usage,
+                    **call_usage,
                 }
             )
 

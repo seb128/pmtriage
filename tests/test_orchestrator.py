@@ -608,3 +608,25 @@ def test_timeout_records_placeholder_and_continues(pkg_paths, monkeypatch):
     assert [r["parse"] for r in records] == ["timeout", "ok"]
     written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
     assert [a["op"] for a in written["actions"]] == ["agent-output-invalid", "nothing-to-do"]
+
+
+def test_build_cmd_passes_title():
+    cmd = orchestrator.build_cmd("x", "m", "pmtriage p s 123")
+    assert cmd[cmd.index("--title") + 1] == "pmtriage p s 123"
+
+
+def test_run_records_usage_from_session_db(pkg_paths, monkeypatch):
+    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
+    seen = {}
+
+    def fake_usage(title, path=None):
+        seen["title"] = title
+        return {"tokens": {"output": 7}, "cost": 0.12, "sessions": 2}
+
+    monkeypatch.setattr(orchestrator.usage, "session_usage", fake_usage)
+    captured: list[list[str]] = []
+    monkeypatch.setattr(orchestrator, "_run_agent",
+                        _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured))
+    records = orchestrator.run_orchestrator("widget")
+    assert records[0]["cost"] == 0.12 and records[0]["sessions"] == 2
+    assert captured[0][captured[0].index("--title") + 1] == seen["title"]
