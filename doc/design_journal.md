@@ -645,3 +645,91 @@ wrong.
   across unrelated triggers is a triage question for a pinned-model re-run,
   and the recorded `inconclusive` reference verdict should be revisited
   against it.
+
+---
+
+## #7 — Sonnet 5 vs Opus 5.5 on ten real packages
+
+**Date:** 2026-09-26
+**Status:** decided (triage default → Opus 5.5); two fixtures + verdicts recorded
+
+### Why
+
+Pinning the model (after #3's postscript) forced a choice, and one case
+(adwaita) was not evidence. Ten packages older than 10 days — so not tests
+still running — were picked across seven dispatch shapes. Reportable FTBFS
+cases were excluded: without `debug_build.yaml` the triage agent starts the
+debug-build sub-agent itself, which would conflate the two tiers. Facts were
+prepared once per package and both models run on identical inputs, with the
+order alternated per package.
+
+### Results (14 agent calls per model)
+
+| | Sonnet 5 | Opus 5.5 |
+|---|---|---|
+| parse `ok` | 14/14 | 14/14 |
+| same op as the other model | 11/14 | 11/14 |
+| harmful errors (misfile, or real regression missed) | 2 | 0 |
+| cost (opencode list-price estimate) | $2.51 | $1.84 |
+| output tokens / cache reads | 77.8k / 5.58M | 32.0k / 1.41M |
+| turns / tool calls | 128 / 125 | 61 / 49 |
+| total wall time | 1350s | 522s |
+
+The per-token price favours Sonnet and it was cheaper on six of the ten, all
+short cases. It lost on totals because it investigates longer: every extra
+tool call re-reads the whole context, so cost grows faster than linearly with
+the investigation. gprbuild alone: $1.13 vs $0.37.
+
+The disagreements, checked against the autopkgtest history:
+
+- **gprbuild** — three s390x consumers, one `TASKING_ERROR`. ada-bar-codes
+  passed with 4build3 and fails on every 4.2 run. Sonnet said
+  `nothing-to-do` from the "trivial NMU" changelog (a rebuild still changes
+  the binary under test) while filing for the other two. Opus named the
+  shared root cause.
+- **rust-libadwaita** — logs cut off mid-build. The *old* version also fails
+  under the `rust-glib/0.22.9-1` trigger; it is the transition. Sonnet filed
+  against rust-libadwaita (misfile); Opus said `unknown` (safe miss).
+- **sonic-pi** — linked transition bug with a sonic-pi task. Opus `skip` per
+  the playbook default; Sonnet overrode the default with `unknown` (harmless).
+
+### The bigger finding is not about models
+
+In both harmful cases the deciding evidence was on the history page:
+**does it fail without the candidate?** — the old version under the same
+trigger, and `migration-reference/0`. Neither model looked reliably. Put in
+`facts.yaml`, that turns both verdicts into Python decisions and makes them
+model-independent (#4), which is worth more than the model choice. It also
+replaces the idea of refreshing `latest_result` before dispatch: that turned
+out to address only the ≤6h cache window, since live facts are rebuilt when
+the excuses refresh.
+
+Also surfaced:
+
+- **No reducer**: both models proposed three `gprbuild` bugs for one cause.
+- **No timeout**: one Sonnet call ran 303s; nothing would have stopped 3000s.
+- **Token accounting**: opencode's `session` table holds per-session cost
+  and tokens. `opencode export` truncates at ~196KB (why the Gemini sessions
+  were unreadable), and `opencode … --format json` writes to stderr, only
+  when piped. The DB is the reliable source.
+
+### Caveats, stated plainly
+
+- n=10. The direction was consistent — Sonnet reasoned from plausibility,
+  Opus checked — but it is not a benchmark.
+- **The judge was the same model as one contestant**: the disagreements were
+  adjudicated by the session assistant (claude-opus-5.5) and accepted by the
+  maintainer. The history rows are cited so the calls can be re-checked
+  without trusting the judge.
+- Cost is opencode's list-price estimate. Copilot bills premium requests with
+  per-model multipliers, where Opus-class is typically higher; the real ratio
+  needs checking against the plan.
+- The 11 agreeing calls were not independently verified.
+- These runs bypassed the CLI and are not in `./pmtriage metrics`.
+
+### Decision
+
+`DEFAULT_MODEL` → `claude-opus-5.5` (patch tier unchanged, still separate).
+Revisit when the verdict-eval harness can replay the reference fixtures
+through a cheaper model — `gprbuild` and `rust-libadwaita` are exactly the
+cases such a model must get right.

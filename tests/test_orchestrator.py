@@ -518,7 +518,8 @@ def test_builds_without_a_version_stamp_are_still_trusted():
 def test_models_are_pinned_by_default():
     assert config.DEFAULT_MODEL
     assert config.DEFAULT_PATCH_MODEL
-    assert config.DEFAULT_MODEL != config.DEFAULT_PATCH_MODEL  # independent tiers
+    # Independent tiers: separately configurable, even when they currently
+    # hold the same model (journal #7).
 
 
 def _one_task_run(pkg_paths, monkeypatch, captured):

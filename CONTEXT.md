@@ -4,7 +4,7 @@ Living handoff so a future session (or person) can resume quickly. The authorita
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.
 
-_Last updated: 2026-09-26 (fail-closed agent output; second adwaita run explained)._
+_Last updated: 2026-09-26 (fail-closed parsing; models pinned; Sonnet/Opus comparison)._
 
 ---
 
@@ -50,6 +50,8 @@ direction:
 - **#6** — the second `adwaita-icon-theme` "malformed YAML" was the parser
   taking the wrong fence, not the model or an outage; why that overrode #5's
   measure-first ordering, and what fail-closed now means concretely.
+- **#7** — Sonnet 5 vs Opus 5.5 on 10 real packages: Opus cheaper, faster and
+  without harmful errors; and why the bigger finding is evidence both missed.
 
 ### Where we actually got to (2026-09-23)
 
@@ -73,8 +75,8 @@ trustworthy verdict:
 
 **Both runs were judged by Gemini 2.5, not by the session's chat model.**
 `PMTRIAGE_MODEL` was unset, so opencode chose. **Models are now pinned by
-default** (`config.DEFAULT_MODEL` = `claude-sonnet-5` for triage,
-`DEFAULT_PATCH_MODEL` = `claude-opus-5.5` for debug-build, independent tiers)
+default** (`config.DEFAULT_MODEL` and `DEFAULT_PATCH_MODEL` both `claude-opus-5.5`
+after the 10-package comparison in journal #7; still independent tiers)
 and every agent call records the model actually used (`opencode-default` if
 opted out with `PMTRIAGE_MODEL=""`).
 
@@ -361,50 +363,40 @@ and `--patch-model` / `PMTRIAGE_PATCH_MODEL` (independent; see `config.py`).
 
 ## Next steps — resume here
 
-**Do this first.** Pin `PMTRIAGE_MODEL` and re-run `adwaita-icon-theme -f`.
-The second run's saved reply already names `treeview.test` and, through the
-fixed parser, yields `nothing-to-do` — so the extraction fix worked and the
-open question is whether that verdict is *right* for a SIGABRT that recurs
-across unrelated triggers. Then update or re-record its reference verdict.
+State as of 2026-09-26: parser fail-closed (#6), models pinned to Opus 5.5
+after a 10-package Sonnet/Opus comparison (#7), 23 fixtures with 3 reference
+verdicts — two of them disagreements (`gprbuild`, `rust-libadwaita`).
 
-**Then, in rough priority:**
+**In priority order:**
 
-0. **Let the metrics accumulate, and take the token probe.** The run log now
-   exists (journal #5) but every number in it reads zero. Run
-   `./pmtriage metrics --snapshot` occasionally, and
-   `./pmtriage metrics --export <dir>` **before recreating a sandbox VM** —
-   the cache is not regenerable. The one unfinished piece is token accounting:
-   determine which `opencode --format json` event carries the assistant text,
-   then add `--format json` to `build_cmd` and verify `_parse_ndjson` against
-   a real stream. It needs a working backend, so it is sandbox work.
-1. ~~**Fail-closed agent output.**~~ Done (journal #6): `extract_action`
-   takes the last `yaml` block carrying an `op`, and an unparseable reply is
-   recorded as the non-executable `agent-output-invalid` placeholder, never
-   served from cache, and fails the run. Still worth watching the `parse`
-   histogram to see whether outages or bad YAML dominate — a retry-on-
-   malformed-output policy would be decided from that.
-2. **Evidence-accountability check.** Every non-passing test in the facts must
-   be accounted for in the report, or the verdict is `inconclusive`. Cheap,
-   deterministic, and would have caught the first wrong verdict (journal #3).
-3. **Agent safeguards** — restricted `pmtriage-triage` agent, tripwires, 300s
-   timeout, per-package/per-run budgets, remaining untrusted-text caps,
-   `--format json` accounting, `debug-build` sandbox gate. Spec in journal #2
-   and `doc/SANDBOX.md`.
-4. **Verdict-eval harness + action provenance.** Reference verdicts are now
-   *capturable* (`./pmtriage corpus --verdict`, `corpus.compare_verdict()`),
-   and one is recorded (`adwaita-icon-theme`, disagreed). Still missing: the
-   runner that replays fixtures through a given model and diffs `op` /
-   `target` / `tags` against those references, and provenance (model +
-   timestamp + pipeline version) on every action — today only `patch-model`,
-   only for patches. This is what makes model swaps, including eventual local
-   open-weight models, a measurement rather than a leap of faith (journal #4).
-   The references accumulate as a by-product of item 5, so the runner is only
-   worth building once there are enough of them.
-5. **Work the live queue** and let real cases drive the rest. 12 packages were
-   in proposed as of 2026-09-23; `util-linux` has the widest fan-out (6 calls),
-   `gettext`/`pocl` are clean FTBFS with no linked bug. All FTBFS cases trigger
-   `debug-build`, which is slow, expensive, and the least sandbox-compatible
-   part of the system.
+1. **Baseline-history fact.** For each surviving autopkgtest regression,
+   put in `facts.yaml` what the history page already says about runs
+   *without* the candidate: the current (old) version under the same
+   trigger, and `migration-reference/0` results. This was the deciding
+   evidence in both harmful model errors of #7 and neither model fetched it
+   reliably. Deterministic, cheap, and moves those verdicts out of model
+   judgement entirely (#4). Supersedes the "refresh `latest_result` before
+   dispatch" idea, which turned out to address a ≤6h cache window only.
+2. **Reducer across findings.** `gprbuild` would have filed three bugs for
+   one root cause, from both models. Minimum: group `file-bug` proposals by
+   target and a shared failure signature before the gate; also enforces the
+   AGENTS.md multi-reason rule.
+3. **Run timeout** (first of the safeguards, now with a live case: a 303s
+   Sonnet call, 652s for one package). Then the rest of journal #2's list:
+   restricted agent, tripwires, budgets, untrusted-text caps, debug-build gate.
+4. **Token accounting from opencode's session DB.** `session` rows in
+   `~/.local/share/opencode/opencode.db` carry cost and token totals;
+   `opencode export` truncates at ~196KB. Needs the session id for each
+   call — simpler than the `--format json` route (journal #5).
+5. **Evidence-accountability check** — every non-passing test in the facts
+   must appear in the report, or the verdict is `inconclusive` (#3).
+6. **Verdict-eval harness + per-action provenance.** Now worth building:
+   the method in #7 (same frozen facts, both models, ops diffed, cost from
+   the session DB) is the prototype, and there are references to diff
+   against. Grow the references by working the live queue.
+
+Keep running `./pmtriage metrics --snapshot` occasionally, and
+`./pmtriage metrics --export <dir>` **before recreating the VM**.
 
 **Older backlog (unchanged):**
 1. **`unsatisfiable-dep`** — skill added; validate with libheif re-triage.

@@ -53,7 +53,7 @@ DEVEL_SERIES = "stonking"
 # The two tiers are independent on purpose (journal #4): --model does not
 # change the patch model.  Setting a variable to the empty string opts out of
 # pinning and lets opencode choose; runs then record OPENCODE_DEFAULT.
-DEFAULT_MODEL = "github-copilot/claude-sonnet-5"
+DEFAULT_MODEL = "github-copilot/claude-opus-5.5"  # journal #7
 DEFAULT_PATCH_MODEL = "github-copilot/claude-opus-5.5"
 MODEL = os.environ.get("PMTRIAGE_MODEL", DEFAULT_MODEL)
 PATCH_MODEL = os.environ.get("PMTRIAGE_PATCH_MODEL", DEFAULT_PATCH_MODEL)
