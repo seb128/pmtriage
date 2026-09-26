@@ -304,7 +304,7 @@ def write_facts(
             handle.write(new_content)
         log(f"wrote base facts -> {out}")
 
-    if "missingbuild" in (facts.get("reasons") or []):
+    if config.BUILD_REASONS & set(facts.get("reasons") or []):
         if facts_changed or force:
             try:
                 write_builds(package, facts, reports_dir=reports_dir, status=status)

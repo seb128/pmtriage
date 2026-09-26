@@ -25,13 +25,13 @@ def test_all_quiet_reasons_with_linked_bug_can_skip():
 
 
 def test_unaddressed_reason_marks_quiet_verdict_incomplete():
-    """python-serialx: no-binaries has no dispatcher branch."""
+    """cruft has no dispatcher branch."""
     s = summarise(
-        ["autopkgtest", "no-binaries"], ["investigate-autopkgtest"], [{"op": "nothing-to-do"}]
+        ["autopkgtest", "cruft"], ["investigate-autopkgtest"], [{"op": "nothing-to-do"}]
     )
     assert s["op"] == "nothing-to-do"
     assert s["complete"] is False
-    assert s["unaddressed"] == ["no-binaries"]
+    assert s["unaddressed"] == ["cruft"]
 
 
 def test_unaddressed_reason_does_not_downgrade_a_write():
@@ -94,3 +94,11 @@ def test_removal_is_reported_separately_from_linked_bug():
                   [{"op": "file-bug"}, {"op": "skip"}])
     assert s["debian-removal"] == ["file-bug"]
     assert "linked-bug" not in s
+
+
+def test_build_skill_answers_no_binaries():
+    s = summarise(["autopkgtest", "no-binaries"],
+                  ["investigate-autopkgtest", "investigate-ftbfs"],
+                  [{"op": "nothing-to-do"}, {"op": "file-bug"}])
+    assert s["by-reason"]["no-binaries"] == ["file-bug"]
+    assert s["complete"] is True and "unaddressed" not in s

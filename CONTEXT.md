@@ -116,9 +116,9 @@ agreed, confirmed by outcome (`1b70240`).
   the working set. Note that `unknown` is deliberately **not** treated as
   resolved — the history fetch failed, which is not the same as the test
   passing.
-- **`no-binaries` is unrouted.** `python-serialx` carries that blocking reason
-  and no dispatcher branch handles it, so it is silently unaddressed. Pinned
-  as a corpus fixture.
+- ~~**`no-binaries` is unrouted.**~~ Fixed 2026-09-26: it is the
+  all-arches form of `missingbuild` (`config.BUILD_REASONS`), so it now
+  gathers build records and dispatches the build skills (mokomaze).
 - **No agent safeguards.** The agent runs under `opencode run --auto`, which
   auto-approves every tool, with no timeout, no call budget, no restricted
   agent definition and no cap on Launchpad bug text placed in prompts. Log

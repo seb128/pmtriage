@@ -27,7 +27,7 @@ OPENCODE_BIN = "opencode"
 #: rather than inferred so the metrics snapshot can report what fraction of
 #: the archive the dispatcher can say anything about at all -- and so adding a
 #: branch without updating this shows up as a failing test.
-ROUTED_REASONS = frozenset({"autopkgtest", "missingbuild", "depends"})
+ROUTED_REASONS = frozenset({"autopkgtest", "depends"}) | config.BUILD_REASONS
 
 
 class OrchestratorError(RuntimeError):
@@ -437,7 +437,7 @@ def build_dispatcher_tasks(
             )
 
     # 5. Missing Builds / FTBFS / NBS
-    if "missingbuild" in reasons:
+    if config.BUILD_REASONS & set(reasons):
         sub_verdict = None
         if builds_match_facts(facts, builds):
             sub_verdict = (builds or {}).get("classification", {}).get("sub-verdict")

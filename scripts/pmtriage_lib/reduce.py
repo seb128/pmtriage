@@ -7,7 +7,7 @@ reason (journal #5).  This is that rule as code:
 
 1. Every blocking reason in ``facts.reasons`` is mapped to the actions that
    addressed it.  A reason nothing addressed (no dispatcher branch for it,
-   e.g. ``no-binaries``, ``cruft``, ``block``) is listed as ``unaddressed``.
+   e.g. ``cruft``, ``block``) is listed as ``unaddressed``.
 2. The combined ``op`` is the most actionable one: a write op beats a
    verdict needing a human, which beats ``nothing-to-do``, which beats
    ``skip``.  So a linked bug's ``skip`` can never stand for the package
@@ -25,6 +25,7 @@ from __future__ import annotations
 from typing import Any
 
 from .actions import INVALID_OP, NOOP_OPS, WRITE_OPS
+from .config import BUILD_REASONS
 
 #: Which blocking reason each skill addresses.  ``None`` = cross-cutting.
 SKILL_REASON: dict[str, str | None] = {
@@ -34,9 +35,9 @@ SKILL_REASON: dict[str, str | None] = {
     "report-mir": "depends",
     "investigate-unsatisfiable-dep": "depends",
     "investigate-dependencies-only": "depends",
-    "investigate-ftbfs": "missingbuild",
-    "investigate-nbs": "missingbuild",
-    "investigate-arch-restriction-nbs": "missingbuild",
+    "investigate-ftbfs": "build",
+    "investigate-nbs": "build",
+    "investigate-arch-restriction-nbs": "build",
 }
 
 #: Needs a human decision before anything else can be said.
@@ -87,6 +88,7 @@ def summarise(
 ) -> dict[str, Any]:
     """Return the package-level summary for ``action.yaml``."""
     by_reason: dict[str, list[str]] = {r: [] for r in sorted(reasons)}
+    build_reasons = [r for r in sorted(reasons) if r in BUILD_REASONS] or ["missingbuild"]
     linked: list[str] = []
     removal: list[str] = []
     for skill, action in zip(skills, actions):
@@ -98,6 +100,10 @@ def summarise(
             removal.append(op)
         elif reason is None:
             linked.append(op)
+        elif reason == "build":
+            # One build skill answers every missing-binaries reason present.
+            for r in build_reasons:
+                by_reason.setdefault(r, []).append(op)
         else:
             by_reason.setdefault(reason, []).append(op)
 

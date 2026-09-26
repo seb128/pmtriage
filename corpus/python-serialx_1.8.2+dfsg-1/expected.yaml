@@ -9,10 +9,12 @@ reasons:
 - autopkgtest
 - no-binaries
 sub-verdict: null
-agent-calls: 1
+agent-calls: 2
 tasks:
 - skill: investigate-bug-already-linked
   instruction: Evaluate if the linked bug covers all current blockers.
 - skill: investigate-autopkgtest
   resolved-without-agent: true
   op: nothing-to-do
+- skill: investigate-ftbfs
+  instruction: Evaluate the missingbuild as a potential FTBFS.

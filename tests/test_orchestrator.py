@@ -636,7 +636,7 @@ def test_run_records_usage_from_session_db(pkg_paths, monkeypatch):
 
 def test_action_file_carries_package_summary(pkg_paths, monkeypatch):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({
-        "reasons": ["autopkgtest", "no-binaries"],
+        "reasons": ["autopkgtest", "cruft"],
         "linked-bugs": [{"id": "1"}],
         "autopkgtest": {"regressions": [{"trigger": "a/1"}]},
     }))
@@ -647,8 +647,8 @@ def test_action_file_carries_package_summary(pkg_paths, monkeypatch):
     written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
     s = written["summary"]
     assert s["op"] == "file-bug"
-    assert s["by-reason"] == {"autopkgtest": ["file-bug"], "no-binaries": []}
-    assert s["unaddressed"] == ["no-binaries"]
+    assert s["by-reason"] == {"autopkgtest": ["file-bug"], "cruft": []}
+    assert s["unaddressed"] == ["cruft"]
     assert [a["op"] for a in written["actions"]] == ["skip", "file-bug"]
 
 
@@ -663,3 +663,12 @@ def test_package_in_testing_gets_no_removal_task():
     facts = {"reasons": ["missingbuild"], "debian-status": {"status": "in-testing"}}
     skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("x", facts, None)]
     assert "investigate-debian-removal" not in skills
+
+
+def test_no_binaries_is_routed_as_a_missing_build():
+    """mokomaze: new package, fails to build everywhere; reasons carry no missingbuild."""
+    facts = {"reasons": ["autopkgtest", "no-binaries"]}
+    builds = {"classification": {"sub-verdict": "ftbfs"}}
+    skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("mokomaze", facts, builds)]
+    assert "investigate-ftbfs" in skills
+    assert "no-binaries" in orchestrator.ROUTED_REASONS

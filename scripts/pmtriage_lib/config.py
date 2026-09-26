@@ -65,6 +65,12 @@ PATCH_MODEL = os.environ.get("PMTRIAGE_PATCH_MODEL", DEFAULT_PATCH_MODEL)
 AGENT_TIMEOUT_S = int(os.environ.get("PMTRIAGE_AGENT_TIMEOUT", "600"))
 PATCH_TIMEOUT_S = int(os.environ.get("PMTRIAGE_PATCH_TIMEOUT", "1800"))
 
+#: Blocking reasons that mean binaries are missing.  ``no-binaries`` is the
+#: all-architectures form of ``missingbuild`` ("has no binaries on any arch"),
+#: typical of a new package that fails to build everywhere (mokomaze).  Both
+#: need the build records.
+BUILD_REASONS = frozenset({"missingbuild", "no-binaries"})
+
 #: Recorded in place of a model name when none was passed to opencode, so the
 #: run history never carries an empty, unattributable model.
 OPENCODE_DEFAULT = "opencode-default"
