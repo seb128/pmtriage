@@ -53,6 +53,36 @@ def test_write_builds_unmet_dep_is_not_reportable(tmp_path):
     assert classification["blocked-build-deps"] == ["cargo"]
 
 
+def test_write_builds_code_failure_on_one_arch_outweighs_unmet_dep(tmp_path):
+    """emoslib: arm64 waits on build-deps (0.9), amd64 hits CMake 4 (0.8).
+
+    The headline picks the higher-confidence unmet dep; the package is still a
+    reportable FTBFS because amd64's failure is in the source itself.
+    """
+    diagnosis = {
+        "label": "unmet-build-dependency",
+        "confidence": 0.9,
+        "evidence": "Depends: gfortran but it is not going to be installed",
+        "per-arch": {
+            "amd64": {"label": "configure-error", "confidence": 0.8,
+                      "evidence": "CMake Error at CMakeLists.txt:1"},
+            "arm64": {"label": "unmet-build-dependency", "confidence": 0.9,
+                      "evidence": "Depends: gfortran but it is not going to be installed"},
+        },
+    }
+    out = prep.write_builds(
+        "widget",
+        _facts(),
+        reports_dir=str(tmp_path),
+        get_builds=_get_builds_factory("Failed to build"),
+        diagnose=lambda urls, arches, **_: diagnosis,
+    )
+    classification = yaml.safe_load(open(out))["classification"]
+    assert classification["reportable-ftbfs"] is True
+    assert classification["code-failure-arches"] == ["amd64"]
+    assert classification["blocked-build-deps"] == ["gfortran"]
+
+
 def test_write_builds_no_build_log_is_not_reportable(tmp_path):
     """Failed-to-build with no log URL → builder infra problem, not a code FTBFS."""
     diagnose_called = []

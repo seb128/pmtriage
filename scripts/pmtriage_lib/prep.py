@@ -377,9 +377,21 @@ def write_builds(
             # Gate: an unmet-build-dependency failure is not a reportable code FTBFS —
             # the build is waiting on its (uninstallable) build-deps. Route it to
             # nothing-to-do and record the blocking dep(s) (per skills/investigate-ftbfs/SKILL.md).
-            reportable = label not in buildlog.NON_CODE_FTBFS_LABELS
+            #
+            # Judged per arch, not on the headline: the headline is the single
+            # highest-confidence match, so one arch's unmet dep (0.9) could
+            # hide another arch's real configure error (0.8) -- emoslib, where
+            # CMake 4 broke amd64/s390x while arm64 waited on build-deps.
+            per_arch = diagnosis.get("per-arch") or {}
+            labels = {a: r.get("label") for a, r in per_arch.items()} or {"*": label}
+            code_arches = sorted(
+                a for a, lbl in labels.items() if lbl not in buildlog.NON_CODE_FTBFS_LABELS
+            )
+            reportable = bool(code_arches)
             classification["reportable-ftbfs"] = reportable
-            if label == "unmet-build-dependency":
+            if per_arch and reportable:
+                classification["code-failure-arches"] = code_arches
+            if "unmet-build-dependency" in labels.values():
                 classification["blocked-build-deps"] = buildlog.extract_unmet_build_deps(diagnosis)
             log(
                 f"build-log diagnosis: {label} ({diagnosis['confidence']}); "
