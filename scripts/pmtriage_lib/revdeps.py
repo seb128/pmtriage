@@ -28,10 +28,14 @@ _KNOWN_SECTIONS = _DEPENDS_SECTIONS | _RECOMMENDS_SECTIONS | _SUGGESTS_SECTIONS 
 
 
 def _run(cmd: list[str]) -> str:
-    """Run *cmd* and return stdout as a string (stderr merged into it on error)."""
+    """Run *cmd* and return its output; stderr is appended when stdout is empty.
+
+    ``reverse-depends`` reports conditions such as "Package not published in
+    specified release" on stderr, and those belong in the bug body verbatim.
+    """
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
-        return result.stdout.strip()
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        return (result.stdout.strip() or result.stderr.strip())
     except (subprocess.TimeoutExpired, OSError):
         return ""
 
@@ -136,7 +140,12 @@ def fetch_reverse_depends(pkg: str, series: str, arch: str | None = None) -> dic
         "has-strong-dependents": has_strong,
         "lookup-ok": known,
         "clean": known and not has_strong,
+        # Only in -proposed: nothing in the release pocket can depend on it.
+        "not-in-release": _NOT_IN_RELEASE in runtime_raw.lower(),
     }
+
+
+_NOT_IN_RELEASE = "not published in specified release"
 
 
 def _answered(raw: str) -> bool:

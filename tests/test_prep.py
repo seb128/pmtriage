@@ -171,3 +171,24 @@ def test_removal_pockets_multiple_excluded_arches():
     )
     result = prep._rmadison_removal_pockets(raw, ["armhf", "i386"], "stonking")
     assert result == ["stonking", "stonking-proposed"]
+
+
+def test_debian_facts_add_reverse_depends_only_for_removals():
+    calls = []
+
+    def rdeps(pkg, series):
+        calls.append((pkg, series))
+        return {"clean": True}
+
+    facts = {"package": "emoslib"}
+    prep.add_debian_facts(facts, "stonking",
+                          status_of=lambda p: {"status": "removed-from-debian"},
+                          reverse_depends=rdeps)
+    assert facts["debian-status"]["status"] == "removed-from-debian"
+    assert facts["reverse-depends"] == {"clean": True}
+    assert calls == [("emoslib", "stonking")]
+
+    facts = {"package": "gprbuild"}
+    prep.add_debian_facts(facts, "stonking", status_of=lambda p: {"status": "in-testing"},
+                          reverse_depends=rdeps)
+    assert "reverse-depends" not in facts and len(calls) == 1

@@ -9,7 +9,7 @@ from typing import Any, Callable
 
 import yaml
 
-from . import actions, atp_fetch, buildlog, builds, config, excuses, revdeps
+from . import actions, atp_fetch, buildlog, builds, config, debian, excuses, revdeps
 from .facts import build_facts
 from .status import Status, resolve
 
@@ -211,6 +211,24 @@ def outputs_up_to_date(
         return False
 
 
+def add_debian_facts(
+    facts: dict[str, Any],
+    series: str,
+    *,
+    status_of: Callable[[str], dict[str, Any]] = debian.debian_status,
+    reverse_depends: Callable[[str, str], dict[str, Any]] = revdeps.fetch_reverse_depends,
+    log: Callable[[str], None] = lambda _: None,
+) -> None:
+    """Add ``debian-status`` and, for removal candidates, ``reverse-depends``."""
+    package = facts.get("package") or ""
+    status = status_of(package)
+    facts["debian-status"] = status
+    log(f"debian status: {status.get('status')}")
+    if status.get("status") in debian.REMOVAL_STATUSES:
+        facts["reverse-depends"] = reverse_depends(package, series)
+        log(f"reverse-depends clean: {facts['reverse-depends'].get('clean')}")
+
+
 def write_facts(
     package: str,
     *,
@@ -259,6 +277,10 @@ def write_facts(
             facts.get("candidate-version", ""),
             log=log,
         )
+
+    # Is the package still in Debian?  One madison request; the tracker and
+    # reverse-depends only when it is not in testing (emoslib, journal #11).
+    add_debian_facts(facts, series, log=log)
 
     out = config.facts_path(package, reports_dir)
     os.makedirs(os.path.dirname(out), exist_ok=True)
