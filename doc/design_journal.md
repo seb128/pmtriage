@@ -797,3 +797,53 @@ human and machine, came from judging on incomplete history, and the one
 thing that surfaced it was **two models disagreeing on the same facts**.
 That is the argument for the verdict-eval harness, and against trusting a
 single judge — including the reviewer — on a single read.
+
+---
+
+## #8 — Same failure without the candidate?
+
+**Date:** 2026-09-26
+**Status:** implemented (evidence only; no deterministic verdict yet)
+
+`baseline: sometimes-fails-without-candidate` says a test also fails without
+the candidate, not that it fails *the same way*. The second question is what
+settled gprbuild by hand (#7), and it was left to the agent to go and look.
+
+Now, when the baseline fails, prep downloads the newest failing log without
+the candidate and compares **failure signatures**: per blocking failed test
+(`FAIL`/`BAD`; `FLAKY` excluded), its normalised failure-marker lines —
+timestamps, numbers and hex addresses masked, too-short and generic lines
+(`Traceback (most recent call last):`, `FAILED (failures=N)`) dropped, the
+section tail as fallback. A run that died before any test is signed by its
+terminating error. Result, per regression: `same-failure`,
+`partly-same-failure`, `different-failure` or `not-compared`, plus the
+compared run's date and version. One extra log fetch, only when the baseline
+fails; an enum and identifiers recorded, never log text.
+
+Two things the first version got wrong, both caught by spot-checking live
+data rather than by the tests:
+
+- **The failure markers missed the case that motivated it.** Ada's `raised
+  TASKING_ERROR` does not match `\bERROR\b` — the underscore is a word
+  character. The excerpt had been getting it via its section-tail fallback all
+  along. Signatures use a wider marker set (Ada `raised X`, Rust `panicked
+  at`, `…Error:` / `…Exception:`).
+- **"Some test matches" hid a new failure.** dhcpcd/netplan on amd64v3: `ovs`
+  fails the same way in both runs, but the candidate run *also* fails `wifi`.
+  That is journal #3's trap — a known failure masking a new one — so the
+  comparison is per failing test and reports `partly-same-failure`.
+
+Live results on 2026-09-26: all three gprbuild findings `same-failure`
+(matching the corrected reference); flatpak-builder `same-failure`, verified
+— the old 1.4.11 fails with the identical `invalid cross-device link`
+errors; dhcpcd amd64 `different-failure`, correctly — the candidate run died
+on a testbed failure while the baseline failed a test; rust-libadwaita and
+rocminfo `not-compared`, honestly — truncated or uninstallable runs have no
+failure to sign.
+
+Deliberately not done: letting `same-failure` decide `nothing-to-do` in
+Python. It would move a whole class of verdicts out of model judgement
+(#4), but one comparison against one baseline run is thin, and the
+signature heuristics are a day old. Promote it once corpus fixtures show it
+holding. The signature is also the missing "same root cause" test for the
+reducer.

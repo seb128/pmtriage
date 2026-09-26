@@ -53,6 +53,8 @@ direction:
 - **#7** — Sonnet 5 vs Opus 5.5 on 10 real packages, and how the reference
   verdict and the first baseline were both wrong on a flaky test. The model
   gap shrank on rescoring; the lesson is about incomplete history.
+- **#8** — the same-error check: comparing failure signatures with a run
+  without the candidate, and the two ways the first version was wrong.
 
 ### Where we actually got to (2026-09-23)
 
@@ -376,14 +378,17 @@ two of them disagreements (`gprbuild`, `rust-libadwaita`).
    always-fails-without-candidate / no-baseline`, judged over a 20-run
    window (#7, both postscripts). A newest-run baseline misled both a model
    and the reviewer on a flaky test; the gprbuild reference was wrong and is
-   now `nothing-to-do`. Next deterministic step: for `sometimes-fails`,
-   fetch one failing baseline log and compare its failure signature with the
-   candidate's — "same error without the candidate" is what decided gprbuild
-   by hand.
-2. **Reducer across findings.** `gprbuild` would have filed three bugs for
-   one root cause, from both models. Minimum: group `file-bug` proposals by
-   target and a shared failure signature before the gate; also enforces the
-   AGENTS.md multi-reason rule.
+   now `nothing-to-do`. **Same-error check done** (#8): when the baseline
+   fails, prep compares failure signatures with the newest failing run
+   without the candidate → `same-failure-without-candidate`
+   (`same-` / `partly-same-` / `different-failure` / `not-compared`).
+   Candidate for later: let `same-failure` decide `nothing-to-do` in Python
+   once fixtures confirm it.
+2. **Reducer across findings — next.** `gprbuild` would have filed three
+   bugs for one root cause, from both models. Group `file-bug` proposals by
+   target and a shared failure signature before the gate
+   (`atp_fetch.failure_signature` now exists for exactly this); also
+   enforces the AGENTS.md multi-reason rule.
 3. **Run timeout** (first of the safeguards, now with a live case: a 303s
    Sonnet call, 652s for one package). Then the rest of journal #2's list:
    restricted agent, tripwires, budgets, untrusted-text caps, debug-build gate.

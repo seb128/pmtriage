@@ -7,8 +7,10 @@ import pytest
 from pmtriage_lib.atp_fetch import (
     _fetch_history_result,
     _fetch_log_excerpt,
+    compare_failures,
     enrich_regressions,
     extract_log_excerpt,
+    failure_signature,
     parse_history,
     summarise_history,
 )
@@ -338,6 +340,8 @@ def test_parse_history_reads_real_rows():
         "triggers": ["gprbuild/2025.0.0-4.2"],
         "date": "2026-09-21 13:27:46",
         "result": "fail",
+        "log": "https://autopkgtest.ubuntu.com/results/autopkgtest-stonking/stonking/"
+               "s390x/a/ada-bar-codes/20260921_132746_4a29a@/log.gz",
     }
     # Header row and HTML comments (which contain duplicate log links) ignored.
     assert all(r["version"] != "Version" for r in rows)
@@ -495,3 +499,161 @@ def test_enrich_without_parseable_history_omits_summary():
     e = enrich_regressions([regression], "dep", "1.0-1", fetch=fetch)[0]
     assert e["latest_result"] == "fail"
     assert "history-summary" not in e
+
+
+# --- same failure without the candidate? ------------------------------------
+
+_TASKING = "raised TASKING_ERROR : System.Tasking.Stages.Activate_Tasks: Failure during activation"
+
+
+def _tasking_log(ts="809s", addr="0x7f3a"):
+    return _log(
+        [("link-with-shared", [f"{ts} build ok", f"{ts} {_TASKING} at {addr}"]),
+         ("smoke", ["ok"])],
+        [("link-with-shared", "FAIL non-zero exit status 1"), ("smoke", "PASS")],
+    )
+
+
+def test_signature_keys_blocking_failures_only():
+    text = _log(
+        [("a", ["# FAIL: some/test.case (Child process killed by signal 6)"]),
+         ("b", ["# FAIL: other/flaky.case timed out after 300 seconds"])],
+        [("a", "FAIL non-zero exit status 2"), ("b", "FLAKY non-zero exit status 1")],
+    )
+    sig = failure_signature(text)
+    assert set(sig) == {"a"}
+    assert sig["a"]
+
+
+def test_signature_masks_timestamps_numbers_and_addresses():
+    assert failure_signature(_tasking_log("809s", "0x7f3a")) == failure_signature(
+        _tasking_log("1309s", "0xdead")
+    )
+
+
+def test_same_failure_is_detected():
+    assert compare_failures(
+        failure_signature(_tasking_log("809s")), failure_signature(_tasking_log("1309s"))
+    ) == "same-failure"
+
+
+def test_different_failure_is_detected():
+    other = _log(
+        [("link-with-shared", ["error: undefined reference to `gnat_runtime_init'"])],
+        [("link-with-shared", "FAIL non-zero exit status 1")],
+    )
+    assert compare_failures(
+        failure_signature(_tasking_log()), failure_signature(other)
+    ) == "different-failure"
+
+
+def test_generic_marker_lines_do_not_make_a_match():
+    """'FAILED' alone would make any two failures look identical."""
+    a = _log([("t", ["FAILED"])], [("t", "FAIL")])
+    b = _log([("t", ["FAILED"])], [("t", "FAIL")])
+    assert compare_failures(failure_signature(a), failure_signature(b)) == "not-compared"
+
+
+def test_run_without_summary_is_signed_by_terminal_error():
+    text = "1s start\n2s autopkgtest [10:00:00]: ERROR: testbed failure: sent `auxverb_debug_fail'"
+    sig = failure_signature(text)
+    assert list(sig) == ["(run)"] and sig["(run)"]
+
+
+def _history_row(date, trigger, result, log):
+    cell_log = f'<a href="{log}">log</a>' if log else ""
+    return (f"<tr><td>1.0</td><td>{trigger}</td><td></td><td>{date} UTC</td><td>1m</td>"
+            f"<td></td><td>{result}</td><td>{cell_log}</td></tr>")
+
+
+def _history_page(*rows):
+    return ("<table><tr><td>Version</td></tr>" + "".join(rows) + "</table>").encode()
+
+
+def _enrich_with(page, logs):
+    calls = []
+
+    def fetch(url):
+        calls.append(url)
+        if url == "http://history/":
+            return page
+        return _gzip(logs[url].encode())
+
+    regression = {"trigger": "abc/1.0", "arch": "s390x", "result": "REGRESSION",
+                  "history": "http://history/", "log": "http://cand/log.gz"}
+    return enrich_regressions([regression], "dep", "2.0", fetch=fetch)[0], calls
+
+
+def test_enrich_marks_same_failure_without_candidate():
+    """The gprbuild shape: identical failure in a run that predates the candidate."""
+    page = _history_page(
+        _history_row("2026-09-21 13:27:46", "dep/2.0", "fail", "http://cand/log.gz"),
+        _history_row("2026-09-14 01:22:54", "dep/1.9", "pass", "http://p/log.gz"),
+        _history_row("2026-09-01 12:09:01", "glibc/2.44", "fail", "http://old/log.gz"),
+    )
+    e, calls = _enrich_with(page, {"http://cand/log.gz": _tasking_log("809s"),
+                                   "http://old/log.gz": _tasking_log("1309s")})
+    s = e["history-summary"]
+    assert s["baseline"] == "sometimes-fails-without-candidate"
+    assert s["same-failure-without-candidate"] == "same-failure"
+    assert s["compared-run"] == {"date": "2026-09-01 12:09:01", "version": "1.0"}
+    assert "http://p/log.gz" not in calls  # only the failing baseline run is fetched
+
+
+def test_enrich_skips_comparison_when_baseline_never_fails():
+    page = _history_page(
+        _history_row("2026-09-21 13:27:46", "dep/2.0", "fail", "http://cand/log.gz"),
+        _history_row("2026-09-14 01:22:54", "dep/1.9", "pass", "http://p/log.gz"),
+    )
+    e, calls = _enrich_with(page, {"http://cand/log.gz": _tasking_log()})
+    assert e["history-summary"]["baseline"] == "never-fails-without-candidate"
+    assert "same-failure-without-candidate" not in e["history-summary"]
+    assert calls == ["http://history/", "http://cand/log.gz"]
+
+
+def test_enrich_unreachable_baseline_log_is_not_compared():
+    page = _history_page(
+        _history_row("2026-09-21 13:27:46", "dep/2.0", "fail", "http://cand/log.gz"),
+        _history_row("2026-09-01 12:09:01", "glibc/2.44", "fail", "http://gone/log.gz"),
+    )
+
+    def fetch(url):
+        if url == "http://history/":
+            return page
+        if url == "http://cand/log.gz":
+            return _gzip(_tasking_log().encode())
+        raise OSError("404")
+
+    regression = {"trigger": "abc/1.0", "arch": "s390x", "result": "REGRESSION",
+                  "history": "http://history/", "log": "http://cand/log.gz"}
+    s = enrich_regressions([regression], "dep", "2.0", fetch=fetch)[0]["history-summary"]
+    assert s["same-failure-without-candidate"] == "not-compared"
+
+
+def test_extra_failure_in_candidate_run_is_partly_same():
+    """dhcpcd/netplan amd64v3: ovs fails in both, wifi only with the candidate."""
+    ovs = ("ovs", ["AssertionError: 'openvswitch database is not running' not found in ''"])
+    cand = _log([ovs, ("wifi", ["wlan0 error: websocket: close 1006 (abnormal closure)"])],
+                [("ovs", "FAIL"), ("wifi", "FAIL")])
+    base = _log([ovs], [("ovs", "FAIL")])
+    assert compare_failures(failure_signature(cand), failure_signature(base)) == (
+        "partly-same-failure"
+    )
+
+
+def test_generic_python_lines_do_not_make_a_match():
+    a = _log([("t", ["Traceback (most recent call last):", "FAILED (failures=1)",
+                     "KeyError: 'missing_configuration_key'"])], [("t", "FAIL")])
+    b = _log([("t", ["Traceback (most recent call last):", "FAILED (failures=2)",
+                     "ValueError: invalid literal for int() with base 10"])], [("t", "FAIL")])
+    assert compare_failures(failure_signature(a), failure_signature(b)) == "different-failure"
+
+
+def test_testbed_failure_versus_test_failure_is_different():
+    """dhcpcd/netplan amd64: the candidate run died on infrastructure."""
+    cand = "1s x\n2s autopkgtest [10:00:00]: ERROR: testbed failure: EOF from the virtualisation server"
+    base = _log([("ovs", ["AssertionError: 'openvswitch database is not running'"])],
+                [("ovs", "FAIL")])
+    assert compare_failures(failure_signature(cand), failure_signature(base)) == (
+        "different-failure"
+    )

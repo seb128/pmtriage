@@ -129,6 +129,7 @@ _ROW_RE = re.compile(r"<tr[^>]*>(.*?)</tr>", re.DOTALL)
 _CELL_RE = re.compile(r"<td[^>]*>(.*?)</td>", re.DOTALL)
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 _DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}")
+_ROW_LOG_RE = re.compile(r'href="(https?://[^"]+/log\.gz)"')
 _MIGRATION_REFERENCE = "migration-reference/0"
 _DECISIVE = ("pass", "fail")
 
@@ -154,6 +155,7 @@ def parse_history(html: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for row in _ROW_RE.findall(_COMMENT_RE.sub("", html)):
         cells = [_cell_text(c) for c in _CELL_RE.findall(row)]
+        log_link = _ROW_LOG_RE.search(row)
         if len(cells) < 7 or cells[0] == "Version":
             continue
         date = _DATE_RE.search(cells[3])
@@ -166,6 +168,7 @@ def parse_history(html: str) -> list[dict[str, Any]]:
                 "triggers": cells[1].split(),
                 "date": date.group(0),
                 "result": result.group(1).lower() if result else "other",
+                "log": log_link.group(1) if log_link else "",
             }
         )
     # Newest first regardless of how the page happens to order them; the
@@ -392,18 +395,152 @@ def extract_log_excerpt(text: str) -> str:
     return "\n".join(_cap_chars(blocks, _MAX_EXCERPT_CHARS))
 
 
+# --- same failure without the candidate? ------------------------------------
+#
+# ``baseline: sometimes-fails-without-candidate`` says the test also fails
+# without the candidate, not that it fails the *same way*.  That second
+# question decided gprbuild by hand (journal #7): the identical TASKING_ERROR
+# in runs that predate the candidate.  Answered here by comparing failure
+# signatures, so the agent is told rather than left to go and look.
+
+#: Results that block migration.  FLAKY is excluded on purpose: the runner
+#: itself has declared those non-blocking.
+_BLOCKING_RESULTS = {"FAIL", "BAD"}
+_HEX_RE = re.compile(r"0x[0-9a-f]+")
+_NUM_RE = re.compile(r"\d+")
+#: Normalised marker lines shorter than this are too generic to identify a
+#: failure ("error:", "FAILED") and would make unrelated failures "match".
+_MIN_SIGNATURE_CHARS = 20
+_SIGNATURE_LINE_CHARS = 200
+#: Wider than _FAILURE_MARKER_RE, which sizes the excerpt and misses some
+#: languages' failure lines -- notably Ada's ``raised TASKING_ERROR``, where
+#: the underscore defeats ``\bERROR\b`` (the gprbuild case itself).
+_SIGNATURE_MARKER_RE = re.compile(
+    _FAILURE_MARKER_RE.pattern
+    + r"|\braised [A-Z][A-Z_.]+|panicked at|\b\w+(?:Error|Exception)\b:",
+    re.IGNORECASE,
+)
+#: Lines every failure of a kind shares; matching on them would make any two
+#: Python (or unittest) failures look identical.
+_GENERIC_SIGNATURE_RE = re.compile(
+    r"^(traceback \(most recent call last\):"
+    r"|failed \(failures=n(, errors=n)?(, skipped=n)?\)"
+    r"|ran n tests? in [n.]+s"
+    r"|.*non-zero exit status n)$"
+)
+#: When no marker matches, the last lines of the test's section stand in.
+_SIGNATURE_TAIL_LINES = 3
+
+
+def _normalise(line: str) -> str:
+    text = _strip_ts(line).strip().lower()
+    text = _HEX_RE.sub("0x", text)
+    text = _NUM_RE.sub("n", text)
+    return " ".join(text.split())[:_SIGNATURE_LINE_CHARS]
+
+
+def _distinctive(lines: set[str]) -> set[str]:
+    return {
+        ln for ln in lines
+        if len(ln) >= _MIN_SIGNATURE_CHARS and not _GENERIC_SIGNATURE_RE.match(ln)
+    }
+
+
+def failure_signature(text: str) -> dict[str, set[str]]:
+    """Map each blocking failed test to its normalised failure-marker lines.
+
+    A run with no summary block (it died before any test) is keyed ``(run)``
+    and signed by its terminating error.  Timestamps, numbers and hex
+    addresses are masked so that run-to-run noise is not a difference.
+    """
+    lines = text.splitlines()
+    outcomes = parse_summary(lines)
+    if not outcomes:
+        errors = {
+            _normalise(ln) for ln in lines if _TERMINAL_ERROR_RE.search(_strip_ts(ln))
+        }
+        errors = _distinctive(errors)
+        return {"(run)": errors} if errors else {}
+
+    sections = find_test_sections(lines)
+    signature: dict[str, set[str]] = {}
+    for o in outcomes:
+        if o["result"] not in _BLOCKING_RESULTS:
+            continue
+        span = sections.get(o["name"])
+        markers: set[str] = set()
+        if span:
+            start, end = span
+            markers = {
+                _normalise(lines[i])
+                for i in range(start, end)
+                if _SIGNATURE_MARKER_RE.search(_strip_ts(lines[i]))
+            }
+            markers = _distinctive(markers)
+            if not markers:
+                tail = [_normalise(ln) for ln in lines[start:end] if ln.strip()]
+                markers = _distinctive(set(tail[-_SIGNATURE_TAIL_LINES:]))
+        signature[o["name"]] = markers
+    return signature
+
+
+def compare_failures(candidate: dict[str, set[str]], baseline: dict[str, set[str]]) -> str:
+    """Judge each of the candidate's failing tests against the baseline run.
+
+    ``same-failure``
+        Every failing test in the candidate run fails the same way (a shared
+        distinctive marker line) in the baseline run: pre-existing.
+    ``partly-same-failure``
+        Some do, some do not.  The extra failures are the ones to look at --
+        the adwaita-icon-theme trap (journal #3) is a known failure hiding a
+        new one.
+    ``different-failure``
+        None do.
+    ``not-compared``
+        Either run lacks a usable signature.  Never guessed.
+    """
+    usable_c = {k: v for k, v in candidate.items() if v}
+    usable_b = {k: v for k, v in baseline.items() if v}
+    if not usable_c or not usable_b:
+        return "not-compared"
+    matched = [bool(lines & usable_b.get(test, set())) for test, lines in usable_c.items()]
+    if all(matched):
+        return "same-failure"
+    if any(matched):
+        return "partly-same-failure"
+    return "different-failure"
+
+
+def _fetch_log_text(
+    log_url: str, *, fetch: Callable[[str], bytes] = _get_url
+) -> str | None:
+    try:
+        return gzip.decompress(fetch(log_url)).decode("utf-8", errors="replace")
+    except Exception:
+        return None
+
+
 def _fetch_log_excerpt(
     log_url: str,
     *,
     fetch: Callable[[str], bytes] = _get_url,
 ) -> str:
     """Fetch a gzip-compressed autopkgtest log and summarise its failures."""
-    try:
-        data = fetch(log_url)
-        text = gzip.decompress(data).decode("utf-8", errors="replace")
-    except Exception:
-        return ""
-    return extract_log_excerpt(text)
+    text = _fetch_log_text(log_url, fetch=fetch)
+    return extract_log_excerpt(text) if text is not None else ""
+
+
+def _baseline_failure(
+    rows: list[dict[str, Any]], candidate_pkg: str, candidate_ver: str,
+    *, window: int = HISTORY_WINDOW,
+) -> dict[str, Any] | None:
+    """Newest failing run without the candidate that has a log, in the window."""
+    token = f"{candidate_pkg}/{candidate_ver}"
+    return next(
+        (r for r in rows[:window]
+         if token not in r["triggers"] and r["result"] == "fail" and r.get("log")),
+        None,
+    )
 
 
 def enrich_regressions(
@@ -418,7 +555,10 @@ def enrich_regressions(
 
     ``latest_result`` reflects the most recent history-page result for runs
     triggered by this candidate.  ``failure_excerpt`` is included only for
-    entries whose latest result is still ``fail`` or ``unknown``.
+    entries whose latest result is still ``fail`` or ``unknown``.  When the
+    baseline also fails, ``history-summary`` additionally says whether the
+    newest failing run without the candidate failed the *same way*
+    (``same-failure-without-candidate``), at the cost of one more log fetch.
 
     Fetches are parallelised (up to 8 workers).
     """
@@ -433,6 +573,7 @@ def enrich_regressions(
         log_url = e.get("log", "")
 
         latest = "unknown"
+        rows: list[dict[str, Any]] = []
         if history_url:
             # One fetch serves both: the page that yields latest_result also
             # says whether the test fails without the candidate.
@@ -446,12 +587,35 @@ def enrich_regressions(
                     )
         e["latest_result"] = latest
 
+        candidate_text = None
         if latest in ("fail", "unknown") and log_url:
-            excerpt = _fetch_log_excerpt(log_url, fetch=fetch)
+            candidate_text = _fetch_log_text(log_url, fetch=fetch)
+            excerpt = extract_log_excerpt(candidate_text) if candidate_text else ""
             if excerpt:
                 e["failure_excerpt"] = excerpt
 
+        summary = e.get("history-summary")
+        if summary and summary["baseline"] in (
+            "sometimes-fails-without-candidate", "always-fails-without-candidate"
+        ):
+            _compare_with_baseline(summary, rows, candidate_text)
+
         return e
+
+    def _compare_with_baseline(
+        summary: dict[str, Any], rows: list[dict[str, Any]], candidate_text: str | None
+    ) -> None:
+        verdict = "not-compared"
+        run = _baseline_failure(rows, candidate_pkg, candidate_ver)
+        if run and candidate_text:
+            baseline_text = _fetch_log_text(run["log"], fetch=fetch)
+            if baseline_text:
+                verdict = compare_failures(
+                    failure_signature(candidate_text), failure_signature(baseline_text)
+                )
+        summary["same-failure-without-candidate"] = verdict
+        if run:
+            summary["compared-run"] = {"date": run["date"], "version": run["version"]}
 
     _log(f"fetching autopkgtest history+logs for {len(regressions)} regression(s)")
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
