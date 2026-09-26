@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import signal
 import subprocess
 import time
 from typing import Any
@@ -31,6 +32,33 @@ ROUTED_REASONS = frozenset({"autopkgtest", "missingbuild", "depends"})
 
 class OrchestratorError(RuntimeError):
     """Raised when the orchestrator fails."""
+
+
+class AgentTimeoutError(OrchestratorError):
+    """An agent call exceeded its wall-clock limit and was killed."""
+
+
+def _run_agent(cmd: list[str], *, cwd: str, timeout: int, capture: bool):
+    """Run an agent command, killing its whole process group on timeout.
+
+    ``subprocess.run(timeout=)`` only kills the direct child; opencode spawns
+    its own children (tools, sub-agents), which would otherwise outlive the
+    limit.  A new session makes the group killable as one.
+    """
+    kwargs: dict[str, Any] = {"cwd": cwd, "text": True, "start_new_session": True}
+    if capture:
+        kwargs.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(cmd, **kwargs)
+    try:
+        out, err = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.communicate()
+        raise AgentTimeoutError(f"agent call exceeded {timeout}s and was killed") from None
+    return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
 def build_cmd(prompt: str, model: str = "") -> list[str]:
@@ -520,7 +548,25 @@ def run_orchestrator(
 
         try:
             # We capture stdout to parse the YAML codeblock.
-            proc = subprocess.run(cmd, cwd=cwd, text=True, capture_output=True)
+            try:
+                proc = _run_agent(cmd, cwd=cwd, timeout=config.AGENT_TIMEOUT_S, capture=True)
+            except AgentTimeoutError as exc:
+                # A timeout is not a verdict: record the fail-closed
+                # placeholder and move on to the package's other findings.
+                log(f"WARNING: {package}: '{skill}' {exc}")
+                action = invalid_action("timeout")
+                actions.append(action)
+                records.append({
+                    "skill": skill, "resolved-without-agent": False,
+                    "op": action["op"], "parse": "timeout", "verdict-source": "none",
+                    "model": recorded_model, "exit-code": None,
+                    "duration-s": round(time.monotonic() - started, 1),
+                })
+                report_lines.append(f"## {skill}")
+                report_lines.append(f"Agent call timed out after {config.AGENT_TIMEOUT_S}s; "
+                                    f"no verdict recorded.")
+                report_lines.append(f"\n**Action Proposed:** `{action['op']}`\n")
+                continue
 
             if proc.returncode != 0:
                 log(f"WARNING: agent returned {proc.returncode}. Stderr: {proc.stderr}")
@@ -633,7 +679,7 @@ def run_debug_build(
     log(f"Running debug-build skill for {package} "
         f"[{effective_model or config.OPENCODE_DEFAULT}]...")
     try:
-        proc = subprocess.run(cmd, cwd=cwd, text=True, stdout=None, stderr=None)
+        proc = _run_agent(cmd, cwd=cwd, timeout=config.PATCH_TIMEOUT_S, capture=False)
         if check and proc.returncode != 0:
             raise OrchestratorError(f"debug-build skill failed (exit {proc.returncode})")
     except FileNotFoundError as exc:

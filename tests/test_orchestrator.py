@@ -408,9 +408,7 @@ def test_run_orchestrator_aggregates_actions_and_report(pkg_paths, monkeypatch):
             }
         )
     )
-    monkeypatch.setattr(
-        orchestrator.subprocess,
-        "run",
+    monkeypatch.setattr(orchestrator, "_run_agent",
         _fake_run("Because reasons.\n```yaml\nop: nothing-to-do\nreason: flake\n```"),
     )
     orchestrator.run_orchestrator("widget")
@@ -426,14 +424,14 @@ def test_run_orchestrator_aggregates_actions_and_report(pkg_paths, monkeypatch):
 
 def test_run_orchestrator_raises_on_agent_failure(pkg_paths, monkeypatch):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
-    monkeypatch.setattr(orchestrator.subprocess, "run", _fake_run("", returncode=1))
+    monkeypatch.setattr(orchestrator, "_run_agent", _fake_run("", returncode=1))
     with pytest.raises(orchestrator.OrchestratorError):
         orchestrator.run_orchestrator("widget")
 
 
 def test_run_orchestrator_tolerates_failure_when_check_is_false(pkg_paths, monkeypatch):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
-    monkeypatch.setattr(orchestrator.subprocess, "run", _fake_run("", returncode=1))
+    monkeypatch.setattr(orchestrator, "_run_agent", _fake_run("", returncode=1))
     orchestrator.run_orchestrator("widget", check=False)
     written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
     assert written["actions"][0]["op"] == "agent-output-invalid"
@@ -442,8 +440,7 @@ def test_run_orchestrator_tolerates_failure_when_check_is_false(pkg_paths, monke
 
 def test_run_orchestrator_records_parse_and_source(pkg_paths, monkeypatch):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
-    monkeypatch.setattr(
-        orchestrator.subprocess, "run",
+    monkeypatch.setattr(orchestrator, "_run_agent",
         _fake_run("```\nlog line\n```\n```yaml\nop: nothing-to-do\n```"),
     )
     records = orchestrator.run_orchestrator("widget")
@@ -456,7 +453,7 @@ def test_run_orchestrator_records_parse_and_source(pkg_paths, monkeypatch):
 def test_run_orchestrator_backend_error_is_not_a_verdict(pkg_paths, monkeypatch):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
     monkeypatch.setattr(
-        orchestrator.subprocess, "run", _fake_run('{"error": {"name": "UnknownError"}}')
+        orchestrator, "_run_agent", _fake_run('{"error": {"name": "UnknownError"}}')
     )
     records = orchestrator.run_orchestrator("widget")
     assert records[0]["parse"] == "backend-error"
@@ -471,9 +468,7 @@ def test_run_orchestrator_reads_builds_yaml_for_routing(pkg_paths, monkeypatch):
         yaml.safe_dump({"classification": {"sub-verdict": "nbs"}})
     )
     captured: list[list[str]] = []
-    monkeypatch.setattr(
-        orchestrator.subprocess,
-        "run",
+    monkeypatch.setattr(orchestrator, "_run_agent",
         _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured),
     )
     orchestrator.run_orchestrator("widget")
@@ -524,8 +519,7 @@ def test_models_are_pinned_by_default():
 
 def _one_task_run(pkg_paths, monkeypatch, captured):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
-    monkeypatch.setattr(
-        orchestrator.subprocess, "run",
+    monkeypatch.setattr(orchestrator, "_run_agent",
         _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured),
     )
 
@@ -579,3 +573,38 @@ def test_duplicate_bug_targets_are_flagged_not_merged():
     assert "2 file-bug proposals" in actions[0]["notes"][0]
     assert actions[1]["notes"][0] == "existing"
     assert "notes" not in actions[2]
+
+
+
+def test_run_agent_kills_process_group_on_timeout(tmp_path):
+    """A child of the agent must not outlive the limit."""
+    import time as _t
+    marker = tmp_path / "survived"
+    script = f"(sleep 3; touch {marker}) & sleep 30"
+    started = _t.monotonic()
+    with pytest.raises(orchestrator.AgentTimeoutError):
+        orchestrator._run_agent(["sh", "-c", script], cwd=str(tmp_path), timeout=1,
+                                capture=True)
+    assert _t.monotonic() - started < 10
+    _t.sleep(3.5)
+    assert not marker.exists()
+
+
+def test_timeout_records_placeholder_and_continues(pkg_paths, monkeypatch):
+    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({
+        "reasons": ["autopkgtest"],
+        "autopkgtest": {"regressions": [{"trigger": "a/1"}, {"trigger": "b/2"}]},
+    }))
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        if len(calls) == 1:
+            raise orchestrator.AgentTimeoutError("agent call exceeded 1s and was killed")
+        return _fake_run("```yaml\nop: nothing-to-do\n```")(cmd, **kwargs)
+
+    monkeypatch.setattr(orchestrator, "_run_agent", run)
+    records = orchestrator.run_orchestrator("widget")
+    assert [r["parse"] for r in records] == ["timeout", "ok"]
+    written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
+    assert [a["op"] for a in written["actions"]] == ["agent-output-invalid", "nothing-to-do"]

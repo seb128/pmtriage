@@ -58,6 +58,13 @@ DEFAULT_PATCH_MODEL = "github-copilot/claude-opus-5.5"
 MODEL = os.environ.get("PMTRIAGE_MODEL", DEFAULT_MODEL)
 PATCH_MODEL = os.environ.get("PMTRIAGE_PATCH_MODEL", DEFAULT_PATCH_MODEL)
 
+#: Wall-clock limits per agent call, in seconds.  Nothing stopped a runaway
+#: call before (a 303s triage call went unchecked in journal #7).  Sized from
+#: the observed runs rather than frontdesk's 300s: legitimate triage calls
+#: reached 271s, and debug-build unpacks and builds sources.
+AGENT_TIMEOUT_S = int(os.environ.get("PMTRIAGE_AGENT_TIMEOUT", "600"))
+PATCH_TIMEOUT_S = int(os.environ.get("PMTRIAGE_PATCH_TIMEOUT", "1800"))
+
 #: Recorded in place of a model name when none was passed to opencode, so the
 #: run history never carries an empty, unattributable model.
 OPENCODE_DEFAULT = "opencode-default"
