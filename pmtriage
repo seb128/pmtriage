@@ -50,7 +50,7 @@ def _notes_block(action: dict) -> str:
     return f"\n  notes:\n{lines}"
 
 
-def _action_summary(action: dict) -> str:
+def _action_summary(action: dict, *, full_body: bool = False) -> str:
     """Return a human-readable summary for the action gate."""
     op = action.get("op", "?")
     if op == actions.INVALID_OP:
@@ -62,7 +62,9 @@ def _action_summary(action: dict) -> str:
         body = action.get("body", "")
         # Indent and truncate body preview to keep it readable
         body_lines = body.strip().splitlines() if body else []
-        if len(body_lines) > 12:
+        # Before asking for approval the reviewer must see everything that
+        # would be filed; the preview is only for listings.
+        if len(body_lines) > 12 and not full_body:
             body_preview = (
                 "\n".join(body_lines[:12]) + f"\n  ... ({len(body_lines) - 12} more lines)"
             )
@@ -95,6 +97,19 @@ def _action_summary(action: dict) -> str:
 _GATE_OPS = {"file-bug", "retry-build"}
 
 
+def _gate_question(action: dict) -> str:
+    """Say exactly what answering yes will do, on Launchpad, as you."""
+    op = action.get("op")
+    target = action.get("target", "?")
+    if op == "file-bug":
+        subs = action.get("subscribers") or []
+        extra = f", subscribing {', '.join(subs)}" if subs else ""
+        return f"File this bug against {target} on Launchpad now{extra}?"
+    if op == "retry-build":
+        return f"Retry the {', '.join(action.get('arches') or [])} build(s) of {target} now?"
+    return f"Perform this {op} on Launchpad now?"
+
+
 def _gate_prompt(action: dict, package: str) -> bool:
     """Pause for human review before an actionable op.
 
@@ -109,7 +124,7 @@ def _gate_prompt(action: dict, package: str) -> bool:
     if not sys.stdin.isatty():
         return False
     try:
-        answer = input("\nApprove this action? [y/N] ").strip().lower()
+        answer = input(f"\n{_gate_question(action)} [y/N] ").strip().lower()
     except (EOFError, KeyboardInterrupt):
         answer = "n"
     if answer in ("y", "yes"):
@@ -135,8 +150,12 @@ def _print_conclusion(package: str, *, orchestrator_ran: bool = False) -> None:
             print(_summary_line(summary))
         if os.path.exists(report_file):
             print(f"report: {report_file}", file=sys.stderr)
-        for action in action_list:
-            print(_action_summary(action))
+        total = len(action_list)
+        for index, action in enumerate(action_list, 1):
+            gated = action.get("op") in _GATE_OPS and sys.stdin.isatty()
+            print(f"\n[{index}/{total}] {action.get('op', '?')}"
+                  + (f" -> {action['target']}" if action.get("target") else ""))
+            print(_action_summary(action, full_body=gated))
             if _gate_prompt(action, package):
                 _execute_approved(package, action)
     except Exception as exc:

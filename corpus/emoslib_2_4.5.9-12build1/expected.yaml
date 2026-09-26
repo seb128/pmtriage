@@ -1,0 +1,18 @@
+# Golden dispatch output -- generated, do not edit by hand.
+#
+# Regenerate with:  ./pmtriage corpus --bless
+# A diff here means the dispatcher's behaviour changed. Read it, and commit
+# it only if the change was intended.
+package: emoslib
+candidate-version: 2:4.5.9-12build1
+reasons:
+- autopkgtest
+- missingbuild
+sub-verdict: ftbfs
+agent-calls: 1
+tasks:
+- skill: investigate-autopkgtest
+  resolved-without-agent: true
+  op: nothing-to-do
+- skill: investigate-ftbfs
+  instruction: Evaluate the missingbuild as a potential FTBFS.

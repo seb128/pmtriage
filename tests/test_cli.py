@@ -168,3 +168,21 @@ def test_quiet_by_default_no_progress_tags(cli, stub_prep, capsys):
     cli.main(["widget"])
     err = capsys.readouterr().err
     assert "[pmtriage" not in err
+
+
+def test_gate_question_says_what_yes_does(cli):
+    q = cli._gate_question({"op": "file-bug", "target": "ubuntu/+source/emoslib",
+                            "subscribers": ["ubuntu-archive"]})
+    assert "File this bug against ubuntu/+source/emoslib" in q
+    assert "ubuntu-archive" in q
+    q = cli._gate_question({"op": "retry-build", "target": "ubuntu/+source/x",
+                            "arches": ["amd64", "s390x"]})
+    assert "Retry the amd64, s390x build(s)" in q
+
+
+def test_full_body_shown_before_approval(cli):
+    body = "\n".join(f"line {i}" for i in range(30))
+    action = {"op": "file-bug", "target": "t", "title": "x", "tags": [], "body": body}
+    assert "more lines" in cli._action_summary(action)
+    full = cli._action_summary(action, full_body=True)
+    assert "line 29" in full and "more lines" not in full
