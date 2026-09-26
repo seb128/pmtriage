@@ -8,22 +8,23 @@
 # `agreed: false` is the valuable case: it marks a package where a model got
 # it wrong, and why.  Those are what make the corpus worth evaluating
 # against rather than just replaying.
-op: file-bug
-target: ubuntu/+source/gprbuild
-tags:
-- stonking
-- update-excuse
+op: nothing-to-do
 agreed: false
 judged-model: github-copilot/claude-sonnet-5
 date: '2026-09-26'
-note: 'ONE bug against gprbuild for the s390x TASKING_ERROR, covering all three consumer
-  regressions. Evidence: ada-bar-codes passes with gprbuild 4build3 (2026-09-14) and
-  fails on every completed run with 4.2; gprconfig-kb likewise fails on every 4.2
-  run. Sonnet 5 returned nothing-to-do for ada-bar-codes (reasoned from the trivial-NMU
-  changelog, ignoring that the rebuild changed the binary) while filing for the other
-  two. Opus 5.5 agreed with this verdict and named the shared root cause, but still
-  emitted three file-bug actions because nothing reduces per-finding verdicts. Judgement
-  proposed by the session assistant (claude-opus-5.5) from the autopkgtest history,
-  accepted by the maintainer 2026-09-26.
+note: 'CORRECTED 2026-09-26 (was file-bug against gprbuild). The s390x ''TASKING_ERROR
+  : System.Tasking.Stages.Activate_Tasks: Failure during activation'' predates the
+  candidate: ada-bar-codes logged it on 2026-08-15, 08-16 and 09-01, and gprconfig-kb
+  on 09-13, all with the OLD gprbuild (4build2/4build3 era, glibc or gprbuild/4build3
+  triggers), with passes in between. libtemplates-parser fails 11 of 12 runs without
+  the candidate. It is an intermittent Ada tasking failure on s390x, not a gprbuild
+  4.2 regression; the candidate failing every run so far (ada-bar-codes 3/3, gprconfig-kb
+  4/4) is suggestive but not proof, and a retry is the cheap next move. The earlier
+  file-bug reference was the reviewer''s error: it read only the newest runs (pass
+  with 4build3 on 09-14) -- the same newest-run mistake the first history-summary
+  baseline made. Model record against this verdict: first run Sonnet 5 nothing-to-do/file-bug/file-bug,
+  Opus 5.5 file-bug x3; with history-summary Sonnet file-bug/file-bug/nothing-to-do,
+  Opus nothing-to-do/file-bug/nothing-to-do. Judgement proposed by the session assistant
+  (claude-opus-5.5) from the history pages and logs, accepted by the maintainer 2026-09-26.
 
   '

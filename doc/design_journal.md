@@ -651,7 +651,8 @@ wrong.
 ## #7 — Sonnet 5 vs Opus 5.5 on ten real packages
 
 **Date:** 2026-09-26
-**Status:** decided (triage default → Opus 5.5); two fixtures + verdicts recorded
+**Status:** decided (triage default → Opus 5.5); **scoring corrected** — see
+the second postscript before quoting any number below
 
 ### Why
 
@@ -755,3 +756,44 @@ pages and live: ada-bar-codes and gprconfig-kb come out
 
 The model comparison should be re-run on those two fixtures with the new
 facts before treating Sonnet as ruled out.
+
+### Second postscript: the reference was wrong, and so was the baseline
+
+The re-run with `history-summary` (live facts, same day) split on
+ada-bar-codes: Sonnet `file-bug`, Opus `nothing-to-do`. Opus had read the
+whole history page and found the identical `TASKING_ERROR` *without* the
+candidate — ada-bar-codes on 08-15, 08-16 and 09-01, gprconfig-kb on 09-13,
+all with the old gprbuild, passes in between. Checked in the logs: same
+error. All three gprbuild findings are one intermittent s390x Ada tasking
+failure that predates the candidate. **The recorded reference (`file-bug`)
+was wrong**; it is now `nothing-to-do`.
+
+Two things made the same mistake, and it is worth naming because it is
+subtle: both the reviewer (this session) and the first `baseline` looked at
+the **newest** runs without the candidate. For a flaky test the newest run is
+a coin toss — 09-14 happened to pass — so "passed before, fails now" was an
+artefact of where the window started. `baseline` is now judged over the whole
+window (`never-` / `sometimes-` / `always-fails-without-candidate`,
+`no-baseline`); only `never-fails` points at the candidate. All three saved
+pages come out `sometimes`, which is the truth.
+
+That overturns the headline of this entry. Rescored against the corrected
+reference:
+
+| run | Sonnet 5 harmful | Opus 5.5 harmful |
+|---|---|---|
+| first (no summary) | 3 — gprconfig-kb, libtemplates-parser, rust-libadwaita (its ada-bar-codes `nothing-to-do` was right, for the wrong reason) | **3** — all three gprbuild bugs, scored as correct above |
+| re-run (newest-run summary) | 2 — ada-bar-codes, gprconfig-kb | 1 — gprconfig-kb |
+
+So "Opus: 0 harmful errors" was false. The remaining case for Opus as the
+default is narrower: it checks evidence beyond what it is given more often
+(which found the truth here), and it was cheaper on the first run's totals
+though not on the re-run ($1.64 vs $1.50). The default stays, but on weaker
+grounds than stated, and the reason to prefer it is exactly the behaviour
+that better facts make less necessary.
+
+What this actually shows is not about models. Every error in this entry,
+human and machine, came from judging on incomplete history, and the one
+thing that surfaced it was **two models disagreeing on the same facts**.
+That is the argument for the verdict-eval harness, and against trusting a
+single judge — including the reviewer — on a single read.

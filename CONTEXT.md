@@ -50,8 +50,9 @@ direction:
 - **#6** — the second `adwaita-icon-theme` "malformed YAML" was the parser
   taking the wrong fence, not the model or an outage; why that overrode #5's
   measure-first ordering, and what fail-closed now means concretely.
-- **#7** — Sonnet 5 vs Opus 5.5 on 10 real packages: Opus cheaper, faster and
-  without harmful errors; and why the bigger finding is evidence both missed.
+- **#7** — Sonnet 5 vs Opus 5.5 on 10 real packages, and how the reference
+  verdict and the first baseline were both wrong on a flaky test. The model
+  gap shrank on rescoring; the lesson is about incomplete history.
 
 ### Where we actually got to (2026-09-23)
 
@@ -364,18 +365,21 @@ and `--patch-model` / `PMTRIAGE_PATCH_MODEL` (independent; see `config.py`).
 ## Next steps — resume here
 
 State as of 2026-09-26: parser fail-closed (#6), models pinned to Opus 5.5
-after a 10-package Sonnet/Opus comparison (#7), 23 fixtures with 3 reference
-verdicts — two of them disagreements (`gprbuild`, `rust-libadwaita`).
+after a 10-package Sonnet/Opus comparison (#7 — read its second postscript:
+the headline scoring was overturned), 23 fixtures with 3 reference verdicts,
+two of them disagreements (`gprbuild`, `rust-libadwaita`).
 
 **In priority order:**
 
 1. ~~**Baseline-history fact.**~~ Done: each regression carries
-   `history-summary` with `baseline: passes-/fails-without-candidate /
-   no-baseline` (#7 postscript). The skill had been *forbidding* the agent
-   to fetch history, which explains part of Sonnet's #7 errors. Next: re-run
-   the Sonnet/Opus comparison on `gprbuild`/`rust-libadwaita` with the new
-   facts, and consider letting `fails-without-candidate` decide
-   deterministically once fixtures support it.
+   `history-summary` with `baseline: never- / sometimes- /
+   always-fails-without-candidate / no-baseline`, judged over a 20-run
+   window (#7, both postscripts). A newest-run baseline misled both a model
+   and the reviewer on a flaky test; the gprbuild reference was wrong and is
+   now `nothing-to-do`. Next deterministic step: for `sometimes-fails`,
+   fetch one failing baseline log and compare its failure signature with the
+   candidate's — "same error without the candidate" is what decided gprbuild
+   by hand.
 2. **Reducer across findings.** `gprbuild` would have filed three bugs for
    one root cause, from both models. Minimum: group `file-bug` proposals by
    target and a shared failure signature before the gate; also enforces the

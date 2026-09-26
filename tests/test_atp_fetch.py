@@ -351,22 +351,59 @@ def test_parse_history_splits_bundled_triggers():
 
 
 @pytest.mark.parametrize(
-    "page, pkg, ver, baseline",
+    "page, pkg, ver",
     [
-        # gprbuild 4.2 breaks ada-bar-codes: passed with 4build3 on 09-14.
-        ("ada-bar-codes_s390x.html", "gprbuild", "2025.0.0-4.2",
-         "passes-without-candidate"),
-        # migration-reference itself fails: not cleanly the candidate.
-        ("libtemplates-parser_s390x.html", "gprbuild", "2025.0.0-4.2",
-         "fails-without-candidate"),
-        # old 0.9.1 fails under the rust-glib trigger: the transition.
-        ("rust-libadwaita_amd64v3.html", "rust-libadwaita", "0.9.2-1",
-         "fails-without-candidate"),
+        # ada-bar-codes: the same TASKING_ERROR on 08-15, 08-16 and 09-01 with
+        # the old gprbuild, passes in between.  Its newest run without the
+        # candidate is a pass -- which is why a newest-run baseline wrongly
+        # called it clean (journal #7, second postscript).
+        ("ada-bar-codes_s390x.html", "gprbuild", "2025.0.0-4.2"),
+        # libtemplates-parser: 11 of 12 runs without the candidate fail.
+        ("libtemplates-parser_s390x.html", "gprbuild", "2025.0.0-4.2"),
+        # rust-libadwaita: old 0.9.1 fails under the rust-glib trigger while
+        # its migration-reference runs pass -- a transition.
+        ("rust-libadwaita_amd64v3.html", "rust-libadwaita", "0.9.2-1"),
     ],
 )
-def test_baseline_on_real_pages(page, pkg, ver, baseline):
+def test_baseline_on_real_pages_is_not_clean(page, pkg, ver):
     summary = summarise_history(parse_history(_page(page)), pkg, ver)
-    assert summary["baseline"] == baseline
+    assert summary["baseline"] == "sometimes-fails-without-candidate"
+
+
+def test_flaky_test_whose_newest_baseline_run_passed_is_not_clean():
+    """The ada-bar-codes shape: a pass on top of older identical failures."""
+    s = summarise_history(
+        parse_history(_page("ada-bar-codes_s390x.html")), "gprbuild", "2025.0.0-4.2"
+    )
+    assert s["without-candidate"]["latest"]["result"] == "pass"
+    assert s["without-candidate"]["fail"] >= 3
+    assert s["baseline"] != "never-fails-without-candidate"
+
+
+def _row(trigger, date, result):
+    return {"version": "1", "triggers": [trigger], "date": date, "result": result}
+
+
+def test_never_fails_without_candidate():
+    rows = [
+        _row("dep/1.0-2", "2026-09-03 00:00:00", "fail"),
+        _row("other/2", "2026-09-02 00:00:00", "pass"),
+        _row("migration-reference/0", "2026-09-01 00:00:00", "pass"),
+    ]
+    assert summarise_history(rows, "dep", "1.0-2")["baseline"] == (
+        "never-fails-without-candidate"
+    )
+
+
+def test_always_fails_without_candidate():
+    rows = [
+        _row("dep/1.0-2", "2026-09-03 00:00:00", "fail"),
+        _row("migration-reference/0", "2026-09-02 00:00:00", "fail"),
+        _row("other/2", "2026-09-01 00:00:00", "fail"),
+    ]
+    assert summarise_history(rows, "dep", "1.0-2")["baseline"] == (
+        "always-fails-without-candidate"
+    )
 
 
 def test_summary_groups_ada_bar_codes():
@@ -389,7 +426,7 @@ def test_older_candidate_version_counts_as_without():
          "result": "pass"},
     ]
     s = summarise_history(rows, "dep", "1.0-2")
-    assert s["baseline"] == "passes-without-candidate"
+    assert s["baseline"] == "never-fails-without-candidate"
     assert s["with-candidate"]["fail"] == 1
 
 
@@ -407,7 +444,7 @@ def test_non_decisive_results_do_not_set_baseline():
          "result": "fail"},
     ]
     s = summarise_history(rows, "dep", "1.0-2")
-    assert s["baseline"] == "fails-without-candidate"
+    assert s["baseline"] == "always-fails-without-candidate"
     assert s["migration-reference"]["other"] == 1
 
 
@@ -443,7 +480,7 @@ def test_enrich_adds_history_summary_with_one_fetch():
                   "result": "REGRESSION", "history": "http://history/", "log": "http://log.gz"}
     e = enrich_regressions([regression], "gprbuild", "2025.0.0-4.2", fetch=fetch)[0]
     assert e["latest_result"] == "fail"
-    assert e["history-summary"]["baseline"] == "passes-without-candidate"
+    assert e["history-summary"]["baseline"] == "sometimes-fails-without-candidate"
     assert calls.count("http://history/") == 1
 
 

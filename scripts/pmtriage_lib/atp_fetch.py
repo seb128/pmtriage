@@ -194,21 +194,27 @@ def summarise_history(
 ) -> dict[str, Any]:
     """Split recent runs by whether the candidate was among their triggers.
 
-    ``baseline`` is the newest pass/fail among runs *without* the candidate
-    (other triggers, older versions of the candidate, migration-reference):
+    ``baseline`` summarises every decisive (pass/fail) run in the window that
+    did *not* have the candidate among its triggers -- other triggers, older
+    versions of the candidate, migration-reference:
 
-    ``passes-without-candidate``
-        The test passed without it -- consistent with the candidate causing
-        the failure.
-    ``fails-without-candidate``
-        The test fails without it too -- the candidate is probably not the
-        cause (broken baseline, or a transition it is merely part of).
+    ``never-fails-without-candidate``
+        Only passes without it.  The one pattern consistent with the
+        candidate causing the failure.
+    ``sometimes-fails-without-candidate``
+        Both passes and failures without it: an intermittent test, or one
+        whose failure depends on some other trigger (a transition).  The
+        candidate failing is weak evidence on its own.
+    ``always-fails-without-candidate``
+        Only failures without it: the baseline is broken.
     ``no-baseline``
         No decisive run without the candidate in the window.
 
-    Deliberately a hint, not a verdict: runs that bundle several new
-    packages (transitions) blur "without the candidate", so the raw groups
-    are kept alongside for whoever interprets it.
+    Judged over the whole window, not the newest run: a flaky test's newest
+    run is a coin toss, and treating it as the baseline made ada-bar-codes
+    look like a clean pass (journal #7, second postscript).  Still a hint,
+    not a verdict -- whether the failures *without* the candidate are the same
+    failure needs the logs.
     """
     token = f"{candidate_pkg}/{candidate_ver}"
     recent = rows[:window]
@@ -218,16 +224,15 @@ def summarise_history(
     without = [r for r in recent if token not in r["triggers"]
                and _MIGRATION_REFERENCE not in r["triggers"]]
 
-    newest = next(
-        (r for r in recent if token not in r["triggers"] and r["result"] in _DECISIVE),
-        None,
-    )
-    if newest is None:
+    decisive = [r["result"] for r in without + ref if r["result"] in _DECISIVE]
+    if not decisive:
         baseline = "no-baseline"
-    elif newest["result"] == "pass":
-        baseline = "passes-without-candidate"
+    elif "fail" not in decisive:
+        baseline = "never-fails-without-candidate"
+    elif "pass" not in decisive:
+        baseline = "always-fails-without-candidate"
     else:
-        baseline = "fails-without-candidate"
+        baseline = "sometimes-fails-without-candidate"
 
     return {
         "baseline": baseline,

@@ -78,27 +78,37 @@ Both are genuine regressions that need investigation.
 This is the question the whole triage turns on, and it is answered
 deterministically in each entry's `history-summary` — the last 20 runs of the
 tested package on that architecture, split by whether the candidate was among
-their triggers:
+their triggers.
 
-- `baseline: passes-without-candidate` — the newest decisive run *without*
-  the candidate passed. Consistent with the candidate causing the failure;
-  check `with-candidate` to see whether it fails consistently or only
-  sometimes.
-- `baseline: fails-without-candidate` — it fails without the candidate too:
-  an older version of the candidate, other triggers, or `migration-reference`
-  (the test with no candidate at all). The candidate is **probably not the
-  cause**; look at what the failing baseline runs have in common (often a
-  transition the candidate is only part of). Filing against the candidate
-  needs strong evidence from the log to override this.
-- `baseline: no-baseline` — nothing decisive without the candidate in the
-  window. Rely on the log.
+`baseline` is judged over every decisive run *without* the candidate in that
+window (other triggers, older versions of the candidate, `migration-reference`
+— the test with no candidate at all):
+
+- `never-fails-without-candidate` — it only ever passes without the
+  candidate. The one pattern consistent with the candidate causing the
+  failure; check `with-candidate` to see whether it now fails consistently.
+- `sometimes-fails-without-candidate` — it also fails without the candidate:
+  an intermittent test, or a failure that depends on another trigger (often a
+  transition the candidate is only part of). A candidate failure is **weak
+  evidence** here. Before filing, open the `history` URL, take a couple of
+  the failing runs *without* the candidate, and check their logs for the
+  *same* error — if it is the same, this is pre-existing, not a regression.
+- `always-fails-without-candidate` — the baseline is broken; the candidate is
+  almost certainly not the cause.
+- `no-baseline` — nothing decisive without the candidate in the window. Rely
+  on the log.
+
+Do not judge from the newest run alone: a flaky test's newest run is a coin
+toss. The counts are there so you can see *how often* it fails without the
+candidate.
 
 `with-candidate`, `without-candidate` and `migration-reference` each give
 `pass`/`fail`/`other` counts and the `latest` decisive run (result, date,
 version). A hint, not a verdict: runs that bundle several new packages blur
 "without the candidate". **Cite the `baseline` and the runs behind it in your
-report.** Only fetch the `history` URL yourself if `history-summary` is
-absent (the page could not be fetched or parsed at prep time).
+report.** Fetch the `history` URL yourself only for the
+`sometimes-fails-without-candidate` log check above, or if `history-summary`
+is absent (the page could not be fetched or parsed at prep time).
 
 ### Step 4: Analyse the log
 
