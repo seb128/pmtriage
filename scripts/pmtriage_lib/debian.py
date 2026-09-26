@@ -169,6 +169,10 @@ def debian_status(source: str, *, fetch: Fetch = _get) -> dict[str, Any]:
     }
     if removals:
         result.update({k: v for k, v in removals.items() if v})
+        if status == "removed-from-debian" and not removals.get("unstable-removal"):
+            # Seen for mokomaze: gone from unstable, but no ftp-master notice
+            # on the tracker.  Say so, rather than leave the agent guessing.
+            result["unstable-removal"] = {"reason": None, "note": "no removal notice on tracker"}
     if removals is None:
         result["error"] = "tracker lookup failed"
     return result

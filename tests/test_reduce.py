@@ -102,3 +102,10 @@ def test_build_skill_answers_no_binaries():
                   [{"op": "nothing-to-do"}, {"op": "file-bug"}])
     assert s["by-reason"]["no-binaries"] == ["file-bug"]
     assert s["complete"] is True and "unaddressed" not in s
+
+
+def test_autopkgtest_following_build_is_addressed_not_triaged():
+    s = summarise(["autopkgtest", "no-binaries"], ["investigate-ftbfs"],
+                  [{"op": "file-bug"}], follows_build=True)
+    assert s["by-reason"] == {"autopkgtest": ["follows-build"], "no-binaries": ["file-bug"]}
+    assert "unaddressed" not in s

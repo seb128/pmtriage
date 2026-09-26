@@ -298,6 +298,19 @@ def builds_match_facts(facts: dict[str, Any], builds: dict[str, Any] | None) -> 
     return str(recorded) == str(expected)
 
 
+def autopkgtest_waits_on_build(facts: dict[str, Any]) -> bool:
+    """True when autopkgtest blocks only because binaries are missing.
+
+    With a build reason present and no genuine regression, the tests are
+    merely delayed ("nothing built yet, autopkgtest delayed", mokomaze) or
+    cannot run at all ("has no binaries on any arch").  Triaging that
+    separately wastes a step and misleads: the root cause is the build.
+    """
+    if not config.BUILD_REASONS & set(facts.get("reasons") or []):
+        return False
+    return not findings.genuine_regressions(facts)
+
+
 def _no_live_regressions_task(facts: dict[str, Any], deferred: list[str]) -> dict[str, Any]:
     """Build the deterministic verdict for "autopkgtest blocks, but nothing is live".
 
@@ -364,6 +377,9 @@ def build_dispatcher_tasks(
                     f"reverse-depends). Decide whether to propose removing the package "
                     f"per the skill; quote both reverse-depends outputs verbatim in any "
                     f"bug. The package's other blockers are triaged separately."
+                    + (" Its autopkgtest blocker only waits on the missing builds: "
+                       "describe the package as failing to build, not as blocked by "
+                       "autopkgtest." if autopkgtest_waits_on_build(facts) else "")
                 ),
             }
         )
@@ -380,7 +396,12 @@ def build_dispatcher_tasks(
     # 2. Autopkgtest Regressions, grouped into findings (one per trigger source).
     #    The per-arch entries of a single trigger share a root cause and a fix,
     #    so they are one investigation, not one per architecture.
-    if "autopkgtest" in reasons:
+    if "autopkgtest" in reasons and autopkgtest_waits_on_build(facts):
+        # Nothing to test until the package builds: the autopkgtest blocker is
+        # a consequence of the build one, not a finding of its own.  No task,
+        # so no verdict that could be read as "autopkgtest is fine".
+        pass
+    elif "autopkgtest" in reasons:
         atp_findings, deferred = findings.autopkgtest_findings(facts)
         for finding in atp_findings:
             arches = ", ".join(finding["arches"])
@@ -634,7 +655,10 @@ def run_orchestrator(
     skills = [t["skill"] for t in tasks]
     if moved := reduce.apply_removal_precedence(skills, actions):
         log(f"{package}: removal proposed; {moved} other proposal(s) set aside")
-    summary = reduce.summarise(facts.get("reasons") or [], skills, actions)
+    summary = reduce.summarise(
+        facts.get("reasons") or [], skills, actions,
+        follows_build=autopkgtest_waits_on_build(facts),
+    )
     if not summary["complete"]:
         log(f"WARNING: {package}: unaddressed blocking reason(s): "
             f"{', '.join(summary.get('unaddressed', []))}")

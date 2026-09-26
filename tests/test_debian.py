@@ -95,3 +95,11 @@ def test_binary_only_entries_do_not_count_as_source_presence():
     madison = [{"libfoo1": {"testing": {"1": {"architectures": ["amd64"]}}},
                 "foo": {"stable": {"1": {"architectures": ["source"]}}}}]
     assert debian.source_suites(madison, "foo") == {"stable"}
+
+
+def test_removed_without_tracker_notice_says_so():
+    madison = json.dumps([{"x": {"stable": {"1": {"architectures": ["source"]}}}}]).encode()
+    fetch, _ = _fetcher({"madison": madison, "/pkg/x": b"<html>no news</html>"})
+    s = debian.debian_status("x", fetch=fetch)
+    assert s["status"] == "removed-from-debian"
+    assert s["unstable-removal"] == {"reason": None, "note": "no removal notice on tracker"}

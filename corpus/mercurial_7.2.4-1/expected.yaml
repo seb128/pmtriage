@@ -12,9 +12,6 @@ reasons:
 sub-verdict: null
 agent-calls: 2
 tasks:
-- skill: investigate-autopkgtest
-  resolved-without-agent: true
-  op: nothing-to-do
 - skill: investigate-unsatisfiable-dep
   instruction: Evaluate ONLY the unsatisfiable dependency for binary 'mercurial'.
 - skill: investigate-ftbfs

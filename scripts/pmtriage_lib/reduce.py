@@ -83,11 +83,22 @@ def apply_removal_precedence(skills: list[str], actions: list[dict[str, Any]]) -
     return moved
 
 
+#: Recorded for a reason that is a consequence of another, not triaged itself.
+FOLLOWS_BUILD = "follows-build"
+
+
 def summarise(
-    reasons: list[str], skills: list[str], actions: list[dict[str, Any]]
+    reasons: list[str], skills: list[str], actions: list[dict[str, Any]],
+    *, follows_build: bool = False,
 ) -> dict[str, Any]:
-    """Return the package-level summary for ``action.yaml``."""
+    """Return the package-level summary for ``action.yaml``.
+
+    ``follows_build``: autopkgtest blocks only because nothing is built yet;
+    it is answered by the build verdict rather than left unaddressed.
+    """
     by_reason: dict[str, list[str]] = {r: [] for r in sorted(reasons)}
+    if follows_build and "autopkgtest" in by_reason:
+        by_reason["autopkgtest"] = [FOLLOWS_BUILD]
     build_reasons = [r for r in sorted(reasons) if r in BUILD_REASONS] or ["missingbuild"]
     linked: list[str] = []
     removal: list[str] = []

@@ -11,8 +11,5 @@ reasons:
 sub-verdict: ftbfs
 agent-calls: 1
 tasks:
-- skill: investigate-autopkgtest
-  resolved-without-agent: true
-  op: nothing-to-do
 - skill: investigate-ftbfs
   instruction: Evaluate the missingbuild as a potential FTBFS.

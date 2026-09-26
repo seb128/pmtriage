@@ -672,3 +672,19 @@ def test_no_binaries_is_routed_as_a_missing_build():
     skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("mokomaze", facts, builds)]
     assert "investigate-ftbfs" in skills
     assert "no-binaries" in orchestrator.ROUTED_REASONS
+
+
+def test_autopkgtest_waiting_on_build_is_not_dispatched():
+    """mokomaze: no binaries anywhere, so there is nothing to test."""
+    facts = {"reasons": ["autopkgtest", "no-binaries"], "autopkgtest": {"regressions": []}}
+    builds = {"classification": {"sub-verdict": "ftbfs"}}
+    skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("mokomaze", facts, builds)]
+    assert skills == ["investigate-ftbfs"]
+
+
+def test_real_regression_is_still_triaged_beside_a_build_failure():
+    facts = {"reasons": ["autopkgtest", "missingbuild"],
+             "autopkgtest": {"regressions": [{"trigger": "a/1", "arch": "amd64",
+                                              "result": "REGRESSION"}]}}
+    skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("x", facts, None)]
+    assert "investigate-autopkgtest" in skills

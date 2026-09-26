@@ -11,8 +11,5 @@ reasons:
 sub-verdict: nbs
 agent-calls: 1
 tasks:
-- skill: investigate-autopkgtest
-  resolved-without-agent: true
-  op: nothing-to-do
 - skill: investigate-nbs
   instruction: Evaluate the Not Built from Source (NBS) removal.
