@@ -231,3 +231,16 @@ def test_export_accumulates_new_records(tmp_path):
 
 def test_export_with_nothing_recorded(tmp_path):
     assert metrics.export(str(tmp_path / "out"), directory=str(tmp_path / "empty")) == []
+
+
+def test_summarise_counts_agent_calls_by_model():
+    """Legacy records carry model "" -- they must read as unrecorded, not vanish."""
+    runs = [
+        _run(tasks=[{"op": "skip", "parse": "ok", "resolved-without-agent": False,
+                     "model": "github-copilot/claude-sonnet-5"}]),
+        _run(tasks=[{"op": "skip", "parse": "ok", "resolved-without-agent": False,
+                     "model": ""}]),
+        _run(tasks=[{"op": "skip", "resolved-without-agent": True}]),
+    ]
+    s = metrics.summarise(runs, None)
+    assert s["models"] == {"github-copilot/claude-sonnet-5": 1, "unrecorded": 1}

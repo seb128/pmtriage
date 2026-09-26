@@ -427,13 +427,14 @@ def _add_prep_flags(p: argparse.ArgumentParser) -> None:
     p.add_argument(
         "--model",
         default="",
-        help="AI model for the main orchestrator (overrides PMTRIAGE_MODEL)",
+        help="AI model for the main orchestrator (overrides PMTRIAGE_MODEL; "
+        f"default {config.DEFAULT_MODEL})",
     )
     p.add_argument(
         "--patch-model",
         default="",
         help="AI model for the debug-build/patch skill (overrides PMTRIAGE_PATCH_MODEL; "
-        "defaults to --model when unset)",
+        f"default {config.DEFAULT_PATCH_MODEL}; independent of --model)",
     )
 
 
@@ -595,11 +596,16 @@ def cmd_metrics(args: argparse.Namespace) -> int:
         print("\n  agent output quality")
         for parse, count in s["parse"].items():
             note = {
-                "backend-error": "  <- outage recorded as a verdict",
-                "no-op-field": "  <- malformed reply accepted as an action",
+                "backend-error": "  <- backend outage; no verdict recorded",
+                "no-op-field": "  <- reply had no op; no verdict recorded",
                 "no-yaml": "  <- no usable verdict",
             }.get(parse, "")
             print(f"    {parse:<22} {count}{note}")
+
+    if s.get("models"):
+        print("\n  agent calls by model")
+        for model, count in s["models"].items():
+            print(f"    {model:<40} {count}")
 
     if s["by-reason"]:
         print("\n  blockers triaged")

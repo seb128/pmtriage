@@ -130,10 +130,11 @@ A prompt that reliably re-establishes context in a new session:
 Two things a fresh session will not know unless told, and both have already
 cost a wrong conclusion once:
 
-- **`PMTRIAGE_MODEL` is unset**, so `opencode` picks its own default. The
-  model judging a triage is therefore *not* the model you are chatting with.
-  Both `adwaita-icon-theme` runs were judged by Gemini 2.5 while the design
-  discussion was with a different model. Pin it before comparing anything.
+- **The model judging a triage is not the model you are chatting with.**
+  It is pinned in `config.py` (`DEFAULT_MODEL`, `DEFAULT_PATCH_MODEL`) and
+  recorded per agent call; `./pmtriage metrics` lists calls by model. Before
+  pinning, both early `adwaita-icon-theme` runs were judged by Gemini 2.5
+  without anyone having chosen it.
 - **`opencode` exits 0 when its backend fails.** A green exit code is not
   evidence a run succeeded; check the verdict. `./pmtriage metrics` now
   separates that case (`parse: backend-error`) from a model emitting bad YAML.

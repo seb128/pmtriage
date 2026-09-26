@@ -464,6 +464,8 @@ def run_orchestrator(
         return []
 
     effective_model = model or config.MODEL
+    recorded_model = effective_model or config.OPENCODE_DEFAULT
+    log(f"{package}: triage model {recorded_model}")
 
     actions = []
     records: list[dict[str, Any]] = []
@@ -532,7 +534,7 @@ def run_orchestrator(
                     "op": action.get("op"),
                     "parse": parse,
                     "verdict-source": source,
-                    "model": effective_model,
+                    "model": recorded_model,
                     "exit-code": proc.returncode,
                     "duration-s": round(time.monotonic() - started, 1),
                     **usage,
@@ -583,13 +585,15 @@ def run_debug_build(
         f"Inputs: reports/{package}/facts.yaml, reports/{package}/builds.yaml. "
         f"Write your structured verdict YAML (as documented in the skill) to "
         f"reports/{package}/debug_build.yaml. "
-        f"Include a 'patch-model' field set to {effective_model!r} if you produce a patch.\n"
+        f"Include a 'patch-model' field set to "
+        f"{(effective_model or config.OPENCODE_DEFAULT)!r} if you produce a patch.\n"
         f"Do NOT write report.md or action.yaml — only the debug_build.yaml verdict."
     )
 
     cmd = build_cmd(prompt, effective_model)
 
-    log(f"Running debug-build skill for {package}...")
+    log(f"Running debug-build skill for {package} "
+        f"[{effective_model or config.OPENCODE_DEFAULT}]...")
     try:
         proc = subprocess.run(cmd, cwd=cwd, text=True, stdout=None, stderr=None)
         if check and proc.returncode != 0:

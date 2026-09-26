@@ -41,16 +41,26 @@ TEAM_MAPPING_URL = "https://static-reports.ubuntu.com/package-team-mapping.json"
 # Current Ubuntu development series.  Update manually at the start of each cycle.
 DEVEL_SERIES = "stonking"
 
-# AI model configuration.  Both can be overridden by environment variables or
-# the --model / --patch-model CLI flags.  Leave empty to use the backend's
-# own default model.
+# AI model configuration.  Precedence: --model / --patch-model flag, then the
+# environment variable, then the pinned default below.  Pinned rather than
+# left to opencode's own default because an unpinned model is an untracked
+# variable under every comparison (journal #3 postscript): both early adwaita
+# runs were judged by a model nobody had chosen.
 #
 #   PMTRIAGE_MODEL       — main orchestrator (classification, report writing)
-#   PMTRIAGE_PATCH_MODEL — debug-build skill (patch generation); defaults to
-#                          PMTRIAGE_MODEL when unset so a single --model flag
-#                          covers simple cases
-MODEL = os.environ.get("PMTRIAGE_MODEL", "")
-PATCH_MODEL = os.environ.get("PMTRIAGE_PATCH_MODEL", "") or MODEL
+#   PMTRIAGE_PATCH_MODEL — debug-build skill (diagnosis, patch generation)
+#
+# The two tiers are independent on purpose (journal #4): --model does not
+# change the patch model.  Setting a variable to the empty string opts out of
+# pinning and lets opencode choose; runs then record OPENCODE_DEFAULT.
+DEFAULT_MODEL = "github-copilot/claude-sonnet-5"
+DEFAULT_PATCH_MODEL = "github-copilot/claude-opus-5.5"
+MODEL = os.environ.get("PMTRIAGE_MODEL", DEFAULT_MODEL)
+PATCH_MODEL = os.environ.get("PMTRIAGE_PATCH_MODEL", DEFAULT_PATCH_MODEL)
+
+#: Recorded in place of a model name when none was passed to opencode, so the
+#: run history never carries an empty, unattributable model.
+OPENCODE_DEFAULT = "opencode-default"
 
 
 def package_dir(package: str, reports_dir: str = REPORTS_DIR) -> str:

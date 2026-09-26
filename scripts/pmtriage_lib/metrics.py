@@ -295,9 +295,13 @@ def summarise(runs: list[dict[str, Any]], population: dict[str, Any] | None) -> 
     for task in tasks:
         op = str(task.get("op") or "none")
         ops[op] = ops.get(op, 0) + 1
+    models: dict[str, int] = {}
     for task in agent_tasks:
         parse = str(task.get("parse") or "unrecorded")
         parses[parse] = parses.get(parse, 0) + 1
+        # Records before pinning carry "" -- opencode chose, unrecorded.
+        model = str(task.get("model") or "unrecorded")
+        models[model] = models.get(model, 0) + 1
 
     cost = sum(float(t.get("cost") or 0.0) for t in agent_tasks)
     tokens = sum(
@@ -326,6 +330,7 @@ def summarise(runs: list[dict[str, Any]], population: dict[str, Any] | None) -> 
         "by-reason": dict(sorted(by_reason.items(), key=lambda kv: -kv[1]["runs"])),
         "ops": dict(sorted(ops.items(), key=lambda kv: -kv[1])),
         "parse": dict(sorted(parses.items(), key=lambda kv: -kv[1])),
+        "models": dict(sorted(models.items(), key=lambda kv: -kv[1])),
         "cost": round(cost, 4),
         "tokens": tokens,
         "gate-decisions": dict(sorted(decisions.items(), key=lambda kv: -kv[1])),

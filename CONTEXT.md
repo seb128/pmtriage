@@ -72,16 +72,18 @@ trustworthy verdict:
    fabricated `op: unknown`. Fixed by fail-closed `extract_action` (journal #6).
 
 **Both runs were judged by Gemini 2.5, not by the session's chat model.**
-`PMTRIAGE_MODEL` is unset, so pmtriage passes no `--model` and opencode uses
-its own configured default. This matters twice over: an unpinned default can
-shift between runs, and `op: unknown` is plausibly a model that did not emit a
-clean fenced YAML block rather than a pipeline fault. Pin the model explicitly
-when comparing runs.
+`PMTRIAGE_MODEL` was unset, so opencode chose. **Models are now pinned by
+default** (`config.DEFAULT_MODEL` = `claude-sonnet-5` for triage,
+`DEFAULT_PATCH_MODEL` = `claude-opus-5.5` for debug-build, independent tiers)
+and every agent call records the model actually used (`opencode-default` if
+opted out with `PMTRIAGE_MODEL=""`).
 
-The verdict has not yet been re-recorded through the fixed parser: re-run
-with a pinned model (`-f`) and then revisit the recorded reference verdict
-(`inconclusive`, disagreed), which predates a run that did account for both
-failures.
+**Re-run 2026-09-26 on the frozen facts** (the package has since migrated):
+Sonnet 5 and Opus 5.5 both returned `nothing-to-do` and both named the
+SIGABRT. Opus found the decisive evidence — a 2026-09-23 16:06 retry with
+51.0-1 in its triggers *passed*, after the facts snapshot — while Sonnet
+argued from plausibility. The reference verdict is now `nothing-to-do`,
+agreed, confirmed by outcome (`1b70240`).
 
 ### Known issues (next up)
 
@@ -323,7 +325,8 @@ Creds cached at `~/.cache/pmtriage/credentials`.
 
 Backend: `opencode` only (`opencode run --auto`). The `agy` backend and the
 `PMTRIAGE_ORCHESTRATOR` switch were dropped once model quota stopped being a
-constraint. Model is swappable via `--model` / `PMTRIAGE_MODEL`.
+constraint. Models are pinned by default and swappable via `--model` / `PMTRIAGE_MODEL`
+and `--patch-model` / `PMTRIAGE_PATCH_MODEL` (independent; see `config.py`).
 
 ## Key design decisions (already settled — don't relitigate)
 

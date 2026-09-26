@@ -508,3 +508,41 @@ def test_builds_without_a_version_stamp_are_still_trusted():
     facts = {"reasons": ["missingbuild"], "candidate-version": "51.0-1"}
     builds = {"classification": {"sub-verdict": "nbs"}}
     assert _skills(facts, builds) == ["investigate-nbs"]
+
+
+# --------------------------------------------------------------------------
+# model pinning and provenance
+# --------------------------------------------------------------------------
+
+
+def test_models_are_pinned_by_default():
+    assert config.DEFAULT_MODEL
+    assert config.DEFAULT_PATCH_MODEL
+    assert config.DEFAULT_MODEL != config.DEFAULT_PATCH_MODEL  # independent tiers
+
+
+def _one_task_run(pkg_paths, monkeypatch, captured):
+    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
+    monkeypatch.setattr(
+        orchestrator.subprocess, "run",
+        _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured),
+    )
+
+
+def test_run_records_configured_model(pkg_paths, monkeypatch):
+    captured: list[list[str]] = []
+    _one_task_run(pkg_paths, monkeypatch, captured)
+    monkeypatch.setattr(config, "MODEL", "github-copilot/some-model")
+    records = orchestrator.run_orchestrator("widget")
+    assert records[0]["model"] == "github-copilot/some-model"
+    assert captured[0][captured[0].index("--model") + 1] == "github-copilot/some-model"
+
+
+def test_run_with_opted_out_model_records_opencode_default(pkg_paths, monkeypatch):
+    """PMTRIAGE_MODEL="" lets opencode choose -- but the record must say so."""
+    captured: list[list[str]] = []
+    _one_task_run(pkg_paths, monkeypatch, captured)
+    monkeypatch.setattr(config, "MODEL", "")
+    records = orchestrator.run_orchestrator("widget")
+    assert "--model" not in captured[0]
+    assert records[0]["model"] == config.OPENCODE_DEFAULT
