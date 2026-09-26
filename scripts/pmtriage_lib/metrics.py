@@ -151,6 +151,8 @@ def record_run(
     duration_s: float = 0.0,
     outcome: str = "ok",
     tasks: list[dict[str, Any]] | None = None,
+    package_op: str | None = None,
+    unaddressed: list[str] | None = None,
     directory: str | None = None,
     warn: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
@@ -179,6 +181,9 @@ def record_run(
             "deterministic": sum(1 for t in tasks if t.get("resolved-without-agent")),
         },
         "tasks": tasks,
+        # The reducer's package-level verdict and what nothing triaged.
+        "package-op": package_op,
+        "unaddressed": sorted(unaddressed or []),
     }
     append(runs_path(directory), record, warn=warn)
     return record

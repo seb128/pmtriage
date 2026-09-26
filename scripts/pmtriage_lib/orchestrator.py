@@ -18,7 +18,7 @@ from typing import Any
 
 import yaml
 
-from . import config, findings, usage
+from . import config, findings, reduce, usage
 from .status import Status, resolve
 
 OPENCODE_BIN = "opencode"
@@ -497,8 +497,9 @@ def run_orchestrator(
         log(f"{package}: No recognizable issues found in facts.yaml to dispatch.")
         # Fallback to an empty action file so the executor doesn't crash
         os.makedirs(os.path.dirname(config.action_path(package)), exist_ok=True)
+        summary = reduce.summarise(facts.get("reasons") or [], [], [])
         with open(config.action_path(package), "w") as f:
-            yaml.dump({"actions": []}, f, sort_keys=False)
+            yaml.dump({"summary": summary, "actions": []}, f, sort_keys=False)
         return []
 
     effective_model = model or config.MODEL
@@ -613,11 +614,19 @@ def run_orchestrator(
     if dupes := flag_duplicate_bugs(actions):
         log(f"WARNING: {package}: {dupes} file-bug proposals share a target")
 
+    # One action per task, so skills and actions line up for the reducer.
+    summary = reduce.summarise(
+        facts.get("reasons") or [], [t["skill"] for t in tasks], actions
+    )
+    if not summary["complete"]:
+        log(f"WARNING: {package}: unaddressed blocking reason(s): "
+            f"{', '.join(summary.get('unaddressed', []))}")
+
     # Write the batch results to action.yaml
     action_path = config.action_path(package)
     os.makedirs(os.path.dirname(action_path), exist_ok=True)
     with open(action_path, "w") as f:
-        yaml.dump({"actions": actions}, f, sort_keys=False)
+        yaml.dump({"summary": summary, "actions": actions}, f, sort_keys=False)
     log(f"Wrote {len(actions)} actions to {action_path}")
 
     # Write the combined report.md

@@ -57,6 +57,8 @@ direction:
   without the candidate, and the two ways the first version was wrong.
 - **#9** — one cause, one finding: merging consumers that fail the same way
   before the agent is called, and flagging duplicate bug targets after.
+- **#10** — run timeout, cost accounting from the session DB, and the
+  multi-reason reducer; what each first live run showed.
 
 ### Where we actually got to (2026-09-23)
 
@@ -389,16 +391,17 @@ two of them disagreements (`gprbuild`, `rust-libadwaita`).
 2. ~~**Reducer across findings.**~~ Done (#9): findings whose logs share a
    failure line merge into one agent call before dispatch (gprbuild 3 → 1),
    and `file-bug` proposals sharing a target are flagged at the gate. The
-   multi-reason "never skip while another blocker stands" rule is *not*
-   yet enforced — per-reason actions are all kept and shown, but nothing
-   checks a `skip` against a sibling blocker.
-3. **Run timeout** (first of the safeguards, now with a live case: a 303s
-   Sonnet call, 652s for one package). Then the rest of journal #2's list:
-   restricted agent, tripwires, budgets, untrusted-text caps, debug-build gate.
-4. **Token accounting from opencode's session DB.** `session` rows in
-   `~/.local/share/opencode/opencode.db` carry cost and token totals;
-   `opencode export` truncates at ~196KB. Needs the session id for each
-   call — simpler than the `--format json` route (journal #5).
+   multi-reason rule is now enforced by `reduce.py` (#10): `action.yaml`
+   carries a package-level `summary` (combined op, per-reason ops,
+   `unaddressed` reasons, `complete`).
+3. ~~**Run timeout.**~~ Done (#10): 600s triage / 1800s debug-build, whole
+   process group killed, `parse: timeout` placeholder. Rest of journal #2's
+   list still open: restricted agent, tripwires, budgets, untrusted-text
+   caps, debug-build gate.
+4. ~~**Token accounting.**~~ Done (#10): per-call `cost`/`tokens` read from
+   opencode's session DB via a unique `--title`, sub-agents included.
+   `./pmtriage metrics` now shows real numbers. debug-build calls are not
+   yet accounted.
 5. **Evidence-accountability check** — every non-passing test in the facts
    must appear in the report, or the verdict is `inconclusive` (#3).
 6. **Verdict-eval harness + per-action provenance.** Now worth building:

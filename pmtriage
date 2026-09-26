@@ -129,6 +129,10 @@ def _print_conclusion(package: str, *, orchestrator_ran: bool = False) -> None:
     try:
         action_list = actions.load_actions(action_file)
         print(f"\n{package}: triage complete")
+        summary = _load_summary(action_file)
+        # Worth a line when there is something to combine, or something missing.
+        if summary and (len(action_list) > 1 or not summary.get("complete", True)):
+            print(_summary_line(summary))
         if os.path.exists(report_file):
             print(f"report: {report_file}", file=sys.stderr)
         for action in action_list:
@@ -139,6 +143,31 @@ def _print_conclusion(package: str, *, orchestrator_ran: bool = False) -> None:
         print(f"\n{package}: could not read action.yaml: {exc}", file=sys.stderr)
         if os.path.exists(report_file):
             print(f"report: {report_file}", file=sys.stderr)
+
+
+def _load_summary(action_file: str) -> dict:
+    try:
+        with open(action_file) as handle:
+            data = yaml.safe_load(handle) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    summary = data.get("summary") if isinstance(data, dict) else None
+    return summary if isinstance(summary, dict) else {}
+
+
+def _summary_line(summary: dict) -> str:
+    """The package-level verdict, before the per-task actions."""
+    parts = [f"  package verdict: {summary.get('op', '?')}"]
+    by_reason = summary.get("by-reason") or {}
+    if by_reason:
+        parts.append(
+            "  by reason: " + "; ".join(
+                f"{r}={','.join(ops) if ops else 'NOT TRIAGED'}" for r, ops in by_reason.items()
+            )
+        )
+    for note in summary.get("notes") or []:
+        parts.append(f"  ! {note}")
+    return "\n".join(parts)
 
 
 def _execute_approved(package: str, action: dict) -> None:
@@ -254,9 +283,12 @@ def _record_run(
     except (OSError, yaml.YAMLError):
         pass
 
+    summary = _load_summary(config.action_path(package)) if outcome == "ok" else {}
     try:
         metrics.record_run(
             package=package,
+            package_op=summary.get("op"),
+            unaddressed=summary.get("unaddressed"),
             reasons=facts.get("reasons") or [],
             candidate_version=facts.get("candidate-version"),
             devel_series=facts.get("devel-series") or "",

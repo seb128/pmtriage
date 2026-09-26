@@ -396,7 +396,8 @@ def test_run_orchestrator_writes_empty_actions_when_nothing_to_do(pkg_paths):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"package": "widget"}))
     orchestrator.run_orchestrator("widget")
     written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
-    assert written == {"actions": []}
+    assert written["actions"] == []
+    assert written["summary"]["op"] == "nothing-to-do"
 
 
 def test_run_orchestrator_aggregates_actions_and_report(pkg_paths, monkeypatch):
@@ -630,3 +631,22 @@ def test_run_records_usage_from_session_db(pkg_paths, monkeypatch):
     records = orchestrator.run_orchestrator("widget")
     assert records[0]["cost"] == 0.12 and records[0]["sessions"] == 2
     assert captured[0][captured[0].index("--title") + 1] == seen["title"]
+
+
+
+def test_action_file_carries_package_summary(pkg_paths, monkeypatch):
+    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({
+        "reasons": ["autopkgtest", "no-binaries"],
+        "linked-bugs": [{"id": "1"}],
+        "autopkgtest": {"regressions": [{"trigger": "a/1"}]},
+    }))
+    replies = iter(["```yaml\nop: skip\n```", "```yaml\nop: file-bug\ntarget: t\n```"])
+    monkeypatch.setattr(orchestrator, "_run_agent",
+                        lambda cmd, **k: _fake_run(next(replies))(cmd, **k))
+    orchestrator.run_orchestrator("widget")
+    written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
+    s = written["summary"]
+    assert s["op"] == "file-bug"
+    assert s["by-reason"] == {"autopkgtest": ["file-bug"], "no-binaries": []}
+    assert s["unaddressed"] == ["no-binaries"]
+    assert [a["op"] for a in written["actions"]] == ["skip", "file-bug"]

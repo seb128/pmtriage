@@ -893,3 +893,45 @@ watching for in the corpus.
 Still open from the old "reducer" item: the AGENTS.md multi-reason rule. All
 per-reason actions are kept and shown, so a `skip` cannot silently hide a
 sibling blocker in the output, but nothing *checks* it either.
+
+---
+
+## #10 — Timeout, receipts, and the multi-reason rule
+
+**Date:** 2026-09-26
+**Status:** implemented
+
+Three backlog items, each small, each verified live.
+
+**Run timeout.** 600s per triage call, 1800s for debug-build
+(`PMTRIAGE_AGENT_TIMEOUT`, `PMTRIAGE_PATCH_TIMEOUT`). Not frontdesk's 300s:
+legitimate calls in #7 reached 271s. The agent runs in its own session and
+the whole process group is killed — `subprocess.run(timeout=)` kills only the
+direct child, and opencode's tools and sub-agents would outlive it (tested
+with a grandchild that must not survive). A timed-out call records the #6
+placeholder with `parse: timeout`, and the package's other findings still
+run.
+
+**Cost accounting.** Blocked since #5 on `--format json`, which changes the
+stdout the verdict is parsed from. Sidestepped: each call gets a unique
+`--title`, and afterwards its session plus any sub-agent sessions (via
+`parent_id`) are summed from opencode's SQLite store, read-only and
+best-effort. First live run: blender, $0.145, 87k tokens, in `./pmtriage
+metrics`. The NDJSON path stays as the preferred source if a stream ever
+carries usage.
+
+**The multi-reason rule.** `reduce.summarise` maps every blocking reason to
+the actions that addressed it and writes a package-level `summary` into
+`action.yaml`: combined `op` (write > needs-human > nothing-to-do > skip,
+so a linked bug's `skip` cannot stand while another reason wants a bug),
+`by-reason`, `unaddressed`, `complete`. Per-task actions are unchanged
+beside it. Unaddressed reasons mark a quiet verdict `complete: false` rather
+than escalating it, since some reasons (`no-binaries`) are consequences of
+others.
+
+The first live run found a real case: dogtail2, stuck 12 days, whose only
+examined reason came back `nothing-to-do` — while `no-binaries`, which no
+branch handles, was the actual blocker. Before, that printed as a clean
+`nothing-to-do`. Now it prints `no-binaries=NOT TRIAGED` and a warning.
+#5 found 120 sources carrying `no-binaries`, never alone; this is what that
+looks like from inside one package, and an argument for finally routing it.
