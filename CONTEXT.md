@@ -59,6 +59,9 @@ direction:
   before the agent is called, and flagging duplicate bug targets after.
 - **#10** — run timeout, cost accounting from the session DB, and the
   multi-reason reducer; what each first live run showed.
+- **#11** — Debian already decided: `debian-status` + `reverse-depends`
+  facts and the `investigate-debian-removal` case (emoslib), and three
+  "silently looks safe" defects found building it.
 
 ### Where we actually got to (2026-09-23)
 

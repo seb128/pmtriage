@@ -95,6 +95,7 @@ gate.  Do not use it casually: it is the command that can write to Launchpad.
 | `autopkgtest` | `investigate-autopkgtest` | grouped by trigger source; bug or no-op based on log diagnosis |
 | `mir` | `report-mir` | MIR bug proposal subscribed to `ubuntu-mir` |
 | `unsatisfiable-dep` | `investigate-unsatisfiable-dep` | dependency investigation proposal/no-op, depending on evidence |
+| `debian-removal` | `investigate-debian-removal` | removal bug for `ubuntu-archive` when Debian dropped the package; supersedes other bug proposals |
 
 The dispatcher may also resolve some findings without invoking the model, for
 example regressions already superseded by later passing autopkgtest results.

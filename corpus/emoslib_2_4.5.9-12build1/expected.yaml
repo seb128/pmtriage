@@ -9,8 +9,13 @@ reasons:
 - autopkgtest
 - missingbuild
 sub-verdict: ftbfs
-agent-calls: 1
+agent-calls: 2
 tasks:
+- skill: investigate-debian-removal
+  instruction: Debian status is 'removed-from-debian' (see facts.yaml debian-status
+    and reverse-depends). Decide whether to propose removing the package per the skill;
+    quote both reverse-depends outputs verbatim in any bug. The package's other blockers
+    are triaged separately.
 - skill: investigate-autopkgtest
   resolved-without-agent: true
   op: nothing-to-do

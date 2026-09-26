@@ -935,3 +935,64 @@ branch handles, was the actual blocker. Before, that printed as a clean
 `nothing-to-do`. Now it prints `no-binaries=NOT TRIAGED` and a warning.
 #5 found 120 sources carrying `no-binaries`, never alone; this is what that
 looks like from inside one package, and an argument for finally routing it.
+
+---
+
+## #11 — Debian already decided
+
+**Date:** 2026-09-26
+**Status:** implemented
+
+The first manual example, emoslib, came back as a well-diagnosed CMake 4
+FTBFS bug. It was the wrong action: Debian had removed emoslib from unstable
+eight months earlier (`ROM; Obsolete`), and nothing in Ubuntu depends on it.
+The right proposal was a removal request. Nothing in the facts said Debian
+had dropped it, so no model could have known — #3 again, from a new angle.
+
+What changed:
+
+- **`debian-status` fact.** One madison request per package gives the suites
+  carrying the source; only when it is not in testing is tracker.debian.org
+  read for the testing-removal hint and bugs and the ftp-master removal
+  reason. Statuses: `removed-from-debian`, `removed-from-testing`,
+  `unstable-only`, `in-testing`, `experimental-only`, `ubuntu-only`,
+  `unknown`. Adapted from the maintainer's local `list_not_in_testing.py`,
+  not imported — per-package madison rather than whole `Sources.xz`
+  indexes, since prep looks at one package at a time.
+- **`reverse-depends` fact** for removal candidates, raw output kept because
+  the bug must quote it verbatim.
+- **`investigate-debian-removal` skill**, dispatched first. Removed from
+  Debian → removal bug for `ubuntu-archive` (like NBS). Removed from testing
+  but still in unstable → weaker; propose deleting the candidate from the
+  release pocket, the Ubuntu analogue of Debian's testing removal, which the
+  maintainer expects to hold "but we will need to see in practice".
+- **Removal precedence** in the reducer: when a removal is proposed, the
+  package's other `file-bug`/`retry-build` proposals become `skip`, original
+  op kept as `proposed-op`, so the gate does not ask to approve work the
+  removal makes moot.
+
+Three defects found on the way, all of the "silently looks safe" kind:
+
+- `revdeps.py` queried the bare source name. The service looks that up as a
+  *binary*, answers "Unknown package" for a source with no same-named binary,
+  and that parsed as "no reverse dependencies" — so the existing
+  arch-restriction removal case could call such a package safe to remove.
+  Now `src:<pkg>`, with `lookup-ok` and `clean` requiring a real answer.
+- `reverse-depends` writes "Package not published in specified release" to
+  **stderr**, which was dropped. m2crypto, mokomaze and aj-snapshot all turned
+  out to be only in `-proposed`; that is now `not-in-release`, and the text
+  reaches the bug.
+- `reportable-ftbfs` followed the single highest-confidence diagnosis, so
+  emoslib's arm64 unmet dep (0.9) hid amd64's real CMake error (0.8) and
+  debug-build never ran. Now judged per arch.
+
+Replay on emoslib (facts rebuilt from the saved pages — the maintainer
+removed the live package from `-proposed` the same afternoon): the removal
+skill proposed exactly the right bug, both reverse-depends outputs quoted,
+the metapackage Recommends mentioned; the FTBFS skill independently noted
+that the removal outranks it. The gate prompt was also unclear about which
+action it was asking about; it now numbers actions and names what yes does.
+
+Open: bug status of the Debian removal bugs (`python3-debianbts`) is left
+out for now; the `removed-from-testing` → release-pocket deletion mapping
+needs real cases before it can be trusted.

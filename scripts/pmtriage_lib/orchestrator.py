@@ -352,6 +352,22 @@ def build_dispatcher_tasks(
     tasks = []
     reasons = facts.get("reasons", [])
 
+    # 0. Debian removed the package: removal may make every other blocker moot,
+    #    so it is weighed first (emoslib, journal #11).
+    status = (facts.get("debian-status") or {}).get("status")
+    if status in ("removed-from-debian", "removed-from-testing"):
+        tasks.append(
+            {
+                "skill": "investigate-debian-removal",
+                "instruction": (
+                    f"Debian status is '{status}' (see facts.yaml debian-status and "
+                    f"reverse-depends). Decide whether to propose removing the package "
+                    f"per the skill; quote both reverse-depends outputs verbatim in any "
+                    f"bug. The package's other blockers are triaged separately."
+                ),
+            }
+        )
+
     # 1. Linked Bugs (short-circuit potential)
     if facts.get("linked-bugs"):
         tasks.append(
@@ -615,9 +631,10 @@ def run_orchestrator(
         log(f"WARNING: {package}: {dupes} file-bug proposals share a target")
 
     # One action per task, so skills and actions line up for the reducer.
-    summary = reduce.summarise(
-        facts.get("reasons") or [], [t["skill"] for t in tasks], actions
-    )
+    skills = [t["skill"] for t in tasks]
+    if moved := reduce.apply_removal_precedence(skills, actions):
+        log(f"{package}: removal proposed; {moved} other proposal(s) set aside")
+    summary = reduce.summarise(facts.get("reasons") or [], skills, actions)
     if not summary["complete"]:
         log(f"WARNING: {package}: unaddressed blocking reason(s): "
             f"{', '.join(summary.get('unaddressed', []))}")

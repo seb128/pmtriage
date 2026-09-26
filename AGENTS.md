@@ -113,6 +113,15 @@ The deterministic prep step has already run and produced
   with `subscribers: [ubuntu-mir]` and tags `<devel-series> update-excuse mir`.
   See `skills/report-mir/SKILL.md`.
 
+- `debian-removal` → `facts.yaml` `debian-status.status` is
+  `removed-from-debian` or `removed-from-testing`. Dispatched **first**: a
+  package Debian dropped usually wants removal from Ubuntu (or deletion from
+  the release pocket), not a fixed build. Propose `op: file-bug` with
+  `subscribers: [ubuntu-archive]` and tags `<devel-series> update-excuse
+  removal`, quoting both `reverse-depends` outputs verbatim. When you propose
+  a removal, the dispatcher sets the package's other bug proposals aside. See
+  `skills/investigate-debian-removal/SKILL.md`.
+
 Anything else → `unknown` with an explanation.
 
 ## Sub-skill: debug-build

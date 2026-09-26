@@ -63,3 +63,34 @@ def test_several_findings_for_one_reason_are_all_listed():
 
 def test_no_reasons_no_actions():
     assert summarise([], [], []) == {"op": "nothing-to-do", "complete": True, "by-reason": {}}
+
+
+def test_removal_proposal_sets_other_bugs_aside():
+    """emoslib: a removal makes the CMake FTBFS bug moot."""
+    from pmtriage_lib.reduce import apply_removal_precedence
+
+    skills = ["investigate-debian-removal", "investigate-autopkgtest", "investigate-ftbfs"]
+    actions = [{"op": "file-bug", "title": "RM: emoslib"}, {"op": "nothing-to-do"},
+               {"op": "file-bug", "title": "FTBFS"}]
+    assert apply_removal_precedence(skills, actions) == 1
+    assert actions[2]["op"] == "skip" and actions[2]["proposed-op"] == "file-bug"
+    assert actions[0]["op"] == "file-bug"
+    s = summarise(["autopkgtest", "missingbuild"], skills, actions)
+    assert s["op"] == "file-bug"
+    assert s["by-reason"] == {"autopkgtest": ["nothing-to-do"], "missingbuild": ["skip"]}
+
+
+def test_no_removal_proposed_leaves_other_bugs_alone():
+    from pmtriage_lib.reduce import apply_removal_precedence
+
+    skills = ["investigate-debian-removal", "investigate-ftbfs"]
+    actions = [{"op": "nothing-to-do"}, {"op": "file-bug"}]
+    assert apply_removal_precedence(skills, actions) == 0
+    assert actions[1]["op"] == "file-bug"
+
+
+def test_removal_is_reported_separately_from_linked_bug():
+    s = summarise(["missingbuild"], ["investigate-debian-removal", "investigate-ftbfs"],
+                  [{"op": "file-bug"}, {"op": "skip"}])
+    assert s["debian-removal"] == ["file-bug"]
+    assert "linked-bug" not in s

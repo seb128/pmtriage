@@ -650,3 +650,16 @@ def test_action_file_carries_package_summary(pkg_paths, monkeypatch):
     assert s["by-reason"] == {"autopkgtest": ["file-bug"], "no-binaries": []}
     assert s["unaddressed"] == ["no-binaries"]
     assert [a["op"] for a in written["actions"]] == ["skip", "file-bug"]
+
+
+def test_debian_removal_is_dispatched_first():
+    facts = {"reasons": ["missingbuild"], "debian-status": {"status": "removed-from-debian"}}
+    tasks = orchestrator.build_dispatcher_tasks("emoslib", facts, None)
+    assert tasks[0]["skill"] == "investigate-debian-removal"
+    assert "removed-from-debian" in tasks[0]["instruction"]
+
+
+def test_package_in_testing_gets_no_removal_task():
+    facts = {"reasons": ["missingbuild"], "debian-status": {"status": "in-testing"}}
+    skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("x", facts, None)]
+    assert "investigate-debian-removal" not in skills

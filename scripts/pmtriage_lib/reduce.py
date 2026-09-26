@@ -29,6 +29,7 @@ from .actions import INVALID_OP, NOOP_OPS, WRITE_OPS
 #: Which blocking reason each skill addresses.  ``None`` = cross-cutting.
 SKILL_REASON: dict[str, str | None] = {
     "investigate-bug-already-linked": None,
+    "investigate-debian-removal": None,
     "investigate-autopkgtest": "autopkgtest",
     "report-mir": "depends",
     "investigate-unsatisfiable-dep": "depends",
@@ -52,18 +53,50 @@ def _rank(op: str) -> int:
     return 2  # nothing-to-do / none
 
 
+REMOVAL_SKILL = "investigate-debian-removal"
+
+
+def apply_removal_precedence(skills: list[str], actions: list[dict[str, Any]]) -> int:
+    """Set aside other bug proposals when a removal is proposed.
+
+    A package Debian dropped should leave Ubuntu, not get its FTBFS or its
+    test regression fixed.  When the removal skill proposes a ``file-bug``,
+    every other write proposal becomes ``skip`` -- its original op kept as
+    ``proposed-op`` so nothing is lost, and so the gate does not ask to
+    approve work the removal makes moot.  Returns how many were set aside.
+    """
+    removal = any(
+        skill == REMOVAL_SKILL and action.get("op") == "file-bug"
+        for skill, action in zip(skills, actions)
+    )
+    if not removal:
+        return 0
+    moved = 0
+    for skill, action in zip(skills, actions):
+        if skill == REMOVAL_SKILL or action.get("op") not in WRITE_OPS:
+            continue
+        action["proposed-op"] = action["op"]
+        action["op"] = "skip"
+        action["reason"] = "superseded by the removal proposal (Debian removed the package)"
+        moved += 1
+    return moved
+
+
 def summarise(
     reasons: list[str], skills: list[str], actions: list[dict[str, Any]]
 ) -> dict[str, Any]:
     """Return the package-level summary for ``action.yaml``."""
     by_reason: dict[str, list[str]] = {r: [] for r in sorted(reasons)}
     linked: list[str] = []
+    removal: list[str] = []
     for skill, action in zip(skills, actions):
         op = str(action.get("op") or INVALID_OP)
         reason = SKILL_REASON.get(skill)
         if skill not in SKILL_REASON:
             continue
-        if reason is None:
+        if skill == REMOVAL_SKILL:
+            removal.append(op)
+        elif reason is None:
             linked.append(op)
         else:
             by_reason.setdefault(reason, []).append(op)
@@ -93,6 +126,8 @@ def summarise(
     }
     if linked:
         summary["linked-bug"] = linked
+    if removal:
+        summary["debian-removal"] = removal
     if unaddressed:
         summary["unaddressed"] = unaddressed
     if notes:
