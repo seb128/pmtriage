@@ -175,6 +175,9 @@ These rules apply to **every** case. Read them before classifying any package.
   Launchpad over the snapshot.
 
 ## Before filing any bug
+- **Check Debian too.** `facts.yaml` `debian-bugs.open` lists the open Debian
+  bugs filed against the *source* package. Cite a matching one by full URL;
+  if you query yourself, query by source (`querybts -s`), never by binary.
 - **Check Launchpad for an existing report first** (dedupe). Someone else may already have
   filed. Only file when no suitable report exists.
 - Check in the **Ubuntu source-package bug space** for the package, i.e.

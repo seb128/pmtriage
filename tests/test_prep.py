@@ -181,7 +181,7 @@ def test_debian_facts_add_reverse_depends_only_for_removals():
         return {"clean": True}
 
     facts = {"package": "emoslib"}
-    prep.add_debian_facts(facts, "stonking",
+    prep.add_debian_facts(facts, "stonking", bugs_of=lambda p: {},
                           status_of=lambda p: {"status": "removed-from-debian"},
                           reverse_depends=rdeps)
     assert facts["debian-status"]["status"] == "removed-from-debian"
@@ -189,6 +189,7 @@ def test_debian_facts_add_reverse_depends_only_for_removals():
     assert calls == [("emoslib", "stonking")]
 
     facts = {"package": "gprbuild"}
-    prep.add_debian_facts(facts, "stonking", status_of=lambda p: {"status": "in-testing"},
+    prep.add_debian_facts(facts, "stonking", bugs_of=lambda p: {},
+                          status_of=lambda p: {"status": "in-testing"},
                           reverse_depends=rdeps)
     assert "reverse-depends" not in facts and len(calls) == 1

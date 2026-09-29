@@ -178,6 +178,53 @@ def debian_status(source: str, *, fetch: Fetch = _get) -> dict[str, Any]:
     return result
 
 
+BTS = "https://bugs.debian.org/cgi-bin"
+_BUG_BLOCK_RE = re.compile(r'<li><div class="shortbugstatus">(.*?)</div>\s*</div>', re.S)
+_MAX_BUGS = 15
+_MAX_TITLE_CHARS = 160
+
+
+def parse_pkgreport(page: str) -> list[dict[str, Any]]:
+    """Open bugs from a BTS ``pkgreport.cgi?src=`` page.
+
+    Titles are submitter text, so they are clipped; they are also exactly
+    what matches a build error ("FTBFS: e2/e2.c:10:28: error: too many
+    arguments ..."), which is why they are kept.
+    """
+    bugs: list[dict[str, Any]] = []
+    for block in _BUG_BLOCK_RE.findall(page):
+        num = re.search(r"bug=(\d+)", block)
+        links = re.findall(r'<a href="bugreport\.cgi\?bug=\d+">([^<]*)</a>', block)
+        sev = re.search(r"Severity: (?:<em[^>]*>)?(\w+)", block)
+        tags = re.search(r"<span>Tags: ([^;<]*);", block)
+        if not num:
+            continue
+        title = html_lib.unescape(links[-1]).strip() if len(links) > 1 else ""
+        bugs.append({
+            "bug": int(num.group(1)),
+            "url": f"https://bugs.debian.org/{num.group(1)}",
+            "title": title[:_MAX_TITLE_CHARS],
+            "severity": sev.group(1) if sev else "unknown",
+            "tags": [t.strip() for t in tags.group(1).split(",")] if tags else [],
+        })
+    return bugs[:_MAX_BUGS]
+
+
+def debian_bugs(source: str, *, fetch: Fetch = _get) -> dict[str, Any]:
+    """Open Debian bugs filed against ``src:<source>``.
+
+    Queried by *source*: a binary-package query (``querybts -b``) misses
+    everything filed against ``src:`` -- which is where FTBFS and autopkgtest
+    reports go (cfortran #1114078, 2026-09-26).
+    """
+    url = f"{BTS}/pkgreport.cgi?src={urllib.parse.quote(source)}"
+    try:
+        page = fetch(url).decode("utf-8", errors="replace")
+    except Exception:  # noqa: BLE001
+        return {"lookup-ok": False, "url": url}
+    return {"lookup-ok": True, "url": url, "open": parse_pkgreport(page)}
+
+
 #: Statuses that suggest the package should leave Ubuntu (or at least the
 #: release pocket) rather than have its blockers fixed.
 REMOVAL_STATUSES = frozenset({"removed-from-debian", "removed-from-testing"})

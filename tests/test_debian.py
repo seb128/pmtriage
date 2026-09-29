@@ -103,3 +103,21 @@ def test_removed_without_tracker_notice_says_so():
     s = debian.debian_status("x", fetch=fetch)
     assert s["status"] == "removed-from-debian"
     assert s["unstable-removal"] == {"reason": None, "note": "no removal notice on tracker"}
+
+
+def test_source_bugs_include_ftbfs_report():
+    """cfortran: #1114078 is filed against src:cfortran; querybts -b missed it."""
+    fetch, calls = _fetcher({"pkgreport.cgi?src=cfortran": "pkgreport_cfortran.html"})
+    b = debian.debian_bugs("cfortran", fetch=fetch)
+    assert b["lookup-ok"] is True
+    first = b["open"][0]
+    assert first["bug"] == 1114078 and first["severity"] == "serious"
+    assert "ftbfs" in first["tags"]
+    assert "too many arguments to function 'easy_'" in first["title"]
+    assert [x["bug"] for x in b["open"]] == [1114078, 1119857, 720193, 249483]
+
+
+def test_bug_lookup_failure_is_marked():
+    def down(url):
+        raise OSError
+    assert debian.debian_bugs("x", fetch=down)["lookup-ok"] is False

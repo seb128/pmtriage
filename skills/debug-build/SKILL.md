@@ -104,18 +104,20 @@ report is not a match).
 
 #### 3a — Debian BTS
 
-Use `querybts` (from the `reportbug` package — ensure it is installed) to list
-all open bugs for the source package:
+Prep has already listed the open bugs filed against the **source** package
+in `facts.yaml` `debian-bugs.open` (number, url, title, severity, tags). Read
+that first: FTBFS and autopkgtest reports are filed against `src:<package>`,
+which a binary query misses entirely (`querybts -b cfortran` did not show
+#1114078, the exact FTBFS). Match titles against the root cause from Step 1
+— the error message, the failing file, "FTBFS", `ftbfs` tag, severity
+`serious`.
 
-```bash
-querybts -b <package>
-```
+If `debian-bugs` is absent or `lookup-ok: false`, query it yourself **by
+source**: `querybts -s <package>`, or
+`https://bugs.debian.org/cgi-bin/pkgreport.cgi?src=<package>`. Never `-b`.
 
-Scan the output for open bugs whose title matches the root cause from Step 1
-(look for keywords like the error message, the failing file name, or "FTBFS").
-Note any Debian bug numbers and whether they have patches attached.
-
-> **Requires:** `reportbug` (`sudo apt install reportbug`).
+A matching Debian bug belongs in the Ubuntu bug body as a full URL
+(`https://bugs.debian.org/<n>`), and in the verdict.
 
 #### 3b — Debian version
 

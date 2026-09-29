@@ -996,3 +996,25 @@ action it was asking about; it now numbers actions and names what yes does.
 Open: bug status of the Debian removal bugs (`python3-debianbts`) is left
 out for now; the `removed-from-testing` → release-pocket deletion mapping
 needs real cases before it can be trusted.
+
+---
+
+## #12 — Asked the wrong question of the Debian BTS
+
+**Date:** 2026-09-26
+
+cfortran's FTBFS bug (LP: #2168914) said "no Debian BTS report exists".
+Debian had two: #1114078, `serious`/`ftbfs`, with the exact error line, and
+#1119857 for the matching autopkgtest failure. The debug-build skill
+instructed `querybts -b <package>` — a **binary** query. FTBFS and
+autopkgtest reports are filed against `src:<package>`, so the query could
+never have found them, and the agent correctly reported what it was shown.
+
+Same shape as #11's `reverse-depends` bug: a lookup keyed on the wrong kind
+of name, whose empty answer reads as "nothing there". Both times the fix is
+the same — make it a deterministic fact queried the right way (`debian-bugs`
+from `pkgreport.cgi?src=`, number/url/title/severity/tags, clipped), and tell
+the skill that any manual query goes by source.
+
+The Launchpad bug has already been filed; it should get the two Debian URLs
+added by hand.

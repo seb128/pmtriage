@@ -216,6 +216,7 @@ def add_debian_facts(
     series: str,
     *,
     status_of: Callable[[str], dict[str, Any]] = debian.debian_status,
+    bugs_of: Callable[[str], dict[str, Any]] = debian.debian_bugs,
     reverse_depends: Callable[[str, str], dict[str, Any]] = revdeps.fetch_reverse_depends,
     log: Callable[[str], None] = lambda _: None,
 ) -> None:
@@ -224,6 +225,9 @@ def add_debian_facts(
     status = status_of(package)
     facts["debian-status"] = status
     log(f"debian status: {status.get('status')}")
+    if status.get("status") not in ("ubuntu-only", "unknown"):
+        facts["debian-bugs"] = bugs_of(package)
+        log(f"debian bugs: {len(facts['debian-bugs'].get('open') or [])} open")
     if status.get("status") in debian.REMOVAL_STATUSES:
         facts["reverse-depends"] = reverse_depends(package, series)
         log(f"reverse-depends clean: {facts['reverse-depends'].get('clean')}")
