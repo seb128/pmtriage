@@ -99,7 +99,7 @@ body: |
   <IF hard reverse-dependencies: "These must be removed or fixed first: <names>.">
   <IF lookup-ok false: "The reverse-dependency lookup failed; please run the
   commands above before removing.">
-tags: [<devel-series>, update-excuse, removal]
+tags: [<devel-series>, update-excuse, remove]
 subscribers: [ubuntu-archive]
 ```
 
@@ -125,7 +125,7 @@ body: |
 
     $ <reverse-depends.build.command>
     <reverse-depends.build.raw verbatim>
-tags: [<devel-series>, update-excuse, removal]
+tags: [<devel-series>, update-excuse, remove]
 subscribers: [ubuntu-archive]
 ```
 

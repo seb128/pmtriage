@@ -118,7 +118,7 @@ The deterministic prep step has already run and produced
   package Debian dropped usually wants removal from Ubuntu (or deletion from
   the release pocket), not a fixed build. Propose `op: file-bug` with
   `subscribers: [ubuntu-archive]` and tags `<devel-series> update-excuse
-  removal`, quoting both `reverse-depends` outputs verbatim. When you propose
+  remove`, quoting both `reverse-depends` outputs verbatim. When you propose
   a removal, the dispatcher sets the package's other bug proposals aside. See
   `skills/investigate-debian-removal/SKILL.md`.
 

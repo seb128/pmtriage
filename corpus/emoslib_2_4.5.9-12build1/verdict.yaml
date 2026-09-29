@@ -13,7 +13,7 @@ target: ubuntu/+source/emoslib
 tags:
 - stonking
 - update-excuse
-- removal
+- remove
 agreed: false
 judged-model: github-copilot/claude-opus-5.5
 date: '2026-09-26'
