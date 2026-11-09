@@ -1,0 +1,33 @@
+# pmtriage
+
+Triage of packages stuck in Ubuntu proposed-migration: identify why each is blocked and report it.
+
+## Language
+
+**Case**:
+A kind of blockage that pmtriage recognises, such as NBS or a regressing FTBFS.
+_Avoid_: Skill, playbook entry
+
+**Judgement point**:
+A place in the pipeline where the facts alone do not determine the answer.
+
+**Typed step**:
+A judgement point with a fixed, validated input and output, so that a rule, a human or a model can fill it interchangeably.
+_Avoid_: Phase, agent call
+
+**Policy table**:
+The per-case configuration saying whether pmtriage files automatically, for which scope, or only reports.
+_Avoid_: Human gate, approval flow
+
+**Report-only**:
+A case outcome that appears in the run summary with nothing written to Launchpad.
+_Avoid_: Flag, propose-only
+
+**Dry-run**:
+A policy mode in which a case does everything except the Launchpad write and records what it would have filed.
+
+**Filing condition**:
+The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
+
+**Investigation layer**:
+An optional downstream service that analyses a filed bug's root cause or proposes a fix; not part of the core pipeline.
