@@ -64,6 +64,10 @@ Settled while charting (no ticket):
   over with Pydantic models added; the agent harness, CLI and writer gate do
   not. Plain NBS is not reliably detected today, MIR is detection only, and
   nothing prevents filing a bug twice.
+- [Tracing and evaluation options](issues/08-tracing-and-evaluation-options.md):
+  recommends our own capture in SQLite with OpenTelemetry field names, and a
+  home-made gold set plus differential replay; no framework fits an apt-only
+  install.
 
 ## Not yet specified
 
