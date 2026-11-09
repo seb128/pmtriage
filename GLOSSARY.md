@@ -8,6 +8,13 @@ Triage of packages stuck in Ubuntu proposed-migration: identify why each is bloc
 A kind of blockage that pmtriage recognises, such as NBS or a regressing FTBFS.
 _Avoid_: Skill, playbook entry
 
+**Dropped architecture**:
+A case where the new source deliberately no longer builds on an architecture that still carries binaries from the previous version.
+_Avoid_: Arch-restriction NBS
+
+**NBS**:
+A binary package still in the archive that the new source no longer produces on any architecture.
+
 **Judgement point**:
 A place in the pipeline where the facts alone do not determine the answer.
 

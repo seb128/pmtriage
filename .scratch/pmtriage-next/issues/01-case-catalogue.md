@@ -29,3 +29,15 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   - Sebastien: waiting on a dependency may be worth reporting, for example
     when the needed package is not in Ubuntu at all. So "waiting on
     dependencies" needs sub-cases.
+- 2026-11-09, decided: **Dropped architecture** is one case (replaces
+  "arch-restriction NBS"). Recognised either by a dependency wait on
+  `architecture-is-*` only (files automatically), or by a narrowed
+  Architecture field with no build record (starts in dry-run; the `.dsc` is
+  a likely source for the comparison, an implementation detail). It applies
+  whatever the state of the other architectures, which the bug body reports.
+  Bug: existing template, against the source package, tags
+  `<series> update-excuse nbs`, `ubuntu-archive` subscribed. Hard reverse
+  dependencies add a note; a failed reverse-dependency lookup means nothing
+  is filed and the package goes to the run summary.
+- 2026-11-09, principle: a package can match several cases at once; each is
+  judged independently and gets its own bug.
