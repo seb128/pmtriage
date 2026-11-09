@@ -9,3 +9,12 @@ Status: claimed
 Which blockage cases does the alpha handle? For each: the facts that identify it without judgement, the bug it files (target, title, body, tags, subscribers), and its default row in the policy table (scope, automatic / dry-run / report-only).
 
 Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing FTBFS, bug already linked, dependencies only, Debian removal, autopkgtest regressions. The existing dispatcher (`scripts/pmtriage_lib/orchestrator.py`), `builds.py` sub-verdicts and `skills/*/SKILL.md` are context.
+
+## Comments
+
+- 2026-11-09, from the [Reuse audit](06-reuse-audit.md): the current `nbs`
+  sub-verdict misfires on what looks like riscv64 publication lag
+  (`cracklib2`, `libheif`); the excuses' `old-binaries` key and the `cruft`
+  reason are unused and may be the right signal. "Dependencies only" fires on
+  any `depends` without a mismatch. MIR has no facts separating a MIR from
+  move-to-universe.

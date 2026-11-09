@@ -60,6 +60,11 @@ Settled while charting (no ticket):
 
 <!-- one line per closed ticket below -->
 
+- [Reuse audit](issues/06-reuse-audit.md): the fact-gathering half carries
+  over with Pydantic models added; the agent harness, CLI and writer gate do
+  not. Plain NBS is not reliably detected today, MIR is detection only, and
+  nothing prevents filing a bug twice.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct

@@ -39,3 +39,6 @@ __pycache__/
 .ruff_cache/
 *.egg-info/
 .venv/
+
+# Worktrees of background agents
+/.claude/worktrees/
