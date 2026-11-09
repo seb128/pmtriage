@@ -18,3 +18,14 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   reason are unused and may be the right signal. "Dependencies only" fires on
   any `depends` without a mismatch. MIR has no facts separating a MIR from
   move-to-universe.
+- 2026-11-09, Sebastien agreed the first cut, each case still to be
+  discussed on its own:
+  - **Files a bug**: arch-restriction NBS, regressing FTBFS.
+  - **Dry-run until the rule is proven**: plain NBS, new MIR requirement.
+  - **Recognised, nothing to file**: bug already linked; waiting only on
+    dependencies; build in progress or waiting on a build-dependency.
+  - **Report-only**: Debian removal, autopkgtest regressions, anything
+    unrecognised.
+  - Sebastien: waiting on a dependency may be worth reporting, for example
+    when the needed package is not in Ubuntu at all. So "waiting on
+    dependencies" needs sub-cases.

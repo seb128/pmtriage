@@ -68,6 +68,9 @@ Settled while charting (no ticket):
   recommends our own capture in SQLite with OpenTelemetry field names, and a
   home-made gold set plus differential replay; no framework fits an apt-only
   install.
+- [Model access in production](issues/07-model-access-in-production.md):
+  OpenRouter with a dedicated, budget-limited API key per system; no opencode
+  in the service.
 
 ## Not yet specified
 
