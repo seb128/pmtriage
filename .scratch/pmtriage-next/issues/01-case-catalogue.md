@@ -2,7 +2,7 @@
 
 Type: grilling
 Stage: 1
-Status: claimed
+Status: resolved
 
 ## Question
 
@@ -119,3 +119,41 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   "Failed to build": same FTBFS bug, wait, scope and assignment. Built on
   some architectures and failed on others: nothing filed (does not block).
   Nothing failed (pending, or held in NEW): nothing filed.
+
+## Answer
+
+Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of
+each case (rule, bug, assignment); this is the catalogue.
+
+A package can match several cases at once; each is judged independently and
+gets its own bug.
+
+**Cases that file a bug**
+
+| Case | Scope | Wait | Starts as |
+|---|---|---|---|
+| Dropped architecture, `architecture-is-*` variant | all of proposed | none | automatic |
+| Dropped architecture, narrowed Architecture field | all of proposed | none | dry-run |
+| Leftover binary in -proposed (`cruft`) | all of proposed | none | automatic |
+| FTBFS (regression, or new package building nowhere) | opted-in teams | 24 hours | automatic |
+| Missing from Ubuntu | opted-in teams | 3 days | dry-run |
+| New MIR requirement | all of proposed (assumed, not confirmed) | none | dry-run |
+
+**Recognised, nothing to file**: waiting on another package in -proposed;
+build pending, running, or waiting on a build-dependency that exists; built
+but unpublished or held in NEW; a failure already present with the release
+version; blocked by a release-team hint or freeze (`block`).
+
+**Report-only** (run summary): Debian removed the package; autopkgtest
+regressions; a build with no log or a chroot problem; anything unrecognised.
+
+**Left to other tickets**: a bug already linked on the excuse
+([Dedupe and bug lifecycle](04-dedupe-and-bug-lifecycle.md)).
+
+**Backlog (Sebastien)**: report autopkgtest regressions in a next round;
+notify a Mattermost channel about builds with no log or a chroot problem, as
+frontdesk does.
+
+**To verify at implementation**: whether the bot may assign Ubuntu bugs to
+others (`ubuntu-bugcontrol`); the narrowed-Architecture rule on a live
+example.

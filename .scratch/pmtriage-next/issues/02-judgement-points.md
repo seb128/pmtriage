@@ -18,3 +18,6 @@ Where does the pipeline need a judgement that rules cannot make (for example: do
   unlabelled; how often the label and quoted line are right is not measured.
 - From charting: "does an existing bug cover this problem" is a judgement
   point, filled in the alpha by a conservative rule or report-only.
+- From the [Case catalogue](01-case-catalogue.md): no case as decided needs
+  a judgement to file. Judgement was moved to the bug's reader (MIR versus
+  move-to-universe) or to report-only (Debian removal, autopkgtest).

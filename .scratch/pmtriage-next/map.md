@@ -75,6 +75,10 @@ Settled while charting (no ticket):
   a binary dropped in release never blocks; the existing `nbs` rule matches
   no real NBS; `cruft` is a separate blocking case (a leftover binary in
   -proposed); dropped architecture blocks and needs build records to detect.
+- [Case catalogue](issues/01-case-catalogue.md): six filing cases (dropped
+  architecture in two variants, leftover binary, FTBFS, missing from Ubuntu,
+  MIR requirement), each with scope, wait and starting mode; a package can
+  match several; autopkgtest and Debian removal are report-only.
 
 ## Not yet specified
 
@@ -91,6 +95,11 @@ Settled while charting (no ticket):
   startriage or our own investigator to pick it up; how a team opts in.
 - **Follow-up comments on filed bugs** (for example "still failing with the
   next upload"), beyond closing.
+- **Autopkgtest regressions**: reported in the round after the alpha
+  (Sebastien). Needs its own case rules; `findings.py` and `atp_fetch.py`
+  carry over.
+- **Notifications**: a Mattermost channel message for builder faults (no
+  build log, chroot problem), as frontdesk does.
 - **Clients**: run summary format, Mattermost, pinot-noir page.
 - **Deployment**: charm, timer cadence, staging environment.
 - **Migration of the docs**: what replaces `PRD.md` / `plan.md` /
