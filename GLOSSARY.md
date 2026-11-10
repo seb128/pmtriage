@@ -12,8 +12,12 @@ _Avoid_: Skill, playbook entry
 A case where the new source deliberately no longer builds on an architecture that still carries binaries from the previous version.
 _Avoid_: Arch-restriction NBS
 
+**Leftover binary**:
+A case where -proposed still holds a binary from an earlier upload that the newest upload no longer builds, blocking migration until an archive admin deletes it.
+_Avoid_: Cruft, plain NBS
+
 **NBS**:
-A binary package still in the archive that the new source no longer produces on any architecture.
+A binary in the release pocket that its source no longer builds; cleared by archive admins after migration and never a pmtriage case.
 
 **Judgement point**:
 A place in the pipeline where the facts alone do not determine the answer.

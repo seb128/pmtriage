@@ -87,3 +87,18 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   one-line comment naming the blocked package. A closed MIR bug does not
   count; a new bug is filed. This is the first write to a bug pmtriage did
   not file.
+- 2026-11-10, decided: **Leftover binary in -proposed** replaces "plain
+  NBS". Rule: the excuse carries the `cruft` reason. Bug: against the source
+  package, tags `<series> update-excuse nbs`, `ubuntu-archive` subscribed,
+  asking to delete the leftover binary from -proposed; the architecture list
+  comes from Launchpad's publication records. Files automatically, all of
+  proposed, once Launchpad confirms the newest upload did not build that
+  binary (the same lookup that gives the architecture list). Sebastien:
+  there is no transient `cruft` state; while builds are running britney
+  reports "missing build", which takes over.
+- Dropped from the catalogue: a binary dropped or renamed in the release
+  pocket (never blocks; the NBS report covers it).
+- Recognised, nothing to file: a build that succeeded but whose binaries are
+  unpublished or held in the NEW queue.
+- Dry-run is for a rule not yet seen enough to trust, where a cheap check
+  cannot settle it (narrowed-Architecture variant, MIR wording).
