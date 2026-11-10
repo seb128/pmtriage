@@ -66,3 +66,18 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   -proposed); recognise "built, held in NEW" and "built, not yet published"
   as nothing-to-file. The dropped-architecture second variant must look
   across all publications of the version, not one publication's builds.
+- 2026-11-10, decided: **New MIR requirement**. Rule: the excuses say a
+  binary of this package in main depends on a package in universe. Starts in
+  dry-run. Sebastien's practice for the bug:
+  - check for an existing report first;
+  - one bug affecting both the package that added the dependency and the
+    package that may need a MIR;
+  - the task on the package-to-MIR is set to Incomplete (standard practice
+    for a boilerplate MIR entry);
+  - the task on the package that created the issue is assigned to its owning
+    team, or the team is subscribed if the bot cannot assign;
+  - `ubuntu-mir` is subscribed so it shows on their report;
+  - tags `<series> update-excuse`; body states which binary depends on which
+    universe package, quoting the excuse lines, and the ways out;
+  - if a MIR bug already exists for the dependency, no new bug: make that
+    bug also affect the blocked package.
