@@ -19,12 +19,19 @@ _Avoid_: Cruft, plain NBS
 **NBS**:
 A binary in the release pocket that its source no longer builds; cleared by archive admins after migration and never a pmtriage case.
 
-**Judgement point**:
-A place in the pipeline where the facts alone do not determine the answer.
+**Fact**:
+A value read from an authoritative source, such as a build state or the version in the release pocket; it is wrong only if the source or the code reading it is wrong.
 
-**Typed step**:
-A judgement point with a fixed, validated input and output, so that a rule, a human or a model can fill it interchangeably.
-_Avoid_: Phase, agent call
+**Interpretation**:
+A value drawn from reading evidence, such as which log line is the real error or whether a bug covers a failure; it can be wrong even when the code is correct.
+_Avoid_: Judgement, inference
+
+**Interpretation point**:
+A place in the pipeline whose answer is an interpretation, not a fact; it has a fixed input and output, so a heuristic, a model or a human can answer it interchangeably.
+_Avoid_: Judgement point, typed step
+
+**Heuristic**:
+A rule that fills an interpretation point, such as a regex over a build log; its accuracy has to be measured.
 
 **Policy table**:
 The per-case configuration saying whether pmtriage files automatically, for which scope, or only reports.

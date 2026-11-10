@@ -8,8 +8,8 @@ A blank-paper design for the whole pmtriage system, charted end to end at low
 resolution. The parts the report-only alpha needs are settled first and in
 detail, and building starts when they are. The AI-layer details (restriction,
 validation, tracing, evals) are settled after, informed by alpha runs. The
-first alpha makes no model calls, but every judgement point is designed as a
-typed step that a model can fill later.
+first alpha makes no model calls, but every interpretation point has a fixed
+input and output so that a model can answer it later.
 
 ## Notes
 
@@ -52,7 +52,7 @@ Settled while charting (no ticket):
   report-only.
 - **Account**: the Launchpad identity is configuration (Sebastien's token in
   dev, a bot account in staging). It does not shape the design.
-- **Typed steps**: every judgement point has Pydantic input and output
+- **Interpretation points**: every interpretation point has Pydantic input and output
   classes. Who fills it (rule, human, model) can change without touching the
   pipeline.
 - **No model calls in the first alpha.**
@@ -83,13 +83,18 @@ Settled while charting (no ticket):
   architecture in two variants, leftover binary, FTBFS, missing from Ubuntu,
   MIR requirement), each with scope, wait and starting mode; a package can
   match several; autopkgtest and Debian removal are report-only.
+- [Interpretation points](issues/02-judgement-points.md): "judgement" is
+  now *interpretation*; the alpha has two points, failure extraction (with
+  builder failure merged in, excerpt checked verbatim) and bug coverage (one
+  bug per call); unsure also comes from failed checks; model tools may only
+  read the point's own input.
 
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct
-  API, tool-less versus tools, call budgets, what "inconclusive" does. Waits
-  on [Model access in production](issues/07-model-access-in-production.md)
-  and [Judgement points](issues/02-judgement-points.md).
+  API, call budgets, pre-cut log versus grep for failure extraction.
+  Tools may only read the point's own input
+  ([Interpretation points](issues/02-judgement-points.md)).
 - **Capture record details** (stage 2): what is frozen per model decision,
   size and retention, when the model is not re-asked. The stage-1 part is in
   [Decision record and state store](issues/03-decision-record-and-state-store.md).
@@ -102,6 +107,10 @@ Settled while charting (no ticket):
 - **Autopkgtest regressions**: reported in the round after the alpha
   (Sebastien). Needs its own case rules; `findings.py` and `atp_fetch.py`
   carry over.
+- **Uninstallable build-dependency culprit**: when a build fails at
+  `install-deps`, find the package that is uninstallable and file a bug
+  against it, also affecting the blocked package (Sebastien, after the
+  first round). Picking the culprit is an interpretation point.
 - **Notifications**: a Mattermost channel message for builder faults (no
   build log, chroot problem), as frontdesk does.
 - **Clients**: run summary format, Mattermost, pinot-noir page.

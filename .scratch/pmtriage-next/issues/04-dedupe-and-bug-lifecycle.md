@@ -26,3 +26,9 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   `no-binaries`), 69 have `autopkgtest`.
 - pmtriage's own bugs are recognised exactly, from its record of case and
   filing condition.
+- 2026-11-11, from [Interpretation points](02-judgement-points.md): the
+  "is it already reported" rule fills the **bug coverage** interface: one
+  problem and one candidate bug in, `covers` / `does-not-cover` / `unsure`
+  out. This ticket decides how candidates are found, the alpha rule, and
+  what unsure leads to. Nothing can check the answer, so the rule should be
+  conservative.

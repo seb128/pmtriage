@@ -46,7 +46,7 @@ and the stage-2 tickets.
   evaluations. Structured output is supported for nearly all Anthropic
   entries; still validate with Pydantic. No Anthropic entry offers logprobs
   or `seed`, so replays of current Anthropic models are not deterministic.
-- **Evaluation:** a gold set of 30-50 items per judgement point, never used
+- **Evaluation:** a gold set of 30-50 items per interpretation point, never used
   for tuning; differential replay on every change, reviewing only flipped
   decisions, after replaying the unchanged configuration to measure noise;
   counts per class, not percentages. Rule replay needs no model and can
