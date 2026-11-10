@@ -62,10 +62,10 @@ project documentation) or **[inferred]** (follows from the code, not observed).
    `IGNORE_CRUFT` is 0, so no architecture is exempt and none of the
    "nevermind" variants occur (0 lines in both snapshots). **[source] [data]**
 
-8. **Almost all `missingbuild` entries are ordinary build problems.** Of 28
-   sampled, 16 were failed builds, 6 waited on a real build-dependency, 4 were
-   queued, building or cancelled, 1 was built and held in NEW, and 0 were a
-   dropped architecture.
+8. **Almost all `missingbuild` entries are ordinary build problems.** Of 27
+   sampled, 16 were failed builds, 5 waited on a real build-dependency, 4 were
+   queued or cancelled, 1 was both building and waiting, 1 was built and held
+   in NEW, and 0 were a dropped architecture.
 
 ## Why britney behaves this way
 
@@ -197,7 +197,7 @@ Current file, 5548 entries (4 are binary-only items):
 
 Combinations: `missingbuild` alone among these three 1923; `no-binaries`
 alone 321; `cruft` alone 1 (`brial`); `cruft` with `missingbuild` 1
-(`eclib`). With other reasons: `autopkgtest` accompanies 2238 of the 2247
+(`eclib`). With other reasons: `autopkgtest` accompanies 2245 of the 2246
 (a not-yet-built architecture delays its tests); `depends` accompanies 7.
 "Not yet built on", "Old cruft", "From wrong source" and "nevermind" lines:
 0. `on-unimportant-architectures` is always empty.
@@ -218,10 +218,10 @@ September snapshot (629 entries) for comparison: `missingbuild` 278,
 weeks on).
 
 The excuses cannot say how the 1924 split between rows 1 to 8; that needs
-build records. The sample of 28 `missingbuild` sources (chosen across ages
+build records. The sample of 27 `missingbuild` sources (chosen across ages
 and architecture sets, not at random) gave: failed 16, real dependency wait
-6, queued or building 3, cancelled 1, building plus dependency wait 1,
-built and in NEW 1, dropped architecture 0, publisher lag 0.
+5, queued 3, cancelled 1, building plus dependency wait 1, built and in
+NEW 1, dropped architecture 0, publisher lag 0.
 
 ## Examples
 
