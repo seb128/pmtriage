@@ -60,3 +60,9 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   right to assign, it subscribes the same people instead. Assignment is part
   of what a team opts into. To verify: whether assigning an Ubuntu bug to
   someone else requires `ubuntu-bugcontrol` membership.
+- 2026-11-10, from [What britney reports about binaries](09-what-britney-reports-about-binaries.md):
+  "plain NBS" as charted does not exist as a blocker. To decide: drop it from
+  the catalogue; add a case for the `cruft` reason (leftover binary in
+  -proposed); recognise "built, held in NEW" and "built, not yet published"
+  as nothing-to-file. The dropped-architecture second variant must look
+  across all publications of the version, not one publication's builds.

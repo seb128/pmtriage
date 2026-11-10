@@ -71,6 +71,10 @@ Settled while charting (no ticket):
 - [Model access in production](issues/07-model-access-in-production.md):
   OpenRouter with a dedicated, budget-limited API key per system; no opencode
   in the service.
+- [What britney reports about binaries](issues/09-what-britney-reports-about-binaries.md):
+  a binary dropped in release never blocks; the existing `nbs` rule matches
+  no real NBS; `cruft` is a separate blocking case (a leftover binary in
+  -proposed); dropped architecture blocks and needs build records to detect.
 
 ## Not yet specified
 
