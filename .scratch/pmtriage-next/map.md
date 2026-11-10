@@ -30,6 +30,10 @@ typed step that a model can fill later.
 - **Interview style**: one question per turn, with a recommendation. Do not
   batch. Push back when an answer doesn't hold up; Sebastien is new to LLM
   pipeline design and wants to be challenged.
+- **One ticket per session.** When a ticket closes, tell Sebastien plainly
+  that it is closed and that the next ticket starts in a new session. Do not
+  start the next ticket in the same session. Research tickets run in the
+  background and are the exception.
 - **Grilling tickets are Sebastien's to answer.** Never answer them yourself.
 - **Skills**: `grilling` and `domain-modeling` for every grilling ticket;
   `research` for research tickets. Keep `GLOSSARY.md` current.

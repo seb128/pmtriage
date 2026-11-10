@@ -137,7 +137,7 @@ gets its own bug.
 | Leftover binary in -proposed (`cruft`) | all of proposed | none | automatic |
 | FTBFS (regression, or new package building nowhere) | opted-in teams | 24 hours | automatic |
 | Missing from Ubuntu | opted-in teams | 3 days | dry-run |
-| New MIR requirement | all of proposed (assumed, not confirmed) | none | dry-run |
+| New MIR requirement | all of proposed | none | dry-run |
 
 **Recognised, nothing to file**: waiting on another package in -proposed;
 build pending, running, or waiting on a build-dependency that exists; built
