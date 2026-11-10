@@ -102,3 +102,15 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   unpublished or held in the NEW queue.
 - Dry-run is for a rule not yet seen enough to trust, where a cheap check
   cannot settle it (narrowed-Architecture variant, MIR wording).
+- 2026-11-10, decided: **waiting on dependencies** splits in two.
+  - Nothing to file: the package waits on another package that is itself in
+    -proposed (to migrate together, or a build-dependency still building or
+    not yet installable).
+  - **Missing from Ubuntu** (files a bug): the package needs something that
+    exists in neither the release pocket nor -proposed, as a runtime or
+    build dependency (never synced or uploaded, or a version nothing meets).
+    Bug against the blocked package, tags `<series> update-excuse`, assigned
+    as for FTBFS; body names the missing package or version and quotes the
+    excuse line or dependency-wait text. Opted-in teams, 3-day wait, starts
+    in dry-run. The "is it in Ubuntu" check must resolve virtual packages
+    and Provides (Sebastien).
