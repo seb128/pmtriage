@@ -51,3 +51,12 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   has the regressing architectures with log links, already-failing
   architectures as context, and the matcher's label and log line when it
   found one. Scope: opted-in teams.
+- 2026-11-10, decided: **waiting before filing**. A minimum time a problem
+  must have stood, set per case in the policy table. 24 hours for FTBFS;
+  none for dropped architecture.
+- 2026-11-10, decided: **assigning FTBFS bugs**. Direct upload: assign to the
+  uploader. Sponsored upload: assign to the author of the change, subscribe
+  the sponsor. Automatic sync from Debian: unassigned. If the bot lacks the
+  right to assign, it subscribes the same people instead. Assignment is part
+  of what a team opts into. To verify: whether assigning an Ubuntu bug to
+  someone else requires `ubuntu-bugcontrol` membership.
