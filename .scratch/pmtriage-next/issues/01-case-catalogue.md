@@ -114,3 +114,8 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
     excuse line or dependency-wait text. Opted-in teams, 3-day wait, starts
     in dry-run. The "is it in Ubuntu" check must resolve virtual packages
     and Provides (Sebastien).
+- 2026-11-10, decided: **new package that fails to build** (no version in
+  the release pocket). Built on no architecture and one or more builds
+  "Failed to build": same FTBFS bug, wait, scope and assignment. Built on
+  some architectures and failed on others: nothing filed (does not block).
+  Nothing failed (pending, or held in NEW): nothing filed.
