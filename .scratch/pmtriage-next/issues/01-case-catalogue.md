@@ -81,3 +81,9 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
     universe package, quoting the excuse lines, and the ways out;
   - if a MIR bug already exists for the dependency, no new bug: make that
     bug also affect the blocked package.
+- 2026-11-10, decided: **existing MIR bug**. When an open MIR bug exists for
+  the dependency, pmtriage adds a task for the blocked package (assigned to
+  its owning team), adds the `update-excuse` and series tags, and adds a
+  one-line comment naming the blocked package. A closed MIR bug does not
+  count; a new bug is filed. This is the first write to a bug pmtriage did
+  not file.
