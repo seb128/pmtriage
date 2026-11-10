@@ -41,3 +41,13 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   is filed and the package goes to the run summary.
 - 2026-11-09, principle: a package can match several cases at once; each is
   judged independently and gets its own bug.
+- 2026-11-10, decided: **Regressing FTBFS**. Rule: a build of the new
+  version is "Failed to build" on an architecture where the release version
+  built. Not this case: already failing in release; failure caused by an
+  uninstallable build-dependency; no build log or chroot problem (builder
+  fault, run summary only); build pending or running. Bug: one per source
+  package and version covering all regressing architectures, against the
+  source package, tags `<series> update-excuse ftbfs`, no subscribers; body
+  has the regressing architectures with log links, already-failing
+  architectures as context, and the matcher's label and log line when it
+  found one. Scope: opted-in teams.
