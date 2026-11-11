@@ -185,7 +185,7 @@ def outputs_up_to_date(
     re-run the LLM orchestrator.  ``facts_up_to_date`` handles the first stage;
     this handles the second.
 
-    The triage knowledge (``skills/*/SKILL.md`` and ``AGENTS.md``) is an input
+    The triage knowledge (``skills/*/SKILL.md`` and ``skills/orchestrator.md``) is an input
     too: editing a rule must invalidate cached results.  This globbed the old
     ``playbook/`` directory, which Phase 11 removed -- leaving the glob empty
     and the invalidation silently dead.

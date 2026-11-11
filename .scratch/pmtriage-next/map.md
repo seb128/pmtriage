@@ -113,6 +113,11 @@ Settled while charting (no ticket):
   buckets interactive runs cannot show; accuracy per point and answerer
   version in raw counts; per-run promotion report; review never writes.
 
+- [Point the docs at the map](issues/11-point-the-docs-at-the-map.md):
+  `AGENTS.md` now points at this map; the old orchestrator rules live in
+  `skills/orchestrator.md`; `PRD.md`, `plan.md` and `CONTEXT.md` carry a
+  superseded banner.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct

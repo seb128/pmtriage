@@ -41,7 +41,7 @@ when you propose a removal.
 - `current-version` / `candidate-version`, `reasons`, `linked-bugs`.
 
 ## Decision logic
-1. **Linked-bug check** — apply the standard rules (AGENTS.md). A linked bug
+1. **Linked-bug check** — apply the standard rules (`skills/orchestrator.md`). A linked bug
    that already requests removal → `skip`.
 2. **Dedupe** — `lpcli bug search --target ubuntu --package <pkg> --keyword removal`
    and `--keyword remove`. An existing removal request → `skip` with its id.

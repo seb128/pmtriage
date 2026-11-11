@@ -1,5 +1,7 @@
 # pmtriage — Proposed-Migration Triage System
 
+> **Superseded** by the pmtriage-next design: see [the map](.scratch/pmtriage-next/map.md). This file describes the old propose-only orchestrator.
+
 ## Goal
 
 An agentic system to help an Ubuntu team work through their

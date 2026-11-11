@@ -15,9 +15,10 @@ REPORTS_DIR = os.path.join(PROJECT_ROOT, "reports")
 # Durable triage knowledge. Editing any of it must invalidate cached analysis,
 # so these are inputs to the freshness check in ``prep.outputs_up_to_date``.
 # Phase 11 moved the old ``playbook/*.md`` here; the rules that lived in
-# ``playbook/rules.md`` are now in AGENTS.md.
+# ``playbook/rules.md`` are now in ``skills/orchestrator.md`` (moved out of
+# AGENTS.md, which now points sessions at the pmtriage-next design map).
 SKILLS_DIR = os.path.join(PROJECT_ROOT, "skills")
-AGENTS_PATH = os.path.join(PROJECT_ROOT, "AGENTS.md")
+AGENTS_PATH = os.path.join(SKILLS_DIR, "orchestrator.md")
 
 
 def knowledge_files(skills_dir: str = SKILLS_DIR, agents_path: str = AGENTS_PATH) -> list[str]:

@@ -1,7 +1,7 @@
 """Combine one package's per-task actions into a package-level verdict.
 
 The dispatcher emits one action per task, and nothing combined them, so the
-AGENTS.md multi-reason rule -- *never skip while another blocker stands* --
+``skills/orchestrator.md`` multi-reason rule -- *never skip while another blocker stands* --
 was unenforceable on the third of the archive with more than one blocking
 reason (journal #5).  This is that rule as code:
 

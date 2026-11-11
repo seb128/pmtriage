@@ -1,5 +1,7 @@
 # pmtriage — Session Handoff / Context
 
+> **Superseded** by the pmtriage-next design: see [the map](.scratch/pmtriage-next/map.md). This file describes the old propose-only orchestrator.
+
 Living handoff so a future session (or person) can resume quickly. The authoritative
 design lives in `plan.md` (engineering view) and `PRD.md` (user-story/decision view);
 this file is the **current-state snapshot + next steps**.

@@ -39,7 +39,7 @@ trigger of `<testpkg>/unknown` means a background run with no specific version.
 
 ### Step 0: Linked bug?
 
-Apply the rules in `AGENTS.md` linked-bug check first. If a covering linked bug
+Apply the `skills/orchestrator.md` linked-bug check first. If a covering linked bug
 exists → `op: skip`.
 
 ### Step 1: What the dispatcher has already decided

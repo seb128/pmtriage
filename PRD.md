@@ -1,5 +1,7 @@
 # PRD — pmtriage: Proposed-Migration Triage System
 
+> **Superseded** by the pmtriage-next design: see [the map](.scratch/pmtriage-next/map.md). This file describes the old propose-only orchestrator.
+
 ## Problem Statement
 
 As a member of an Ubuntu packaging team, I am responsible for the packages we upload

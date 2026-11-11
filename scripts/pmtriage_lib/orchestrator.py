@@ -575,8 +575,8 @@ def run_orchestrator(
         prompt = (
             f"Triage '{package}' stuck in Ubuntu proposed-migration.\n"
             f"All inputs are relative to {config.PROJECT_ROOT}.\n"
-            f"Read AGENTS.md for global rules, then read reports/{package}/facts.yaml "
-            f"(and builds.yaml if applicable).\n\n"
+            f"Read skills/orchestrator.md for global rules, then read "
+            f"reports/{package}/facts.yaml (and builds.yaml if applicable).\n\n"
             f"CRITICAL: You are to use the '{skill}' skill.\n"
             f"{instruction}\n\n"
             f"Do NOT write any files to disk. Instead, output your final structured action "

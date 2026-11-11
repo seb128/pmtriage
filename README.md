@@ -36,7 +36,7 @@ The interface between those worlds is file-based:
 - `reports/<pkg>/action.yaml` is the structured, op-based proposal that can be
   validated and replayed.
 
-The agent reads `AGENTS.md` plus the selected `skills/*/SKILL.md` file.  The
+The agent reads `skills/orchestrator.md` plus the selected `skills/*/SKILL.md` file.  The
 executor reads only `action.yaml` and uses `launchpadlib` for approved writes.
 
 ## Quick start
@@ -160,7 +160,7 @@ real work.  Every Launchpad write remains behind a human gate.
 | What is the current state, how do I resume, and what are the gotchas? | `CONTEXT.md` |
 | What problem is this solving, and what is deliberately out of scope? | `PRD.md` |
 | What is the living architecture and phase history? | `plan.md` |
-| What rules must the orchestrator follow for one package? | `AGENTS.md` |
+| What rules must the orchestrator follow for one package? | `skills/orchestrator.md` |
 | Why are findings grouped by trigger source, and why is `reports/` disposable? | `doc/design_journal.md` entry #1 |
 | What is the current security/sandbox gap? | `doc/design_journal.md` entry #2 and `doc/SANDBOX.md` |
 | Why did the first real run produce a wrong verdict? | `doc/design_journal.md` entry #3 |
