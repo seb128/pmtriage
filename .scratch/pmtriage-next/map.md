@@ -107,6 +107,12 @@ Settled while charting (no ticket):
   (at least 10); one writer holds the token; a stop file; promotion by
   judgement backed by figures.
 
+- [Alpha annotation and review tooling](issues/10-alpha-annotation-and-review-tooling.md):
+  interactive `n` says which part was wrong and `y` marks every answer
+  behind the proposal right; `pmtriage review` prompts over three sampled
+  buckets interactive runs cannot show; accuracy per point and answerer
+  version in raw counts; per-run promotion report; review never writes.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct
@@ -126,7 +132,8 @@ Settled while charting (no ticket):
   [Decision record and state store](issues/03-decision-record-and-state-store.md).
 - **Evaluation set** (stage 2): who annotates, how replay works. Waits on
   [Tracing and evaluation options](issues/08-tracing-and-evaluation-options.md).
-  The stage-1 part (annotation path, promotion report) is now
+  Re-scoring stored annotations against a new answerer version belongs
+  here. The stage-1 part is settled in
   [Alpha annotation and review tooling](issues/10-alpha-annotation-and-review-tooling.md).
 - **Hand-off to an investigation layer**: what the filed bug must carry for
   startriage or our own investigator to pick it up; how a team opts in.
@@ -145,7 +152,8 @@ Settled while charting (no ticket):
   a human answers the interpretation points left unsure, with the model's
   answer as the recommendation; each answer is recorded as an annotation.
   Unsure answers only, never an approval step for filings. Needs a
-  named reviewer.
+  named reviewer. Likely a fourth bucket of `pmtriage review`
+  ([Alpha annotation and review tooling](issues/10-alpha-annotation-and-review-tooling.md)).
 - **Notifications**: a Mattermost channel message for builder faults (no
   build log, chroot problem), as frontdesk does. Also an operator alert
   when a lookup fails systemically (most packages in a run, or N runs in a

@@ -55,6 +55,10 @@ A policy mode in which a case does everything except the Launchpad write and rec
 A run started by a person in which every write the policy table names is shown and waits for their yes or no; each answer is recorded as an annotation.
 _Avoid_: Approval flow, human gate
 
+**Review**:
+A person judging a sample of earlier interpretation answers and case evaluations, chosen from what an interactive run never shows (bugs judged to cover a blockage, failure extractions, blocked packages no case matched); each judgement is recorded as an annotation.
+_Avoid_: Audit, labelling
+
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
 
