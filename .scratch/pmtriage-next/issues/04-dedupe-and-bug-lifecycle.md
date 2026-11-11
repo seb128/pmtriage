@@ -2,7 +2,7 @@
 
 Type: grilling
 Stage: 1
-Status: claimed
+Status: resolved
 Blocked by: 01 (resolved)
 
 ## Question
@@ -32,3 +32,150 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   out. This ticket decides how candidates are found, the alpha rule, and
   what unsure leads to. Nothing can check the answer, so the rule should be
   conservative.
+- 2026-11-11, decided: a bug-coverage answer of **unsure** makes that one
+  case report-only: nothing filed, and the run summary lists the package,
+  the case and the candidate bug's link. Other cases on the same package
+  are judged on their own. Reason: a duplicate on a bug a human already
+  linked costs more than a delayed filing that the run summary shows.
+  Commenting on the candidate bug was rejected (a write to a bug pmtriage
+  does not own, made on a guess).
+- 2026-11-11, Sebastien, backlog: as in startriage, a review mode listing
+  unsure items with a recommendation for a human to act on. Reviewed: kept
+  for stage 2 or later (the alpha heuristic has no recommendation to give),
+  limited to unsure answers, each human answer recorded as an evaluation
+  label. Added to the map's fog.
+- 2026-11-11, decided: **candidate bugs** for the coverage point are (1)
+  bugs linked on the excuse, (2) open bugs on `ubuntu/+source/<pkg>`
+  tagged with the case's tag, (3) open bugs there tagged `update-excuse`.
+  pmtriage's own bugs are matched exactly from its record, outside the
+  coverage point. "Open" excludes Fix Released, Won't Fix, Invalid,
+  Expired. All open bugs of the package were rejected (noise on large
+  packages; unsure would silence filings). MIR dedupe on the dependency is
+  in the [Case catalogue](01-case-catalogue.md).
+- 2026-11-11, decided (Sebastien's suggestions, reviewed): two
+  **measure-only sources** run alongside and never block a filing; their
+  hits are listed in the run summary next to the filing: a free-text search
+  with a fixed phrase list per case (for FTBFS: `FTBFS`, `fails to build`,
+  `build failure`), and open bugs filed since the candidate version's
+  upload, capped at the 5 most recent. Promoted to full sources only if the
+  data shows real duplicates. To verify: Launchpad's `search_text` and
+  creation-date filters on bug-task search.
+- 2026-11-11, decided: **alpha bug-coverage heuristic**, in order:
+  (1) bug created before the blockage start, with no devel-series task and
+  no mention of the candidate version: `does-not-cover`; (2) bug carries
+  the case's tag: `covers`; (3) anything else: `unsure`. **Blockage
+  start**: upload date of the first version in -proposed newer than the
+  release-pocket version (first upload ever for a new package); a bug filed
+  on an earlier -proposed version of the same blockage still covers. The
+  coverage input gains two facts: the bug's creation date and the blockage
+  start. The measure-only "recent bugs" window is amended to start at the
+  blockage start. Known weak spots, measured via the unsure count: linked
+  bugs with no case tag (often about autopkgtest) are always unsure.
+- 2026-11-11, decided (from Sebastien's suggestion, reviewed): **one
+  distinct case tag per filing case**; coverage rule 2 matches only that
+  tag. Missing from Ubuntu gets a new tag; dropped architecture and
+  leftover binary each get a distinguishing tag next to `nbs` (which
+  archive admins rely on), since a shared `nbs` would let one case "cover"
+  the other. Names chosen at implementation against Ubuntu's official tag
+  list, requested from bug control if missing. Until then, `nbs` alone is
+  `unsure` for those two cases.
+- 2026-11-11, decided: **closing its own bugs** only on positive evidence
+  of a fix, per case: FTBFS, a version >= the filed one built on every
+  listed architecture; dropped architecture, stale binaries gone from the
+  release pocket; leftover binary, gone from -proposed; missing from
+  Ubuntu, the missing package or version now in the release pocket or
+  -proposed; new MIR requirement, the excuse no longer lists the
+  dependency. In every case, migration past the filed version also counts.
+  Status Fix Released, with a comment naming the clearing fact and links.
+  Condition gone without fix evidence (still building, deleted from
+  -proposed, lookup failure): bug stays open, listed in the run summary.
+  On a multi-task bug, only the task pmtriage filed for is changed.
+- 2026-11-11, decided: **human action on a pmtriage bug**. (1) A human
+  closes it (Invalid, Won't Fix, Fix Released): pmtriage leaves it alone
+  and does not refile the same case on that package until the blockage
+  start changes. (2) A human reopens a bug pmtriage closed: pmtriage never
+  closes it again; the run summary notes fix evidence if any. (3) Other
+  edits (comments, assignee, status, tags, description) do not stop closing
+  on fix evidence, except removing the case tag, which ends pmtriage's
+  management of the bug (listed in the run summary).
+- 2026-11-11, decided: **own-bug key** is (source, case, blockage start):
+  at most one open pmtriage bug per key; a newer version or a changed
+  architecture set in the same blockage files nothing new. *Case* is an
+  identifier from a fixed list (`ftbfs`, `dropped-architecture`,
+  `leftover-binary`, `missing-from-ubuntu`, `mir-requirement`), stored
+  against the bug number; each case defines its bug's tags (series,
+  `update-excuse`, its case tag, `nbs` where it applies). Recognising its
+  own bugs never depends on reading tags back. The FTBFS close check uses
+  the architectures failing in the latest run.
+- 2026-11-11, decided (Sebastien's suggestion, reviewed): **update
+  comments** on pmtriage's bugs when the condition changes materially (new
+  version in the same blockage, failing architecture set changed), once
+  the change has stood for the case's wait, as allowed by the policy
+  table (dry-run records the comment instead). Comments only, never
+  description edits. Also on bugs a human closed, without ever changing
+  their status ("human said fixed, still failing" is also flagged in the
+  run summary). Not on bugs whose case tag a human removed. Built with
+  closing, after the first round. This amends rule (3) of the human-action
+  decision above.
+- 2026-11-11, decided (amended on Sebastien's challenge): **lookup
+  failure**, one rule. If any lookup a write depends on fails (full or
+  measure-only candidate sources, closing or update re-checks), pmtriage
+  makes no write for that case that run, lists it as "lookup failed" in
+  the run summary and retries next run. The summary counts failures per
+  lookup. Filing past a failed measure-only source was rejected: it leaves
+  gaps in the measurement, clustered on bad Launchpad days.
+- 2026-11-11, decided (amends the closing decision, on Sebastien's
+  challenge): **deleted from -proposed** closes pmtriage's bug as
+  **Invalid** (the package, and so the issue, is no longer there; Won't
+  Fix was rejected because the FTBFS is still wanted fixed, for example by
+  a re-upload), with a comment citing the deletion record (who, when,
+  removal comment). Applies only when the filed version's publication in
+  -proposed is Deleted and no newer version is in -proposed; being
+  superseded by a newer upload is the same blockage. A later upload is a
+  new blockage: if it fails, a new bug referencing the old one.
+- 2026-11-11, decided: **closing has no wait**; it happens on the first
+  run that sees the evidence. Migration and deletion are read from
+  publication records, never inferred from the package leaving the
+  excuses.
+
+## Answer
+
+Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.
+
+**Is it already reported** (fills the bug-coverage interpretation point)
+
+| Step | Rule |
+|---|---|
+| Candidate bugs | linked on the excuse; open bugs on `ubuntu/+source/<pkg>` with the case tag or `update-excuse`. Own bugs matched exactly from the record |
+| Measure-only | keyword search per case; open bugs filed since the blockage start (top 5). Listed in the run summary, never block |
+| Alpha heuristic | (1) created before blockage start, no devel-series task, no candidate-version mention: `does-not-cover`; (2) carries the case tag: `covers`; (3) else `unsure` |
+| Unsure | that case is report-only; run summary shows the candidate bug |
+| Lookup failure | no write for that case this run; retry next run |
+
+- **Case tags**: one distinct tag per filing case (new tag for missing
+  from Ubuntu; distinguishing tags next to `nbs`); names at implementation.
+- **Blockage start**: upload of the first -proposed version newer than the
+  release pocket (first upload for a new package); a coverage input fact.
+
+**pmtriage's own bugs**
+
+- **Key**: at most one open bug per (source, case, blockage start); *case*
+  is an identifier stored against the bug number.
+- **Closing** (no wait, from publication records): Fix Released on
+  per-case fix evidence or migration, with an evidence comment; Invalid
+  when the version is deleted from -proposed with nothing newer. A later
+  failing upload gets a new bug referencing the old one. Ambiguous: stays
+  open, run summary.
+- **Update comments** on material change (new version, architecture set),
+  after the case's wait, policy-governed, also on human-closed bugs; built
+  with closing after the first round.
+- **Human action**: a human close suppresses refiling until the blockage
+  start changes; a human reopen means pmtriage never closes it again; a
+  removed case tag ends pmtriage's management.
+
+**Handed on**: per-bug record fields to
+[Decision record and state store](03-decision-record-and-state-store.md);
+dry-run versus the own-bug key to
+[Write safeguards and policy configuration](05-write-safeguards-and-policy-configuration.md).
+Fog added: human review queue (stage 2+), operator alert on systemic
+lookup failure.

@@ -157,3 +157,8 @@ frontdesk does.
 **To verify at implementation**: whether the bot may assign Ubuntu bugs to
 others (`ubuntu-bugcontrol`); the narrowed-Architecture rule on a live
 example.
+
+- 2026-11-11, from [Dedupe and bug lifecycle](04-dedupe-and-bug-lifecycle.md):
+  each filing case gets its own case tag (new tag for missing from Ubuntu;
+  distinguishing tags next to `nbs` for dropped architecture and leftover
+  binary). The tags listed above are amended accordingly.

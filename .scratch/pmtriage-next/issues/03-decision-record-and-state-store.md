@@ -14,3 +14,7 @@ What does pmtriage remember, and where? Covers: how an item is identified (sourc
   recommends SQLite over JSONL and gives a field list for the decision row
   and a separate append-only labels table. The [Reuse audit](06-reuse-audit.md)
   found `metrics.py` usable as a run log but not as a decision record.
+- 2026-11-11, from [Dedupe and bug lifecycle](04-dedupe-and-bug-lifecycle.md):
+  per filed bug, record its case, source, blockage start and filing
+  condition, and whether pmtriage closed it (to detect a human reopen) or a
+  human closed it (suppresses refiling until the blockage start changes).

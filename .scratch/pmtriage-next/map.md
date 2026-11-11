@@ -88,6 +88,11 @@ Settled while charting (no ticket):
   builder failure merged in, excerpt checked verbatim) and bug coverage (one
   bug per call); unsure also comes from failed checks; model tools may only
   read the point's own input.
+- [Dedupe and bug lifecycle](issues/04-dedupe-and-bug-lifecycle.md):
+  candidates are excuse-linked plus case-tag and `update-excuse` bugs;
+  a three-rule coverage heuristic, unsure is report-only; one bug per
+  (source, case, blockage start), closed on fix evidence (Invalid if
+  deleted from -proposed), human closes and reopens respected.
 
 ## Not yet specified
 
@@ -102,8 +107,10 @@ Settled while charting (no ticket):
   [Tracing and evaluation options](issues/08-tracing-and-evaluation-options.md).
 - **Hand-off to an investigation layer**: what the filed bug must carry for
   startriage or our own investigator to pick it up; how a team opts in.
-- **Follow-up comments on filed bugs** (for example "still failing with the
-  next upload"), beyond closing.
+- **Follow-up comments on filed bugs** beyond closing and the
+  condition-changed comment decided in
+  [Dedupe and bug lifecycle](issues/04-dedupe-and-bug-lifecycle.md) (for
+  example a nudge when a bug sits untouched for weeks).
 - **Autopkgtest regressions**: reported in the round after the alpha
   (Sebastien). Needs its own case rules; `findings.py` and `atp_fetch.py`
   carry over.
@@ -111,8 +118,16 @@ Settled while charting (no ticket):
   `install-deps`, find the package that is uninstallable and file a bug
   against it, also affecting the blocked package (Sebastien, after the
   first round). Picking the culprit is an interpretation point.
+- **Human review queue** (stage 2 or later, Sebastien, as in startriage):
+  a human answers the interpretation points left unsure, with the model's
+  answer as the recommendation; each answer is recorded as an evaluation
+  label. Unsure answers only, never an approval step for filings. Needs a
+  named reviewer.
 - **Notifications**: a Mattermost channel message for builder faults (no
-  build log, chroot problem), as frontdesk does.
+  build log, chroot problem), as frontdesk does. Also an operator alert
+  when a lookup fails systemically (most packages in a run, or N runs in a
+  row): a sign of an API change, expired token or outage. Its audience is
+  whoever runs pmtriage; channel to choose with Deployment.
 - **Clients**: run summary format, Mattermost, pinot-noir page.
 - **Deployment**: charm, timer cadence, staging environment.
 - **Migration of the docs**: what replaces `PRD.md` / `plan.md` /

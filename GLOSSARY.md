@@ -47,5 +47,14 @@ A policy mode in which a case does everything except the Launchpad write and rec
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
 
+**Blockage start**:
+When a package's current blockage began: the upload of the first version in -proposed newer than the version in the release pocket, or the first upload of a new package.
+
+**Case tag**:
+The one bug tag that identifies a case on Launchpad, distinct for each case.
+
+**Candidate bug**:
+An existing bug that might already report a problem pmtriage is about to file, checked one at a time for coverage.
+
 **Investigation layer**:
 An optional downstream service that analyses a filed bug's root cause or proposes a fix; not part of the core pipeline.
