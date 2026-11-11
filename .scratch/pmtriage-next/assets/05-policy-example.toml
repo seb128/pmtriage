@@ -1,0 +1,42 @@
+# Draft policy.toml from "Write safeguards and policy configuration" (2026-11-11).
+# Illustrative: case identifiers and values are placeholders, names decided at implementation.
+# A case with no table is report-only. A write kind with no entry is report-only.
+# Modes: "dry-run" | "automatic". Caps: per run, minimum 10.
+# Write kinds: file, close, update-own, update-other.
+
+schema-version = 1
+
+[cases.dropped-architecture-virtual]     # architecture-is-* variant
+scope = "all"
+wait  = "0h"
+file   = { mode = "automatic", cap = 20 }
+close  = { mode = "dry-run",   cap = 20 }
+
+[cases.dropped-architecture-narrowed]    # narrowed Architecture field
+scope = "all"
+wait  = "0h"
+file  = { mode = "dry-run", cap = 10 }
+
+[cases.leftover-binary]                  # cruft
+scope = "all"
+wait  = "0h"
+file   = { mode = "automatic", cap = 20 }
+close  = { mode = "dry-run",   cap = 20 }
+
+[cases.ftbfs]
+scope = { teams = ["desktop-packages", "foundations-bugs"] }
+wait  = "24h"
+file       = { mode = "automatic", cap = 30 }
+close      = { mode = "dry-run",   cap = 30 }
+update-own = { mode = "dry-run",   cap = 30 }
+
+[cases.missing-from-ubuntu]
+scope = { teams = ["desktop-packages"] }
+wait  = "3d"
+file  = { mode = "dry-run", cap = 10 }
+
+[cases.mir-requirement]
+scope = "all"
+wait  = "0h"
+file         = { mode = "dry-run", cap = 10 }
+update-other = { mode = "dry-run", cap = 10 }   # existing MIR bug: add task, tags, comment

@@ -100,6 +100,13 @@ Settled while charting (no ticket):
   versioned, never-rewritten payloads; own-bug record with sticky human
   flags; append-only annotations from the alpha; one run at a time.
 
+- [Write safeguards and policy configuration](issues/05-write-safeguards-and-policy-configuration.md):
+  a TOML policy row per case with mode and cap per write kind (`file`,
+  `close`, `update-own`, `update-other`); `--dry-run` default,
+  `--interactive` for bring-up with answers as annotations; running caps
+  (at least 10); one writer holds the token; a stop file; promotion by
+  judgement backed by figures.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct
@@ -124,6 +131,11 @@ Settled while charting (no ticket):
   so the regex heuristic gets a first accuracy figure; stored in the
   annotations table of
   [Decision record and state store](issues/03-decision-record-and-state-store.md).
+  It also needs a read-only report per case and write kind (interactive
+  yes/no counts, recent `wrong` reasons, cap-exceeded and stopped runs,
+  new versus still-pending would-files over time): the figures a
+  promotion to `automatic` quotes
+  ([Write safeguards and policy configuration](issues/05-write-safeguards-and-policy-configuration.md)).
 - **Hand-off to an investigation layer**: what the filed bug must carry for
   startriage or our own investigator to pick it up; how a team opts in.
 - **Follow-up comments on filed bugs** beyond closing and the
@@ -149,7 +161,10 @@ Settled while charting (no ticket):
   whoever runs pmtriage; channel to choose with Deployment.
 - **Clients**: run summary format, Mattermost, pinot-noir page.
 - **Deployment**: charm, timer cadence, staging environment; backup of
-  the state store (including the `-wal` file), the one-run lock, retention.
+  the state store (including the `-wal` file), the one-run lock,
+  retention; whether a crashed run resumes instead of re-evaluating every
+  package (a 5k-package run takes hours, and Launchpad can fail late in
+  it).
 - **Migration of the docs**: what replaces `PRD.md` / `plan.md` /
   `AGENTS.md` once the design is settled.
 

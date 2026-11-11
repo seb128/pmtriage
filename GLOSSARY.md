@@ -41,7 +41,7 @@ The category from a fixed list that a failure-extraction answer gives a build fa
 A rule that fills an interpretation point, such as a regex over a build log; its accuracy has to be measured.
 
 **Policy table**:
-The per-case configuration saying whether pmtriage files automatically, for which scope, or only reports.
+The per-case configuration saying, for each kind of Launchpad write (filing, closing, commenting), whether pmtriage writes automatically, in dry-run, or only reports, and for which scope.
 _Avoid_: Human gate, approval flow
 
 **Report-only**:
@@ -49,7 +49,11 @@ A case outcome that appears in the run summary with nothing written to Launchpad
 _Avoid_: Flag, propose-only
 
 **Dry-run**:
-A policy mode in which a case does everything except the Launchpad write and records what it would have filed.
+A policy mode in which a case does everything except the Launchpad write and records what it would have written.
+
+**Interactive run**:
+A run started by a person in which every write the policy table names is shown and waits for their yes or no; each answer is recorded as an annotation.
+_Avoid_: Approval flow, human gate
 
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
