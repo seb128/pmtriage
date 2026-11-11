@@ -2,7 +2,7 @@
 
 Type: grilling
 Stage: 1
-Status: open
+Status: claimed
 Blocked by: 01 (resolved)
 
 ## Question
