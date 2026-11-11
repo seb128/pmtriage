@@ -126,16 +126,8 @@ Settled while charting (no ticket):
   [Decision record and state store](issues/03-decision-record-and-state-store.md).
 - **Evaluation set** (stage 2): who annotates, how replay works. Waits on
   [Tracing and evaluation options](issues/08-tracing-and-evaluation-options.md).
-  Stage-1 part: the alpha needs a minimal human annotation path (a sampled
-  list of a run's interpretation answers, and a way to record annotations)
-  so the regex heuristic gets a first accuracy figure; stored in the
-  annotations table of
-  [Decision record and state store](issues/03-decision-record-and-state-store.md).
-  It also needs a read-only report per case and write kind (interactive
-  yes/no counts, recent `wrong` reasons, cap-exceeded and stopped runs,
-  new versus still-pending would-files over time): the figures a
-  promotion to `automatic` quotes
-  ([Write safeguards and policy configuration](issues/05-write-safeguards-and-policy-configuration.md)).
+  The stage-1 part (annotation path, promotion report) is now
+  [Alpha annotation and review tooling](issues/10-alpha-annotation-and-review-tooling.md).
 - **Hand-off to an investigation layer**: what the filed bug must carry for
   startriage or our own investigator to pick it up; how a team opts in.
 - **Follow-up comments on filed bugs** beyond closing and the
