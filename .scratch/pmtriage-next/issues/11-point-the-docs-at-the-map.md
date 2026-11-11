@@ -2,7 +2,7 @@
 
 Type: task
 Stage: 1
-Status: open
+Status: claimed
 
 ## Question
 
