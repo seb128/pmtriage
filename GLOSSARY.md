@@ -30,6 +30,13 @@ _Avoid_: Judgement, inference
 A place in the pipeline whose answer is an interpretation, not a fact; it has a fixed input and output, so a heuristic, a model or a human can answer it interchangeably.
 _Avoid_: Judgement point, typed step
 
+**Annotation**:
+A judgement recorded after the fact on whether an interpretation answer was right, with its source (a human review, or later evidence such as a fix); never changes the answer it is about.
+_Avoid_: Label (a label is the fixed category in a failure-extraction answer), score, verdict
+
+**Label**:
+The category from a fixed list that a failure-extraction answer gives a build failure, such as `compiler-error`.
+
 **Heuristic**:
 A rule that fills an interpretation point, such as a regex over a build log; its accuracy has to be measured.
 

@@ -94,6 +94,12 @@ Settled while charting (no ticket):
   (source, case, blockage start), closed on fix evidence (Invalid if
   deleted from -proposed), human closes and reopens respected.
 
+- [Decision record and state store](issues/03-decision-record-and-state-store.md):
+  one SQLite store (logs as hash-named files); intent rows around every
+  Launchpad write; four record levels every run; typed snapshots;
+  versioned, never-rewritten payloads; own-bug record with sticky human
+  flags; append-only annotations from the alpha; one run at a time.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct
@@ -106,11 +112,18 @@ Settled while charting (no ticket):
   fails its check and is unsure (the old LLM output did this on 13 of 26
   skip actions). Whether OpenRouter models honour a JSON-schema response
   format is to verify per model; validate regardless.
-- **Capture record details** (stage 2): what is frozen per model decision,
-  size and retention, when the model is not re-asked. The stage-1 part is in
+- **Capture record details** (stage 2): the model-call table's columns
+  (OpenTelemetry GenAI names where one exists), size and retention, and
+  when an answer is reused instead of re-asking the model (matching input
+  hash and answerer version). The store it extends is settled in
   [Decision record and state store](issues/03-decision-record-and-state-store.md).
-- **Evaluation set** (stage 2): who labels, how replay works. Waits on
+- **Evaluation set** (stage 2): who annotates, how replay works. Waits on
   [Tracing and evaluation options](issues/08-tracing-and-evaluation-options.md).
+  Stage-1 part: the alpha needs a minimal human annotation path (a sampled
+  list of a run's interpretation answers, and a way to record annotations)
+  so the regex heuristic gets a first accuracy figure; stored in the
+  annotations table of
+  [Decision record and state store](issues/03-decision-record-and-state-store.md).
 - **Hand-off to an investigation layer**: what the filed bug must carry for
   startriage or our own investigator to pick it up; how a team opts in.
 - **Follow-up comments on filed bugs** beyond closing and the
@@ -126,8 +139,8 @@ Settled while charting (no ticket):
   first round). Picking the culprit is an interpretation point.
 - **Human review queue** (stage 2 or later, Sebastien, as in startriage):
   a human answers the interpretation points left unsure, with the model's
-  answer as the recommendation; each answer is recorded as an evaluation
-  label. Unsure answers only, never an approval step for filings. Needs a
+  answer as the recommendation; each answer is recorded as an annotation.
+  Unsure answers only, never an approval step for filings. Needs a
   named reviewer.
 - **Notifications**: a Mattermost channel message for builder faults (no
   build log, chroot problem), as frontdesk does. Also an operator alert
@@ -135,7 +148,8 @@ Settled while charting (no ticket):
   row): a sign of an API change, expired token or outage. Its audience is
   whoever runs pmtriage; channel to choose with Deployment.
 - **Clients**: run summary format, Mattermost, pinot-noir page.
-- **Deployment**: charm, timer cadence, staging environment.
+- **Deployment**: charm, timer cadence, staging environment; backup of
+  the state store (including the `-wal` file), the one-run lock, retention.
 - **Migration of the docs**: what replaces `PRD.md` / `plan.md` /
   `AGENTS.md` once the design is settled.
 
