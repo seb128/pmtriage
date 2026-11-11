@@ -165,8 +165,6 @@ Settled while charting (no ticket):
   retention; whether a crashed run resumes instead of re-evaluating every
   package (a 5k-package run takes hours, and Launchpad can fail late in
   it).
-- **Migration of the docs**: what replaces `PRD.md` / `plan.md` /
-  `AGENTS.md` once the design is settled.
 
 ## Out of scope
 
