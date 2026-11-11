@@ -18,3 +18,19 @@ What does pmtriage remember, and where? Covers: how an item is identified (sourc
   per filed bug, record its case, source, blockage start and filing
   condition, and whether pmtriage closed it (to detect a human reopen) or a
   human closed it (suppresses refiling until the blockage start changes).
+- 2026-11-11, inputs from Sebastien's Pydantic lessons (checked against
+  Pydantic 2.12.5 and the old system's 147 `action.yaml` files), reviewed
+  with him:
+  - **One class per record**, the single definition of its shape. The old
+    contract lived in three places that disagreed (`subscriber` versus
+    `subscribers`; `debdiff-path` accepted in two places).
+  - **Unknown keys**: Pydantic's default drops them silently; over the old
+    data a naive model would have lost `subscribers` on 53 of 70 file-bugs.
+    For stored records, `extra="forbid"` alone is not the answer: deleting
+    a field would make every old row fail to load. To decide here: a
+    schema version on each stored record and a migration rule.
+  - **Which source an unsure came from** (the implementation declined, or
+    the answer failed a check), and for a failed check the validation
+    errors as `(type, loc)` pairs, so evaluations can count failures by
+    kind. The old system used `op: unknown` for both, which hid 20
+    unparseable replies among honest verdicts.

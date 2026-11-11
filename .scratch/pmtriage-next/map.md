@@ -99,7 +99,13 @@ Settled while charting (no ticket):
 - **How model calls are run and restricted** (stage 2): harness or direct
   API, call budgets, pre-cut log versus grep for failure extraction.
   Tools may only read the point's own input
-  ([Interpretation points](issues/02-judgement-points.md)).
+  ([Interpretation points](issues/02-judgement-points.md)). Answers come
+  back as JSON parsed straight into the answer class, never YAML (YAML 1.1
+  turns `yes` into `True`, which lax validation accepts as bug #1); the
+  class forbids unknown keys, so an answer that copies input vocabulary
+  fails its check and is unsure (the old LLM output did this on 13 of 26
+  skip actions). Whether OpenRouter models honour a JSON-schema response
+  format is to verify per model; validate regardless.
 - **Capture record details** (stage 2): what is frozen per model decision,
   size and retention, when the model is not re-asked. The stage-1 part is in
   [Decision record and state store](issues/03-decision-record-and-state-store.md).
