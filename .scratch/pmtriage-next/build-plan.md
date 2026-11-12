@@ -515,12 +515,11 @@ own-bug record), 04 (own-bug key), 06 (writer findings).
   coverage point.
 - Credentials: a file path from configuration, loaded only inside
   `writer.py`, only when the first real write is about to happen; a
-  missing or invalid file is an error, never a browser prompt. The
-  Launchpad service root is configuration too (production, or
-  `qastaging`), with no hard-coded base URL. The run row records the
-  service root, and a state store refuses a run against a different
-  service root than the one it was created with: bug numbers from
-  `qastaging` must never land in the production store.
+  missing or invalid file is an error, never a browser prompt.
+  Production Launchpad only: no test instance (Sebastien, 2026-11-12;
+  first writes are reviewed one by one in `--interactive`). Target URLs
+  come from the client's own service root rather than a second
+  hard-coded base, so reads and writes cannot disagree.
 - Refusals: `close` and `update-own` on a bug not in `own_bug`; any close
   under `update-other`; a proposal that is a dict.
 - A test that nothing outside `writer.py` imports the write login.
@@ -550,8 +549,7 @@ commits and calls (the intent is committed before the create; the bug
 number before the subscription); a crash injected after each step leaves
 the rows 03 describes; a second run with an own bug for the key files
 nothing; subscription failure leaves the intent unfinished; the refusals;
-dry-run never constructs the authenticated client; the import test; a
-store created against one service root refuses a run against another.
+dry-run never constructs the authenticated client; the import test.
 
 ---
 
@@ -636,11 +634,7 @@ Then **Sebastien's gate, outside any coding session**:
 
 1. Confirm or change the case tag names in the tag table (decision 7).
 2. Create the Launchpad token in the container (`AGENTS.md`).
-3. Optionally try first against `qastaging`, Launchpad's test instance
-   (a periodically refreshed copy of production; writes there touch no
-   real bug). It needs its own token, authorised on qastaging, and its
-   own `--state-dir`.
-4. `workshop run dev pmtriage run --interactive`: each leftover-binary
+3. `workshop run dev pmtriage run --interactive`: each leftover-binary
    proposal is shown; `y` files the bug; `pmtriage summary` shows it as
    `filed` with its bug number; a second run shows it as `covered` by
    pmtriage's own bug and offers nothing.
@@ -1216,7 +1210,7 @@ None was asked as a question; object to any of them and the plan changes.
 | A build that failed at `install-deps` is not an FTBFS match and is listed in the summary as "build-dependencies not installable"; missing from Ubuntu reads only excuse lines and dependency-wait text | 10, 12 | finding the culprit in the log is in the map's fog |
 | Old matcher labels: `unmet-build-dependency` is dropped (`Fail-Stage` covers it); `missing-library-or-header` becomes `compiler-error` | 11 | neither is in 02's label list |
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
-| A Launchpad service root setting, so Sebastien can try a first write on `qastaging` | 5, 7 | 06 found the production base hard-coded |
+| Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12) |
 
 ## Items the tickets left "to verify at implementation"
 
