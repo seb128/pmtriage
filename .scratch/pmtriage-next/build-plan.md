@@ -1,0 +1,1206 @@
+# Alpha build plan: pmtriage-next
+
+Written 2026-11-12 from the [map](map.md) and its stage-1 tickets. The
+design is settled there; this plan only orders the building. Where the plan
+had to choose something the tickets leave open, it is listed under
+[Choices this plan makes](#choices-this-plan-makes), so it can be challenged
+in one place.
+
+Ticket short names used below:
+
+| Short | Ticket |
+|---|---|
+| 01 | [Case catalogue](issues/01-case-catalogue.md) |
+| 02 | [Interpretation points](issues/02-judgement-points.md) |
+| 03 | [Decision record and state store](issues/03-decision-record-and-state-store.md) |
+| 04 | [Dedupe and bug lifecycle](issues/04-dedupe-and-bug-lifecycle.md) |
+| 05 | [Write safeguards and policy configuration](issues/05-write-safeguards-and-policy-configuration.md) |
+| 06 | [Reuse audit](issues/06-reuse-audit.md) |
+| 09 | [What britney reports about binaries](issues/09-what-britney-reports-about-binaries.md) |
+| 10 | [Alpha annotation and review tooling](issues/10-alpha-annotation-and-review-tooling.md) |
+
+## 1. How to build a slice
+
+A slice is one piece of the build that can be run and checked on its own,
+sized for one coding session.
+
+- **One slice per session**, started with:
+
+  ```
+  /mattpocock-skills:tdd Implement slice N of .scratch/pmtriage-next/build-plan.md.
+  Read the tickets the slice lists first; stop when its done-when is
+  met; don't start the next slice.
+  ```
+
+- **Model**: Opus for slices marked risky, Sonnet acceptable for the rest.
+- **Review**: when a slice is done (tests green, committed), review it in a
+  fresh session:
+
+  ```
+  /mattpocock-skills:code-review since <commit before the slice>
+  Spec: slice N of build-plan.md and the tickets it lists.
+  ```
+
+  Sebastien decides which findings to fix. Risky slices get a second review
+  with a different model from the implementer.
+- **If a slice needs more context than its entry gives, fix the plan, not
+  the prompt.**
+- **No slice writes to Launchpad from a coding session.** Tests use fakes,
+  and real writes happen only when Sebastien runs the tool. A coding session
+  never creates, reads or uses a Launchpad write credential. Anonymous
+  Launchpad reads are fine.
+- **Code runs and is tested in the Workshop container** (see `AGENTS.md`):
+  `workshop run dev check` for lint and tests, `workshop run dev pmtriage …`
+  for the tool.
+- **Commits carry no AI attribution trailer.**
+- **Bookkeeping**: at the start of a slice, write the current commit
+  (`git rev-parse --short HEAD`) on the slice's *Status* line; at the end,
+  the last commit of the slice. The review command takes its
+  `<commit before the slice>` from there.
+- **"To verify" items**: several slices carry a check the tickets left for
+  implementation. Do it with a read-only probe, and write the result as a
+  dated comment on the ticket that asked for it. If the result contradicts
+  the ticket, stop and tell Sebastien; don't adapt the design in the slice.
+
+## 2. Tech stack
+
+Checked in the Workshop container on 2026-11-12 (Ubuntu 26.04.1, Python
+3.14.4). Everything the design assumes is installed: `python3-pydantic`
+2.12.5, `python3-launchpadlib` 2.1.0, SQLite 3.46.1 (stdlib `sqlite3` and
+the `sqlite3` CLI), `python3-yaml` 6.0.3, `python3-pytest` 9.0.2,
+`ubuntu-dev-tools` 0.210, `devscripts` 2.26.7, stdlib `tomllib`. The
+existing 512 tests pass there.
+
+| Need | Library | Package | Slices | Note |
+|---|---|---|---|---|
+| Record, fact, answer, proposal and policy classes | Pydantic 2 | `python3-pydantic` | all | `extra="forbid"`, strict types |
+| State store | stdlib `sqlite3`, WAL mode | none | 1, 2, then all | |
+| Payloads in the store | Pydantic JSON (`model_dump_json`) | none | 1, 2 | never YAML |
+| Content hashes, log file names | stdlib `hashlib` (SHA-256) | none | 2, 11 | |
+| Run lock | stdlib `fcntl.flock` on a file in the state directory | none | 2 | see choices |
+| Policy table | stdlib `tomllib` | none | 1, 4 | |
+| Excuses parsing | PyYAML, `CSafeLoader` | `python3-yaml` | 1 | as the old code; parse once per run |
+| HTTP downloads (excuses, team mapping, build logs, archive indexes) | stdlib `urllib.request`, `lzma`, `gzip` | none | 1, 4, 10, 12 | **flag 1** |
+| Launchpad reads | launchpadlib, `login_anonymously` | `python3-launchpadlib` | 1, 3, 8– | |
+| Launchpad writes | launchpadlib, credentials file, writer only | `python3-launchpadlib` | 5– | must fail, never open a browser |
+| Debian version comparison, `.dsc` and `Packages` parsing | `debian.debian_support`, `debian.deb822` | `python3-debian` | 3, 9, 12 | **flag 2**: to declare |
+| Reverse dependencies | `reverse-depends` subprocess | `ubuntu-dev-tools` | 9 | as `revdeps.py` today |
+| Debian removal status | madison over `urllib` | none | 14 | as `debian.py` today |
+| Command line | stdlib `argparse` | none | 1– | |
+| Prompts (`--interactive`, `review`) | stdlib `input()`, `sys.stdin.isatty()`, `$PAGER` via `subprocess` | none | 7, 15 | no curses, no rich |
+| Tests | pytest, hand-written fakes | `python3-pytest` | all | as the old tests; no mocking library |
+| Lint | ruff 0.17.1 | pip (already in `setup-base`) | all | the one non-apt tool, dev only |
+
+Flags for Sebastien:
+
+1. **HTTP library.** The plan keeps stdlib `urllib.request`, which the old
+   code uses, and adds what the audit found missing: a timeout on every
+   call and one shared retry helper. `python3-requests` 2.32.5 is in the
+   container, but only as a dependency of another package; it is not in
+   `setup-base`. Using it would give connection reuse and simpler retries
+   for one more declared package. I am not sure which is better over a few
+   thousand log downloads; urllib is the default because it adds nothing.
+2. **`python3-debian`** 1.0.1 is installed, but only as a dependency
+   (of `ubuntu-dev-tools` / `devscripts`). The plan uses it, so the first
+   slice that imports it (slice 3) adds it to `setup-base` and to the
+   import check in `check-health`. Nothing new is downloaded.
+3. **"Is it in Ubuntu", with Provides** (slice 12). Launchpad's publication
+   records do not resolve virtual packages. The plan downloads the
+   `Packages.xz` indexes of the release and -proposed pockets and parses
+   them with `python3-debian`. Unsure: how many architectures to read
+   (amd64 only is cheap but misses architecture-specific Provides), and
+   whether `python3-apt` (also present as a dependency) would be simpler.
+   Decide at slice 12.
+4. **launchpadlib at scale.** The audit measured no request times. Slice 8
+   measures a run over all build-reason sources and reports the figure; if
+   it is hours, caching build records by (source, version, build states) is
+   a follow-up, not part of this plan.
+
+Not needed, so not installed: an HTTP mocking library, a TOML writer, any
+ORM, any model-call library (no model calls in the alpha).
+
+## 3. Shape shared by all slices
+
+So that every session uses the same names.
+
+**Layout.** New code is a Python package in `src/pmtriage/`, with tests in
+`tests/next/` and fixtures in `tests/next/fixtures/`. The launcher
+`./pmtriage` at the repository root puts `src/` on the path and calls
+`pmtriage.cli.main`; slice 1 replaces the old script with it. The old tree
+(`scripts/pmtriage_lib/`, `skills/`, the old tests) is only a source to
+copy from: a slice copies the functions it reuses into the new package,
+types them, and copies their tests. Nothing is edited in the old tree, so
+`make all` stays green; slice 16 deletes it. (Sebastien, 2026-11-12: no
+compatibility to keep.)
+
+**Modules** (a starting point; a slice may split one):
+
+| Module | Holds |
+|---|---|
+| `cli.py` | `run`, `summary`, `review`, `report` subcommands |
+| `run.py` | the per-run pipeline below |
+| `store.py`, `migrations/`, `payloads.py` | state store, numbered migrations, payload versions and upgrade chain |
+| `excuses.py`, `facts.py` | excuses download and parse; typed package facts |
+| `lp_read.py` | the anonymous Launchpad client and every read |
+| `builds.py`, `buildlog.py`, `archive.py`, `revdeps.py`, `debian.py` | deeper facts |
+| `cases/<case>.py` | one rule per case: facts in, match and filing condition out |
+| `points/failure_extraction.py`, `points/bug_coverage.py` | the two interpretation points |
+| `dedupe.py` | blockage start, candidate bugs, own-bug match |
+| `texts/` | bug titles and bodies per case |
+| `policy.py` | `policy.toml` loading and the policy class |
+| `writer.py` | the only module that loads the write credential |
+| `annotations.py`, `review.py`, `report.py`, `summary.py` | annotation writer and the read-only views |
+
+**Pipeline, per run**: take the lock → load policy and run facts (excuses,
+devel series, team mapping) → recover pending intents → for each package in
+the excuses: gather facts, then for each case: rule → interpretation points
+→ dedupe → policy and writer → record. Every package and every case gets a
+row, matched or not (03).
+
+**Tables**: `run`, `package_evaluation`, `case_evaluation`, `answer`,
+`snapshot` (payloads by content hash), `intent`, `own_bug`, `annotation`.
+
+**Case identifiers** (04): `leftover-binary`, `dropped-architecture`,
+`ftbfs`, `missing-from-ubuntu`, `mir-requirement`.
+
+**Commands**:
+
+```
+pmtriage run [--dry-run | --interactive | --unattended]
+             [--policy FILE] [--state-dir DIR] [--excuses FILE] [--package NAME ...]
+pmtriage summary [--run ID]
+pmtriage review [--bucket B] [--count N]
+pmtriage report accuracy | promotion [--runs N]
+```
+
+## 4. Decisions taken for this plan
+
+Answered by Sebastien on 2026-11-12 while the plan was written. The first
+two settle places where tickets disagreed; they should be copied to the
+tickets as dated comments by whoever next edits them.
+
+1. **Dropped architecture: two policy rows, one case.** 04 fixes a single
+   identifier `dropped-architecture`; 01 gives its two variants different
+   modes and the draft `policy.toml` has two rows. Decided: the policy table
+   has one row per variant (`dropped-architecture-virtual`,
+   `dropped-architecture-narrowed`), each with its own modes and caps; both
+   map to the case `dropped-architecture` for the own-bug key and the case
+   tag, so a bug filed under one variant stops the other from filing.
+2. **Every row starts `dry-run`.** 01 says three cases "start as
+   automatic"; 05 says a case becomes automatic by a commit quoting the
+   promotion report after an interactive pass. Decided: the committed
+   `policy.toml` has every write kind in `dry-run`. "Starts as automatic" is
+   read as "needs no proving period": those cases are promoted right after
+   their first interactive pass, by the usual commit.
+3. **Order: one case to a real write first.** After slice 1, the slices
+   finish everything leftover binary needs to file for real, then widen.
+   Reasons: the writer is built and reviewed while the code is small, and
+   what a real write teaches arrives before the large cases.
+4. **Closing and update comments are the last slices of this plan**
+   (17, 18), started only after the first round of real filings.
+5. **The wait is measured with the excuses' own age**:
+   `policy_info.age.current-age` (days the candidate version has been in
+   -proposed; present on all 629 entries of the 2026-09-30 snapshot). A
+   case is past its wait when `current-age` is at least the row's wait. It
+   is per version: a new upload resets it. It counts from the upload, not
+   from the failure.
+6. **Layout**: as in section 3; no compatibility with the old pipeline.
+7. **Case tags are placeholders until the first real write.** All tag
+   names live in one table in the code. Working names equal the case
+   identifiers (`leftover-binary`, `dropped-architecture`,
+   `missing-from-ubuntu`, `mir-requirement`, and `ftbfs`); `nbs` stays
+   beside the first two. Slice 7 has a gate: Sebastien confirms or changes
+   the names against Ubuntu's official tag list before his first real
+   filing.
+
+Not a conflict, noted so nobody reopens it: 01 says one FTBFS bug "per
+source package and version"; 04, later, says one per (source, case,
+blockage start) and that a newer version files nothing new. The plan
+follows 04.
+
+## 5. Slices
+
+Order: 1 tracer → 2 store → 3 dedupe → 4 policy → 5 writer → 6 recovery →
+7 interactive (**first real filing possible, leftover binary**) → 8 build
+facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
+12 missing from Ubuntu → 13 MIR → 14 remaining states → 15 review →
+16 report and cleanup → 17 closing → 18 update comments.
+
+Each slice's done-when always includes: `workshop run dev check` is green
+(ruff, the new tests, and the old tests until slice 16).
+
+---
+
+### Slice 1: leftover binary, end to end, in `--dry-run`
+
+Status: not started
+
+**Risky**: no. No write path exists in this slice.
+
+**Tickets**: 01 (leftover binary), 09 (`cruft`), 03 (store, record
+levels), 05 (policy file, `--dry-run` default, writer takes a validated
+proposal), 06.
+
+**What it builds**, each layer at its minimum:
+
+- Launcher and package skeleton; `Makefile` lints `src/` and runs
+  `tests/next/` as well as the old tests; the Workshop `pmtriage` action
+  keeps working.
+- Excuses: download (xz), parse once, iterate `sources`. The run row
+  records the excuses `generated-date`. `--excuses FILE` reads a local
+  file instead.
+- Facts class for a package, only the fields this case needs: source,
+  old and new version, reasons, `current-age`, the "old binaries left on"
+  lines (architecture, binaries, from-version), `old-binaries`.
+- Case rule `leftover-binary`: the excuse carries the `cruft` reason.
+  Then one Launchpad lookup (anonymous) that gives both the confirmation
+  that the newest upload did not build that binary and the architecture
+  list from publication records (01). A failed lookup is `lookup-failed`.
+- Proposal class `FileBugProposal` (target, title, body, tags,
+  subscribers) and the bug text: against the source package, tags
+  `<series> update-excuse nbs leftover-binary`, `ubuntu-archive`
+  subscribed, asking to delete the binary from -proposed.
+- Policy: `policy.toml` at the repository root with all rows in `dry-run`
+  (decision 2), loaded with `tomllib` into a strict class. Only what this
+  slice needs is enforced: the row exists, scope `all`, wait.
+- Writer: takes the proposal object; supports only `--dry-run`, returning
+  would-file. `--interactive` and `--unattended` exit with "not built
+  yet". No credential code.
+- Store: one migration creating `run`, `package_evaluation`,
+  `case_evaluation`, `snapshot`; payloads stored as JSON with class name
+  and schema version 1. State directory from `--state-dir`, else
+  `$PMTRIAGE_STATE_DIR`, else `~/.cache/pmtriage/state`.
+- `pmtriage summary`: counts, and each would-file with its full proposal.
+
+**Existing modules**:
+
+- Copy and change: `excuses.py` (loader; replace the per-package linear
+  scan with one pass), `fetch.py` (download and xz; add a timeout; record
+  `generated-date` instead of file mtime), `facts.py` (`_strip_html`, the
+  line-parsing style; add `old-binaries` and the `cruft` line), the
+  anonymous client from `launchpad.py`, `config.py` (URLs only).
+- Replace: the `pmtriage` CLI script (deleted, with `tests/test_cli.py`).
+- Reference only: `skills/investigate-nbs/SKILL.md` "Action template" for
+  the bug wording.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+prints a summary for the live excuses: the number of packages evaluated,
+"0 Launchpad writes", and under `leftover-binary` one would-file per source
+whose excuse carries `cruft` (on 2026-11-10 these were `brial` and
+`eclib`), each with target, title, tags, subscriber and an architecture
+list read from Launchpad. `workshop run dev pmtriage summary` prints the
+same from the store. If no source carries `cruft` that day, run with
+`--excuses tests/next/fixtures/excuses_cruft.yaml` and expect `eclib`.
+
+**Tests**: a fixture with the real `eclib` and `brial` excuses entries
+plus a few unaffected sources; excuses parsing; the rule (matches on
+`cruft`, not on `missingbuild` alone); the Launchpad lookup against a fake
+(confirmed, not confirmed, lookup failure); proposal validation (unknown
+key refused); policy loading (unknown key, bad mode, cap under 10 all stop
+the run); the whole pipeline over the fixture with a fake Launchpad,
+asserting the rows written and that the writer was never asked to write.
+
+---
+
+### Slice 2: state store and migrations
+
+Status: not started
+
+**Risky**: yes (payload migrations; a mistake corrupts history).
+
+**Tickets**: 03 (all of it except intent rows and the own-bug record,
+which come with the writer in slice 5).
+
+**What it builds**:
+
+- Table migrations: `PRAGMA user_version`, numbered forward-only steps run
+  at start-up in a transaction; refuse a database newer than the code.
+- Payloads: class name and schema version on every stored payload; new
+  writes use the current class; stored payloads are never rewritten;
+  reading runs the upgrade chain then validates with the current class;
+  the original stays readable.
+- The four record levels for every package and every case, matched or not;
+  the `answer` and `annotation` tables (empty until later slices) with the
+  columns 03 lists (answerer kind and version, unsure source, validation
+  errors as `(type, loc)`).
+- Snapshots by content hash, so an unchanged package adds rows, not bytes;
+  large inputs as hash-named files beside the database.
+- Run row: pipeline commit, config hash (the policy file), times, counts.
+- One run at a time under a lock; a second run exits and logs the skip.
+  WAL mode, so `summary` works during a run.
+
+**Existing modules**:
+
+- Copy the habits from `metrics.py`, not the code: schema number, pipeline
+  commit on every record, no untrusted free text, tests cannot touch the
+  real store (the `tests/conftest.py` redirection, applied to the state
+  directory).
+- `metrics.py` itself is not carried over.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run     # twice
+workshop run dev pmtriage summary
+```
+
+The second run reports the same would-files, marked *still pending* rather
+than *new* (05), and "0 new snapshots" for unchanged packages. Starting a
+run while another is going prints "another run holds the lock" and exits
+non-zero. `workshop exec dev -- python3 -m pytest tests/next -k "migration or payload"`
+passes.
+
+**Tests**: a database at each old `user_version` migrates to current; a
+newer database is refused; one stored example per old payload version
+loads through the upgrade chain (03 asks for this test by name); a payload
+with an unknown key is refused on write; a failed migration leaves the
+database unchanged; lock contention; identical facts stored once.
+
+---
+
+### Slice 3: is it already reported (for leftover binary)
+
+Status: not started
+
+**Risky**: yes (a lookup error read as "no bug" files a duplicate).
+
+**Tickets**: 04 (candidate bugs, measure-only sources, the alpha
+heuristic, blockage start, lookup failure, unsure), 02 (bug coverage
+point), 03 (answer rows).
+
+**What it builds**:
+
+- Blockage start as a fact, from Launchpad publication records.
+- Candidate bugs: linked on the excuse; open bugs on
+  `ubuntu/+source/<pkg>` with the case tag or `update-excuse`. Typed bug
+  fact: title, description, tags, status, tasks with series, creation
+  date.
+- Measure-only sources (keyword search per case; open bugs since the
+  blockage start, top 5): listed in the summary, never block.
+- The bug-coverage interpretation point: input and answer classes, the
+  three-rule heuristic with an answerer version, one answer row per
+  candidate. `covers` → outcome `covered` with the bug; `unsure` →
+  report-only with the candidate's link.
+- The one lookup-failure rule: any failed lookup means no write for that
+  case this run, `lookup-failed`, counted per lookup in the summary.
+- A shared retry helper for Launchpad reads.
+
+**To verify** (04, 05): Launchpad's `search_text` and creation-date
+filters on bug-task search; that every read here works anonymously.
+
+**Existing modules**:
+
+- Copy and change: `facts._linked_bugs` (drop `rc-bugs`, which are Debian
+  numbers), `launchpad.bug_show` and `_extract_series_tasks`.
+- Replace: `prep._lpcli_bug_search` (CLI scraping, empty on error) with a
+  launchpadlib search.
+- Add `python3-debian` to `setup-base` and `check-health` (version
+  comparison for blockage start).
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+shows, for each `leftover-binary` match, the candidate bugs found and the
+answer for each, and the outcome is `would-file`, `covered` (with the bug)
+or report-only (unsure, with the bug link). The summary has a "lookups
+failed" count per lookup and an "unsure" count for bug coverage.
+
+**Tests**: each heuristic rule on fixtures (old bug with no devel task and
+no version mention; bug with the case tag; `nbs` alone is unsure for this
+case; linked bug without case tag is unsure); blockage start for a package
+with several -proposed uploads and for a new package; a search that raises
+gives `lookup-failed` and never `would-file`; measure-only hits never
+change the outcome; a failed measure-only lookup blocks the write (04).
+
+---
+
+### Slice 4: policy table
+
+Status: not started
+
+**Risky**: yes (it decides whether a write happens).
+
+**Tickets**: 05 (policy row, four write kinds, caps, team opt-in, stop
+file, run flags), 01 (scope and wait per case), decisions 1, 2 and 5.
+
+**What it builds**:
+
+- The full policy class: per case a scope (`all` or a team list), a wait,
+  and per write kind (`file`, `close`, `update-own`, `update-other`) a
+  mode and a cap of at least 10; `schema-version`; the two
+  dropped-architecture rows mapping to one case. Any error stops the run
+  before anything else.
+- Team mapping read each run as a fact; a failed read makes team-scoped
+  cases `lookup-failed`; an unknown team name stops the run.
+- The writer's decision, still with no write behind it: run flag, mode
+  for the write kind, wait (`current-age`), scope, running cap per (case,
+  write kind), `STOP-WRITES` file checked before every write. Outcomes:
+  would-file with reason `dry-run`, `cap-exceeded` or `stopped`;
+  report-only with reason `no-policy-row`, `out-of-scope` or `waiting`.
+- `--unattended` is accepted; with every row in `dry-run` it writes
+  nothing. A row set to `automatic` exits with "writer not built yet".
+
+**Existing modules**:
+
+- Copy and change: `excuses.load_team_mapping`,
+  `fetch.ensure_fresh_team_mapping` (timeout; no mtime freshness).
+- Reference: frontdesk's `LPClient._decide`, named in 05, for the shape of
+  the decision.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run --policy tests/next/fixtures/policy_no_cruft.toml
+```
+
+lists the leftover-binary matches as report-only, reason `no-policy-row`.
+With `touch ~/.cache/pmtriage/state/STOP-WRITES` inside the container
+(`workshop shell dev`), a run prints "writes stopped" at the top of the
+summary. A policy file with `mode = "off"` or `cap = 5` stops the run with
+the validation error.
+
+**Tests**: every policy validation error; scope by team (any team counts,
+`unsubscribed` never does, package in no team); the wait boundary; the cap
+(the eleventh match is `cap-exceeded`, other cases keep going); the stop
+file appearing mid-run; the config hash changes when the file changes.
+
+---
+
+### Slice 5: the writer and intent rows
+
+Status: not started
+
+**Risky**: yes.
+
+**Tickets**: 05 (one writer holds the token; refusals), 03 (intent rows,
+own-bug record), 04 (own-bug key), 06 (writer findings).
+
+**What it builds**:
+
+- The `file` write: commit an intent row (`pending`, own-bug key, the full
+  validated proposal) → create the bug → commit the bug number at once →
+  each follow-up write (subscription; assignee later) committed as it
+  returns → own-bug row → intent `done`. A failed subscription is a failed
+  step, not a warning.
+- The `own_bug` table with every field 03 lists, and the key (source,
+  case, blockage start), unique among rows not closed. An existing open
+  own bug for the key gives outcome `covered` (own bug), outside the
+  coverage point.
+- Credentials: a file path from configuration, loaded only inside
+  `writer.py`, only when the first real write is about to happen; a
+  missing or invalid file is an error, never a browser prompt. The
+  Launchpad service root is configuration too (production, or
+  `qastaging`), with no hard-coded base URL.
+- Refusals: `close` and `update-own` on a bug not in `own_bug`; any close
+  under `update-other`; a proposal that is a dict.
+- A test that nothing outside `writer.py` imports the write login.
+
+**Existing modules**:
+
+- Copy and change: `launchpad.file_bug` (the core call sequence; drop the
+  debdiff path), `_load_lp_target` (remove the hard-coded production
+  base).
+- Replace: `launchpad._auth_client` (browser fallback), `actions.py` (its
+  op vocabulary and `REQUIRED_FIELDS` become the proposal classes).
+- Copy the `file_bug` tests from `tests/test_launchpad.py`, with its fake
+  bug and task classes.
+
+**Done when**: tests only; no command of this slice writes.
+
+```
+workshop exec dev -- python3 -m pytest tests/next -k "writer or intent or own_bug"
+workshop run dev pmtriage run --dry-run
+```
+
+The tests pass, and the dry run behaves as after slice 4 (no credential is
+looked for: moving the credentials file away changes nothing).
+
+**Tests**, against a fake Launchpad that records calls: the order of
+commits and calls (the intent is committed before the create; the bug
+number before the subscription); a crash injected after each step leaves
+the rows 03 describes; a second run with an own bug for the key files
+nothing; subscription failure leaves the intent unfinished; the refusals;
+dry-run never constructs the authenticated client; the import test.
+
+---
+
+### Slice 6: recovery, and respecting what humans did
+
+Status: not started
+
+**Risky**: yes.
+
+**Tickets**: 03 (recovery at run start; human actions derived by
+comparison), 04 (human action on a pmtriage bug).
+
+**What it builds**:
+
+- At run start: a `pending` filing intent with no bug number blocks its
+  key; search `ubuntu/+source/<pkg>` for bugs reported by pmtriage's
+  account since the intent time; exactly one match is adopted and its
+  follow-up writes finished; otherwise the key stays blocked and the
+  summary lists it. An intent with a bug number and unfinished follow-ups
+  is finished. Adoption only runs when writes are allowed; in `--dry-run`
+  it is reported.
+- Each run re-reads the state of every open own bug as a fact and derives:
+  a closed status pmtriage did not set is a human close (no refiling for
+  that key until the blockage start changes); a removed case tag sets
+  `management ended`. (`human reopened` needs closing, slice 17.)
+- Outcomes: report-only with reason `intent-pending` or `human-closed`.
+
+**Existing modules**: none carried over; nothing like this exists (06:
+"nothing prevents filing a bug twice").
+
+**Done when**: tests only.
+
+```
+workshop exec dev -- python3 -m pytest tests/next -k "recovery or human"
+```
+
+**Tests**: zero, one and two matching bugs on recovery; a match older than
+the intent is not adopted; a failed search keeps the key blocked;
+follow-ups are finished exactly once; a human-closed own bug suppresses
+refiling, and a new blockage start lifts it; a removed case tag; recovery
+in `--dry-run` writes nothing.
+
+---
+
+### Slice 7: `--interactive`
+
+Status: not started
+
+**Risky**: yes (a `y` is a real write).
+
+**Tickets**: 05 (interactive runs), 10 (interactive `y` and `n`), 03
+(annotations).
+
+**What it builds**:
+
+- `--interactive`: refused without a TTY; every write a policy row names,
+  `dry-run` or `automatic`, is shown with its full proposal and waits for
+  `[y/N]`; caps do not apply; the stop file still does.
+- `y`: the write happens through the writer, and `right` annotations are
+  recorded on the case evaluation and on every answer the proposal was
+  built from (each `does-not-cover`; later the failure extraction).
+- `n`: one key for what was wrong (`c` case, `b` covering bug plus its
+  number, `e` excerpt, `l` label, `o` other), an optional reason; the
+  `wrong` annotation lands on that record; nothing is filed. Outcome
+  would-file with reason `declined`.
+- The annotation writer (append-only; source `human-reviewed`; who is the
+  local user name), shared later with `review`.
+- `--unattended` with a row in `automatic` now writes, under the caps.
+
+**Existing modules**:
+
+- Reference only: the old CLI's `_action_summary` as a proposal renderer,
+  and `_gate_prompt`'s TTY check.
+
+**Done when**, in a coding session: tests green.
+
+```
+workshop exec dev -- python3 -m pytest tests/next -k "interactive or annotation"
+```
+
+Then **Sebastien's gate, outside any coding session**:
+
+1. Confirm or change the case tag names in the tag table (decision 7).
+2. Create the Launchpad token in the container (`AGENTS.md`).
+3. Optionally try first against `qastaging`.
+4. `workshop run dev pmtriage run --interactive`: each leftover-binary
+   proposal is shown; `y` files the bug; `pmtriage summary` shows it as
+   `filed` with its bug number; a second run shows it as `covered` by
+   pmtriage's own bug and offers nothing.
+
+**Tests**, with scripted input and a fake Launchpad: no TTY is refused;
+`y` writes once and records the annotations; each `n` key puts the
+annotation on the right record and writes nothing; `b` stores the bug
+number as the correct coverage answer; a case with no policy row is never
+prompted; unattended respects the cap and interactive does not.
+
+---
+
+### Slice 8: build facts for all of proposed
+
+Status: not started
+
+**Risky**: no.
+
+**Tickets**: 01 ("recognised, nothing to file" and report-only build
+states), 09 (what each excuse line means; the look-alikes), 02 (`Chroot
+problem` and no build log are facts), 06 (scale).
+
+**What it builds**:
+
+- For every source with a build reason (`missingbuild`, `no-binaries`,
+  `cruft`): typed build records of the candidate version and of the
+  release version, across all publications of the version (09), reusing
+  the distribution and archive objects.
+- Typed facts for the states that are not a filing case: build pending or
+  running; built but unpublished or held in NEW; already failing with the
+  release version; `Chroot problem` or no build log (report-only).
+- `--package NAME` to run on named sources during development; the run
+  row marks such a run as partial.
+- A measurement: time and Launchpad calls for a full run, written into
+  this slice's Status line (tech stack flag 4).
+
+**Existing modules**:
+
+- Copy and change: `builds.py` (`BuildRecord` becomes a Pydantic class;
+  `get_builds`; the state constants; `classify_builds`' regression check,
+  split into facts per architecture instead of one sub-verdict; the `nbs`
+  branch is dropped, 09), `prep.write_builds` lines 388–425 (no build log
+  means builder fault; judged per architecture), `config.BUILD_REASONS`.
+- Copy the tests: `tests/test_builds.py` with its fake client classes,
+  and the gating tests of `tests/test_prep.py`.
+- Drop: `prep.py`'s mtime and YAML half.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run --package cracklib2 --package libheif
+workshop run dev pmtriage run --dry-run
+```
+
+The first shows whatever those two sources are today with their build
+facts (or "not in proposed"); neither is ever a filing match from the old
+`nbs` rule. The full run completes, and the summary groups sources with a
+build reason into: pending or running, unpublished or in NEW, already
+failing in release, builder fault, and "not yet classified".
+
+**Tests**: the old `builds` fixtures re-expressed as typed records; the
+same version published in two series; a "Successfully built" record on a
+missing architecture is never a match (09); a failed build query is
+`lookup-failed`, not an empty list; `corpus/` build snapshots
+(`cracklib2`, `libheif`, and the FTBFS and dependency-wait ones) load into
+the new classes.
+
+---
+
+### Slice 9: dropped architecture
+
+Status: not started
+
+**Risky**: no (it only produces proposals; the writer is unchanged).
+
+**Tickets**: 01 (dropped architecture, both variants), 09, decision 1.
+
+**What it builds**:
+
+- Variant *virtual*: a dependency wait whose dependencies are all
+  `architecture-is-*`.
+- Variant *narrowed*: no build record on an architecture across all
+  publications of the version, and the `.dsc` Architecture field narrowed
+  between the release and candidate versions.
+- Both give the case `dropped-architecture`; the policy row is chosen by
+  variant.
+- The bug: against the source package, tags `<series> update-excuse nbs
+  dropped-architecture`, `ubuntu-archive` subscribed; the body reports the
+  state of the other architectures; hard reverse dependencies add a note;
+  a failed reverse-dependency lookup is `lookup-failed`.
+
+**To verify** (01, 09): the narrowed-Architecture rule on a live example.
+If none exists, say so on the ticket; the variant stays in dry-run.
+
+**Existing modules**:
+
+- Copy and change: `builds._is_arch_restriction_dep`, `revdeps.py` (keep
+  as is, typed result), `prep.write_builds` lines 427–468 (title, pockets,
+  reverse-depends preparation), `prep._rmadison_removal_pockets`.
+- Reference: `skills/investigate-arch-restriction-nbs/SKILL.md` "Action
+  template" for the wording.
+- Copy the tests: `tests/test_revdeps.py`, the arch-restriction tests of
+  `tests/test_builds.py`.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists `dropped-architecture` would-files (if any source matches today)
+with the variant, the architectures, the stale binaries and the
+reverse-dependency note. With no live match, the corpus fixture for an
+`arch-restriction-nbs` package, run through
+`pytest -k dropped_architecture`, produces the expected proposal.
+
+**Tests**: mixed dependency waits do not match; the narrowed rule with a
+`.dsc` pair; a build elsewhere in another series is not "no build record";
+reverse-depends failure; both variants on one package give one case
+evaluation and one own-bug key.
+
+---
+
+### Slice 10: FTBFS
+
+Status: not started
+
+**Risky**: yes (assignment and subscriptions are new writes, on bugs that
+reach uploaders).
+
+**Tickets**: 01 (regressing FTBFS, new package failing everywhere,
+assignment, scope, wait), 02 (`Fail-Stage: install-deps` is a fact), 04
+(own-bug key over versions).
+
+**What it builds**:
+
+- The rule: "Failed to build" on an architecture where the release
+  version built; or a new package built nowhere with one or more failed
+  builds. Not a match: already failing in release, builder fault, pending
+  or running.
+- Build logs downloaded with a timeout, stored as hash-named files; the
+  `Fail-Stage` line read as a fact. `install-deps` on an architecture
+  takes it out of this case.
+- Upload facts: uploader, author of the change, sponsor, or automatic
+  sync.
+- The bug: one per (source, case, blockage start) covering all regressing
+  architectures; tags `<series> update-excuse ftbfs`; no subscribers by
+  default; body with regressing architectures and log links, and
+  already-failing ones as context. In this slice the body has log links
+  only (as an unsure failure extraction would).
+- Assignment as part of the proposal: direct upload → uploader; sponsored
+  → author assigned, sponsor subscribed; sync → unassigned. The writer
+  gains the assign step with the fallback: no right to assign →
+  subscribe the same people.
+
+**To verify**: on a sample of Launchpad logs, `Fail-Stage` is always
+present and `install-deps` matches the dependency-failure cases (02).
+Whether assigning needs `ubuntu-bugcontrol` (01) can only be learned from
+a real write: Sebastien's first interactive FTBFS filing; the fallback is
+built either way.
+
+**Existing modules**:
+
+- Copy and change: `buildlog.fetch_log` (timeout, stream to file),
+  the FTBFS gating in `prep.write_builds`, the regression check from
+  `builds.classify_builds`.
+- Drop: `buildlog`'s `unmet-build-dependency` gate (`Fail-Stage` replaces
+  it) and `prep.is_reportable_ftbfs`.
+- Reference: `skills/investigate-ftbfs/SKILL.md` "Action template".
+- Copy the routing tests of `tests/test_orchestrator.py` that concern
+  FTBFS (lines 174–352) as rule tests.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists `ftbfs` matches: in-scope ones past the wait as would-file with the
+assignee or subscribers it would set; younger ones as report-only
+`waiting`; packages of teams not opted in as `out-of-scope`. (The
+committed policy needs at least one team in the FTBFS scope for this;
+Sebastien names it at the start of the slice.)
+
+**Tests**: regression versus already failing; new package failing
+everywhere versus partly built; `install-deps` excluded; no log is builder
+fault; each assignment path and the fallback (fake Launchpad refusing the
+assign); a new version in the same blockage files nothing new; wait
+boundary with `current-age`.
+
+---
+
+### Slice 11: failure extraction
+
+Status: not started
+
+**Risky**: no.
+
+**Tickets**: 02 (failure extraction, checks, unsure, `builder-failure`),
+03 (answer rows, unsure source, validation errors).
+
+**What it builds**:
+
+- The point's input class (the failing `build` stage of the log, with
+  package, version, architecture) and answer class (*found*: verbatim
+  lines and a label from the fixed list; or *unsure*).
+- Cutting the log to the failing sbuild stage.
+- The regex heuristic as the alpha answerer, with a version; no match is
+  unsure (source: declined).
+- The checks: every excerpt line is in the log verbatim and inside the
+  failing stage; a failed check is unsure (source: check failed) with the
+  errors as `(type, loc)`.
+- A short list of known builder-failure lines giving the label
+  `builder-failure`: nothing filed, listed in the summary.
+- The FTBFS body gains the label and excerpt per architecture; the
+  summary counts unsure answers per point.
+
+**Existing modules**:
+
+- Copy and change: `buildlog.py` `SIGNATURES`, `classify_log`,
+  `_evidence_line`, `trim`. Labels map to the new list (see choices).
+- Copy the tests: `tests/test_buildlog.py`.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+shows each `ftbfs` would-file with a label and quoted lines per
+architecture, or "log links only" where the answer was unsure, and a line
+"failure extraction: N answers, M unsure (declined a, check failed b)".
+
+**Tests**: each label on a log fixture; an excerpt altered by one
+character fails the verbatim check; a real line outside the failing stage
+fails the stage check; `builder-failure` files nothing; unsure files with
+links only; the two unsure sources are recorded apart.
+
+---
+
+### Slice 12: missing from Ubuntu
+
+Status: not started
+
+**Risky**: no.
+
+**Tickets**: 01 (waiting on dependencies splits in two; missing from
+Ubuntu), 02 (dependency waits and Provides are facts).
+
+**What it builds**:
+
+- "Is it in Ubuntu": a lookup over the release and -proposed pockets that
+  resolves virtual packages and Provides, and version constraints.
+- The rule: the package needs, at runtime (excuse lines) or to build
+  (dependency-wait text), something in neither pocket.
+- Nothing to file: waiting on another package that is in -proposed, or a
+  build-dependency that exists but is still building or not installable.
+- The bug: against the blocked package, tags `<series> update-excuse
+  missing-from-ubuntu`, assigned as for FTBFS; the body names the missing
+  package or version and quotes the excuse line or dependency-wait text.
+
+**Existing modules**:
+
+- Copy and change: `facts._unsatisfiable_binaries`, the `dependencies`
+  handling in `facts.build_facts`, the `Dependency wait` records from
+  slice 8.
+- Reference: `skills/investigate-dependencies-only/SKILL.md` and
+  `investigate-unsatisfiable-dep/SKILL.md` for the decision logic; no
+  bug text exists for this case.
+- Tech stack flag 3 is decided at the start of this slice.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists `missing-from-ubuntu` matches (would-file, `waiting` under 3 days,
+or `out-of-scope`) naming the missing package or version, and the summary
+has a "waiting on another package in -proposed" group.
+
+**Tests**: a dependency provided only through Provides is not missing; a
+version nothing meets is missing; present only in -proposed is "waiting",
+not missing; a failed index download is `lookup-failed`; dependency-wait
+on `architecture-is-*` stays with slice 9.
+
+---
+
+### Slice 13: new MIR requirement
+
+Status: not started
+
+**Risky**: yes (`update-other`: the first write to a bug pmtriage did not
+file; multi-task bugs).
+
+**Tickets**: 01 (new MIR requirement; existing MIR bug), 05
+(`update-other`), 04 (dedupe on the dependency).
+
+**What it builds**:
+
+- The rule: the excuses say a binary of this package in main depends on a
+  package in universe. One proposal per dependency, not per (binary,
+  dependency) pair.
+- The search for an open MIR bug on the dependency (a closed one does not
+  count).
+- No existing bug → `file`: one bug affecting both packages; the task on
+  the package-to-MIR set to Incomplete; the task on the blocked package
+  assigned to its owning team (or the team subscribed); `ubuntu-mir`
+  subscribed; tags `<series> update-excuse mir-requirement`; the body
+  quotes the excuse lines and the ways out.
+- Existing open bug → `update-other`: add a task for the blocked package,
+  add the `update-excuse` and series tags, add a one-line comment. With
+  its own proposal class, intent row, mode and cap.
+- Writer steps: add a task, set a task status, comment on and tag a
+  foreign bug; never a close under `update-other`.
+
+**Existing modules**:
+
+- Copy and change: `facts._component_mismatches`.
+- Reference: `skills/report-mir/SKILL.md` "Action template".
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists `mir-requirement` matches, each as either a would-file with both
+tasks shown, or a would-update naming the existing MIR bug and the three
+edits.
+
+**Tests**: two binaries needing one universe package give one proposal;
+a closed MIR bug does not count; a failed MIR search is `lookup-failed`;
+the intent row brackets each `update-other` step; a crash between steps
+is finished by recovery without repeating a step (no duplicate comment);
+`update-other` in `dry-run` while `file` is promoted, and the reverse.
+
+---
+
+### Slice 14: the remaining recognised and report-only states
+
+Status: not started
+
+**Risky**: no.
+
+**Tickets**: 01 ("Recognised, nothing to file" and "Report-only" lists),
+06 (`reduce.py`, `debian.py`).
+
+**What it builds**:
+
+- Report-only: Debian removed the package; autopkgtest regressions (the
+  reason only, no log fetching); anything unrecognised.
+- Nothing to file: blocked by a release-team hint or freeze (`block`).
+- The two rules `reduce.py` encodes: never show a package as covered
+  while another of its reasons is unaddressed; a Debian removal sets the
+  other proposals aside (report-only in the alpha).
+- The summary's final shape for the alpha: per case its outcomes; the
+  recognised groups; report-only with reasons; and "blocked, nothing
+  matched", which is the third bucket `review` samples from (10).
+
+**Existing modules**:
+
+- Copy and change: `debian.py` (keep; typed result; query it only for
+  packages that are blocked for another reason, 06), `reduce.py`
+  (`summarise` and `apply_removal_precedence`, re-keyed from skill names
+  to cases), `prep.add_debian_facts`, `facts.py` `hints` handling (new).
+- Copy the tests: `tests/test_debian.py`, `tests/test_reduce.py`, with
+  `tests/fixtures/debian/`.
+- Not carried over: `findings.py`, `atp_fetch.py` (autopkgtest is the
+  next round).
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+workshop run dev pmtriage summary
+```
+
+Every source in the excuses falls in exactly one of: one or more case
+outcomes, a recognised nothing-to-file group, report-only with a reason,
+or "blocked, nothing matched". The summary prints the four totals and
+they add up to the number of sources.
+
+**Tests**: the partition is total and exclusive on the full excuses
+fixture; removal precedence; `block` hints; a madison failure is
+`unknown`, never "removed".
+
+---
+
+### Slice 15: `pmtriage review`
+
+Status: not started
+
+**Risky**: no (it never writes to Launchpad; annotations are append-only).
+
+**Tickets**: 10 (offline review, sampling, recording), 03 (annotations).
+
+**What it builds**:
+
+- Three buckets: `covered` case evaluations, failure-extraction answers,
+  blocked packages with nothing matched. About 5 each by default;
+  `--bucket`, `--count`. Inputs whose hash already has an annotation are
+  not offered again.
+- A terminal prompt, one item at a time with its evidence: `y`, `n` with
+  the what-was-wrong flow of slice 7, `s`kip, `q`uit, `v` (the whole
+  failing stage in `$PAGER`).
+- Correct answers: an excerpt as a line range of the shown log, stored
+  verbatim from it; a covering bug as a number or none; for a missed
+  blockage, which case should have matched.
+- It ends by listing the unreported blockages it just recorded.
+
+**Existing modules**: none. `corpus.py`'s `verdict.yaml` idea (what the
+code decided versus what a human says) is what the annotation table now
+holds.
+
+**Done when**:
+
+```
+workshop shell dev
+./pmtriage review --count 2
+```
+
+offers up to two items per bucket from the latest run; answering writes
+annotations (visible in `pmtriage report accuracy` after slice 16, or
+with `sqlite3`); running it again does not offer the same items.
+
+**Tests**, with scripted input: sampling per bucket; already-annotated
+inputs skipped; a line range outside the log is refused at once; each
+answer is written immediately (quitting half way keeps the earlier ones);
+no Launchpad client is ever built; a correction is a new row.
+
+---
+
+### Slice 16: `pmtriage report`, and removing the old tree
+
+Status: not started
+
+**Risky**: no.
+
+**Tickets**: 10 (accuracy figure, promotion report), 05 (promotion), 06
+(what is dropped).
+
+**What it builds**:
+
+- `pmtriage report accuracy`: per interpretation point and answerer
+  version, raw counts of right, wrong, unsure, and annotated out of total;
+  the latest annotation per answer wins; no percentages.
+- `pmtriage report promotion`: per (case, write kind), one line per run
+  over the last 10 (`--runs N`): date, pipeline commit, interactive or
+  unattended, y/n counts, cap-exceeded, stopped, would-file new and
+  pending; then the last 5 `wrong` annotations with key and reason.
+  Read-only; works during a run.
+- Cleanup: delete `scripts/`, `skills/`, the old tests and
+  `tests/fixtures/` files nothing new uses, `corpus/` goldens
+  (`expected.yaml`) and `corpus.py`; move `tests/next/` to `tests/`;
+  update `Makefile`, `README.md` pointers, `.workshop/dev.yaml` comments
+  and `AGENTS.md`'s "old pipeline" paragraph. The docs themselves are the
+  ticket [Replace the docs](issues/12-replace-the-docs-for-the-new-system.md),
+  which this plan unblocks.
+
+**Existing modules**:
+
+- Reference: `metrics.py`'s report code and `tests/test_metrics_report.py`
+  for layout ideas only.
+- Deleted here: everything the audit marks drop, and the originals of
+  everything copied.
+
+**Done when**:
+
+```
+workshop run dev pmtriage report accuracy
+workshop run dev pmtriage report promotion
+workshop run dev check
+```
+
+The first shows the bug-coverage and failure-extraction heuristics with
+their counts; the second shows the leftover-binary `file` rows of the
+interactive runs from slice 7 onward. `check` is green with no old test
+left, and `git grep pmtriage_lib` finds nothing.
+
+**Tests**: counts over a fixture store (latest annotation wins; unsure
+apart; a new answerer version starts its own row); promotion lines for
+interactive and unattended runs; both views open the store read-only.
+
+---
+
+### Slice 17: closing its own bugs
+
+Status: not started. **Start only after the first round of real filings.**
+
+**Risky**: yes.
+
+**Tickets**: 04 (closing, deleted from -proposed, human reopen, no wait),
+05 (`close` write kind), 03 (own-bug record).
+
+**What it builds**:
+
+- Fix evidence per case, from publication records and never from the
+  package leaving the excuses: FTBFS (a version at least the filed one
+  built on every architecture failing in the latest run), dropped
+  architecture, leftover binary, missing from Ubuntu, MIR; and migration
+  past the filed version for all.
+- `close`: Fix Released with a comment naming the clearing fact and
+  links; Invalid with the deletion record when the filed version is
+  Deleted from -proposed and nothing newer is there. Only the task
+  pmtriage filed for is changed. Intent row; recovery re-checks the bug's
+  state.
+- `human reopened`: an open bug pmtriage closed is never closed again;
+  the summary notes fix evidence.
+- Condition gone without evidence: the bug stays open, listed in the
+  summary. A later failing upload after a deletion is a new blockage: a
+  new bug referencing the old one.
+
+**Existing modules**: none.
+
+**Done when**: tests green, then
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists, for each open own bug, either "would close" with status and the
+evidence comment, "still holds", or "condition gone, no evidence".
+Sebastien's first real close is an interactive run.
+
+**Tests**: each case's evidence and its near-misses (still building,
+superseded by a newer upload, lookup failure); multi-task bug; closing a
+bug not in `own_bug` is refused; human reopen is sticky; a crash between
+the status change and the comment is finished once.
+
+---
+
+### Slice 18: update comments
+
+Status: not started. **After slice 17.**
+
+**Risky**: yes.
+
+**Tickets**: 04 (update comments), 05 (`update-own`).
+
+**What it builds**:
+
+- A material change on an own bug (a new version in the same blockage; a
+  changed failing architecture set), once it has stood for the case's
+  wait, adds a comment; never a description edit. `last condition
+  commented` on the own-bug row stops repeats.
+- Also on bugs a human closed, without changing their status, and flagged
+  in the summary ("human said fixed, still failing"). Never on bugs whose
+  case tag was removed.
+
+**Existing modules**: none.
+
+**Done when**: tests green, then `workshop run dev pmtriage run --dry-run`
+lists "would comment" entries with the comment text for own bugs whose
+condition changed.
+
+**Tests**: no comment for an unchanged condition; one comment per change;
+the wait; human-closed bug gets the comment and keeps its status;
+`management ended` gets nothing; `update-own` on a bug not in `own_bug`
+is refused.
+
+## Choices this plan makes
+
+Things the tickets leave open that the plan had to fix to be buildable.
+None was asked as a question; object to any of them and the plan changes.
+
+| Choice | Where | Why |
+|---|---|---|
+| The unattended flag is `--unattended` | 4, 7 | 05 only says "an explicit flag"; frontdesk uses `--yes`, which reads as answering prompts |
+| State directory `~/.cache/pmtriage/state` by default, `--state-dir` and `$PMTRIAGE_STATE_DIR` to change it | 1 | the only directory Workshop keeps across a refresh; Deployment chooses the real one |
+| Lock is `fcntl.flock` on a file in the state directory | 2 | 03 leaves the mechanism to Deployment; the alpha needs one |
+| `pmtriage summary` prints the run summary as plain text from the store | 1– | the format is in the map's fog (Clients); this is the minimum the tickets' "listed in the run summary" needs |
+| `--excuses FILE` and `--package NAME` | 1, 8 | development aids; a `--package` run is recorded as partial |
+| Outcome reasons: would-file `dry-run` / `cap-exceeded` / `stopped` / `declined`; report-only `no-policy-row` / `out-of-scope` / `waiting` / `human-closed` / `intent-pending` / `unsure-coverage` | 3–7 | 03 fixes the outcomes, 05 names two reasons; the rest follow the same pattern |
+| A build that failed at `install-deps` is not an FTBFS match and is listed in the summary as "build-dependencies not installable"; missing from Ubuntu reads only excuse lines and dependency-wait text | 10, 12 | finding the culprit in the log is in the map's fog |
+| Old matcher labels: `unmet-build-dependency` is dropped (`Fail-Stage` covers it); `missing-library-or-header` becomes `compiler-error` | 11 | neither is in 02's label list |
+| Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
+| A Launchpad service root setting, so Sebastien can try a first write on `qastaging` | 5, 7 | 06 found the production base hard-coded |
+
+## Items the tickets left "to verify at implementation"
+
+| Item | From | Slice |
+|---|---|---|
+| `search_text` and creation-date filters on bug-task search | 04 | 3 |
+| No read pmtriage needs requires authentication | 05 | 3 |
+| Case tag names against the official tag list | 04 | 7 (Sebastien's gate) |
+| The narrowed-Architecture rule on a live example | 01, 09 | 9 |
+| `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
+| Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |
