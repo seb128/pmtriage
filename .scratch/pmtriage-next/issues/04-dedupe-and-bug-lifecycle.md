@@ -137,6 +137,13 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   run that sees the evidence. Migration and deletion are read from
   publication records, never inferred from the package leaving the
   excuses.
+- 2026-11-13, decided while writing the [build plan](../build-plan.md)
+  (amends the update-comments decision): **update comments have no
+  wait**. The case's wait applies to filing only; once the bug exists, a
+  material change is commented on the first run that sees it. Only
+  finished builds count as a change (pending, queued or retrying builds
+  do not). Accepted cost: a flaky architecture can produce a comment per
+  flip, measured while `update-own` is in dry-run.
 
 ## Answer
 
@@ -167,7 +174,8 @@ Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.
   failing upload gets a new bug referencing the old one. Ambiguous: stays
   open, run summary.
 - **Update comments** on material change (new version, architecture set),
-  after the case's wait, policy-governed, also on human-closed bugs; built
+  with no wait (amended 2026-11-13; finished builds only),
+  policy-governed, also on human-closed bugs; built
   with closing after the first round.
 - **Human action**: a human close suppresses refiling until the blockage
   start changes; a human reopen means pmtriage never closes it again; a

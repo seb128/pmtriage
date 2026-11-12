@@ -203,7 +203,8 @@ tickets as dated comments by whoever next edits them.
    -proposed; present on all 629 entries of the 2026-09-30 snapshot). A
    case is past its wait when `current-age` is at least the row's wait. It
    is per version: a new upload resets it. It counts from the upload, not
-   from the failure.
+   from the failure. The wait applies to filing only: once a bug is
+   filed, update comments are not delayed (decision 9).
 6. **Layout**: as in section 3; no compatibility with the old pipeline.
 7. **Case tags are placeholders until the first real write.** All tag
    names live in one table in the code. Working names equal the case
@@ -218,6 +219,16 @@ tickets as dated comments by whoever next edits them.
    the 2026-09-30 copy), because 05 makes a name absent from the mapping
    stop the run. It is the scope of both team-scoped cases, `ftbfs` and
    `missing-from-ubuntu`.
+9. **Update comments have no wait** (Sebastien, 2026-11-13; amends 04,
+   which said a change must stand for the case's wait). The wait gives
+   the uploader time to react before a bug exists; once the bug exists,
+   keeping it accurate matters more, and a human triager would update it
+   on sight. A change is judged on finished builds only: a build that is
+   pending, queued or being retried is not a change, so a new upload
+   whose builds have not finished triggers nothing. Accepted cost: a
+   flaky architecture can produce a comment per flip. It is measured
+   before any real comment is posted, because `update-own` starts in
+   `dry-run` and is promoted with figures like any write.
 
 Not a conflict, noted so nobody reopens it: 01 says one FTBFS bug "per
 source package and version"; 04, later, says one per (source, case,
@@ -1206,9 +1217,10 @@ Status: not started. **After slice 17.**
 **What it builds**:
 
 - A material change on an own bug (a new version in the same blockage; a
-  changed failing architecture set), once it has stood for the case's
-  wait, adds a comment; never a description edit. `last condition
-  commented` on the own-bug row stops repeats.
+  changed failing architecture set) adds a comment on the first run that
+  sees it, with no wait (decision 9); never a description edit. Only
+  finished builds count: pending, queued or retrying builds are not a
+  change. `last condition commented` on the own-bug row stops repeats.
 - Also on bugs a human closed, without changing their status, and flagged
   in the summary ("human said fixed, still failing"). Never on bugs whose
   case tag was removed.
@@ -1220,7 +1232,10 @@ lists "would comment" entries with the comment text for own bugs whose
 condition changed.
 
 **Tests**: no comment for an unchanged condition; one comment per change;
-the wait; human-closed bug gets the comment and keeps its status;
+no wait (a change seen on a version just past its filing wait, or long
+past it, comments on the same run); a new upload with builds still
+pending comments nothing until they finish; a retry in progress is not a
+change; human-closed bug gets the comment and keeps its status;
 `management ended` gets nothing; `update-own` on a bug not in `own_bug`
 is refused.
 
