@@ -517,7 +517,10 @@ own-bug record), 04 (own-bug key), 06 (writer findings).
   `writer.py`, only when the first real write is about to happen; a
   missing or invalid file is an error, never a browser prompt. The
   Launchpad service root is configuration too (production, or
-  `qastaging`), with no hard-coded base URL.
+  `qastaging`), with no hard-coded base URL. The run row records the
+  service root, and a state store refuses a run against a different
+  service root than the one it was created with: bug numbers from
+  `qastaging` must never land in the production store.
 - Refusals: `close` and `update-own` on a bug not in `own_bug`; any close
   under `update-other`; a proposal that is a dict.
 - A test that nothing outside `writer.py` imports the write login.
@@ -547,7 +550,8 @@ commits and calls (the intent is committed before the create; the bug
 number before the subscription); a crash injected after each step leaves
 the rows 03 describes; a second run with an own bug for the key files
 nothing; subscription failure leaves the intent unfinished; the refusals;
-dry-run never constructs the authenticated client; the import test.
+dry-run never constructs the authenticated client; the import test; a
+store created against one service root refuses a run against another.
 
 ---
 
@@ -632,7 +636,10 @@ Then **Sebastien's gate, outside any coding session**:
 
 1. Confirm or change the case tag names in the tag table (decision 7).
 2. Create the Launchpad token in the container (`AGENTS.md`).
-3. Optionally try first against `qastaging`.
+3. Optionally try first against `qastaging`, Launchpad's test instance
+   (a periodically refreshed copy of production; writes there touch no
+   real bug). It needs its own token, authorised on qastaging, and its
+   own `--state-dir`.
 4. `workshop run dev pmtriage run --interactive`: each leftover-binary
    proposal is shown; `y` files the bug; `pmtriage summary` shows it as
    `filed` with its bug number; a second run shows it as `covered` by
