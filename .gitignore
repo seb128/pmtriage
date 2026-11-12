@@ -42,3 +42,6 @@ __pycache__/
 
 # Worktrees of background agents
 /.claude/worktrees/
+
+# Workshop
+.workshop.lock

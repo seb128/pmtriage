@@ -1,0 +1,40 @@
+# Workshop definition: the development environment for pmtriage.
+#
+# Workshop builds a container you keep. This file says how it is
+# provisioned; the project directory is bind-mounted at /project, so the
+# editor (and the coding agent) stay on the host and the container supplies
+# the runtime.
+#
+# base ubuntu@26.04: the new system targets a resolute base with Pydantic 2
+# from apt (.scratch/pmtriage-next/map.md), which a 24.04 host cannot give.
+#
+# Everything is installed by the in-project SDK's hooks. pmtriage runs on
+# system Python with distro packages only, so there is no language SDK and
+# no virtualenv.
+#
+# Credentials are set up by hand inside the container, once. Nothing from
+# the host is copied or mounted in. The Launchpad token survives a
+# `workshop refresh` because the SDK keeps ~/.cache/pmtriage in
+# Workshop-managed mount storage.
+#
+# Not here on purpose: opencode and lpcli. The old agent pipeline needs
+# them, the new one does not; run the old pipeline on the host.
+
+name: dev
+base: ubuntu@26.04
+
+sdks:
+  - name: project-pmtriage-dev  # .workshop/pmtriage-dev/sdk.yaml
+
+actions:
+  # What `make all` runs: ruff check, then the unit suite.
+  #   workshop run dev check
+  # For a subset, use the tools directly, e.g.
+  #   workshop exec dev -- python3 -m pytest tests/ -k builds
+  check: |
+    make all
+
+  # The pmtriage command line, with its arguments passed through:
+  #   workshop run dev pmtriage --help
+  pmtriage: |
+    ./pmtriage "$@"

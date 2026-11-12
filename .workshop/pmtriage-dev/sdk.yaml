@@ -1,0 +1,18 @@
+# In-project SDK for developing pmtriage. Consumed as `project-pmtriage-dev`
+# from .workshop/dev.yaml. In-project SDKs are configured entirely by the
+# hooks under hooks/.
+name: pmtriage-dev
+version: "0"
+summary: In-project setup for developing pmtriage
+
+# pmtriage's local state: the Launchpad OAuth token, the launchpadlib cache
+# and the run history. Declared as a mount plug so Workshop keeps it outside
+# the container and it survives a re-provisioning `workshop refresh`.
+# Nothing from the host is mounted: the token is created inside the
+# workshop, once.
+plugs:
+  state:
+    interface: mount
+    workshop-target: /home/workshop/.cache/pmtriage
+    uid: 1000
+    gid: 1000

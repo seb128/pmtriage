@@ -12,3 +12,22 @@ and are context material only. Their replacement is the ticket
 
 Running or changing the old pipeline (`scripts/`, `skills/`): its
 orchestrator rules are in [skills/orchestrator.md](skills/orchestrator.md).
+
+## Development environment
+
+Code for the new system is run and tested in the Workshop container defined
+in `.workshop/dev.yaml` (Ubuntu 26.04, Pydantic 2, distro packages only),
+not on the host. The project is mounted at `/project` inside it, so edit
+files on the host and run commands through Workshop:
+
+```
+workshop launch dev                 # once; `workshop refresh dev` after changing .workshop/
+workshop run dev check              # ruff + the unit suite (`make all`)
+workshop exec dev -- python3 -m pytest tests/ -k <name>
+workshop shell dev                  # interactive shell
+```
+
+A new dependency is an apt package added to
+`.workshop/pmtriage-dev/hooks/setup-base` (and to `check-health`), never a
+pip install. The Launchpad token is created by hand inside the container
+and kept in `~/.cache/pmtriage`, which survives a refresh.

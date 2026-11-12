@@ -37,8 +37,9 @@ input and output so that a model can answer it later.
 - **Grilling tickets are Sebastien's to answer.** Never answer them yourself.
 - **Skills**: `grilling` and `domain-modeling` for every grilling ticket;
   `research` for research tickets. Keep `GLOSSARY.md` current.
-- **Environment**: design happens here (Ubuntu 24.04, Pydantic v1 in apt).
-  Implementation targets a resolute base with Pydantic v2.
+- **Environment**: the host is Ubuntu 24.04 (Pydantic v1 in apt).
+  Implementation targets a resolute base with Pydantic v2: the Workshop
+  container in `.workshop/dev.yaml` (see `AGENTS.md`).
 - **Stage 1** tickets are the ones the alpha needs; **stage 2** is the AI
   layer. Each ticket says which.
 

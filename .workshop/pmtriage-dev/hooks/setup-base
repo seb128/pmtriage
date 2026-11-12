@@ -1,0 +1,32 @@
+#!/bin/bash
+# Runs as root when the workshop is built or refreshed.
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+
+# Distro packages only: the design restricts pmtriage to what the resolute
+# archive ships (.scratch/pmtriage-next/map.md).
+#   python3-pydantic      input and output classes of the new system
+#   python3-launchpadlib  Launchpad reads and writes
+#   python3-yaml          the existing fact-gathering code
+#   ubuntu-dev-tools      reverse-depends (bug bodies)
+#   devscripts            rmadison
+#   sqlite3               the CLI, to inspect the state store by hand
+# python3-pip is only needed for ruff below.
+apt-get install --no-install-recommends -y \
+    python3-pydantic \
+    python3-launchpadlib \
+    python3-yaml \
+    python3-pytest \
+    python3-pip \
+    ubuntu-dev-tools \
+    devscripts \
+    sqlite3 \
+    curl \
+    xz-utils \
+    git \
+    make
+
+# ruff is pinned so lint results don't drift with the installed version.
+python3 -m pip install --break-system-packages "ruff==0.17.1"

@@ -1,0 +1,28 @@
+#!/bin/bash
+# Healthy when the tools the Makefile and the code need are on PATH, every
+# module pmtriage imports is importable, and Pydantic is version 2. Runs as
+# root, so each check is run as the workshop user to match the environment
+# the actions use.
+
+missing=()
+for tool in ruff make git reverse-depends rmadison curl sqlite3; do
+    if ! sudo -H -i -u workshop -- command -v "$tool" >/dev/null 2>&1; then
+        missing+=("$tool")
+    fi
+done
+
+if [ ${#missing[@]} -ne 0 ]; then
+    workshopctl set-health --code="pmtriage-tools-missing" error \
+        "missing tool(s) on PATH: ${missing[*]} (run 'workshop refresh dev' to reinstall)"
+    exit 0
+fi
+
+import_err=$(sudo -H -i -u workshop -- python3 -c \
+    'import launchpadlib, yaml, pytest, sqlite3, pydantic; assert pydantic.VERSION.startswith("2."), "pydantic is " + pydantic.VERSION' 2>&1)
+if [ $? -ne 0 ]; then
+    workshopctl set-health --code="pmtriage-imports-failed" error \
+        "a module pmtriage imports is missing or wrong; first error: ${import_err##*$'\n'}"
+    exit 0
+fi
+
+workshopctl set-health okay

@@ -1,0 +1,9 @@
+#!/bin/bash
+# Runs as the workshop user after setup-base.
+set -euo pipefail
+
+# Where the Launchpad token, the launchpadlib cache and the run history
+# live. Created up front so a first run doesn't have to.
+mkdir -p "${HOME}/.cache/pmtriage"
+
+echo "pmtriage workshop ready: 'workshop run dev check' for lint + tests."
