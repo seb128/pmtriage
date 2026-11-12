@@ -618,6 +618,17 @@ Status: not started
 - The annotation writer (append-only; source `human-reviewed`; who is the
   local user name), shared later with `review`.
 - `--unattended` with a row in `automatic` now writes, under the caps.
+- Recovery in an interactive run: an intent left unfinished by slice 6's
+  recovery (adopted bug, follow-up writes missing) is shown with what is
+  left to do and waits for `[y/N]` like any other write.
+- A fault-injection flag, `--crash-after-create`, for the gate below: the
+  writer stops the process right after Launchpad returns the new bug and
+  before the bug number is committed, as a real crash would (no cleanup,
+  no further commit, non-zero exit). It is refused unless `--interactive`
+  is also given, so an unattended run can never crash itself on purpose,
+  and it fires at most once per run. Production code, accepted because
+  recovery cannot otherwise be tested against real Launchpad (Sebastien,
+  2026-11-12).
 
 **Existing modules**:
 
@@ -634,16 +645,35 @@ Then **Sebastien's gate, outside any coding session**:
 
 1. Confirm or change the case tag names in the tag table (decision 7).
 2. Create the Launchpad token in the container (`AGENTS.md`).
-3. `workshop run dev pmtriage run --interactive`: each leftover-binary
-   proposal is shown; `y` files the bug; `pmtriage summary` shows it as
-   `filed` with its bug number; a second run shows it as `covered` by
-   pmtriage's own bug and offers nothing.
+3. **First filing, with a crash on purpose**, to test recovery on a bug
+   that should exist anyway (no test bug, nobody to confuse):
+   `workshop run dev pmtriage run --interactive --crash-after-create`,
+   answer `y` on the first leftover-binary proposal (`eclib` if still
+   there). The bug is created and the run stops. On Launchpad it exists
+   without its tags and subscription; `pmtriage summary` shows the intent
+   `pending` with no bug number.
+4. `workshop run dev pmtriage run --interactive`: recovery finds exactly
+   that bug among those your account reported since the intent time,
+   adopts it, and offers the missing tags and `ubuntu-archive`
+   subscription; `y` finishes it. On Launchpad: one bug, complete. The
+   summary shows it `filed` with its number. The same run then offers the
+   other leftover-binary proposals normally.
+5. A third run offers nothing: each bug shows as `covered` by
+   pmtriage's own bug.
+
+If step 4 finds zero or two bugs, the key stays blocked and listed: stop,
+fix the bug by hand on Launchpad, and bring the result to a coding
+session.
 
 **Tests**, with scripted input and a fake Launchpad: no TTY is refused;
 `y` writes once and records the annotations; each `n` key puts the
 annotation on the right record and writes nothing; `b` stores the bug
 number as the correct coverage answer; a case with no policy row is never
-prompted; unattended respects the cap and interactive does not.
+prompted; unattended respects the cap and interactive does not;
+`--crash-after-create` without `--interactive` is refused before any
+work; with it, the fake Launchpad holds one bug, the store holds a
+`pending` intent with no bug number, and a following interactive run
+adopts that bug and finishes it once.
 
 ---
 
