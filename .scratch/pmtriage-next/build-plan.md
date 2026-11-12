@@ -212,6 +212,12 @@ tickets as dated comments by whoever next edits them.
    beside the first two. Slice 7 has a gate: Sebastien confirms or changes
    the names against Ubuntu's official tag list before his first real
    filing.
+8. **First opted-in team: Debcrafters** (Sebastien, 2026-11-12, named as
+   `~canonical-debcrafters`). The policy scope uses the team's key in
+   `package-team-mapping.json`, `debcrafters-packages` (1,330 packages in
+   the 2026-09-30 copy), because 05 makes a name absent from the mapping
+   stop the run. It is the scope of both team-scoped cases, `ftbfs` and
+   `missing-from-ubuntu`.
 
 Not a conflict, noted so nobody reopens it: 01 says one FTBFS bug "per
 source package and version"; 04, later, says one per (source, case,
@@ -439,7 +445,19 @@ file, run flags), 01 (scope and wait per case), decisions 1, 2 and 5.
   dropped-architecture rows mapping to one case. Any error stops the run
   before anything else.
 - Team mapping read each run as a fact; a failed read makes team-scoped
-  cases `lookup-failed`; an unknown team name stops the run.
+  cases `lookup-failed`; an unknown team name stops the run. The
+  committed `policy.toml` scopes `ftbfs` and `missing-from-ubuntu` to
+  `["debcrafters-packages"]` (decision 8).
+- A read that returns HTTP 200 with something other than the mapping is a
+  failed read. On 2026-11-12 the known URL
+  (`https://static-reports.ubuntu.com/package-team-mapping.json`)
+  returned 200 with "Default page for the haproxy-operator charm".
+
+**To verify**: where the team mapping is served now. If the URL is still
+broken at the start of the slice, tell Sebastien; until it is fixed,
+team-scoped cases are `lookup-failed` on every run, which is the designed
+behaviour. Tests use `tests/fixtures/team_mapping_sample.json` and the
+2026-09-30 copy in `data/`.
 - The writer's decision, still with no write behind it: run flag, mode
   for the write kind, wait (`current-age`), scope, running cap per (case,
   write kind), `STOP-WRITES` file checked before every write. Outcomes:
@@ -467,7 +485,8 @@ With `touch ~/.cache/pmtriage/state/STOP-WRITES` inside the container
 summary. A policy file with `mode = "off"` or `cap = 5` stops the run with
 the validation error.
 
-**Tests**: every policy validation error; scope by team (any team counts,
+**Tests**: every policy validation error; a 200 response that is not the
+mapping is `lookup-failed`; scope by team (any team counts,
 `unsubscribed` never does, package in no team); the wait boundary; the cap
 (the eleventh match is `cap-exceeded`, other cases keep going); the stop
 file appearing mid-run; the config hash changes when the file changes.
@@ -793,11 +812,9 @@ built either way.
 workshop run dev pmtriage run --dry-run
 ```
 
-lists `ftbfs` matches: in-scope ones past the wait as would-file with the
-assignee or subscribers it would set; younger ones as report-only
-`waiting`; packages of teams not opted in as `out-of-scope`. (The
-committed policy needs at least one team in the FTBFS scope for this;
-Sebastien names it at the start of the slice.)
+lists `ftbfs` matches: `debcrafters-packages` ones past the wait as
+would-file with the assignee or subscribers it would set; younger ones as
+report-only `waiting`; packages of other teams as `out-of-scope`.
 
 **Tests**: regression versus already failing; new package failing
 everywhere versus partly built; `install-deps` excluded; no log is builder
@@ -1200,6 +1217,7 @@ None was asked as a question; object to any of them and the plan changes.
 |---|---|---|
 | `search_text` and creation-date filters on bug-task search | 04 | 3 |
 | No read pmtriage needs requires authentication | 05 | 3 |
+| Where `package-team-mapping.json` is served (the known URL was down on 2026-11-12) | 05 | 4 |
 | Case tag names against the official tag list | 04 | 7 (Sebastien's gate) |
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
