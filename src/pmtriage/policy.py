@@ -10,7 +10,7 @@ import re
 import tomllib
 from typing import Literal
 
-from pydantic import ConfigDict, Field, ValidationError
+from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from .model import Model
 
@@ -60,9 +60,20 @@ class PolicyRow(_Strict):
 
 
 class Policy(_Strict):
-    schema_version: Literal[1]
+    # An int, then checked: Literal[1] compares by equality and lets
+    # ``true`` and ``1.0`` through.
+    schema_version: int
     cases: dict[str, PolicyRow]
     config_hash: str = Field(default="", exclude=True)
+
+    @field_validator("schema_version")
+    @classmethod
+    def _known_schema(cls, value: int) -> int:
+        if value != SCHEMA_VERSION:
+            raise ValueError(
+                f"unsupported schema-version {value}; this code reads {SCHEMA_VERSION}"
+            )
+        return value
 
     def row(self, case: str) -> PolicyRow | None:
         return self.cases.get(case)

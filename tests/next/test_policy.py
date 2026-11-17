@@ -61,8 +61,18 @@ def test_committed_policy_has_every_write_kind_in_dry_run():
         GOOD.replace("cap = 20", "cap = 9"),
         GOOD.replace('wait  = "24h"', 'wait  = "soon"'),
         GOOD.replace("schema-version = 1", "schema-version = 2"),
+        GOOD.replace("schema-version = 1", "schema-version = true"),
+        GOOD.replace("schema-version = 1", "schema-version = 1.0"),
     ],
-    ids=["unknown-key", "bad-mode", "cap-under-10", "bad-wait", "unknown-schema"],
+    ids=[
+        "unknown-key",
+        "bad-mode",
+        "cap-under-10",
+        "bad-wait",
+        "unknown-schema",
+        "schema-bool",
+        "schema-float",
+    ],
 )
 def test_invalid_policy_stops_the_run(tmp_path, bad):
     with pytest.raises(policy.PolicyError):

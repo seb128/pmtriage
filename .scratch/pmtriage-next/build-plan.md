@@ -80,7 +80,7 @@ existing 512 tests pass there.
 | HTTP downloads (excuses, team mapping, build logs, archive indexes) | stdlib `urllib.request`, `lzma`, `gzip` | none | 1, 4, 10, 12 | **flag 1** |
 | Launchpad reads | launchpadlib, `login_anonymously` | `python3-launchpadlib` | 1, 3, 8– | |
 | Launchpad writes | launchpadlib, credentials file, writer only | `python3-launchpadlib` | 5– | must fail, never open a browser |
-| Debian version comparison, `.dsc` and `Packages` parsing | `debian.debian_support`, `debian.deb822` | `python3-debian` | 3, 9, 12 | **flag 2**: to declare |
+| Debian version comparison, `.dsc` and `Packages` parsing | `debian.debian_support`, `debian.deb822` | `python3-debian` | 1, 3, 9, 12 | **flag 2**: declared in slice 1 |
 | Reverse dependencies | `reverse-depends` subprocess | `ubuntu-dev-tools` | 9 | as `revdeps.py` today |
 | Debian removal status | madison over `urllib` | none | 14 | as `debian.py` today |
 | Command line | stdlib `argparse` | none | 1– | |
@@ -102,6 +102,8 @@ Flags for Sebastien:
    (of `ubuntu-dev-tools` / `devscripts`). The plan uses it, so the first
    slice that imports it (slice 3) adds it to `setup-base` and to the
    import check in `check-health`. Nothing new is downloaded.
+   (2026-11-18: declared in slice 1 after its review, for the leftover-binary
+   version comparison.)
 3. **"Is it in Ubuntu", with Provides** (slice 12). Launchpad's publication
    records do not resolve virtual packages. The plan downloads the
    `Packages.xz` indexes of the release and -proposed pockets and parses
@@ -418,8 +420,8 @@ filters on bug-task search; that every read here works anonymously.
   numbers), `launchpad.bug_show` and `_extract_series_tasks`.
 - Replace: `prep._lpcli_bug_search` (CLI scraping, empty on error) with a
   launchpadlib search.
-- Add `python3-debian` to `setup-base` and `check-health` (version
-  comparison for blockage start).
+- `python3-debian` is already declared (slice 1 review); use its version
+  comparison for blockage start.
 
 **Done when**:
 

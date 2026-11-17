@@ -2,6 +2,7 @@ import os
 
 from pmtriage import excuses
 from pmtriage.cases import leftover_binary
+from pmtriage.facts import OldBinariesLeft
 
 from .conftest import FIXTURES
 from .fakes import ARCHES_ECLIB, FakeReader, live_like_reader, pub
@@ -62,3 +63,58 @@ def test_failed_lookup_is_lookup_failed_never_not_found():
     assert result.status == "lookup-failed"
     assert result.proposal is None
     assert "python3-brial" in result.detail
+
+
+def test_newer_upload_publishing_the_binary_means_the_excuse_is_stale():
+    """Review of slice 1: the excuse names 1.2.15-1, but 1.2.16-1 has since
+    built python3-brial on arm64; nothing may be proposed for removal."""
+    reader = FakeReader(
+        {"python3-brial": [pub("amd64", "brial", "1.2.12-2"), pub("arm64", "brial", "1.2.16-1")]}
+    )
+    result = _evaluate("brial", reader)
+    assert result.status == "not-confirmed"
+    assert result.proposal is None
+    assert "1.2.16-1" in result.detail
+
+
+def test_versions_and_architectures_come_from_the_publications():
+    reader = FakeReader(
+        {
+            "python3-brial": [
+                pub("amd64", "brial", "1.2.12-2"),
+                pub("arm64", "brial", "1.2.12-2"),
+                pub("riscv64", "brial", "1.2.10-1"),
+                pub("amd64", "other-source", "9.9-1"),
+            ]
+        }
+    )
+    result = _evaluate("brial", reader)
+    assert result.status == "matched"
+    leftovers = result.condition.leftovers
+    assert [(lo.binary, lo.from_version, lo.architectures) for lo in leftovers] == [
+        ("python3-brial", "1.2.10-1", ["riscv64"]),
+        ("python3-brial", "1.2.12-2", ["amd64", "arm64"]),
+    ]
+    assert "python3-brial 1.2.10-1: riscv64" in result.proposal.body
+    assert "python3-brial 1.2.12-2: amd64, arm64" in result.proposal.body
+
+
+def test_a_failed_read_is_reported_even_after_a_binary_found_gone():
+    """Every leftover binary is read; one failed read makes the case
+    lookup-failed, whatever the other reads said."""
+    facts = FACTS["brial"].model_copy(
+        update={
+            "old_binaries_left": [
+                OldBinariesLeft(
+                    architecture="amd64",
+                    binaries=["python3-brial", "libbrial3"],
+                    from_version="1.2.12-2",
+                )
+            ]
+        }
+    )
+    reader = FakeReader({}, failing={"libbrial3"})
+    result = leftover_binary.evaluate(facts, reader, series="tenacious")
+    assert [binary for _, binary in reader.calls] == ["python3-brial", "libbrial3"]
+    assert result.status == "lookup-failed"
+    assert "libbrial3" in result.detail

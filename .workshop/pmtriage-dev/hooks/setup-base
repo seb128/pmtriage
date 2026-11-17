@@ -10,6 +10,7 @@ apt-get update
 #   python3-pydantic      input and output classes of the new system
 #   python3-launchpadlib  Launchpad reads and writes
 #   python3-yaml          the existing fact-gathering code
+#   python3-debian        Debian version comparison (leftover binary, blockage start)
 #   ubuntu-dev-tools      reverse-depends (bug bodies)
 #   devscripts            rmadison
 #   sqlite3               the CLI, to inspect the state store by hand
@@ -19,6 +20,7 @@ apt-get install --no-install-recommends -y \
     python3-pydantic \
     python3-launchpadlib \
     python3-yaml \
+    python3-debian \
     python3-pytest \
     mypy \
     python3-pip \

@@ -7,11 +7,14 @@ the architectures where it is still published.
 
 from __future__ import annotations
 
+from functools import cmp_to_key
 from typing import Literal
+
+from debian.debian_support import version_compare
 
 from .. import tags
 from ..facts import PackageFacts
-from ..lp_read import LookupFailedError, Reader
+from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
 from ..texts import leftover_binary as text
@@ -41,15 +44,38 @@ class RuleResult(Model):
     proposal: FileBugProposal | None = None
 
 
-def _leftover_binaries(facts: PackageFacts) -> list[tuple[str, str]]:
-    seen: dict[str, str] = {}
+def _leftover_binaries(facts: PackageFacts) -> list[str]:
+    seen: dict[str, None] = {}
     for line in facts.old_binaries_left:
         for binary in line.binaries:
-            seen.setdefault(binary, line.from_version)
-    return list(seen.items())
+            seen.setdefault(binary)
+    return list(seen)
+
+
+def _leftovers_of(
+    binary: str, pubs: list[BinaryPublication], facts: PackageFacts, series: str
+) -> list[Leftover] | str:
+    """The leftovers of one binary, or why it is not confirmed."""
+    ours = [p for p in pubs if p.source == facts.source]
+    current = [p for p in ours if version_compare(p.source_version, facts.new_version) >= 0]
+    if current:
+        found = ", ".join(sorted(f"{p.source_version} on {p.architecture}" for p in current))
+        return f"{binary} is published from {found} (candidate {facts.new_version})"
+    if not ours:
+        return f"{binary} is no longer published in {series}-proposed"
+    by_version: dict[str, set[str]] = {}
+    for p in ours:
+        by_version.setdefault(p.binary_version, set()).add(p.architecture)
+    return [
+        Leftover(binary=binary, from_version=version, architectures=sorted(by_version[version]))
+        for version in sorted(by_version, key=cmp_to_key(version_compare))
+    ]
 
 
 def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
+    """Read every leftover binary, then decide: any failed read makes the case
+    lookup-failed; any binary published from the candidate or a newer version,
+    or no longer published, makes it not-confirmed."""
     if REASON not in facts.reasons:
         return RuleResult(case=CASE, status="not-matched")
     binaries = _leftover_binaries(facts)
@@ -57,31 +83,29 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
         return RuleResult(
             case=CASE, status="not-confirmed", detail="cruft reason without a leftover line"
         )
-    leftovers = []
-    for binary, from_version in binaries:
+    publications: dict[str, list[BinaryPublication]] = {}
+    failures = []
+    for binary in binaries:
         try:
-            pubs = reader.proposed_binary_publications(series, binary)
+            publications[binary] = reader.proposed_binary_publications(series, binary)
         except LookupFailedError as exc:
-            return RuleResult(case=CASE, status="lookup-failed", detail=f"{binary}: {exc}")
-        ours = [p for p in pubs if p.source == facts.source]
-        rebuilt = sorted({p.architecture for p in ours if p.source_version == facts.new_version})
-        if rebuilt:
-            return RuleResult(
-                case=CASE,
-                status="not-confirmed",
-                detail=f"{binary} is published from {facts.new_version} on {', '.join(rebuilt)}",
-            )
-        arches = sorted({p.architecture for p in ours})
-        if not arches:
-            return RuleResult(
-                case=CASE,
-                status="not-confirmed",
-                detail=f"{binary} is no longer published in {series}-proposed",
-            )
-        leftovers.append(Leftover(binary=binary, from_version=from_version, architectures=arches))
+            failures.append(f"{binary}: {exc}")
+    if failures:
+        return RuleResult(case=CASE, status="lookup-failed", detail="; ".join(failures))
+
+    leftovers: list[Leftover] = []
+    unconfirmed = []
+    for binary in binaries:
+        found = _leftovers_of(binary, publications[binary], facts, series)
+        if isinstance(found, str):
+            unconfirmed.append(found)
+        else:
+            leftovers += found
+    if unconfirmed:
+        return RuleResult(case=CASE, status="not-confirmed", detail="; ".join(unconfirmed))
 
     condition = LeftoverCondition(new_version=facts.new_version, leftovers=leftovers)
-    names = [lo.binary for lo in leftovers]
+    names = list(dict.fromkeys(lo.binary for lo in leftovers))
     proposal = FileBugProposal(
         target=f"ubuntu/+source/{facts.source}",
         title=text.title(facts, names),

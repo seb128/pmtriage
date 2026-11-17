@@ -21,7 +21,7 @@ fi
 # cycle in Ubuntu's compiled mypy (mypy.expandtype <-> mypy.types); mypy itself
 # always loads the plugin after its own modules, which works.
 import_err=$(sudo -H -i -u workshop -- python3 -c \
-    'import launchpadlib, yaml, pytest, sqlite3, pydantic, mypy.main, pydantic.mypy; assert pydantic.VERSION.startswith("2."), "pydantic is " + pydantic.VERSION' 2>&1)
+    'import launchpadlib, yaml, debian.debian_support, pytest, sqlite3, pydantic, mypy.main, pydantic.mypy; assert pydantic.VERSION.startswith("2."), "pydantic is " + pydantic.VERSION' 2>&1)
 if [ $? -ne 0 ]; then
     workshopctl set-health --code="pmtriage-imports-failed" error \
         "a module pmtriage imports is missing or wrong; first error: ${import_err##*$'\n'}"
