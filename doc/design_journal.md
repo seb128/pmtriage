@@ -1044,3 +1044,29 @@ and #6 (a parser that fabricated a verdict) matches the rule that an
 answer failing its checks is unsure.
 
 Entries from #14 on record what runs of the new system teach.
+
+---
+
+## #14 — First dry run of the new system (leftover binary)
+
+**Date:** 2026-11-17
+
+Slice 1 of the [build plan](../.scratch/pmtriage-next/build-plan.md):
+`pmtriage run --dry-run` over the live excuses (generated 19:11 UTC, 3807
+sources) took 39 seconds, made 5 anonymous Launchpad reads and 0 writes.
+
+- **The excuses moved.** `people.canonical.com/~ubuntu-archive/proposed-migration/`
+  now answers 302 to `ubuntu-archive-team.ubuntu.com/proposed-migration/`.
+  urllib follows the redirect, but the new code uses the new URL directly.
+- **Five `cruft` sources, not two**: `bear`, `brial`, `eclib`,
+  `ifcopenshell`, `secsipidx`. All five were confirmed by Launchpad (no
+  publication of the leftover binary from the new version) and became
+  would-files. The development series is now `tenacious`; the leftover
+  `libec14` is still published in `stonking`-proposed too, so the read
+  filters publications to the devel series.
+- **The excuse understates the architectures**, as ticket 09 predicted:
+  `eclib`'s excuse names riscv64 only, Launchpad has `libec14` on six
+  architectures. `ifcopenshell` shows the reverse shape: its riscv64 line is
+  a "missing build" of the 0.9 binaries, not the leftover
+  `libifcopenshell0.8.1`, which Launchpad lists on the five other
+  architectures only.

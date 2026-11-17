@@ -1,0 +1,88 @@
+"""Command line: ``pmtriage run`` and ``pmtriage summary``."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+
+from . import excuses, policy, run, summary
+from .lp_read import LaunchpadReader
+from .store import Store, StoreError, default_state_dir
+from .writer import Writer, WriterNotBuiltError
+
+DEFAULT_POLICY = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "policy.toml"
+)
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="pmtriage", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    run_p = sub.add_parser("run", help="evaluate every package in -proposed")
+    mode = run_p.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", dest="mode", action="store_const", const="dry-run")
+    mode.add_argument("--interactive", dest="mode", action="store_const", const="interactive")
+    mode.add_argument("--unattended", dest="mode", action="store_const", const="unattended")
+    run_p.set_defaults(mode="dry-run")
+    run_p.add_argument("--policy", default=DEFAULT_POLICY, help="policy table (TOML)")
+    run_p.add_argument("--state-dir", help="state directory")
+    run_p.add_argument("--excuses", help="read this excuses file instead of downloading")
+    run_p.add_argument("--package", action="append", help="evaluate only this source")
+
+    sum_p = sub.add_parser("summary", help="print a run's summary from the store")
+    sum_p.add_argument("--run", type=int, help="run id (default: the latest)")
+    sum_p.add_argument("--state-dir", help="state directory")
+    return parser
+
+
+def _run(args: argparse.Namespace) -> int:
+    try:
+        writer = Writer(mode=args.mode)
+    except WriterNotBuiltError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 2
+    try:
+        pol = policy.load(args.policy)
+    except policy.PolicyError as exc:
+        print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
+        return 2
+    state_dir = args.state_dir or default_state_dir()
+    store = Store.open(state_dir)
+    excuses_path = args.excuses
+    if excuses_path is None:
+        excuses_path = os.path.join(state_dir, "update_excuses.yaml")
+        print(f"downloading {excuses.EXCUSES_URL}", file=sys.stderr)
+        excuses.download(excuses_path)
+    try:
+        run_id = run.run_pipeline(
+            store=store,
+            policy=pol,
+            reader=LaunchpadReader(),
+            writer=writer,
+            excuses_path=excuses_path,
+            packages=args.package,
+        )
+    except run.RunError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+    print(summary.render(summary.load(store, run_id)), end="")
+    return 0
+
+
+def _summary(args: argparse.Namespace) -> int:
+    store = Store.open(args.state_dir or default_state_dir())
+    try:
+        print(summary.render(summary.load(store, args.run)), end="")
+    except StoreError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    if args.command == "run":
+        return _run(args)
+    return _summary(args)

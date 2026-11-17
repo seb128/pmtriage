@@ -1,0 +1,352 @@
+# Six real entries from update_excuses.yaml generated 2026-11-17 19:11 UTC:
+# eclib and brial carry cruft; the others do not.
+generated-date: 2026-11-17 19:11:03.034413
+sources:
+- component: universe
+  detailed-info:
+  - 'old binaries on amd64: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/amd64" target="_blank">20250627-1</a>)'
+  - 'old binaries on amd64v3: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/amd64v3" target="_blank">20250627-1</a>)'
+  - 'old binaries on arm64: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/arm64" target="_blank">20250627-1</a>)'
+  - 'old binaries on ppc64el: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/ppc64el" target="_blank">20250627-1</a>)'
+  - 'old binaries on s390x: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/s390x" target="_blank">20250627-1</a>)'
+  excuses:
+  - 'Migration status for eclib (20250122-2 to 20260707-4): BLOCKED: Maybe temporary, maybe blocked but Britney is missing information (check below)'
+  - 'Issues preventing migration:'
+  - 'old binaries left on <a href="https://launchpad.net/ubuntu/+source/eclib/20260707-4/+latestbuild/riscv64" target="_blank">riscv64</a>: libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/riscv64" target="_blank">20250627-1</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/eclib/20260707-4/+latestbuild/amd64" target="_blank">amd64</a>: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/amd64" target="_blank">20250627-1</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/eclib/20260707-4/+latestbuild/amd64v3" target="_blank">amd64v3</a>: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/amd64v3" target="_blank">20250627-1</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/eclib/20260707-4/+latestbuild/arm64" target="_blank">arm64</a>: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/arm64" target="_blank">20250627-1</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/eclib/20260707-4/+latestbuild/ppc64el" target="_blank">ppc64el</a>: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/ppc64el" target="_blank">20250627-1</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/eclib/20260707-4/+latestbuild/s390x" target="_blank">s390x</a>: eclib-tools, libec-dev, libec14 (from <a href="https://launchpad.net/ubuntu/+source/eclib/20250627-1/+latestbuild/s390x" target="_blank">20250627-1</a>)'
+  - arch:all not built yet, autopkgtest delayed
+  - 'Additional info:'
+  - 15 days old
+  is-candidate: false
+  item-name: eclib
+  maintainer: Debian Math Team
+  migration-policy-verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+  missing-builds:
+    on-architectures:
+    - amd64
+    - amd64v3
+    - arm64
+    - ppc64el
+    - s390x
+    on-unimportant-architectures: []
+  new-version: 20260707-4
+  old-binaries:
+    20250627-1:
+    - eclib-tools
+    - libec-dev
+    - libec14
+  old-version: 20250122-2
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 15.132337962962962
+      verdict: PASS
+    autopkgtest:
+      verdict: REJECTED_TEMPORARILY
+    block:
+      verdict: PASS
+    block-bugs:
+      verdict: PASS
+    depends:
+      verdict: PASS
+    email:
+      verdict: PASS
+    rc-bugs:
+      shared-bugs: []
+      unique-source-bugs: []
+      unique-target-bugs: []
+      verdict: PASS
+    source-ppa:
+      verdict: PASS
+    update-excuse:
+      verdict: PASS
+  reason:
+  - autopkgtest
+  - cruft
+  - missingbuild
+  source: eclib
+- component: universe
+  excuses:
+  - 'Migration status for brial (- to 1.2.15-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - 'old binaries left on <a href="https://launchpad.net/ubuntu/+source/brial/1.2.15-1/+latestbuild/amd64" target="_blank">amd64</a>: python3-brial (from <a href="https://launchpad.net/ubuntu/+source/brial/1.2.12-2/+latestbuild/amd64" target="_blank">1.2.12-2</a>)'
+  - 'old binaries left on <a href="https://launchpad.net/ubuntu/+source/brial/1.2.15-1/+latestbuild/amd64v3" target="_blank">amd64v3</a>: python3-brial (from <a href="https://launchpad.net/ubuntu/+source/brial/1.2.12-2/+latestbuild/amd64v3" target="_blank">1.2.12-2</a>)'
+  - 'old binaries left on <a href="https://launchpad.net/ubuntu/+source/brial/1.2.15-1/+latestbuild/arm64" target="_blank">arm64</a>: python3-brial (from <a href="https://launchpad.net/ubuntu/+source/brial/1.2.12-2/+latestbuild/arm64" target="_blank">1.2.12-2</a>)'
+  - 'old binaries left on <a href="https://launchpad.net/ubuntu/+source/brial/1.2.15-1/+latestbuild/riscv64" target="_blank">riscv64</a>: python3-brial (from <a href="https://launchpad.net/ubuntu/+source/brial/1.2.12-2/+latestbuild/riscv64" target="_blank">1.2.12-2</a>)'
+  - 'Additional info:'
+  - 9 days old
+  is-candidate: false
+  item-name: brial
+  maintainer: Debian Science Maintainers
+  migration-policy-verdict: REJECTED_PERMANENTLY
+  new-version: 1.2.15-1
+  old-binaries:
+    1.2.12-2:
+    - python3-brial
+  old-version: '-'
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 9.59986111111111
+      verdict: PASS
+    autopkgtest:
+      brial/1.2.15-1:
+        amd64:
+        - PASS
+        - https://autopkgtest.ubuntu.com/results/autopkgtest-tenacious/tenacious/amd64/b/brial/20261108_080821_c6352@/log.gz
+        - https://autopkgtest.ubuntu.com/packages/b/brial/tenacious/amd64
+        - null
+        - null
+        amd64v3:
+        - PASS
+        - https://autopkgtest.ubuntu.com/results/autopkgtest-tenacious/tenacious/amd64v3/b/brial/20261108_045123_70920@/log.gz
+        - https://autopkgtest.ubuntu.com/packages/b/brial/tenacious/amd64v3
+        - null
+        - null
+        arm64:
+        - PASS
+        - https://autopkgtest.ubuntu.com/results/autopkgtest-tenacious/tenacious/arm64/b/brial/20261108_053340_253ed@/log.gz
+        - https://autopkgtest.ubuntu.com/packages/b/brial/tenacious/arm64
+        - null
+        - null
+        ppc64el:
+        - PASS
+        - https://autopkgtest.ubuntu.com/results/autopkgtest-tenacious/tenacious/ppc64el/b/brial/20261108_103912_d1963@/log.gz
+        - https://autopkgtest.ubuntu.com/packages/b/brial/tenacious/ppc64el
+        - null
+        - null
+        s390x:
+        - PASS
+        - https://autopkgtest.ubuntu.com/results/autopkgtest-tenacious/tenacious/s390x/b/brial/20261113_002316_548c3@/log.gz
+        - https://autopkgtest.ubuntu.com/packages/b/brial/tenacious/s390x
+        - null
+        - null
+      brial/unknown:
+        armhf:
+        - ALWAYSFAIL
+        - https://autopkgtest.ubuntu.com/results/autopkgtest-tenacious/tenacious/armhf/b/brial/20261108_045326_a855d@/log.gz
+        - https://autopkgtest.ubuntu.com/packages/b/brial/tenacious/armhf
+        - null
+        - null
+      verdict: PASS
+    block:
+      verdict: PASS
+    block-bugs:
+      verdict: PASS
+    depends:
+      verdict: PASS
+    email:
+      verdict: PASS
+    rc-bugs:
+      shared-bugs: []
+      unique-source-bugs: []
+      unique-target-bugs: []
+      verdict: PASS
+    source-ppa:
+      verdict: PASS
+    update-excuse:
+      verdict: PASS
+  reason:
+  - cruft
+  source: brial
+- component: universe
+  detailed-info:
+  - 'old binaries on amd64: kas (from <a href="https://launchpad.net/ubuntu/+source/kas/5.4-1/+latestbuild/amd64" target="_blank">5.4-1</a>)'
+  excuses:
+  - 'Migration status for kas (5.4-1 to 5.5-1): BLOCKED: Maybe temporary, maybe blocked but Britney is missing information (check below)'
+  - 'Issues preventing migration:'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/kas/5.5-1/+latestbuild/amd64" target="_blank">amd64</a>: kas (from <a href="https://launchpad.net/ubuntu/+source/kas/5.4-1/+latestbuild/amd64" target="_blank">5.4-1</a>)'
+  - arch:all not built yet, autopkgtest delayed
+  - 'Additional info:'
+  - 9 days old
+  is-candidate: false
+  item-name: kas
+  maintainer: Debian Python Team
+  migration-policy-verdict: REJECTED_CANNOT_DETERMINE_IF_PERMANENT
+  missing-builds:
+    on-architectures:
+    - amd64
+    on-unimportant-architectures: []
+  new-version: 5.5-1
+  old-binaries:
+    5.4-1:
+    - kas
+  old-version: 5.4-1
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 9.59986111111111
+      verdict: PASS
+    autopkgtest:
+      verdict: REJECTED_TEMPORARILY
+    block:
+      verdict: PASS
+    block-bugs:
+      verdict: PASS
+    depends:
+      verdict: PASS
+    email:
+      verdict: PASS
+    rc-bugs:
+      shared-bugs: []
+      unique-source-bugs: []
+      unique-target-bugs: []
+      verdict: PASS
+    source-ppa:
+      verdict: PASS
+    update-excuse:
+      verdict: PASS
+  reason:
+  - autopkgtest
+  - missingbuild
+  source: kas
+- component: universe
+  excuses:
+  - 'Migration status for pcaff (- to 0.2.2-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - pcaff has no binaries on any arch
+  - nothing built yet, autopkgtest delayed
+  - 'Additional info:'
+  - 8 days old
+  is-candidate: false
+  item-name: pcaff
+  maintainer: Marc Haber
+  migration-policy-verdict: REJECTED_PERMANENTLY
+  new-version: 0.2.2-1
+  old-version: '-'
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 8.094687500000001
+      verdict: PASS
+    autopkgtest:
+      verdict: REJECTED_TEMPORARILY
+    block:
+      verdict: PASS
+    block-bugs:
+      verdict: PASS
+    depends:
+      verdict: PASS
+    email:
+      verdict: PASS
+    rc-bugs:
+      shared-bugs: []
+      unique-source-bugs: []
+      unique-target-bugs: []
+      verdict: PASS
+    source-ppa:
+      verdict: PASS
+    update-excuse:
+      verdict: PASS
+  reason:
+  - autopkgtest
+  - no-binaries
+  source: pcaff
+- component: universe
+  excuses:
+  - 'Migration status for debos (1.1.7-1ubuntu1 to 1.1.8-2): Waiting for test results, another package or too young (no action required now - check later)'
+  - 'Issues preventing migration:'
+  - 'autopkgtest for debos: <a href="https://autopkgtest.ubuntu.com/packages/d/debos/tenacious/amd64">amd64</a>: <a href="https://autopkgtest.ubuntu.com/running"><span style="background:#99ddff">Test in progress</span></a>, <a href="https://autopkgtest.ubuntu.com/packages/d/debos/tenacious/amd64v3">amd64v3</a>: <a href="https://autopkgtest.ubuntu.com/running"><span style="background:#99ddff">Test in progress</span></a>, <a href="https://autopkgtest.ubuntu.com/packages/d/debos/tenacious/arm64">arm64</a>: <a href="https://autopkgtest.ubuntu.com/running"><span style="background:#99ddff">Test in progress</span></a>'
+  - 'Additional info:'
+  - 0 days old
+  is-candidate: false
+  item-name: debos
+  maintainer: Debian Go Packaging Team
+  migration-policy-verdict: REJECTED_TEMPORARILY
+  new-version: 1.1.8-2
+  old-version: 1.1.7-1ubuntu1
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 0.0
+      verdict: PASS
+    autopkgtest:
+      debos:
+        amd64:
+        - RUNNING
+        - https://autopkgtest.ubuntu.com/running
+        - https://autopkgtest.ubuntu.com/packages/d/debos/tenacious/amd64
+        - null
+        - null
+        amd64v3:
+        - RUNNING
+        - https://autopkgtest.ubuntu.com/running
+        - https://autopkgtest.ubuntu.com/packages/d/debos/tenacious/amd64v3
+        - null
+        - null
+        arm64:
+        - RUNNING
+        - https://autopkgtest.ubuntu.com/running
+        - https://autopkgtest.ubuntu.com/packages/d/debos/tenacious/arm64
+        - null
+        - null
+      verdict: REJECTED_TEMPORARILY
+    block:
+      verdict: PASS
+    block-bugs:
+      verdict: PASS
+    depends:
+      verdict: PASS
+    email:
+      verdict: PASS
+    rc-bugs:
+      shared-bugs: []
+      unique-source-bugs: []
+      unique-target-bugs: []
+      verdict: PASS
+    source-ppa:
+      verdict: PASS
+    update-excuse:
+      verdict: PASS
+  reason:
+  - autopkgtest
+  source: debos
+- component: universe
+  dependencies:
+    blocked-by:
+    - shadow
+  excuses:
+  - 'Migration status for golang-github-containers-toolbox (0.0.99.4-2build1 to 0.0.99.4-2build2): BLOCKED: Cannot migrate due to another item, which is blocked (please check which dependencies are stuck)'
+  - 'Issues preventing migration:'
+  - 'Depends: golang-github-containers-toolbox <a href="#shadow">shadow</a> (not considered)'
+  - Invalidated by dependency
+  - 'Additional info:'
+  - 3 days old
+  invalidated-by-other-package: true
+  is-candidate: false
+  item-name: golang-github-containers-toolbox
+  maintainer: Debian Go Packaging Team
+  migration-policy-verdict: REJECTED_BLOCKED_BY_ANOTHER_ITEM
+  new-version: 0.0.99.4-2build2
+  old-version: 0.0.99.4-2build1
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 3.473506944444445
+      verdict: PASS
+    autopkgtest:
+      verdict: PASS
+    block:
+      verdict: PASS
+    block-bugs:
+      verdict: PASS
+    depends:
+      verdict: PASS
+    email:
+      verdict: PASS
+    rc-bugs:
+      shared-bugs: []
+      unique-source-bugs: []
+      unique-target-bugs: []
+      verdict: PASS
+    source-ppa:
+      verdict: PASS
+    update-excuse:
+      verdict: PASS
+  reason:
+  - depends
+  source: golang-github-containers-toolbox

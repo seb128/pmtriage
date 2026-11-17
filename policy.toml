@@ -1,0 +1,47 @@
+# The policy table (ticket 05): for each case, a scope, a wait, and per
+# write kind a mode and a per-run cap. A case with no table, or a write kind
+# with no entry, is report-only.
+#
+# Modes: "dry-run" | "automatic". Caps: at least 10. Waits: "<n>h" or "<n>d",
+# compared with the excuse's current-age (days the version has been in
+# -proposed). Write kinds: file, close, update-own, update-other.
+#
+# Every write kind starts in dry-run (build plan, decision 2). A case becomes
+# automatic only by a commit that quotes its promotion figures.
+
+schema-version = 1
+
+[cases.dropped-architecture-virtual]     # dependency wait on architecture-is-* only
+scope = "all"
+wait  = "0h"
+file  = { mode = "dry-run", cap = 20 }
+close = { mode = "dry-run", cap = 20 }
+
+[cases.dropped-architecture-narrowed]    # narrowed Architecture field
+scope = "all"
+wait  = "0h"
+file  = { mode = "dry-run", cap = 10 }
+
+[cases.leftover-binary]                  # britney reason cruft
+scope = "all"
+wait  = "0h"
+file  = { mode = "dry-run", cap = 20 }
+close = { mode = "dry-run", cap = 20 }
+
+[cases.ftbfs]
+scope = { teams = ["debcrafters-packages"] }
+wait  = "24h"
+file       = { mode = "dry-run", cap = 30 }
+close      = { mode = "dry-run", cap = 30 }
+update-own = { mode = "dry-run", cap = 30 }
+
+[cases.missing-from-ubuntu]
+scope = { teams = ["debcrafters-packages"] }
+wait  = "3d"
+file  = { mode = "dry-run", cap = 10 }
+
+[cases.mir-requirement]
+scope = "all"
+wait  = "0h"
+file         = { mode = "dry-run", cap = 10 }
+update-other = { mode = "dry-run", cap = 10 }
