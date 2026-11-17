@@ -460,15 +460,11 @@ file, run flags), 01 (scope and wait per case), decisions 1, 2 and 5.
   committed `policy.toml` scopes `ftbfs` and `missing-from-ubuntu` to
   `["debcrafters-packages"]` (decision 8).
 - A read that returns HTTP 200 with something other than the mapping is a
-  failed read. On 2026-11-12 the known URL
+  failed read. This happened from 2026-11-12: the URL
   (`https://static-reports.ubuntu.com/package-team-mapping.json`)
-  returned 200 with "Default page for the haproxy-operator charm".
-
-**To verify**: where the team mapping is served now. If the URL is still
-broken at the start of the slice, tell Sebastien; until it is fixed,
-team-scoped cases are `lookup-failed` on every run, which is the designed
-behaviour. Tests use `tests/fixtures/team_mapping_sample.json` and the
-2026-09-30 copy in `data/`.
+  returned 200 with "Default page for the haproxy-operator charm". Fixed
+  by 2026-11-17 (23 teams, `debcrafters-packages` 1,333 packages). Tests
+  use `tests/fixtures/team_mapping_sample.json`, never the live file.
 - The writer's decision, still with no write behind it: run flag, mode
   for the write kind, wait (`current-age`), scope, running cap per (case,
   write kind), `STOP-WRITES` file checked before every write. Outcomes:
@@ -1263,7 +1259,6 @@ None was asked as a question; object to any of them and the plan changes.
 |---|---|---|
 | `search_text` and creation-date filters on bug-task search | 04 | 3 |
 | No read pmtriage needs requires authentication | 05 | 3 |
-| Where `package-team-mapping.json` is served (the known URL was down on 2026-11-12) | 05 | 4 |
 | Case tag names against the official tag list | 04 | 7 (Sebastien's gate) |
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
