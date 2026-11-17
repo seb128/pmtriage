@@ -5,16 +5,10 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from .model import Model
 
 _TAG_RE = re.compile(r"<[^>]+>")
 _OLD_BINARIES_LEFT_RE = re.compile(r"^old binaries left on (\S+): (.+) \(from (\S+)\)$")
-
-
-class Model(BaseModel):
-    """Base for every record class: unknown keys and type coercion are refused."""
-
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
 
 
 class OldBinariesLeft(Model):

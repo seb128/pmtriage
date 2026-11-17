@@ -7,9 +7,10 @@ A failed read raises ``LookupFailedError``; it is never turned into "found nothi
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from typing import Any, Protocol
 
-from .facts import Model
+from .model import Model
 
 APP_NAME = "pmtriage"
 SERVICE_ROOT = "production"
@@ -37,24 +38,34 @@ class Reader(Protocol):
         ...
 
 
-class LaunchpadReader:
-    """The real reader: anonymous launchpadlib, created on first use."""
+def _anonymous_client(cache_dir: str) -> Any:
+    from launchpadlib.launchpad import Launchpad
 
-    def __init__(self, cache_dir: str | None = None) -> None:
-        self._cache_dir = cache_dir or os.path.join(
+    os.makedirs(cache_dir, exist_ok=True)
+    return Launchpad.login_anonymously(
+        APP_NAME, SERVICE_ROOT, cache_dir, version="devel", timeout=TIMEOUT_S
+    )
+
+
+class LaunchpadReader:
+    """The real reader: anonymous launchpadlib, created on first use.
+
+    ``connect`` returns the client; tests pass a stand-in for launchpadlib.
+    """
+
+    def __init__(
+        self, cache_dir: str | None = None, connect: Callable[[], Any] | None = None
+    ) -> None:
+        cache = cache_dir or os.path.join(
             os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib"
         )
+        self._connect = connect or (lambda: _anonymous_client(cache))
         self._lp: Any = None
 
     def _client(self) -> Any:
         if self._lp is None:
-            from launchpadlib.launchpad import Launchpad
-
-            os.makedirs(self._cache_dir, exist_ok=True)
             try:
-                self._lp = Launchpad.login_anonymously(
-                    APP_NAME, SERVICE_ROOT, self._cache_dir, version="devel", timeout=TIMEOUT_S
-                )
+                self._lp = self._connect()
             except Exception as exc:
                 raise LookupFailedError(f"could not connect to Launchpad: {exc}") from exc
         return self._lp

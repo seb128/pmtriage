@@ -5,7 +5,7 @@
 # the actions use.
 
 missing=()
-for tool in ruff make git reverse-depends rmadison curl sqlite3; do
+for tool in ruff mypy make git reverse-depends rmadison curl sqlite3; do
     if ! sudo -H -i -u workshop -- command -v "$tool" >/dev/null 2>&1; then
         missing+=("$tool")
     fi
@@ -17,8 +17,11 @@ if [ ${#missing[@]} -ne 0 ]; then
     exit 0
 fi
 
+# mypy.main before pydantic.mypy: a bare `import pydantic.mypy` hits an import
+# cycle in Ubuntu's compiled mypy (mypy.expandtype <-> mypy.types); mypy itself
+# always loads the plugin after its own modules, which works.
 import_err=$(sudo -H -i -u workshop -- python3 -c \
-    'import launchpadlib, yaml, pytest, sqlite3, pydantic; assert pydantic.VERSION.startswith("2."), "pydantic is " + pydantic.VERSION' 2>&1)
+    'import launchpadlib, yaml, pytest, sqlite3, pydantic, mypy.main, pydantic.mypy; assert pydantic.VERSION.startswith("2."), "pydantic is " + pydantic.VERSION' 2>&1)
 if [ $? -ne 0 ]; then
     workshopctl set-health --code="pmtriage-imports-failed" error \
         "a module pmtriage imports is missing or wrong; first error: ${import_err##*$'\n'}"

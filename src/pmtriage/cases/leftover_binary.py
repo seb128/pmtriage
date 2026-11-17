@@ -10,8 +10,9 @@ from __future__ import annotations
 from typing import Literal
 
 from .. import tags
-from ..facts import Model, PackageFacts
+from ..facts import PackageFacts
 from ..lp_read import LookupFailedError, Reader
+from ..model import Model
 from ..proposals import FileBugProposal
 from ..texts import leftover_binary as text
 
@@ -84,9 +85,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
     proposal = FileBugProposal(
         target=f"ubuntu/+source/{facts.source}",
         title=text.title(facts, names),
-        body=text.body(
-            facts, series, [(lo.binary, lo.from_version, lo.architectures) for lo in leftovers]
-        ),
+        body=text.body(facts, series, leftovers),
         tags=tags.for_case(CASE, series),
         subscribers=["ubuntu-archive"],
     )

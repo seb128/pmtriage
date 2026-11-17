@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 
-from . import excuses, policy, run, summary
+from . import excuses, fetch, policy, run, summary
 from .lp_read import LaunchpadReader
 from .store import Store, StoreError, default_state_dir
 from .writer import Writer, WriterNotBuiltError
@@ -54,7 +54,11 @@ def _run(args: argparse.Namespace) -> int:
     if excuses_path is None:
         excuses_path = os.path.join(state_dir, "update_excuses.yaml")
         print(f"downloading {excuses.EXCUSES_URL}", file=sys.stderr)
-        excuses.download(excuses_path)
+        try:
+            excuses.download(excuses_path)
+        except fetch.FetchError as exc:
+            print(f"pmtriage: {exc}", file=sys.stderr)
+            return 1
     try:
         run_id = run.run_pipeline(
             store=store,

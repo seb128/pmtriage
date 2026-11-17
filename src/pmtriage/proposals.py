@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pydantic import Field
 
-from .facts import Model
+from .model import Model
 
 
 class FileBugProposal(Model):

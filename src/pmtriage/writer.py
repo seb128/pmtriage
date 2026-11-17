@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from .facts import Model
+from .model import Model
 from .policy import WriteRule
 from .proposals import FileBugProposal
 
@@ -29,7 +29,6 @@ class Writer:
         if mode != "dry-run":
             raise WriterNotBuiltError(f"--{mode} is not built yet; only --dry-run runs")
         self.mode = mode
-        self.writes = 0
 
     def file_bug(self, case: str, proposal: FileBugProposal, rule: WriteRule) -> WriteDecision:
         if not isinstance(proposal, FileBugProposal):

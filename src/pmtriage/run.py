@@ -9,9 +9,11 @@ from typing import Callable
 
 from . import excuses
 from .cases import leftover_binary
+from .cases.leftover_binary import RuleResult
+from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .policy import Policy
-from .store import Store
+from .store import Outcome, Store
 from .writer import Writer
 
 CASES = [leftover_binary]
@@ -39,7 +41,9 @@ def pipeline_commit() -> str:
     return out.stdout.strip() if out.returncode == 0 else "unknown"
 
 
-def _decide(result, facts, policy: Policy, writer: Writer):
+def _decide(
+    result: RuleResult, facts: PackageFacts, policy: Policy, writer: Writer
+) -> tuple[Outcome, str | None]:
     """Return ``(outcome, reason)`` for one rule result."""
     if result.status == "not-matched":
         return "not-matched", None
@@ -55,6 +59,8 @@ def _decide(result, facts, policy: Policy, writer: Writer):
         return "report-only", "out-of-scope"
     if (facts.current_age or 0.0) < row.wait_days:
         return "report-only", "waiting"
+    if result.proposal is None:
+        raise AssertionError(f"{result.case}: matched without a proposal")
     decision = writer.file_bug(result.case, result.proposal, row.file)
     return decision.outcome, decision.reason
 
@@ -89,11 +95,13 @@ def run_pipeline(
         config_hash=policy.config_hash,
         partial=bool(packages),
     )
+    filed = 0
     for facts in selected:
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
             result = case.evaluate(facts, reader, series=series)
             outcome, reason = _decide(result, facts, policy, writer)
+            filed += outcome == "filed"
             store.add_case_evaluation(
                 package_id,
                 case=result.case,
@@ -107,6 +115,6 @@ def run_pipeline(
         run_id,
         finished_at=now(),
         packages_evaluated=len(selected),
-        launchpad_writes=writer.writes,
+        launchpad_writes=filed,
     )
     return run_id

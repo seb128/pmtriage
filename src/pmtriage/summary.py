@@ -7,7 +7,8 @@ from collections import Counter
 from dataclasses import dataclass
 
 from .proposals import FileBugProposal
-from .store import Store, StoreError
+from .store import Outcome, Store, StoreError
+from .writer import RunMode
 
 
 @dataclass(frozen=True)
@@ -15,7 +16,7 @@ class CaseLine:
     source: str
     new_version: str
     case: str
-    outcome: str
+    outcome: Outcome
     reason: str | None
     detail: str | None
     proposal: FileBugProposal | None
@@ -24,7 +25,7 @@ class CaseLine:
 @dataclass(frozen=True)
 class RunSummary:
     run_id: int
-    mode: str
+    mode: RunMode
     started_at: datetime.datetime
     finished_at: datetime.datetime | None
     excuses_generated: datetime.datetime

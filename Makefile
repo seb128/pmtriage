@@ -1,12 +1,16 @@
-.PHONY: all test lint fmt clean
+.PHONY: all test lint typecheck fmt clean
 
-all: lint test
+all: lint typecheck test
 
 test:
 	python3 -m pytest tests/ -q
 
 lint:
 	ruff check src/ scripts/ tests/ pmtriage
+
+# Configured in pyproject.toml ([tool.mypy]): src/pmtriage only.
+typecheck:
+	mypy
 
 fmt:
 	ruff format src/ scripts/ tests/ pmtriage

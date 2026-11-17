@@ -70,7 +70,7 @@ existing 512 tests pass there.
 
 | Need | Library | Package | Slices | Note |
 |---|---|---|---|---|
-| Record, fact, answer, proposal and policy classes | Pydantic 2 | `python3-pydantic` | all | `extra="forbid"`, strict types |
+| Every class validated from outside input (excuses, TOML, Launchpad, a model answer) or stored as a payload: facts, conditions, answers, proposals, policy | Pydantic 2, based on `model.Model` | `python3-pydantic` | all | `extra="forbid"`, strict, frozen. Plain frozen dataclasses are fine for in-process results and views (store rows read back, summaries). (Reworded 2026-11-18, slice 1 review.) |
 | State store | stdlib `sqlite3`, WAL mode | none | 1, 2, then all | |
 | Payloads in the store | Pydantic JSON (`model_dump_json`) | none | 1, 2 | never YAML |
 | Content hashes, log file names | stdlib `hashlib` (SHA-256) | none | 2, 11 | |
@@ -87,6 +87,7 @@ existing 512 tests pass there.
 | Prompts (`--interactive`, `review`) | stdlib `input()`, `sys.stdin.isatty()`, `$PAGER` via `subprocess` | none | 7, 15 | no curses, no rich |
 | Tests | pytest, hand-written fakes | `python3-pytest` | all | as the old tests; no mocking library |
 | Lint | ruff 0.17.1 | pip (already in `setup-base`) | all | the one non-apt tool, dev only |
+| Type check | mypy 1.19.1, `strict`, with Pydantic's plugin | `mypy` | all | added 2026-11-18 after the slice 1 review; `src/pmtriage` only |
 
 Flags for Sebastien:
 
@@ -241,7 +242,7 @@ facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
 16 report and cleanup → 17 closing → 18 update comments.
 
 Each slice's done-when always includes: `workshop run dev check` is green
-(ruff, the new tests, and the old tests until slice 16).
+(ruff, mypy, the new tests, and the old tests until slice 16).
 
 ---
 
@@ -267,9 +268,13 @@ proposal), 06.
   old and new version, reasons, `current-age`, the "old binaries left on"
   lines (architecture, binaries, from-version), `old-binaries`.
 - Case rule `leftover-binary`: the excuse carries the `cruft` reason.
-  Then one Launchpad lookup (anonymous) that gives both the confirmation
-  that the newest upload did not build that binary and the architecture
-  list from publication records (01). A failed lookup is `lookup-failed`.
+  Then, for each leftover binary, one anonymous Launchpad read of its
+  -proposed publications in the development series, which gives both the
+  confirmation that the newest upload did not build it and the
+  architectures it is still published on (01). The case is confirmed only
+  if every leftover binary is; any failed read makes it `lookup-failed`.
+  (2026-11-18, slice 1 review: reworded from "one Launchpad lookup" to
+  match the code.)
 - Proposal class `FileBugProposal` (target, title, body, tags,
   subscribers) and the bug text: against the source package, tags
   `<series> update-excuse nbs leftover-binary`, `ubuntu-archive`
@@ -759,6 +764,12 @@ Status: not started
   dropped-architecture`, `ubuntu-archive` subscribed; the body reports the
   state of the other architectures; hard reverse dependencies add a note;
   a failed reverse-dependency lookup is `lookup-failed`.
+- The second case, so the shared shape moves out of the first:
+  `RuleResult` goes from `cases/leftover_binary.py` to `cases/__init__.py`,
+  with `condition` typed as the union of the two cases' condition classes
+  (or a shared base), and `run.CASES` holds both modules. Adding a case
+  must keep needing no change in `run.py` beyond adding it to `CASES`.
+  (2026-11-18, slice 1 review.)
 
 **To verify** (01, 09): the narrowed-Architecture rule on a live example.
 If none exists, say so on the ticket; the variant stays in dry-run.

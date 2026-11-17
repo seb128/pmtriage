@@ -13,12 +13,14 @@ apt-get update
 #   ubuntu-dev-tools      reverse-depends (bug bodies)
 #   devscripts            rmadison
 #   sqlite3               the CLI, to inspect the state store by hand
+#   mypy                  type checks src/pmtriage in `make all` (with pydantic's plugin)
 # python3-pip is only needed for ruff below.
 apt-get install --no-install-recommends -y \
     python3-pydantic \
     python3-launchpadlib \
     python3-yaml \
     python3-pytest \
+    mypy \
     python3-pip \
     ubuntu-dev-tools \
     devscripts \

@@ -41,7 +41,7 @@ files on the host and run commands through Workshop:
 
 ```
 workshop launch dev                 # once; `workshop refresh dev` after changing .workshop/
-workshop run dev check              # ruff + the unit suite (`make all`)
+workshop run dev check              # ruff, mypy and the unit suite (`make all`)
 workshop exec dev -- python3 -m pytest tests/ -k <name>
 workshop shell dev                  # interactive shell
 ```

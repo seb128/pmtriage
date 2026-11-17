@@ -78,7 +78,7 @@ The exact observed problem a bug was filed for, recorded so a later run can chec
 When a package's current blockage began: the upload of the first version in -proposed newer than the version in the release pocket, or the first upload of a new package.
 
 **Case tag**:
-The one bug tag that identifies a case on Launchpad, distinct for each case.
+The one bug tag that identifies a case on Launchpad, distinct for each case. A bug can carry other tags beside it, such as `nbs` for the two NBS cases; those don't identify a case.
 
 **Candidate bug**:
 An existing bug that might already report a problem pmtriage is about to file, checked one at a time for coverage.

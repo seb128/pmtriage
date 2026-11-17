@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from ..facts import PackageFacts
+
+if TYPE_CHECKING:
+    from ..cases.leftover_binary import Leftover
 
 
 def title(facts: PackageFacts, binaries: list[str]) -> str:
@@ -12,10 +17,9 @@ def title(facts: PackageFacts, binaries: list[str]) -> str:
     )
 
 
-def body(facts: PackageFacts, series: str, leftovers: list[tuple[str, str, list[str]]]) -> str:
-    """``leftovers`` is ``(binary, from_version, architectures)`` per binary."""
+def body(facts: PackageFacts, series: str, leftovers: list[Leftover]) -> str:
     published = "\n".join(
-        f"  {binary} {version}: {', '.join(arches)}" for binary, version, arches in leftovers
+        f"  {lo.binary} {lo.from_version}: {', '.join(lo.architectures)}" for lo in leftovers
     )
     lines = "\n".join(
         f"  old binaries left on {o.architecture}: {', '.join(o.binaries)} (from {o.from_version})"

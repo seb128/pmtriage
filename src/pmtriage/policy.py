@@ -10,7 +10,9 @@ import re
 import tomllib
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import ConfigDict, Field, ValidationError
+
+from .model import Model
 
 SCHEMA_VERSION = 1
 MIN_CAP = 10
@@ -22,13 +24,10 @@ class PolicyError(ValueError):
     """The policy file is missing or invalid."""
 
 
-class _Strict(BaseModel):
-    model_config = ConfigDict(
-        extra="forbid",
-        strict=True,
-        frozen=True,
-        alias_generator=lambda name: name.replace("_", "-"),
-    )
+class _Strict(Model):
+    """A record read from TOML: ``wait_days`` is the key ``wait-days``."""
+
+    model_config = ConfigDict(alias_generator=lambda name: name.replace("_", "-"))
 
 
 class WriteRule(_Strict):

@@ -44,3 +44,29 @@ def live_like_reader():
             "libec14": [pub(a, "eclib", "20250627-1") for a in ARCHES_ECLIB],
         }
     )
+
+
+class RecordingWriter:
+    """Wraps a real writer and records every ``file_bug`` call with the
+    decision it returned, so a test can see what the pipeline asked for."""
+
+    def __init__(self, inner):
+        self.inner = inner
+        self.mode = inner.mode
+        self.calls = []
+
+    def file_bug(self, case, proposal, rule):
+        decision = self.inner.file_bug(case, proposal, rule)
+        self.calls.append((case, proposal.target, decision.outcome))
+        return decision
+
+
+class FilingWriter:
+    """Answers ``filed`` to every call, as a real write would; writes nothing."""
+
+    mode = "dry-run"
+
+    def file_bug(self, case, proposal, rule):
+        from pmtriage.writer import WriteDecision
+
+        return WriteDecision(outcome="filed", reason=None)

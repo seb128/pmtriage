@@ -6,19 +6,21 @@ from pmtriage.store import Store
 from pmtriage.writer import Writer
 
 from .conftest import FIXTURES, ROOT
-from .fakes import FakeReader, live_like_reader
+from .fakes import FakeReader, FilingWriter, RecordingWriter, live_like_reader
 
 EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 NOW = datetime.datetime(2026, 11, 17, 20, 0, tzinfo=datetime.timezone.utc)
 
 
-def _run(tmp_path, reader, policy_path=os.path.join(ROOT, "policy.toml"), packages=None):
+def _run(
+    tmp_path, reader, policy_path=os.path.join(ROOT, "policy.toml"), packages=None, writer=None
+):
     store = Store.open(str(tmp_path / "state"))
     run_id = run.run_pipeline(
         store=store,
         policy=policy.load(policy_path),
         reader=reader,
-        writer=Writer(mode="dry-run"),
+        writer=writer or Writer(mode="dry-run"),
         excuses_path=EXCUSES,
         packages=packages,
         now=lambda: NOW,
@@ -27,8 +29,14 @@ def _run(tmp_path, reader, policy_path=os.path.join(ROOT, "policy.toml"), packag
 
 
 def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp_path):
-    store, run_id = _run(tmp_path, live_like_reader())
+    writer = RecordingWriter(Writer(mode="dry-run"))
+    store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
     result = summary.load(store, run_id)
+
+    assert sorted(writer.calls) == [
+        ("leftover-binary", "ubuntu/+source/brial", "would-file"),
+        ("leftover-binary", "ubuntu/+source/eclib", "would-file"),
+    ]
 
     assert result.packages_evaluated == 6
     assert result.launchpad_writes == 0
@@ -46,6 +54,11 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
     brial = next(c for c in result.cases if c.source == "brial")
     assert brial.proposal.target == "ubuntu/+source/brial"
     assert brial.proposal.subscribers == ["ubuntu-archive"]
+
+
+def test_launchpad_writes_counts_the_filed_decisions(tmp_path):
+    store, run_id = _run(tmp_path, live_like_reader(), writer=FilingWriter())
+    assert summary.load(store, run_id).launchpad_writes == 2
 
 
 def test_summary_text_lists_each_would_file_with_its_full_proposal(tmp_path):

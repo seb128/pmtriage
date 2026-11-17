@@ -7,13 +7,18 @@ import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
 from . import payloads
+from .writer import RunMode
 
 DB_NAME = "pmtriage.db"
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
+# Case outcomes (ticket 03, GLOSSARY.md); slice 3 adds "covered".
+Outcome = Literal["not-matched", "lookup-failed", "report-only", "would-file", "filed"]
 
 
 class StoreError(RuntimeError):
@@ -35,7 +40,7 @@ class RunRow:
     id: int
     started_at: datetime.datetime
     finished_at: datetime.datetime | None
-    mode: str
+    mode: RunMode
     excuses_generated: datetime.datetime
     devel_series: str
     pipeline_commit: str
@@ -50,7 +55,7 @@ class CaseRow:
     source: str
     new_version: str
     case: str
-    outcome: str
+    outcome: Outcome
     reason: str | None
     detail: str | None
     condition: BaseModel | None
@@ -59,6 +64,13 @@ class CaseRow:
 
 def _ts(value: str | None) -> datetime.datetime | None:
     return None if value is None else datetime.datetime.fromisoformat(value)
+
+
+def _row_id(cur: sqlite3.Cursor) -> int:
+    """The id of the row an INSERT just added."""
+    if cur.lastrowid is None:
+        raise StoreError("the insert added no row")
+    return cur.lastrowid
 
 
 class Store:
@@ -117,7 +129,7 @@ class Store:
         self,
         *,
         started_at: datetime.datetime,
-        mode: str,
+        mode: RunMode,
         excuses_generated: datetime.datetime,
         devel_series: str,
         pipeline_commit: str,
@@ -137,7 +149,7 @@ class Store:
                 int(partial),
             ),
         )
-        return int(cur.lastrowid)
+        return _row_id(cur)
 
     def add_package_evaluation(
         self, run_id: int, source: str, new_version: str, facts: BaseModel
@@ -150,14 +162,14 @@ class Store:
                 "VALUES (?, ?, ?, ?)",
                 (run_id, source, new_version, digest),
             )
-        return int(cur.lastrowid)
+        return _row_id(cur)
 
     def add_case_evaluation(
         self,
         package_evaluation_id: int,
         *,
         case: str,
-        outcome: str,
+        outcome: Outcome,
         reason: str | None,
         detail: str | None,
         condition: BaseModel | None,
@@ -197,7 +209,8 @@ class Store:
 
     def latest_run_id(self) -> int | None:
         row = self._conn.execute("SELECT max(id) FROM run").fetchone()
-        return row[0]
+        latest: int | None = row[0]
+        return latest
 
     def run(self, run_id: int) -> RunRow:
         row = self._conn.execute(
@@ -210,10 +223,10 @@ class Store:
             raise StoreError(f"no run {run_id}")
         return RunRow(
             id=row[0],
-            started_at=_ts(row[1]),
+            started_at=datetime.datetime.fromisoformat(row[1]),
             finished_at=_ts(row[2]),
             mode=row[3],
-            excuses_generated=_ts(row[4]),
+            excuses_generated=datetime.datetime.fromisoformat(row[4]),
             devel_series=row[5],
             pipeline_commit=row[6],
             config_hash=row[7],

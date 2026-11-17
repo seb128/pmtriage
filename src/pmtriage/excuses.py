@@ -5,12 +5,14 @@ from __future__ import annotations
 import datetime
 import lzma
 import os
+import time
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import yaml
 
-from . import facts
+from . import facts, fetch
 
 EXCUSES_URL = "https://ubuntu-archive-team.ubuntu.com/proposed-migration/update_excuses.yaml"
 TIMEOUT_S = 120
@@ -45,13 +47,25 @@ def parse(path: str) -> Excuses:
     return Excuses(generated_date=generated, packages=packages)
 
 
-def download(dest: str, url: str = EXCUSES_URL, timeout: float = TIMEOUT_S) -> str:
-    """Download the xz-compressed excuses and write them decompressed to ``dest``."""
+def download(
+    dest: str,
+    url: str = EXCUSES_URL,
+    timeout: float = TIMEOUT_S,
+    sleep: Callable[[float], object] = time.sleep,
+) -> str:
+    """Download the xz-compressed excuses and write them decompressed to ``dest``.
+
+    The whole transfer is retried, so a connection dropped halfway is retried too.
+    """
     os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
     tmp = dest + ".tmp"
-    with urllib.request.urlopen(url, timeout=timeout) as response:
-        with lzma.open(response, "rb") as src, open(tmp, "wb") as out:
-            while chunk := src.read(1 << 20):
-                out.write(chunk)
+
+    def attempt() -> None:
+        with urllib.request.urlopen(url, timeout=timeout) as response:
+            with lzma.open(response, "rb") as src, open(tmp, "wb") as out:
+                while chunk := src.read(1 << 20):
+                    out.write(chunk)
+
+    fetch.retrying(attempt, what="the excuses", sleep=sleep)
     os.replace(tmp, dest)
     return dest

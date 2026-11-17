@@ -23,3 +23,20 @@ extend-exclude = ["__pycache__", "*.egg_info"]
 max-complexity = 10
 
 [tool.ruff.format]
+
+[tool.mypy]
+# Type checks the new system only; the old tree (scripts/, old tests) goes
+# in slice 16 of the build plan.
+files = ["src/pmtriage"]
+mypy_path = "src"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+
+# No apt package ships stubs for these; launchpadlib is handled as Any.
+[[tool.mypy.overrides]]
+module = ["yaml", "launchpadlib.*"]
+ignore_missing_imports = true

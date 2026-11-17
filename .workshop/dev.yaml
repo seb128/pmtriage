@@ -27,7 +27,7 @@ sdks:
   - name: project-pmtriage-dev  # .workshop/pmtriage-dev/sdk.yaml
 
 actions:
-  # What `make all` runs: ruff check, then the unit suite.
+  # What `make all` runs: ruff check, mypy on src/pmtriage, then the unit suite.
   #   workshop run dev check
   # For a subset, use the tools directly, e.g.
   #   workshop exec dev -- python3 -m pytest tests/ -k builds

@@ -6,15 +6,23 @@ official tag list before the first real filing (slice 7).
 
 UPDATE_EXCUSE = "update-excuse"
 
-#: Tags beside the series and ``update-excuse``, per case.
-CASE_TAGS: dict[str, list[str]] = {
-    "leftover-binary": ["nbs", "leftover-binary"],
-    "dropped-architecture": ["nbs", "dropped-architecture"],
-    "ftbfs": ["ftbfs"],
-    "missing-from-ubuntu": ["missing-from-ubuntu"],
-    "mir-requirement": ["mir-requirement"],
+#: The one tag that identifies each case on Launchpad (GLOSSARY.md, ticket 04).
+CASE_TAG: dict[str, str] = {
+    "leftover-binary": "leftover-binary",
+    "dropped-architecture": "dropped-architecture",
+    "ftbfs": "ftbfs",
+    "missing-from-ubuntu": "missing-from-ubuntu",
+    "mir-requirement": "mir-requirement",
+}
+
+#: Tags set beside the case tag that identify no case. ``nbs`` is shared by
+#: the two NBS cases because archive admins rely on it (ticket 04).
+EXTRA_TAGS: dict[str, list[str]] = {
+    "leftover-binary": ["nbs"],
+    "dropped-architecture": ["nbs"],
 }
 
 
 def for_case(case: str, series: str) -> list[str]:
-    return [series, UPDATE_EXCUSE, *CASE_TAGS[case]]
+    """Every tag a bug for ``case`` is filed with."""
+    return [series, UPDATE_EXCUSE, *EXTRA_TAGS.get(case, []), CASE_TAG[case]]
