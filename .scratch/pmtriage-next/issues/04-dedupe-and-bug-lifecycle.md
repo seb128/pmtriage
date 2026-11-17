@@ -144,6 +144,14 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   finished builds count as a change (pending, queued or retrying builds
   do not). Accepted cost: a flaky architecture can produce a comment per
   flip, measured while `update-own` is in dry-run.
+- 2026-11-12, decided while writing the [build plan](../build-plan.md)
+  (settles a conflict with the [Case catalogue](01-case-catalogue.md),
+  which gives the two dropped-architecture variants different modes):
+  **two policy rows, one case**. The policy table has one row per variant
+  (`dropped-architecture-virtual`, `dropped-architecture-narrowed`); both
+  map to the case identifier `dropped-architecture` for the own-bug key
+  and the case tag, so a bug filed under one variant stops the other from
+  filing.
 
 ## Answer
 
@@ -167,7 +175,8 @@ Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.
 **pmtriage's own bugs**
 
 - **Key**: at most one open bug per (source, case, blockage start); *case*
-  is an identifier stored against the bug number.
+  is an identifier stored against the bug number; both dropped-architecture
+  policy rows map to `dropped-architecture` (amended 2026-11-12).
 - **Closing** (no wait, from publication records): Fix Released on
   per-case fix evidence or migration, with an evidence comment; Invalid
   when the version is deleted from -proposed with nothing newer. A later

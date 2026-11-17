@@ -119,6 +119,13 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   "Failed to build": same FTBFS bug, wait, scope and assignment. Built on
   some architectures and failed on others: nothing filed (does not block).
   Nothing failed (pending, or held in NEW): nothing filed.
+- 2026-11-12, decided while writing the [build plan](../build-plan.md)
+  (amends the "Starts as" column below): **every policy row starts in
+  `dry-run`**. The committed `policy.toml` has every write kind in
+  `dry-run`; a case becomes automatic only by the promotion commit of
+  [Write safeguards and policy configuration](05-write-safeguards-and-policy-configuration.md).
+  "Starts as automatic" now means "needs no proving period": those cases
+  are promoted right after their first interactive pass.
 
 ## Answer
 
@@ -138,6 +145,9 @@ gets its own bug.
 | FTBFS (regression, or new package building nowhere) | opted-in teams | 24 hours | automatic |
 | Missing from Ubuntu | opted-in teams | 3 days | dry-run |
 | New MIR requirement | all of proposed | none | dry-run |
+
+Amended 2026-11-12: every row is committed in `dry-run`; "automatic" above
+means promoted right after the first interactive pass.
 
 **Recognised, nothing to file**: waiting on another package in -proposed;
 build pending, running, or waiting on a build-dependency that exists; built

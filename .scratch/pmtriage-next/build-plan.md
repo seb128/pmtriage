@@ -176,8 +176,8 @@ pmtriage report accuracy | promotion [--runs N]
 ## 4. Decisions taken for this plan
 
 Answered by Sebastien on 2026-11-12 while the plan was written. The first
-two settle places where tickets disagreed; they should be copied to the
-tickets as dated comments by whoever next edits them.
+two settle places where tickets disagreed; they are copied to tickets 01,
+04 and 05 as dated comments (2026-11-17).
 
 1. **Dropped architecture: two policy rows, one case.** 04 fixes a single
    identifier `dropped-architecture`; 01 gives its two variants different

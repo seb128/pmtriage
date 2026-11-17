@@ -153,6 +153,21 @@ With no human in front of each write, what stops a classifier bug from filing wr
 - 2026-11-11, decided: **`--dry-run` is the default** when no flag is
   given, as in frontdesk; a bare run never writes. Unattended writing
   needs an explicit flag.
+- 2026-11-12, decided while writing the [build plan](../build-plan.md)
+  (amends "a policy row is one case's entry"): **dropped architecture has
+  two policy rows**, `dropped-architecture-virtual` and
+  `dropped-architecture-narrowed`, each with its own scope, wait, modes
+  and caps, as in the draft. Both map to the one case
+  `dropped-architecture` of
+  [Dedupe and bug lifecycle](04-dedupe-and-bug-lifecycle.md) for the
+  own-bug key and the case tag.
+- 2026-11-12, decided while writing the [build plan](../build-plan.md)
+  (settles a conflict with the [Case catalogue](01-case-catalogue.md),
+  which says three cases "start as automatic"): **every policy row starts
+  in `dry-run`**. The committed `policy.toml` has every write kind in
+  `dry-run`; the draft's `automatic` entries are not carried over. Cases
+  the catalogue marked automatic need no proving period and are promoted
+  by the usual commit right after their first interactive pass.
 
 ## Answer
 
@@ -160,7 +175,7 @@ Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.
 
 | Topic | Decision |
 |---|---|
-| Policy row | per case: scope, wait, and per write kind a mode (`dry-run` / `automatic`) and a cap; anything missing is report-only |
+| Policy row | per case (per variant for dropped architecture, amended 2026-11-12): scope, wait, and per write kind a mode (`dry-run` / `automatic`) and a cap; anything missing is report-only; every row committed in `dry-run` (amended 2026-11-12) |
 | Write kinds | `file`, `close`, `update-own`, `update-other`, split by whose bug is touched |
 | Run flags | `--dry-run` (default), `--interactive` (`[y/N]` per write, answers recorded as annotations, no caps), unattended (per-case modes apply) |
 | Caps | writes as the run goes; running counter per (case, write kind), at least 10; beyond it `cap-exceeded`, flagged in the summary |
