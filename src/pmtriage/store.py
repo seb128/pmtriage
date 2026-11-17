@@ -7,18 +7,14 @@ import os
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from pydantic import BaseModel
 
 from . import payloads
-from .writer import RunMode
+from .model import Outcome, RunMode
 
 DB_NAME = "pmtriage.db"
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
-
-# Case outcomes (ticket 03, GLOSSARY.md); slice 3 adds "covered".
-Outcome = Literal["not-matched", "lookup-failed", "report-only", "would-file", "filed"]
 
 
 class StoreError(RuntimeError):

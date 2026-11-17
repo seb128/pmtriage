@@ -66,6 +66,11 @@ def download(
                 while chunk := src.read(1 << 20):
                     out.write(chunk)
 
-    fetch.retrying(attempt, what="the excuses", sleep=sleep)
+    try:
+        fetch.retrying(attempt, what="the excuses", sleep=sleep)
+    except fetch.FetchError:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
     os.replace(tmp, dest)
     return dest

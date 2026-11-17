@@ -25,7 +25,7 @@ class PolicyError(ValueError):
 
 
 class _Strict(Model):
-    """A record read from TOML: ``wait_days`` is the key ``wait-days``."""
+    """A record read from TOML: the field ``update_own`` is the key ``update-own``."""
 
     model_config = ConfigDict(alias_generator=lambda name: name.replace("_", "-"))
 

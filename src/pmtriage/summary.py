@@ -6,9 +6,9 @@ import datetime
 from collections import Counter
 from dataclasses import dataclass
 
+from .model import Outcome, RunMode
 from .proposals import FileBugProposal
-from .store import Outcome, Store, StoreError
-from .writer import RunMode
+from .store import Store, StoreError
 
 
 @dataclass(frozen=True)

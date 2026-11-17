@@ -12,8 +12,9 @@ from .cases import leftover_binary
 from .cases.leftover_binary import RuleResult
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
+from .model import Outcome
 from .policy import Policy
-from .store import Outcome, Store
+from .store import Store
 from .writer import Writer
 
 CASES = [leftover_binary]

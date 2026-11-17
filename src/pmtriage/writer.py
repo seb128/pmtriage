@@ -6,13 +6,9 @@ It takes a validated proposal, never a dict. This slice builds only
 
 from __future__ import annotations
 
-from typing import Literal
-
-from .model import Model
+from .model import Model, RunMode, WriteOutcome
 from .policy import WriteRule
 from .proposals import FileBugProposal
-
-RunMode = Literal["dry-run", "interactive", "unattended"]
 
 
 class WriterNotBuiltError(RuntimeError):
@@ -20,7 +16,7 @@ class WriterNotBuiltError(RuntimeError):
 
 
 class WriteDecision(Model):
-    outcome: Literal["would-file", "filed"]
+    outcome: WriteOutcome
     reason: str | None
 
 

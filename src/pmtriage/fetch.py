@@ -1,13 +1,17 @@
 """The one retry helper every HTTP download goes through (build plan, section 2).
 
 Each download keeps its own timeout; this module decides what is worth
-another attempt. A timeout, a dropped or refused connection, a truncated
-stream, HTTP 5xx and HTTP 429 are retried; any other HTTP error is not,
-because it will not fix itself within a run.
+another attempt. A timeout, a dropped or refused connection, a body cut
+short (``IncompleteRead``, or a compressed stream that ends early), HTTP 5xx
+and HTTP 429 are retried. Any other HTTP error, corrupt compressed data and
+local errors (disk full, permissions) are not, because they will not fix
+themselves within a run; they still become a ``FetchError``.
 """
 
 from __future__ import annotations
 
+import http.client
+import lzma
 import time
 import urllib.error
 from collections.abc import Callable
@@ -23,10 +27,23 @@ class FetchError(RuntimeError):
     """A download failed for good."""
 
 
-def _transient(exc: Exception) -> bool:
+#: Everything a download can raise that ``retrying`` turns into a ``FetchError``.
+_FAILURES = (OSError, EOFError, http.client.HTTPException, lzma.LZMAError)
+
+
+def _transient(exc: BaseException) -> bool:
     if isinstance(exc, urllib.error.HTTPError):
         return exc.code >= 500 or exc.code == 429
-    return isinstance(exc, (OSError, EOFError))
+    return isinstance(
+        exc,
+        (
+            urllib.error.URLError,
+            TimeoutError,
+            ConnectionError,
+            http.client.HTTPException,
+            EOFError,
+        ),
+    )
 
 
 def retrying(
@@ -44,7 +61,7 @@ def retrying(
     for attempt in range(1, attempts + 1):
         try:
             return action()
-        except (OSError, EOFError) as exc:
+        except _FAILURES as exc:
             if not _transient(exc):
                 raise FetchError(f"could not download {what}: {exc}") from exc
             if attempt == attempts:

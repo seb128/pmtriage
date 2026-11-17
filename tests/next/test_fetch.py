@@ -1,3 +1,5 @@
+import errno
+import http.client
 import lzma
 import urllib.error
 
@@ -74,3 +76,39 @@ def test_download_of_a_missing_file_is_a_fetch_error(tmp_path):
     missing = (tmp_path / "nothing.xz").as_uri()
     with pytest.raises(fetch.FetchError, match="the excuses"):
         excuses.download(str(tmp_path / "out.yaml"), url=missing, sleep=lambda s: None)
+
+
+def test_a_connection_dropped_mid_body_is_retried():
+    action = Flaky(http.client.IncompleteRead(b"partial", 1000))
+    assert fetch.retrying(action, what="x", sleep=lambda s: None) == "ok"
+    assert action.calls == 2
+
+
+def test_corrupt_compressed_data_is_a_fetch_error_without_retry():
+    action = Flaky(lzma.LZMAError("Corrupt input data"))
+    with pytest.raises(fetch.FetchError, match="Corrupt input data"):
+        fetch.retrying(action, what="x", sleep=lambda s: None)
+    assert action.calls == 1
+
+
+@pytest.mark.parametrize(
+    "error",
+    [OSError(errno.ENOSPC, "No space left on device"), PermissionError("denied")],
+    ids=["disk-full", "permission"],
+)
+def test_a_local_error_is_not_retried(error):
+    action = Flaky(error)
+    with pytest.raises(fetch.FetchError):
+        fetch.retrying(action, what="x", sleep=lambda s: pytest.fail("slept"))
+    assert action.calls == 1
+
+
+def test_a_failed_download_leaves_no_temporary_file(tmp_path):
+    src = tmp_path / "corrupt.xz"
+    src.write_bytes(b"not xz at all")
+    state = tmp_path / "state"
+
+    with pytest.raises(fetch.FetchError):
+        excuses.download(str(state / "update_excuses.yaml"), url=src.as_uri())
+
+    assert list(state.iterdir()) == []

@@ -1,8 +1,19 @@
-"""The base class every record class derives from."""
+"""The base class every record class derives from, and the shared outcome types."""
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
+
+#: How a run writes: ``--dry-run`` (the default), ``--interactive`` or ``--unattended``.
+RunMode = Literal["dry-run", "interactive", "unattended"]
+
+#: The outcomes the writer can return for a proposal.
+WriteOutcome = Literal["would-file", "filed"]
+
+#: Case evaluation outcomes (ticket 03, GLOSSARY.md); slice 3 adds "covered".
+Outcome = Literal["not-matched", "lookup-failed", "report-only", WriteOutcome]
 
 
 class Model(BaseModel):
