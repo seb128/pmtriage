@@ -5,7 +5,7 @@ Triage of packages stuck in Ubuntu proposed-migration: identify why each is bloc
 ## Language
 
 **Case**:
-A kind of blockage that pmtriage recognises, such as NBS or a regressing FTBFS.
+A kind of blockage that pmtriage recognises, such as a leftover binary or a regressing FTBFS.
 _Avoid_: Skill, playbook entry
 
 **Dropped architecture**:
@@ -41,12 +41,21 @@ The category from a fixed list that a failure-extraction answer gives a build fa
 A rule that fills an interpretation point, such as a regex over a build log; its accuracy has to be measured.
 
 **Policy table**:
-The per-case configuration saying, for each kind of Launchpad write (filing, closing, commenting), whether pmtriage writes automatically, in dry-run, or only reports, and for which scope.
+The configuration saying, for each case and each write kind, whether pmtriage writes automatically, in dry-run, or only reports, and for which scope; a case whose variants need different modes has one entry per variant.
 _Avoid_: Human gate, approval flow
+
+**Write kind**:
+One of the four kinds of Launchpad write the policy table governs separately: filing a new bug, closing an own bug, updating an own bug, and updating a bug pmtriage did not file.
 
 **Report-only**:
 A case outcome that appears in the run summary with nothing written to Launchpad.
 _Avoid_: Flag, propose-only
+
+**Would-file**:
+A case outcome where pmtriage built a full bug proposal but held it back (dry-run, cap reached, writes stopped, or declined in an interactive run); the proposal is recorded.
+
+**Lookup failed**:
+A case outcome where a read that a write depends on failed; nothing is written for that case in that run, and the failure is never taken to mean "found nothing".
 
 **Dry-run**:
 A policy mode in which a case does everything except the Launchpad write and records what it would have written.
@@ -58,6 +67,9 @@ _Avoid_: Approval flow, human gate
 **Review**:
 A person judging a sample of earlier interpretation answers and case evaluations, chosen from what an interactive run never shows (bugs judged to cover a blockage, failure extractions, blocked packages no case matched); each judgement is recorded as an annotation.
 _Avoid_: Audit, labelling
+
+**Own bug**:
+A bug pmtriage filed and keeps a record of; the only kind of bug it may close.
 
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.

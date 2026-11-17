@@ -1,17 +1,36 @@
 # AGENTS.md
 
-pmtriage is being redesigned. The design source of truth is the wayfinder
-map, [.scratch/pmtriage-next/map.md](.scratch/pmtriage-next/map.md): read it
-before discussing or changing the design. Each decision lives in its ticket
-under `.scratch/pmtriage-next/issues/`, linked from the map. Domain terms are
-in [GLOSSARY.md](GLOSSARY.md).
+pmtriage triages Ubuntu packages stuck in proposed-migration and files
+`update-excuse` bugs for the blockages rules can identify.
 
-`PRD.md`, `plan.md` and `CONTEXT.md` describe the old propose-only pipeline
-and are context material only. Their replacement is the ticket
-[Replace the docs for the new system](.scratch/pmtriage-next/issues/12-replace-the-docs-for-the-new-system.md).
+## Where things are decided
 
-Running or changing the old pipeline (`scripts/`, `skills/`): its
-orchestrator rules are in [skills/orchestrator.md](skills/orchestrator.md).
+- **Design**: the wayfinder map,
+  [.scratch/pmtriage-next/map.md](.scratch/pmtriage-next/map.md), is the
+  source of truth. Read it before discussing or changing the design; each
+  decision lives in a ticket it links, and its Notes say how tickets are
+  worked.
+- **Building**: [the build plan](.scratch/pmtriage-next/build-plan.md)
+  orders the alpha into slices; its section 1 says how a slice session runs.
+- **Terms**: [GLOSSARY.md](GLOSSARY.md). Use its words in code, docs and
+  tickets; update it when a term settles or shifts.
+- **Lessons from real runs**: [doc/design_journal.md](doc/design_journal.md).
+  When running the tool shows something wrong or surprising, add a dated
+  entry.
+
+## Guardrails
+
+- Launchpad writes happen only when Sebastien runs the tool. A session
+  never creates, reads or uses a Launchpad write credential; anonymous
+  reads are fine, and tests use fakes.
+- Commit messages end with their body: no `Co-Authored-By` or other AI
+  attribution line.
+
+## Old tree
+
+`scripts/`, `skills/`, `corpus/` and the tests outside `tests/next/` are
+the previous agent pipeline: a source to copy from, left unchanged until
+slice 16 of the build plan deletes them.
 
 ## Development environment
 

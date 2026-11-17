@@ -1,9 +1,10 @@
 # pmtriage: Design Journal
 
-Architectural decisions and their rationale, newest entries appended at the
-end. Companion to `CONTEXT.md` (which describes the *current* state); this
-file records *why* the current state is what it is, including the reasoning
-that turned out to be wrong.
+What real runs taught, including reasoning that turned out to be wrong,
+newest entries appended at the end. Entries #1–#12 are about the previous
+agent pipeline; the file paths they name are code that slice 16 of the
+build plan deletes. The current design is the
+[map](../.scratch/pmtriage-next/map.md).
 
 ---
 
@@ -1018,3 +1019,28 @@ the skill that any manual query goes by source.
 
 The Launchpad bug has already been filed; it should get the two Debian URLs
 added by hand.
+
+---
+
+## #13 — Starting again from blank paper
+
+**Date:** 2026-11-17
+
+The agent pipeline of #1–#12 is being replaced. From 2026-11-09 the system
+was redesigned from blank paper in the wayfinder
+[map](../.scratch/pmtriage-next/map.md), with the old docs and code as
+context material and this journal weighed most. The decisions live in the
+map and its tickets and are not repeated here; the old `PRD.md`, `plan.md`,
+`CONTEXT.md` and `doc/SANDBOX.md` were deleted and remain in git history.
+
+One entry is cited by number in the design:
+[Interpretation points](../.scratch/pmtriage-next/issues/02-judgement-points.md)
+limits model tools to the point's own input because, as #3 showed, missing
+evidence is fixed in fact-gathering, not in the prompt. Others cover the
+same ground without being cited: #11 and #12 (a lookup whose empty answer
+reads as "nothing there") match the one lookup-failure rule of
+[Dedupe and bug lifecycle](../.scratch/pmtriage-next/issues/04-dedupe-and-bug-lifecycle.md),
+and #6 (a parser that fabricated a verdict) matches the rule that an
+answer failing its checks is unsure.
+
+Entries from #14 on record what runs of the new system teach.

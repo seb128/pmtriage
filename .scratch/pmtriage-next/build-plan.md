@@ -45,14 +45,11 @@ sized for one coding session.
   with a different model from the implementer.
 - **If a slice needs more context than its entry gives, fix the plan, not
   the prompt.**
-- **No slice writes to Launchpad from a coding session.** Tests use fakes,
-  and real writes happen only when Sebastien runs the tool. A coding session
-  never creates, reads or uses a Launchpad write credential. Anonymous
-  Launchpad reads are fine.
+- **Guardrails** (Launchpad writes, commit messages) are in `AGENTS.md`
+  and apply to every session.
 - **Code runs and is tested in the Workshop container** (see `AGENTS.md`):
   `workshop run dev check` for lint and tests, `workshop run dev pmtriage …`
   for the tool.
-- **Commits carry no AI attribution trailer.**
 - **Bookkeeping**: at the start of a slice, write the current commit
   (`git rev-parse --short HEAD`) on the slice's *Status* line; at the end,
   the last commit of the slice. The review command takes its
@@ -1125,10 +1122,10 @@ Status: not started
 - Cleanup: delete `scripts/`, `skills/`, the old tests and
   `tests/fixtures/` files nothing new uses, `corpus/` goldens
   (`expected.yaml`) and `corpus.py`; move `tests/next/` to `tests/`;
-  update `Makefile`, `README.md` pointers, `.workshop/dev.yaml` comments
-  and `AGENTS.md`'s "old pipeline" paragraph. The docs themselves are the
-  ticket [Replace the docs](issues/12-replace-the-docs-for-the-new-system.md),
-  which this plan unblocks.
+  update `Makefile` and `.workshop/dev.yaml` comments; delete the old-tree
+  paragraph at the end of `README.md` and the "Old tree" section of
+  `AGENTS.md`. The rest of the docs were replaced by the ticket
+  [Replace the docs](issues/12-replace-the-docs-for-the-new-system.md).
 
 **Existing modules**:
 

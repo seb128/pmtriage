@@ -16,8 +16,9 @@ input and output so that a model can answer it later.
 - **Domain**: Ubuntu proposed-migration triage. The pipeline runs unattended
   over everything in proposed and files `update-excuse` bugs for cases that
   rules can identify.
-- **Blank paper**: `PRD.md`, `plan.md`, `CONTEXT.md`, `AGENTS.md` and the
-  existing code are context material, not constraints.
+- **Blank paper**: the old pipeline's code and docs (the docs deleted by
+  [Replace the docs](issues/12-replace-the-docs-for-the-new-system.md),
+  still in git history) are context material, not constraints.
   `doc/design_journal.md` records what real runs got wrong; weigh it most.
 - **Handover material** (outside the repo):
   `~/hacking/handover/pmtriage/startriage-pinot-noir-findings.md` (TL;DR and
@@ -25,8 +26,9 @@ input and output so that a model can answer it later.
   `~/hacking/ai-hackathon/handover/proposed-migration-triage-design-input.md`
   (only as interpreted by §10 of the findings). The handover's "decisions so
   far" are inputs to re-check, not decisions of this map.
-- **Plan only**: this map produces decisions. Building the alpha starts once
-  the stage-1 tickets are closed, outside the map.
+- **Plan only**: this map produces decisions. Building the alpha happens
+  outside the map, slice by slice, in the
+  [alpha build plan](build-plan.md).
 - **Interview style**: one question per turn, with a recommendation. Do not
   batch. Push back when an answer doesn't hold up; Sebastien is new to LLM
   pipeline design and wants to be challenged.
@@ -119,6 +121,12 @@ Settled while charting (no ticket):
   `skills/orchestrator.md`; `PRD.md`, `plan.md` and `CONTEXT.md` carry a
   superseded banner.
 
+- [Replace the docs for the new system](issues/12-replace-the-docs-for-the-new-system.md):
+  no PRD or plan of its own (the map and the build plan are those);
+  `PRD.md`, `plan.md`, `CONTEXT.md` and `doc/SANDBOX.md` deleted; short
+  `README.md` and `AGENTS.md` that point here; the journal goes on with
+  alpha lessons; four terms added to the glossary.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct
@@ -171,6 +179,11 @@ Settled while charting (no ticket):
   retention; whether a crashed run resumes instead of re-evaluating every
   package (a 5k-package run takes hours, and Launchpad can fail late in
   it).
+- **Where the design lives**: this map, its tickets and the build plan
+  stay in `.scratch/` while the map is open and the alpha is built; move
+  them somewhere permanent (for example `doc/design/`) when the map
+  closes or the alpha ships, fixing the links in `README.md` and
+  `AGENTS.md`.
 
 ## Out of scope
 
