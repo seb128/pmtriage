@@ -29,7 +29,7 @@ def test_confirmed_leftover_gives_a_proposal_with_launchpad_architectures():
     assert result.status == "matched"
     # The excuse names riscv64 only; the architectures come from Launchpad.
     leftovers = result.condition.leftovers
-    assert [(lo.binary, lo.from_version, lo.architectures) for lo in leftovers] == [
+    assert [(lo.binary, lo.source_version, lo.architectures) for lo in leftovers] == [
         ("libec14", "20250627-1", ARCHES_ECLIB)
     ]
     proposal = result.proposal
@@ -91,7 +91,7 @@ def test_versions_and_architectures_come_from_the_publications():
     result = _evaluate("brial", reader)
     assert result.status == "matched"
     leftovers = result.condition.leftovers
-    assert [(lo.binary, lo.from_version, lo.architectures) for lo in leftovers] == [
+    assert [(lo.binary, lo.source_version, lo.architectures) for lo in leftovers] == [
         ("python3-brial", "1.2.10-1", ["riscv64"]),
         ("python3-brial", "1.2.12-2", ["amd64", "arm64"]),
     ]
@@ -118,3 +118,27 @@ def test_a_failed_read_is_reported_even_after_a_binary_found_gone():
     assert [binary for _, binary in reader.calls] == ["python3-brial", "libbrial3"]
     assert result.status == "lookup-failed"
     assert "libbrial3" in result.detail
+
+
+def test_source_and_binary_versions_are_kept_apart():
+    """Britney's "(from V)" is the source version; the archive admin removes
+    the binary version. They differ for a binary-only rebuild."""
+    reader = FakeReader(
+        {
+            "python3-brial": [
+                pub("amd64", "brial", "1.2.12-2", binary_version="1.2.12-2+b1"),
+                pub("arm64", "brial", "1.2.12-2"),
+            ]
+        }
+    )
+    result = _evaluate("brial", reader)
+    assert result.status == "matched"
+    leftovers = result.condition.leftovers
+    assert [
+        (lo.binary, lo.source_version, lo.binary_version, lo.architectures) for lo in leftovers
+    ] == [
+        ("python3-brial", "1.2.12-2", "1.2.12-2", ["arm64"]),
+        ("python3-brial", "1.2.12-2", "1.2.12-2+b1", ["amd64"]),
+    ]
+    assert "python3-brial 1.2.12-2+b1 (source 1.2.12-2): amd64" in result.proposal.body
+    assert "python3-brial 1.2.12-2: arm64" in result.proposal.body

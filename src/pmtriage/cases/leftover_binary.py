@@ -24,8 +24,16 @@ REASON = "cruft"
 
 
 class Leftover(Model):
+    """One leftover binary version and where it is still published.
+
+    ``source_version`` is the upload that built it, as britney's "(from V)"
+    gives it; ``binary_version`` is what an archive admin removes. They differ
+    only for a binary-only rebuild.
+    """
+
     binary: str
-    from_version: str
+    source_version: str
+    binary_version: str
     architectures: list[str]
 
 
@@ -63,13 +71,23 @@ def _leftovers_of(
         return f"{binary} is published from {found} (candidate {facts.new_version})"
     if not ours:
         return f"{binary} is no longer published in {series}-proposed"
-    by_version: dict[str, set[str]] = {}
+    by_version: dict[tuple[str, str], set[str]] = {}
     for p in ours:
-        by_version.setdefault(p.binary_version, set()).add(p.architecture)
+        by_version.setdefault((p.source_version, p.binary_version), set()).add(p.architecture)
     return [
-        Leftover(binary=binary, from_version=version, architectures=sorted(by_version[version]))
-        for version in sorted(by_version, key=cmp_to_key(version_compare))
+        Leftover(
+            binary=binary,
+            source_version=source_version,
+            binary_version=binary_version,
+            architectures=sorted(by_version[(source_version, binary_version)]),
+        )
+        for source_version, binary_version in sorted(by_version, key=cmp_to_key(_compare))
     ]
+
+
+def _compare(a: tuple[str, str], b: tuple[str, str]) -> int:
+    """Order (source version, binary version) pairs, oldest first."""
+    return version_compare(a[0], b[0]) or version_compare(a[1], b[1])
 
 
 def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:

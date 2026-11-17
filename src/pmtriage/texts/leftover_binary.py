@@ -17,9 +17,15 @@ def title(facts: PackageFacts, binaries: list[str]) -> str:
     )
 
 
+def _versions(lo: Leftover) -> str:
+    if lo.binary_version == lo.source_version:
+        return lo.binary_version
+    return f"{lo.binary_version} (source {lo.source_version})"
+
+
 def body(facts: PackageFacts, series: str, leftovers: list[Leftover]) -> str:
     published = "\n".join(
-        f"  {lo.binary} {lo.from_version}: {', '.join(lo.architectures)}" for lo in leftovers
+        f"  {lo.binary} {_versions(lo)}: {', '.join(lo.architectures)}" for lo in leftovers
     )
     lines = "\n".join(
         f"  old binaries left on {o.architecture}: {', '.join(o.binaries)} (from {o.from_version})"

@@ -19,11 +19,28 @@ from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    cls.__name__: (cls, 1) for cls in (PackageFacts, LeftoverCondition, FileBugProposal)
+    "PackageFacts": (PackageFacts, 1),
+    "LeftoverCondition": (LeftoverCondition, 2),
+    "FileBugProposal": (FileBugProposal, 1),
 }
 
+
+def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2 splits each leftover's ``from_version`` into ``source_version`` and
+    ``binary_version``. v1 rows were written on 2026-11-17 and 18 only, for
+    sources whose two versions were equal, so the one value stands for both."""
+    leftovers = []
+    for leftover in data["leftovers"]:
+        rest = {k: v for k, v in leftover.items() if k != "from_version"}
+        version = leftover["from_version"]
+        leftovers.append({**rest, "source_version": version, "binary_version": version})
+    return {**data, "leftovers": leftovers}
+
+
 #: (class name, version) -> step from that version to the next
-UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {}
+UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
+    ("LeftoverCondition", 1): _leftover_condition_v1_to_v2,
+}
 
 
 class PayloadError(ValueError):
