@@ -330,7 +330,7 @@ asserting the rows written and that the writer was never asked to write.
 
 ### Slice 2: state store and migrations
 
-Status: done, 2549f5b..8de772f; review fixes: de7e367, 2084913, 95b2b0d, 21bb9e6, cae7765
+Status: done, 2549f5b..8de772f; review fixes: de7e367, 2084913, 95b2b0d, 21bb9e6, cae7765; second review fixes: 1f117d2, 010912e, 66d2b6c, a4715ab
 
 **Risky**: yes (payload migrations; a mistake corrupts history).
 
