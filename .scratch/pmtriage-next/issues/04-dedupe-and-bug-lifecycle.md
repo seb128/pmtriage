@@ -163,6 +163,25 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   publications (all statuses, with `date_created`) also work anonymously.
   A series task's target reads `<pkg> (Ubuntu <Series>)`; upstream and
   Debian tasks appear on the same bug and are not series tasks.
+- 2026-11-18, decided with Sebastien after slice 3's reviews (refines
+  the blockage start and the candidate rules):
+  - **Blockage start across series.** When a series opens, Launchpad
+    copies -proposed into it with the opening as creation date, so a
+    stuck upload looked like a new blockage. Publications are read in
+    every series, and each version's earliest creation counts.
+  - **Deletions, as an unbroken stretch.** The blockage start is the
+    beginning of the last unbroken stretch in which -proposed held a
+    version newer than the release pocket, from each publication's
+    creation and its removal or supersession date. Being superseded
+    keeps the stretch going; a deletion with nothing newer present ends
+    it. (The first rule, "after the last Deleted publication", misread
+    both a deletion made while a newer upload was present and a deleted
+    newer upload with an older one still published.)
+  - **Closed linked bugs.** A bug linked on the excuse with no open task
+    on this source is listed in the run summary as "linked, closed" and
+    not asked: it neither covers nor makes the case unsure. Same "open"
+    rule as the two searches. Rule 1's development-series task counts
+    only an open task on this source.
 
 ## Answer
 

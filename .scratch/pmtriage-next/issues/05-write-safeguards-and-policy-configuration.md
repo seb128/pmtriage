@@ -168,6 +168,10 @@ With no human in front of each write, what stops a classifier bug from filing wr
   `dry-run`; the draft's `automatic` entries are not carried over. Cases
   the catalogue marked automatic need no proving period and are promoted
   by the usual commit right after their first interactive pass.
+- 2026-11-18, verified at slice 3: every read slice 3 makes works
+  anonymously (binary and source publications, bugs with their tasks,
+  bug-task search with tags, free text and creation date); probe details
+  on [Dedupe and bug lifecycle](04-dedupe-and-bug-lifecycle.md).
 
 ## Answer
 
