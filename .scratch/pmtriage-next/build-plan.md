@@ -1276,3 +1276,21 @@ None was asked as a question; object to any of them and the plan changes.
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
 | Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |
+
+## Backlog
+
+Build work that belongs to no slice. Each item is small enough for one
+session, or to be folded into a slice that touches the same code. Remove
+an item when it lands, naming the commit in its slice's Status line.
+
+- **No test reaches the network** (2026-11-18, slice 2). During slice 2 a
+  new CLI test built the real `LaunchpadReader` and made an anonymous
+  Launchpad read before the mistake was caught; a later review found
+  another test one regression away from doing the same. Each was fixed
+  by hand with a fake, but nothing stops the next one. Add an autouse
+  fixture in `tests/next/conftest.py` that makes any outbound
+  connection fail the test at once (for example by patching
+  `socket.socket.connect` and `socket.create_connection`, letting only
+  Unix sockets through), plus a test proving it fires. Same spirit as
+  the state-directory isolation already there. Must not disturb SQLite,
+  `fcntl` locks or the multiprocessing migration test.
