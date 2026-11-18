@@ -148,28 +148,40 @@ def full_launchpad(archive=None, tasks=(), bugs=None, calls=None):
     return SimpleNamespace(distributions={"ubuntu": ubuntu}, bugs=bugs or {})
 
 
-def test_reads_every_proposed_upload_of_a_source():
+def test_reads_every_proposed_publication_of_a_source_in_every_series():
+    later = WHEN + datetime.timedelta(days=1)
+
+    def lp_spub(series, version, status, superseded=None, removed=None, scheduled=None):
+        return SimpleNamespace(
+            distro_series_link=f"https://api.launchpad.net/devel/ubuntu/{series}",
+            source_package_version=version,
+            status=status,
+            date_created=WHEN,
+            date_superseded=superseded,
+            date_removed=removed,
+            scheduled_deletion_date=scheduled,
+        )
+
     class Archive(FakeArchive):
         def getPublishedSources(self, **kwargs):  # noqa: N802
             self.calls.append(kwargs)
             return [
-                SimpleNamespace(
-                    source_package_version="1-2", status="Published", date_created=WHEN
-                )
+                lp_spub("tenacious", "1-3", "Published"),
+                lp_spub("tenacious", "1-2", "Superseded", superseded=later),
+                lp_spub("stonking", "1-2", "Deleted", removed=later),
+                lp_spub("stonking", "1-1", "Deleted"),
             ]
 
     archive = Archive()
     reader = LaunchpadReader(connect=lambda: full_launchpad(archive))
-    pubs = reader.proposed_source_publications("tenacious", "eclib")
-    assert [(p.version, p.status, p.created) for p in pubs] == [("1-2", "Published", WHEN)]
-    assert archive.calls == [
-        {
-            "source_name": "eclib",
-            "exact_match": True,
-            "distro_series": "series:tenacious",
-            "pocket": "Proposed",
-        }
+    pubs = reader.proposed_source_publications("eclib")
+    assert [(p.series, p.version, p.status, p.created, p.ended) for p in pubs] == [
+        ("tenacious", "1-3", "Published", WHEN, None),
+        ("tenacious", "1-2", "Superseded", WHEN, later),
+        ("stonking", "1-2", "Deleted", WHEN, later),
+        ("stonking", "1-1", "Deleted", WHEN, WHEN),
     ]
+    assert archive.calls == [{"source_name": "eclib", "exact_match": True, "pocket": "Proposed"}]
 
 
 def test_reads_a_bug_with_its_series_tasks():

@@ -23,8 +23,14 @@ def pub(arch, source, version, binary_version=None):
     )
 
 
-def spub(version, created, status="Published"):
-    return SourcePublication(version=version, status=status, created=created)
+def spub(version, created, ended=None, status=None, series="tenacious"):
+    return SourcePublication(
+        series=series,
+        version=version,
+        status=status or ("Published" if ended is None else "Superseded"),
+        created=created,
+        ended=ended,
+    )
 
 
 def make_bug(
@@ -84,7 +90,7 @@ class FakeReader:
         self._fail(binary)
         return list(self.publications.get(binary, []))
 
-    def proposed_source_publications(self, series, source):
+    def proposed_source_publications(self, source):
         self.calls.append(("source", source))
         self._fail(f"source:{source}")
         return list(self.sources.get(source, []))
@@ -123,9 +129,32 @@ class FakeReader:
 ARCHES_BRIAL = ["amd64", "amd64v3", "arm64", "riscv64"]
 ARCHES_ECLIB = ["amd64", "amd64v3", "arm64", "ppc64el", "riscv64", "s390x"]
 
-#: Upload dates to -proposed, as Launchpad gave them on 2026-11-18.
-ECLIB_START = datetime.datetime(2026, 10, 15, 14, 40, 17, tzinfo=UTC)
-BRIAL_START = datetime.datetime(2026, 11, 8, 5, 37, 0, tzinfo=UTC)
+
+def _t(*args):
+    return datetime.datetime(*args, tzinfo=UTC)
+
+
+#: -proposed publications as Launchpad gave them on 2026-11-18 (trimmed):
+#: eclib has been blocked since 20250627-1 reached resolute-proposed, through
+#: two series openings; brial is a new package.
+ECLIB_START = _t(2025, 10, 27, 18, 32, 17)
+BRIAL_START = _t(2025, 10, 9, 15, 5)
+ECLIB_PUBS = [
+    spub("20260707-4", _t(2026, 11, 2, 11, 12, 3)),
+    spub("20260707-3", _t(2026, 10, 15, 14, 40, 17), _t(2026, 11, 2, 11, 43)),
+    spub("20260707-3", _t(2026, 9, 30, 22, 5), _t(2026, 10, 19, 18, 43), "Deleted", "stonking"),
+    spub("20260707-2", _t(2026, 8, 3, 23, 10), _t(2026, 9, 30, 22, 54), series="stonking"),
+    spub("20250627-1", _t(2026, 4, 24, 8, 45), _t(2026, 8, 3, 23, 22), series="stonking"),
+    spub("20250627-1", ECLIB_START, _t(2026, 4, 28, 7, 56), "Deleted", "resolute"),
+    spub("20250122-2", _t(2025, 5, 1, 15, 47), _t(2025, 5, 3, 14, 44), "Deleted", "questing"),
+]
+BRIAL_PUBS = [
+    spub("1.2.15-1", _t(2026, 11, 7, 21, 37, 57)),
+    spub("1.2.12-2", _t(2026, 10, 15, 14, 40, 17), _t(2026, 11, 7, 22, 3)),
+    spub("1.2.12-2", _t(2026, 5, 24, 17, 31), _t(2026, 10, 19, 20, 11), "Deleted", "stonking"),
+    spub("1.2.12-1.1build1", _t(2026, 4, 24, 8, 45), _t(2026, 5, 24, 17, 45), series="stonking"),
+    spub("1.2.12-1.1build1", BRIAL_START, _t(2026, 4, 28, 7, 56), "Deleted", "resolute"),
+]
 
 
 def live_like_reader(bugs=()):
@@ -135,13 +164,7 @@ def live_like_reader(bugs=()):
             "python3-brial": [pub(a, "brial", "1.2.12-2") for a in ARCHES_BRIAL],
             "libec14": [pub(a, "eclib", "20250627-1") for a in ARCHES_ECLIB],
         },
-        sources={
-            "eclib": [
-                spub("20260707-4", datetime.datetime(2026, 11, 2, 11, 12, 3, tzinfo=UTC)),
-                spub("20260707-3", ECLIB_START, "Superseded"),
-            ],
-            "brial": [spub("1.2.15-1", BRIAL_START)],
-        },
+        sources={"eclib": list(ECLIB_PUBS), "brial": list(BRIAL_PUBS)},
         bugs=bugs,
     )
 

@@ -76,20 +76,31 @@ class DedupeResult:
 def blockage_start(
     pubs: list[SourcePublication], release_version: str | None
 ) -> datetime.datetime | None:
-    """Upload date of the first -proposed version newer than the release
-    pocket (any upload, for a new package). A deleted upload ends a blockage:
-    only uploads after the last deletion count."""
-    newer = sorted(
-        (
-            p
-            for p in pubs
-            if release_version is None or version_compare(p.version, release_version) > 0
-        ),
-        key=lambda p: p.created,
+    """The start of the last unbroken stretch in which -proposed, in any
+    series, held a version newer than the release pocket (any version, for a
+    new package); None if no such version is active now.
+
+    Each publication counts from its creation until it ended. Supersession
+    keeps the stretch going, because the newer upload is already there; a
+    series opening too, because the copy overlaps the original. A deletion
+    with nothing newer present leaves a gap, and so starts a new blockage.
+    """
+    spans = sorted(
+        (p.created, p.ended)
+        for p in pubs
+        if release_version is None or version_compare(p.version, release_version) > 0
     )
-    deleted = [i for i, p in enumerate(newer) if p.status == "Deleted"]
-    current = newer[deleted[-1] + 1 :] if deleted else newer
-    return current[0].created if current else None
+    start: datetime.datetime | None = None
+    end: datetime.datetime | None = None  # None: still active
+    open_now = False
+    for created, ended in spans:
+        if start is None or (not open_now and end is not None and created > end):
+            start, end, open_now = created, ended, ended is None
+        elif ended is None:
+            open_now = True
+        elif not open_now and end is not None and ended > end:
+            end = ended
+    return start if open_now else None
 
 
 class _Lookups:
@@ -161,7 +172,7 @@ def check(facts: PackageFacts, problem: Problem, reader: Reader, *, series: str)
     and answer the bug-coverage point once per candidate."""
     lookups = _Lookups()
     try:
-        pubs = reader.proposed_source_publications(series, facts.source)
+        pubs = reader.proposed_source_publications(facts.source)
     except LookupFailedError:
         lookups.note("source-publications")
         pubs = None

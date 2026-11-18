@@ -1095,7 +1095,17 @@ would-files.
   the blockage; it only reaches `does-not-cover` if the bug also has no
   devel-series task and does not name the candidate version. Watch for it
   in the unsure and covered counts; following the copy back to the
-  previous series is the fix if it matters.
+  previous series is the fix if it matters. *Fixed the same day after
+  review*: both reviews showed rule 1 then answers `does-not-cover` for a
+  case-tagged bug filed before the opening, so the blockage start is now
+  read from -proposed publications in every series (see below).
+- **"Deleted" in -proposed is mostly not a deletion.** A version that
+  migrates, and every publication left in an old series, ends as Deleted
+  too; only the dates tell the stretches apart. Each publication is active
+  from `date_created` to `date_superseded`, which Launchpad sets on
+  superseded and deleted rows alike. Read that way, eclib has been blocked
+  since 20250627-1 reached resolute-proposed on 2025-10-27, through two
+  series openings whose copies overlap the originals by days.
 - **Would-files counted as new once.** Earlier runs recorded no blockage
   start, so the first run of slice 3 showed every would-file as *new*; the
   next showed them *still pending*, as expected.

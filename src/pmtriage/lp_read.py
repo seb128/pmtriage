@@ -47,11 +47,17 @@ class BinaryPublication(Model):
 
 
 class SourcePublication(Model):
-    """One upload of a source to -proposed in the development series, any status."""
+    """One publication of a source in -proposed, in any series and status.
 
+    ``ended`` is when it stopped being active (superseded, deleted, or
+    removed when its version migrated); None while Pending or Published.
+    """
+
+    series: str
     version: str
     status: str
     created: datetime.datetime
+    ended: datetime.datetime | None
 
 
 class BugTask(Model):
@@ -88,8 +94,9 @@ class Reader(Protocol):
         """Published binaries named ``binary`` in ``<series>-proposed``."""
         ...
 
-    def proposed_source_publications(self, series: str, source: str) -> list[SourcePublication]:
-        """Every upload of ``source`` to ``<series>-proposed``, whatever its status."""
+    def proposed_source_publications(self, source: str) -> list[SourcePublication]:
+        """Every publication of ``source`` in -proposed, in every series,
+        whatever its status."""
         ...
 
     def bug(self, bug_id: int) -> Bug: ...
@@ -177,6 +184,22 @@ def _aware(value: Any) -> datetime.datetime:
     return value if value.tzinfo else value.replace(tzinfo=datetime.timezone.utc)
 
 
+_ACTIVE = ("Pending", "Published")
+
+
+def _ended(pub: Any) -> datetime.datetime | None:
+    """When a publication stopped being active. Launchpad sets
+    ``date_superseded`` on superseded and deleted publications alike; the
+    later dates stand in if it is missing, and the creation date (an empty
+    stretch) if all are."""
+    if str(pub.status) in _ACTIVE:
+        return None
+    for value in (pub.date_superseded, pub.date_removed, pub.scheduled_deletion_date):
+        if value is not None:
+            return _aware(value)
+    return _aware(pub.date_created)
+
+
 def _hit(task: Any) -> BugHit:
     title = str(task.title)
     m = _TASK_TITLE_RE.match(title)
@@ -250,20 +273,18 @@ class LaunchpadReader:
 
         return self._read(read, f"publications of {binary}")
 
-    def proposed_source_publications(self, series: str, source: str) -> list[SourcePublication]:
+    def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         def read() -> list[SourcePublication]:
-            ubuntu = self._ubuntu()
-            pubs = ubuntu.main_archive.getPublishedSources(
-                source_name=source,
-                exact_match=True,
-                distro_series=ubuntu.getSeries(name_or_version=series),
-                pocket="Proposed",
+            pubs = self._ubuntu().main_archive.getPublishedSources(
+                source_name=source, exact_match=True, pocket="Proposed"
             )
             return [
                 SourcePublication(
+                    series=_link_id(p.distro_series_link),
                     version=str(p.source_package_version),
                     status=str(p.status),
                     created=_aware(p.date_created),
+                    ended=_ended(p),
                 )
                 for p in pubs
             ]

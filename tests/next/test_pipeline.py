@@ -199,7 +199,7 @@ def test_a_match_with_no_candidate_bug_would_file_and_records_its_blockage_start
     assert (eclib.outcome, eclib.blockage_start) == ("would-file", ECLIB_START)
     assert eclib.answers == []
     text = summary.render(summary.load(store, run_id))
-    assert "blockage start 2026-10-15" in text
+    assert "blockage start 2025-10-27 18:32:17+00:00" in text
     assert "candidate bugs: none" in text
 
 
@@ -292,8 +292,11 @@ def test_no_upload_newer_than_release_is_report_only(tmp_path):
 def test_a_new_blockage_start_makes_a_would_file_new_again(tmp_path):
     store, _ = _run(tmp_path, live_like_reader())
     reader = live_like_reader()
-    reader.sources["eclib"] = [spub("20260707-5", ECLIB_START + datetime.timedelta(days=30))]
-    reader.sources["eclib"].append(spub("20260707-4", ECLIB_START, "Deleted"))
+    # eclib's uploads were all deleted, then a new one arrived: a new blockage.
+    reader.sources["eclib"] = [
+        spub("20260707-4", ECLIB_START, NOW - datetime.timedelta(days=2), "Deleted"),
+        spub("20260707-5", NOW - datetime.timedelta(days=1)),
+    ]
     _, second = _run(tmp_path, reader)
     pending = {c.source: c.pending for c in summary.load(store, second).cases}
     assert pending == {**pending, "eclib": "new", "brial": "still pending"}
