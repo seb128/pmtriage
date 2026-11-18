@@ -54,6 +54,22 @@ _Avoid_: Flag, propose-only
 **Would-file**:
 A case outcome where pmtriage built a full bug proposal but held it back (dry-run, cap reached, writes stopped, or declined in an interactive run); the proposal is recorded.
 
+**Team mapping**:
+The `package-team-mapping.json` file from static-reports.ubuntu.com, read each run, giving each team's source packages; a team opts in to a case by its key there. `unsubscribed` is never a team.
+
+**Scope**:
+A policy row's set of packages: `all`, or opted-in teams. A package is in scope if any of its teams opted in; a match outside it is report-only, reason `out-of-scope`.
+
+**Wait**:
+How long a policy row lets a version sit in -proposed (the excuse's `current-age`) before filing; a younger match is report-only, reason `waiting`.
+
+**Cap**:
+The most writes per run for one policy row and write kind (at least 10); dry-run would-files count too, and matches beyond it are would-file, reason `cap-exceeded`.
+
+**Stop file**:
+`STOP-WRITES` in the state directory, checked before every write; while it exists every write is would-file, reason `stopped`. Only a human removes it.
+_Avoid_: Kill switch
+
 **Lookup failed**:
 A case outcome where a read that a write depends on failed; nothing is written for that case in that run, and the failure is never taken to mean "found nothing".
 

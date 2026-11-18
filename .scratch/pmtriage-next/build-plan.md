@@ -867,6 +867,10 @@ workshop run dev pmtriage run --dry-run
 lists `ftbfs` matches: `debcrafters-packages` ones past the wait as
 would-file with the assignee or subscribers it would set; younger ones as
 report-only `waiting`; packages of other teams as `out-of-scope`.
+This is the first live run of a team scope (slice 4 tested it on fixtures
+only): check by hand that a matched package in `debcrafters-packages` and
+another team is in scope, and one only in `unsubscribed` or in no team is
+`out-of-scope`.
 
 **Tests**: regression versus already failing; new package failing
 everywhere versus partly built; `install-deps` excluded; no log is builder
