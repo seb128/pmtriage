@@ -50,6 +50,8 @@ class Decision:
     reason: str | None = None
     #: The covering bug, or the first unsure candidate.
     bug: int | None = None
+    #: A lookup the writer's decision needed and could not make (the team mapping).
+    failed_lookup: str | None = None
 
 
 def _coverage(found: dedupe.DedupeResult) -> Decision | None:
@@ -72,7 +74,6 @@ def _decide(
     result: RuleResult,
     found: dedupe.DedupeResult | None,
     facts: PackageFacts,
-    policy: Policy,
     writer: Writer,
 ) -> Decision:
     """The outcome of one rule result, after "is it already reported"."""
@@ -87,17 +88,13 @@ def _decide(
     held = _coverage(found)
     if held is not None:
         return held
-    row = policy.row(result.case)
-    if row is None or row.file is None:
-        return Decision("report-only", "no-policy-row")
-    if row.scope != "all":
-        # Team scopes need the team mapping (slice 4); until then, never in scope.
-        return Decision("report-only", "out-of-scope")
-    if (facts.current_age or 0.0) < row.wait_days:
-        return Decision("report-only", "waiting")
     if result.proposal is None:
         raise AssertionError(f"{result.case}: matched without a proposal")
-    decision = writer.file_bug(result.case, result.proposal, row.file)
+    decision = writer.file_bug(
+        result.case, result.proposal, source=facts.source, current_age=facts.current_age
+    )
+    if decision.outcome == "lookup-failed":
+        return Decision("lookup-failed", failed_lookup=decision.failed_lookup)
     return Decision(decision.outcome, decision.reason)
 
 
@@ -159,13 +156,14 @@ def run_pipeline(
         config_hash=policy.config_hash,
         partial=bool(packages),
     )
+    writer.stop_requested()  # flag the stop file even if no write is attempted
     filed = 0
     for facts in selected:
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
             result = case.evaluate(facts, reader, series=series)
             found = _check_reported(result, facts, reader, series)
-            decision = _decide(result, found, facts, policy, writer)
+            decision = _decide(result, found, facts, writer)
             filed += decision.outcome == "filed"
             store.add_case_evaluation(
                 package_id,
@@ -178,7 +176,8 @@ def run_pipeline(
                 blockage_start=found.coverage.blockage_start if found else None,
                 coverage=found.coverage if found else None,
                 failed_lookups=result.failed_lookups
-                + (found.coverage.failed_lookups if found else []),
+                + (found.coverage.failed_lookups if found else [])
+                + ([decision.failed_lookup] if decision.failed_lookup else []),
                 bug=decision.bug,
                 answers=_answer_records(found),
                 created_at=now(),
@@ -188,5 +187,6 @@ def run_pipeline(
         finished_at=now(),
         packages_evaluated=len(selected),
         launchpad_writes=filed,
+        writes_stopped=writer.writes_stopped or writer.stop_requested(),
     )
     return run_id

@@ -156,6 +156,7 @@ class RunRow:
     packages_evaluated: int | None
     launchpad_writes: int | None
     new_snapshots: int | None
+    writes_stopped: bool | None
 
 
 @dataclass(frozen=True)
@@ -595,15 +596,17 @@ class Store:
         finished_at: datetime.datetime,
         packages_evaluated: int,
         launchpad_writes: int,
+        writes_stopped: bool = False,
     ) -> None:
         self._conn.execute(
             "UPDATE run SET finished_at = ?, packages_evaluated = ?, launchpad_writes = ?, "
-            "new_snapshots = ? WHERE id = ?",
+            "new_snapshots = ?, writes_stopped = ? WHERE id = ?",
             (
                 finished_at.isoformat(),
                 packages_evaluated,
                 launchpad_writes,
                 self._new_snapshots,
+                int(writes_stopped),
                 run_id,
             ),
         )
@@ -621,7 +624,7 @@ class Store:
         row = self._conn.execute(
             "SELECT id, started_at, finished_at, mode, excuses_generated, devel_series, "
             "pipeline_commit, config_hash, partial, packages_evaluated, launchpad_writes, "
-            "new_snapshots FROM run WHERE id = ?",
+            "new_snapshots, writes_stopped FROM run WHERE id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -639,6 +642,7 @@ class Store:
             packages_evaluated=row[9],
             launchpad_writes=row[10],
             new_snapshots=row[11],
+            writes_stopped=None if row[12] is None else bool(row[12]),
         )
 
     @_translated

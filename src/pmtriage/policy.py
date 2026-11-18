@@ -8,14 +8,30 @@ from __future__ import annotations
 import hashlib
 import re
 import tomllib
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from .model import Model
 
+if TYPE_CHECKING:
+    from .teams import TeamMapping
+
 SCHEMA_VERSION = 1
 MIN_CAP = 10
+
+#: Policy row name -> case identifier. Dropped architecture has one row per
+#: variant, both for the one case (build plan, decision 1).
+ROW_CASES = {
+    "leftover-binary": "leftover-binary",
+    "dropped-architecture-virtual": "dropped-architecture",
+    "dropped-architecture-narrowed": "dropped-architecture",
+    "ftbfs": "ftbfs",
+    "missing-from-ubuntu": "missing-from-ubuntu",
+    "mir-requirement": "mir-requirement",
+}
+
+WriteKind = Literal["file", "close", "update-own", "update-other"]
 
 _WAIT_RE = re.compile(r"^(\d+)([hd])$")
 
@@ -51,6 +67,10 @@ class PolicyRow(_Strict):
     update_own: WriteRule | None = None
     update_other: WriteRule | None = None
 
+    def rule(self, kind: WriteKind) -> WriteRule | None:
+        rule: WriteRule | None = getattr(self, kind.replace("-", "_"))
+        return rule
+
     @property
     def wait_days(self) -> float:
         m = _WAIT_RE.match(self.wait)
@@ -75,8 +95,45 @@ class Policy(_Strict):
             )
         return value
 
-    def row(self, case: str) -> PolicyRow | None:
-        return self.cases.get(case)
+    @field_validator("cases")
+    @classmethod
+    def _known_rows(cls, value: dict[str, PolicyRow]) -> dict[str, PolicyRow]:
+        unknown = sorted(set(value) - set(ROW_CASES))
+        if unknown:
+            raise ValueError(
+                f"unknown policy rows {unknown}; known: {', '.join(sorted(ROW_CASES))}"
+            )
+        return value
+
+    def row(self, name: str) -> PolicyRow | None:
+        return self.cases.get(name)
+
+    def automatic_rules(self) -> list[tuple[str, WriteKind]]:
+        """Every (row, write kind) set to ``automatic``."""
+        return [
+            (name, kind)
+            for name, row in self.cases.items()
+            for kind in get_args(WriteKind)
+            if (rule := row.rule(kind)) is not None and rule.mode == "automatic"
+        ]
+
+    def check_teams(self, mapping: TeamMapping) -> None:
+        """Stop the run if a team scope names a team the mapping lacks (ticket 05)."""
+        from .teams import UNSUBSCRIBED
+
+        for name, row in self.cases.items():
+            if row.scope == "all":
+                continue
+            for team in row.scope.teams:
+                if team == UNSUBSCRIBED:
+                    raise PolicyError(f"{name}: {UNSUBSCRIBED!r} cannot be opted in")
+                if not mapping.has_team(team):
+                    raise PolicyError(f"{name}: team {team!r} is not in the team mapping")
+
+
+def case_of(row: str) -> str:
+    """The case a policy row is for: the own-bug key and the case tag use it."""
+    return ROW_CASES[row]
 
 
 def load(path: str) -> Policy:

@@ -448,7 +448,7 @@ change the outcome; a failed measure-only lookup blocks the write (04).
 
 ### Slice 4: policy table
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: yes (it decides whether a write happens).
 
@@ -509,7 +509,7 @@ file appearing mid-run; the config hash changes when the file changes.
 
 ### Slice 5: the writer and intent rows
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: yes.
 
@@ -569,7 +569,7 @@ dry-run never constructs the authenticated client; the import test.
 
 ### Slice 6: recovery, and respecting what humans did
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: yes.
 
@@ -610,7 +610,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: yes (a `y` is a real write).
 
@@ -693,7 +693,7 @@ adopts that bug and finishes it once.
 
 ### Slice 8: build facts for all of proposed
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no.
 
@@ -750,7 +750,7 @@ the new classes.
 
 ### Slice 9: dropped architecture
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no (it only produces proposals; the writer is unchanged).
 
@@ -810,7 +810,7 @@ evaluation and one own-bug key.
 
 ### Slice 10: FTBFS
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: yes (assignment and subscriptions are new writes, on bugs that
 reach uploaders).
@@ -877,7 +877,7 @@ boundary with `current-age`.
 
 ### Slice 11: failure extraction
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no.
 
@@ -925,7 +925,7 @@ links only; the two unsure sources are recorded apart.
 
 ### Slice 12: missing from Ubuntu
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no.
 
@@ -973,7 +973,7 @@ on `architecture-is-*` stays with slice 9.
 
 ### Slice 13: new MIR requirement
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: yes (`update-other`: the first write to a bug pmtriage did not
 file; multi-task bugs).
@@ -1024,7 +1024,7 @@ is finished by recovery without repeating a step (no duplicate comment);
 
 ### Slice 14: the remaining recognised and report-only states
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no.
 
@@ -1074,7 +1074,7 @@ fixture; removal precedence; `block` hints; a madison failure is
 
 ### Slice 15: `pmtriage review`
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no (it never writes to Launchpad; annotations are append-only).
 
@@ -1118,7 +1118,7 @@ no Launchpad client is ever built; a correction is a new row.
 
 ### Slice 16: `pmtriage report`, and removing the old tree
 
-Status: not started
+Status: in progress, from a5c295d
 
 **Risky**: no.
 
@@ -1265,6 +1265,9 @@ None was asked as a question; object to any of them and the plan changes.
 | Old matcher labels: `unmet-build-dependency` is dropped (`Fail-Stage` covers it); `missing-library-or-header` becomes `compiler-error` | 11 | neither is in 02's label list |
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
 | Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12) |
+| The running cap counts dry-run would-files too, so a dry run shows where the cap would bite once the row is automatic; report-only and `stopped` do not count | 4 | 05 says "counts its writes"; counting only real writes would make `cap-exceeded` unobservable until promotion |
+| Order of the writer's checks: policy row and write kind, scope, wait, stop file, cap, then run flag and mode | 4 | report-only reasons say why no write was due; the stop file wins over the cap so a stopped run does not consume it |
+| A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 
 ## Items the tickets left "to verify at implementation"
 

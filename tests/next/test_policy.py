@@ -83,3 +83,55 @@ def test_policy_hash_changes_with_the_file(tmp_path):
     a = _load(tmp_path, GOOD).config_hash
     b = _load(tmp_path, GOOD.replace("cap = 20", "cap = 21")).config_hash
     assert a != b
+
+
+def test_an_unknown_row_name_stops_the_run(tmp_path):
+    with pytest.raises(policy.PolicyError, match="leftover-binaries"):
+        _load(tmp_path, GOOD.replace("[cases.leftover-binary]", "[cases.leftover-binaries]"))
+
+
+def test_dropped_architecture_has_two_rows_for_one_case():
+    pol = policy.load(os.path.join(ROOT, "policy.toml"))
+    assert policy.case_of("dropped-architecture-virtual") == "dropped-architecture"
+    assert policy.case_of("dropped-architecture-narrowed") == "dropped-architecture"
+    assert policy.case_of("leftover-binary") == "leftover-binary"
+    assert pol.row("dropped-architecture-virtual").file.cap == 20
+    assert pol.row("dropped-architecture-narrowed").file.cap == 10
+
+
+def test_a_row_named_after_the_dropped_architecture_case_is_refused(tmp_path):
+    with pytest.raises(policy.PolicyError):
+        _load(tmp_path, GOOD.replace("[cases.ftbfs]", "[cases.dropped-architecture]"))
+
+
+def test_committed_policy_scopes_team_cases_to_debcrafters():
+    pol = policy.load(os.path.join(ROOT, "policy.toml"))
+    for name in ("ftbfs", "missing-from-ubuntu"):
+        assert pol.row(name).scope.teams == ["debcrafters-packages"]
+
+
+def _mapping(**teams_):
+    from pmtriage import teams
+
+    return teams.TeamMapping(teams=teams_)
+
+
+def test_team_names_found_in_the_mapping_pass(tmp_path):
+    pol = _load(tmp_path, GOOD)
+    pol.check_teams(_mapping(**{"debcrafters-packages": ["a"]}))
+
+
+def test_a_team_absent_from_the_mapping_stops_the_run(tmp_path):
+    pol = _load(tmp_path, GOOD)
+    with pytest.raises(policy.PolicyError, match="debcrafters-packages"):
+        pol.check_teams(_mapping(**{"foundations-packages": ["a"]}))
+
+
+def test_unsubscribed_cannot_be_opted_in(tmp_path):
+    pol = _load(tmp_path, GOOD.replace('"debcrafters-packages"', '"unsubscribed"'))
+    with pytest.raises(policy.PolicyError, match="unsubscribed"):
+        pol.check_teams(_mapping(unsubscribed=["a"]))
+
+
+def test_automatic_rules_are_listed(tmp_path):
+    assert _load(tmp_path, GOOD).automatic_rules() == [("ftbfs", "file")]

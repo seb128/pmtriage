@@ -1,7 +1,7 @@
 import datetime
 import os
 
-from pmtriage import policy, run, summary
+from pmtriage import policy, run, summary, teams
 from pmtriage.store import Store
 from pmtriage.writer import Writer
 
@@ -20,15 +20,23 @@ EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 NOW = datetime.datetime(2026, 11, 17, 20, 0, tzinfo=datetime.timezone.utc)
 
 
-def _run(
-    tmp_path, reader, policy_path=os.path.join(ROOT, "policy.toml"), packages=None, writer=None
-):
+POLICY = os.path.join(ROOT, "policy.toml")
+MAPPING = teams.load(os.path.join(ROOT, "tests", "fixtures", "team_mapping_sample.json"))
+
+
+def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING):
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    return Writer(mode, policy.load(policy_path), state_dir=str(state), team_mapping=mapping)
+
+
+def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
     store = Store.open(str(tmp_path / "state"))
     run_id = run.run_pipeline(
         store=store,
         policy=policy.load(policy_path),
         reader=reader,
-        writer=writer or Writer(mode="dry-run"),
+        writer=writer or _writer(tmp_path, policy_path),
         excuses_path=EXCUSES,
         packages=packages,
         now=lambda: NOW,
@@ -37,7 +45,7 @@ def _run(
 
 
 def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp_path):
-    writer = RecordingWriter(Writer(mode="dry-run"))
+    writer = RecordingWriter(_writer(tmp_path))
     store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
     result = summary.load(store, run_id)
 
@@ -205,7 +213,7 @@ def test_a_match_with_no_candidate_bug_would_file_and_records_its_blockage_start
 
 def test_a_covering_bug_makes_the_case_covered_and_the_writer_is_not_asked(tmp_path):
     bugs = [make_bug(2100001, tags=["update-excuse", "leftover-binary"], created=AFTER_ECLIB)]
-    writer = RecordingWriter(Writer(mode="dry-run"))
+    writer = RecordingWriter(_writer(tmp_path))
     store, run_id = _run(tmp_path, live_like_reader(bugs), writer=writer)
     eclib = _eclib(store, run_id)
     assert (eclib.outcome, eclib.bug) == ("covered", 2100001)
@@ -249,7 +257,7 @@ def test_answers_are_recorded_one_per_candidate_with_the_answerer(tmp_path):
 def test_a_search_that_fails_is_lookup_failed_and_never_would_file(tmp_path):
     reader = live_like_reader()
     reader.failing = {"tags:update-excuse"}
-    writer = RecordingWriter(Writer(mode="dry-run"))
+    writer = RecordingWriter(_writer(tmp_path))
     store, run_id = _run(tmp_path, reader, writer=writer)
     eclib = _eclib(store, run_id)
     assert eclib.outcome == "lookup-failed"
@@ -271,7 +279,7 @@ def test_measure_only_hits_never_change_the_outcome_and_are_listed(tmp_path):
 def test_a_failed_measure_only_lookup_blocks_the_write(tmp_path):
     reader = live_like_reader()
     reader.failing = {"recent"}
-    writer = RecordingWriter(Writer(mode="dry-run"))
+    writer = RecordingWriter(_writer(tmp_path))
     store, run_id = _run(tmp_path, reader, writer=writer)
     assert _eclib(store, run_id).outcome == "lookup-failed"
     assert writer.calls == []
@@ -412,3 +420,57 @@ def test_bug_coverage_unsure_count_ignores_other_points(tmp_path):
         created_at=NOW,
     )
     assert summary.load(store, run_id).unsure_answers == 0
+
+
+TEAM_POLICY = """
+schema-version = 1
+[cases.leftover-binary]
+scope = { teams = ["test-team"] }
+wait = "0h"
+file = { mode = "dry-run", cap = 10 }
+"""
+
+
+def test_the_no_cruft_fixture_makes_leftover_binary_report_only(tmp_path):
+    path = os.path.join(FIXTURES, "policy_no_cruft.toml")
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=path)
+    outcomes = {c.source: (c.outcome, c.reason) for c in summary.load(store, run_id).cases}
+    assert outcomes["eclib"] == ("report-only", "no-policy-row")
+    assert outcomes["brial"] == ("report-only", "no-policy-row")
+
+
+def test_a_team_scoped_case_outside_the_teams_is_report_only(tmp_path):
+    path = tmp_path / "team.toml"
+    path.write_text(TEAM_POLICY)
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path))
+    outcomes = {c.source: (c.outcome, c.reason) for c in summary.load(store, run_id).cases}
+    assert outcomes["eclib"] == ("report-only", "out-of-scope")
+
+
+def test_a_failed_team_mapping_read_is_lookup_failed_and_counted(tmp_path):
+    path = tmp_path / "team.toml"
+    path.write_text(TEAM_POLICY)
+    writer = _writer(tmp_path, str(path), mapping=None)
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path), writer=writer)
+    result = summary.load(store, run_id)
+    eclib = next(c for c in result.cases if c.source == "eclib")
+    assert eclib.outcome == "lookup-failed"
+    assert result.failed_lookups["team-mapping"] == 2
+
+
+def test_a_stop_file_present_at_the_start_holds_back_writes_and_tops_the_summary(tmp_path):
+    (tmp_path / "state").mkdir()
+    (tmp_path / "state" / "STOP-WRITES").write_text("")
+    store, run_id = _run(tmp_path, live_like_reader())
+    result = summary.load(store, run_id)
+    eclib = next(c for c in result.cases if c.source == "eclib")
+    assert (eclib.outcome, eclib.reason) == ("would-file", "stopped")
+    assert result.writes_stopped
+    assert summary.render(result).startswith("writes stopped")
+
+
+def test_a_run_without_the_stop_file_does_not_flag_it(tmp_path):
+    store, run_id = _run(tmp_path, live_like_reader())
+    result = summary.load(store, run_id)
+    assert result.writes_stopped is False
+    assert "writes stopped" not in summary.render(result)

@@ -192,9 +192,16 @@ class RecordingWriter:
         self.mode = inner.mode
         self.calls = []
 
-    def file_bug(self, case, proposal, rule):
-        decision = self.inner.file_bug(case, proposal, rule)
-        self.calls.append((case, proposal.target, decision.outcome))
+    @property
+    def writes_stopped(self):
+        return self.inner.writes_stopped
+
+    def stop_requested(self):
+        return self.inner.stop_requested()
+
+    def file_bug(self, row, proposal, **kwargs):
+        decision = self.inner.file_bug(row, proposal, **kwargs)
+        self.calls.append((row, proposal.target, decision.outcome))
         return decision
 
 
@@ -202,8 +209,12 @@ class FilingWriter:
     """Answers ``filed`` to every call, as a real write would; writes nothing."""
 
     mode = "dry-run"
+    writes_stopped = False
 
-    def file_bug(self, case, proposal, rule):
+    def stop_requested(self):
+        return False
+
+    def file_bug(self, row, proposal, **kwargs):
         from pmtriage.writer import WriteDecision
 
         return WriteDecision(outcome="filed", reason=None)

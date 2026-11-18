@@ -1,14 +1,30 @@
 """The writer: the only module that may write to Launchpad (ticket 05).
 
-It takes a validated proposal, never a dict. This slice builds only
-``--dry-run``: nothing is written and no credential is loaded.
+It takes a validated proposal, never a dict, and decides what happens to
+it: the policy row and its write kind, the scope, the wait, the stop file,
+the running cap, then the run flag and the row's mode. Nothing is written
+yet and no credential is loaded: a mode that would write is refused when
+the writer is built.
 """
 
 from __future__ import annotations
 
-from .model import Model, RunMode, WriteOutcome
-from .policy import WriteRule
+import os
+from collections import Counter
+from typing import Literal
+
+from .model import Model, RunMode
+from .policy import Policy, WriteKind
 from .proposals import FileBugProposal
+from .teams import TeamMapping
+
+#: In the state directory; while it exists every write is held back.
+STOP_FILE = "STOP-WRITES"
+
+#: The name a failed team-mapping read is counted under.
+TEAM_MAPPING_LOOKUP = "team-mapping"
+
+DecisionOutcome = Literal["would-file", "filed", "report-only", "lookup-failed"]
 
 
 class WriterNotBuiltError(RuntimeError):
@@ -16,17 +32,86 @@ class WriterNotBuiltError(RuntimeError):
 
 
 class WriteDecision(Model):
-    outcome: WriteOutcome
+    outcome: DecisionOutcome
     reason: str | None
+    failed_lookup: str | None = None
 
 
 class Writer:
-    def __init__(self, mode: RunMode = "dry-run") -> None:
-        if mode != "dry-run":
-            raise WriterNotBuiltError(f"--{mode} is not built yet; only --dry-run runs")
+    def __init__(
+        self,
+        mode: RunMode,
+        policy: Policy,
+        *,
+        state_dir: str,
+        team_mapping: TeamMapping | None,
+    ) -> None:
+        if mode == "interactive":
+            raise WriterNotBuiltError("--interactive is not built yet")
+        automatic = policy.automatic_rules()
+        if mode == "unattended" and automatic:
+            names = ", ".join(f"{row} {kind}" for row, kind in automatic)
+            raise WriterNotBuiltError(f"writer not built yet: automatic rows ({names})")
         self.mode = mode
+        self.policy = policy
+        self.team_mapping = team_mapping
+        self.stop_path = os.path.join(state_dir, STOP_FILE)
+        self.counts: Counter[tuple[str, WriteKind]] = Counter()
+        #: (row, write kind) pairs that reached their cap this run.
+        self.cap_exceeded: set[tuple[str, WriteKind]] = set()
+        #: The stop file was seen at least once this run.
+        self.writes_stopped = False
 
-    def file_bug(self, case: str, proposal: FileBugProposal, rule: WriteRule) -> WriteDecision:
+    def stop_requested(self) -> bool:
+        """Checked before every write, so the file takes effect mid-run."""
+        stopped = os.path.exists(self.stop_path)
+        self.writes_stopped |= stopped
+        return stopped
+
+    def _in_scope(self, row_name: str, source: str) -> WriteDecision | None:
+        row = self.policy.cases[row_name]
+        if row.scope == "all":
+            return None
+        if self.team_mapping is None:
+            return WriteDecision(
+                outcome="lookup-failed", reason=None, failed_lookup=TEAM_MAPPING_LOOKUP
+            )
+        if self.team_mapping.teams_of(source) & set(row.scope.teams):
+            return None
+        return WriteDecision(outcome="report-only", reason="out-of-scope")
+
+    def _decide(
+        self, row_name: str, kind: WriteKind, source: str, current_age: float | None
+    ) -> WriteDecision:
+        row = self.policy.row(row_name)
+        rule = row.rule(kind) if row is not None else None
+        if row is None or rule is None:
+            return WriteDecision(outcome="report-only", reason="no-policy-row")
+        held = self._in_scope(row_name, source)
+        if held is not None:
+            return held
+        if current_age is None or current_age < row.wait_days:
+            return WriteDecision(outcome="report-only", reason="waiting")
+        if self.stop_requested():
+            return WriteDecision(outcome="would-file", reason="stopped")
+        # Dry-run would-files count too, so a dry run shows where the cap
+        # would bite once the row is automatic.
+        if self.counts[(row_name, kind)] >= rule.cap:
+            self.cap_exceeded.add((row_name, kind))
+            return WriteDecision(outcome="would-file", reason="cap-exceeded")
+        self.counts[(row_name, kind)] += 1
+        if self.mode == "dry-run" or rule.mode == "dry-run":
+            return WriteDecision(outcome="would-file", reason="dry-run")
+        raise WriterNotBuiltError("writer not built yet")
+
+    def file_bug(
+        self,
+        row: str,
+        proposal: FileBugProposal,
+        *,
+        source: str,
+        current_age: float | None,
+    ) -> WriteDecision:
         if not isinstance(proposal, FileBugProposal):
             raise TypeError(f"file_bug takes a FileBugProposal, not {type(proposal).__name__}")
-        return WriteDecision(outcome="would-file", reason="dry-run")
+        return self._decide(row, "file", source, current_age)

@@ -1,0 +1,168 @@
+"""The writer's decision (ticket 05), with no write behind it yet."""
+
+import os
+
+import pytest
+
+from pmtriage import policy, teams
+from pmtriage.proposals import FileBugProposal
+from pmtriage.writer import STOP_FILE, Writer, WriterNotBuiltError
+
+POLICY = """
+schema-version = 1
+
+[cases.leftover-binary]
+scope = "all"
+wait  = "2d"
+file  = { mode = "dry-run", cap = 10 }
+
+[cases.mir-requirement]
+scope = "all"
+wait  = "0h"
+file  = { mode = "dry-run", cap = 10 }
+
+[cases.ftbfs]
+scope = { teams = ["debcrafters-packages", "foundations-packages"] }
+wait  = "0h"
+file  = { mode = "dry-run", cap = 10 }
+"""
+
+MAPPING = teams.TeamMapping(
+    teams={
+        "debcrafters-packages": ["hello", "both"],
+        "foundations-packages": ["glibc"],
+        "desktop-packages": ["both", "gnome-shell"],
+        "unsubscribed": ["orphan"],
+    }
+)
+
+AUTOMATIC = POLICY.replace(
+    '"2d"\nfile  = { mode = "dry-run"', '"2d"\nfile  = { mode = "automatic"'
+)
+
+
+def _policy(tmp_path, text=POLICY):
+    path = tmp_path / "policy.toml"
+    path.write_text(text)
+    return policy.load(str(path))
+
+
+def _writer(tmp_path, mode="dry-run", text=POLICY, mapping=MAPPING):
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    return Writer(mode, _policy(tmp_path, text), state_dir=str(state), team_mapping=mapping)
+
+
+def _proposal(source="hello"):
+    return FileBugProposal(
+        target=f"ubuntu/+source/{source}", title="t", body="b", tags=[], subscribers=[]
+    )
+
+
+def _file(writer, row="leftover-binary", source="hello", age=5.0):
+    d = writer.file_bug(row, _proposal(source), source=source, current_age=age)
+    return (d.outcome, d.reason)
+
+
+def test_dry_run_would_file(tmp_path):
+    assert _file(_writer(tmp_path)) == ("would-file", "dry-run")
+
+
+def test_a_case_without_a_row_is_report_only(tmp_path):
+    w = _writer(tmp_path)
+    assert _file(w, row="missing-from-ubuntu") == ("report-only", "no-policy-row")
+
+
+def test_a_row_without_the_write_kind_is_report_only(tmp_path):
+    text = POLICY.replace('file  = { mode = "dry-run", cap = 10 }\n\n[cases.mir', "\n[cases.mir")
+    w = _writer(tmp_path, text=text)
+    assert _file(w) == ("report-only", "no-policy-row")
+
+
+@pytest.mark.parametrize(
+    "age, expected",
+    [
+        (1.99, ("report-only", "waiting")),
+        (2.0, ("would-file", "dry-run")),
+        (None, ("report-only", "waiting")),
+    ],
+)
+def test_the_wait_boundary(tmp_path, age, expected):
+    assert _file(_writer(tmp_path), age=age) == expected
+
+
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("hello", ("would-file", "dry-run")),
+        ("glibc", ("would-file", "dry-run")),  # the second opted-in team
+        ("both", ("would-file", "dry-run")),  # any of its teams counts
+        ("gnome-shell", ("report-only", "out-of-scope")),
+        ("orphan", ("report-only", "out-of-scope")),  # unsubscribed never counts
+        ("nowhere", ("report-only", "out-of-scope")),  # in no team
+    ],
+)
+def test_scope_by_team(tmp_path, source, expected):
+    assert _file(_writer(tmp_path), row="ftbfs", source=source) == expected
+
+
+def test_a_failed_team_mapping_read_makes_team_scoped_cases_lookup_failed(tmp_path):
+    w = _writer(tmp_path, mapping=None)
+    d = w.file_bug("ftbfs", _proposal(), source="hello", current_age=5.0)
+    assert (d.outcome, d.failed_lookup) == ("lookup-failed", "team-mapping")
+    assert _file(w) == ("would-file", "dry-run")  # scope "all" is unaffected
+
+
+def test_the_eleventh_match_is_cap_exceeded_and_other_cases_keep_going(tmp_path):
+    w = _writer(tmp_path)
+    results = [_file(w, source=f"p{i}") for i in range(11)]
+    assert results[:10] == [("would-file", "dry-run")] * 10
+    assert results[10] == ("would-file", "cap-exceeded")
+    assert _file(w, row="mir-requirement") == ("would-file", "dry-run")
+    assert w.cap_exceeded == {("leftover-binary", "file")}
+
+
+def test_report_only_matches_do_not_count_towards_the_cap(tmp_path):
+    w = _writer(tmp_path)
+    for i in range(20):
+        _file(w, source=f"p{i}", age=0.0)
+    assert _file(w) == ("would-file", "dry-run")
+
+
+def test_the_stop_file_appearing_mid_run_stops_the_next_write(tmp_path):
+    w = _writer(tmp_path)
+    assert _file(w) == ("would-file", "dry-run")
+    assert not w.writes_stopped
+    open(os.path.join(tmp_path, "state", STOP_FILE), "w").close()
+    assert _file(w) == ("would-file", "stopped")
+    assert w.writes_stopped
+    # report-only stays report-only: the stop file only holds back writes
+    assert _file(w, age=0.0) == ("report-only", "waiting")
+
+
+def test_unattended_with_every_row_in_dry_run_writes_nothing(tmp_path):
+    w = _writer(tmp_path, mode="unattended")
+    assert _file(w) == ("would-file", "dry-run")
+
+
+def test_unattended_with_an_automatic_row_is_refused(tmp_path):
+    text = AUTOMATIC
+    with pytest.raises(WriterNotBuiltError, match="writer not built yet"):
+        _writer(tmp_path, mode="unattended", text=text)
+
+
+def test_dry_run_flag_overrides_an_automatic_row(tmp_path):
+    text = AUTOMATIC
+    assert _file(_writer(tmp_path, text=text)) == ("would-file", "dry-run")
+
+
+def test_interactive_is_not_built_yet(tmp_path):
+    with pytest.raises(WriterNotBuiltError):
+        _writer(tmp_path, mode="interactive")
+
+
+def test_the_writer_takes_only_a_proposal_object(tmp_path):
+    with pytest.raises(TypeError):
+        _writer(tmp_path).file_bug(
+            "leftover-binary", {"target": "x"}, source="hello", current_age=5.0
+        )

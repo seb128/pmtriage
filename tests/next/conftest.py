@@ -3,6 +3,7 @@ keep every test out of the real state store."""
 
 import os
 import sys
+import urllib.error
 
 import pytest
 
@@ -21,3 +22,14 @@ def _isolate_state_dir(tmp_path, monkeypatch):
     in ``~/.cache/pmtriage/state``."""
     monkeypatch.setenv("PMTRIAGE_STATE_DIR", str(tmp_path / "isolated-state"))
     monkeypatch.setenv("HOME", str(tmp_path / "isolated-home"))
+
+
+@pytest.fixture(autouse=True)
+def _no_team_mapping_download(monkeypatch):
+    """No test reads the live team mapping: a download fails as a failed read."""
+    from pmtriage import teams
+
+    def offline(url, timeout):
+        raise urllib.error.HTTPError(url, 404, "network disabled in tests", {}, None)
+
+    monkeypatch.setattr(teams, "_urlopen", offline)

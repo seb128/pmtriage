@@ -1,0 +1,9 @@
+# The committed policy without its leftover-binary row: every
+# leftover-binary match is report-only, reason no-policy-row (slice 4).
+
+schema-version = 1
+
+[cases.ftbfs]
+scope = { teams = ["debcrafters-packages"] }
+wait  = "24h"
+file  = { mode = "dry-run", cap = 30 }

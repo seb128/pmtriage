@@ -65,6 +65,8 @@ class RunSummary:
     failed_lookups: dict[str, int]
     #: Bug-coverage answers that were unsure.
     unsure_answers: int
+    #: The STOP-WRITES file was seen during the run; None if not recorded.
+    writes_stopped: bool | None = None
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -115,6 +117,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         new_snapshots=run.new_snapshots,
         cases=cases,
         failed_lookups=dict(sorted(failed.items())),
+        writes_stopped=run.writes_stopped,
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
@@ -209,7 +212,10 @@ def _coverage_lines(c: CaseLine) -> list[str]:
 
 def render(s: RunSummary) -> str:
     finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
-    out = [
+    out = []
+    if s.writes_stopped:
+        out.append("writes stopped: the STOP-WRITES file held back every write")
+    out += [
         f"Run {s.run_id} ({s.mode}{', partial' if s.partial else ''}), "
         f"commit {s.pipeline_commit}, finished {finished}",
         f"Excuses generated {s.excuses_generated.isoformat(' ', 'seconds')}, "
@@ -231,6 +237,9 @@ def render(s: RunSummary) -> str:
             header += (
                 f"; would-file {pending['new']} new, {pending['still pending']} still pending"
             )
+        capped = sum(1 for c in shown if c.reason == "cap-exceeded")
+        if capped:
+            header += f"; CAP EXCEEDED for {capped}"
         out += ["", header]
         for c in shown:
             out.append(f"  {_label(c)}: {c.source} {c.new_version}")

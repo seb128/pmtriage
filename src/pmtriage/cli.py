@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 
-from . import excuses, fetch, policy, run, summary
+from . import excuses, fetch, policy, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterNotBuiltError
@@ -29,6 +29,7 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--policy", default=DEFAULT_POLICY, help="policy table (TOML)")
     run_p.add_argument("--state-dir", help="state directory")
     run_p.add_argument("--excuses", help="read this excuses file instead of downloading")
+    run_p.add_argument("--team-mapping", help="read this team mapping instead of downloading")
     run_p.add_argument("--package", action="append", help="evaluate only this source")
 
     sum_p = sub.add_parser("summary", help="print a run's summary from the store")
@@ -52,16 +53,32 @@ def _run(args: argparse.Namespace) -> int:
         return 1
 
 
+def _team_mapping(path: str | None) -> teams.TeamMapping | None:
+    """The mapping, or None when the read failed: team-scoped cases are
+    then ``lookup-failed`` and the rest of the run goes on (ticket 05)."""
+    try:
+        if path is not None:
+            return teams.load(path)
+        print(f"downloading {teams.TEAM_MAPPING_URL}", file=sys.stderr)
+        return teams.download()
+    except teams.TeamMappingError as exc:
+        print(f"pmtriage: team-scoped cases are lookup-failed: {exc}", file=sys.stderr)
+        return None
+
+
 def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     try:
-        writer = Writer(mode=args.mode)
-    except WriterNotBuiltError as exc:
-        print(f"pmtriage: {exc}", file=sys.stderr)
-        return 2
-    try:
         pol = policy.load(args.policy)
+        mapping = _team_mapping(args.team_mapping)
+        if mapping is not None:
+            pol.check_teams(mapping)
     except policy.PolicyError as exc:
         print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
+        return 2
+    try:
+        writer = Writer(args.mode, pol, state_dir=state_dir, team_mapping=mapping)
+    except WriterNotBuiltError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
         return 2
     store = Store.open(state_dir)
     excuses_path = args.excuses
