@@ -455,7 +455,49 @@ def test_a_failed_team_mapping_read_is_lookup_failed_and_counted(tmp_path):
     result = summary.load(store, run_id)
     eclib = next(c for c in result.cases if c.source == "eclib")
     assert eclib.outcome == "lookup-failed"
-    assert result.failed_lookups["team-mapping"] == 2
+    assert result.failed_lookups["team-mapping"] == 1  # one read failed, not one per case
+    section = summary.render(result).split("leftover-binary:", 1)[1]
+    assert "lookups failed: team-mapping 1" in section
+
+
+def test_a_failed_team_mapping_read_wins_over_a_covering_bug(tmp_path):
+    path = tmp_path / "team.toml"
+    path.write_text(TEAM_POLICY)
+    bugs = [make_bug(2100001, tags=["update-excuse", "leftover-binary"], created=AFTER_ECLIB)]
+    writer = _writer(tmp_path, str(path), mapping=None)
+    store, run_id = _run(tmp_path, live_like_reader(bugs), policy_path=str(path), writer=writer)
+    assert _eclib(store, run_id).outcome == "lookup-failed"
+
+
+def test_an_out_of_scope_match_is_not_looked_up_for_existing_bugs(tmp_path):
+    path = tmp_path / "team.toml"
+    path.write_text(TEAM_POLICY)
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path))
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.reason, eclib.coverage) == ("report-only", "out-of-scope", None)
+
+
+def test_the_writer_is_asked_with_the_policy_row_and_the_case_is_kept(tmp_path, monkeypatch):
+    from pmtriage.cases import leftover_binary
+
+    real = leftover_binary.evaluate
+
+    variant = {"case": "dropped-architecture", "policy_row": "dropped-architecture-narrowed"}
+
+    class AsVariant:
+        @staticmethod
+        def evaluate(*args, **kwargs):
+            r = real(*args, **kwargs)
+            return r.model_copy(update=variant)
+
+    from pmtriage import dedupe
+
+    monkeypatch.setattr(run, "CASES", [AsVariant])
+    monkeypatch.setitem(dedupe.KEYWORDS, "dropped-architecture", [])  # until slice 9
+    writer = RecordingWriter(_writer(tmp_path))
+    store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
+    assert ("dropped-architecture-narrowed", "ubuntu/+source/eclib", "would-file") in writer.calls
+    assert _eclib_case(store, run_id, "dropped-architecture").outcome == "would-file"
 
 
 def test_a_stop_file_present_at_the_start_holds_back_writes_and_tops_the_summary(tmp_path):
@@ -474,3 +516,9 @@ def test_a_run_without_the_stop_file_does_not_flag_it(tmp_path):
     result = summary.load(store, run_id)
     assert result.writes_stopped is False
     assert "writes stopped" not in summary.render(result)
+
+
+def _eclib_case(store, run_id, case):
+    return next(
+        c for c in summary.load(store, run_id).cases if c.source == "eclib" and c.case == case
+    )

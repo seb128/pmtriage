@@ -164,3 +164,18 @@ def test_each_failed_publication_read_is_counted():
     )
     result = leftover_binary.evaluate(facts, FakeReader(failing={"a", "c"}), series="tenacious")
     assert result.failed_lookups == ["binary-publications", "binary-publications"]
+
+
+def test_a_rule_result_refuses_a_policy_row_for_another_case():
+    import pytest
+    from pydantic import ValidationError
+
+    from pmtriage.cases.leftover_binary import RuleResult
+
+    ok = RuleResult(
+        case="dropped-architecture", policy_row="dropped-architecture-virtual", status="matched"
+    )
+    assert ok.row == "dropped-architecture-virtual"
+    assert RuleResult(case="leftover-binary", status="matched").row == "leftover-binary"
+    with pytest.raises(ValidationError):
+        RuleResult(case="leftover-binary", policy_row="ftbfs", status="matched")

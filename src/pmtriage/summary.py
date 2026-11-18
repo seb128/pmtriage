@@ -13,8 +13,12 @@ from .points import bug_coverage
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
 from .store import AnswerRow, Store, StoreError
+from .writer import TEAM_MAPPING_LOOKUP
 
 BUG_URL = "https://bugs.launchpad.net/bugs/{}"
+
+#: Lookups made once per run: a failure is one failed read, not one per case.
+RUN_LOOKUPS = (TEAM_MAPPING_LOOKUP,)
 
 Pending = Literal["new", "still pending"]
 
@@ -45,6 +49,8 @@ class CaseLine:
     bug: int | None
     coverage: Coverage | None
     answers: list[AnswerLine]
+    #: Every lookup that failed for this case: rule, dedupe and policy.
+    failed_lookups: list[str]
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,16 @@ class RunSummary:
     unsure_answers: int
     #: The STOP-WRITES file was seen during the run; None if not recorded.
     writes_stopped: bool | None = None
+
+
+def _count_lookups(names: list[str]) -> Counter[str]:
+    """Failed reads by name; a run-level read counts once, however many
+    cases it held back."""
+    counted = Counter(names)
+    for name in RUN_LOOKUPS:
+        if counted[name]:
+            counted[name] = 1
+    return counted
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -96,13 +112,14 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             blockage_start=c.blockage_start,
             bug=c.bug,
             coverage=c.coverage if isinstance(c.coverage, Coverage) else None,
+            failed_lookups=c.failed_lookups,
             answers=_answer_lines(
                 c.coverage, [a for a in answers if a.case_evaluation_id == c.id]
             ),
         )
         for c in rows
     ]
-    failed: Counter[str] = Counter(name for c in rows for name in c.failed_lookups)
+    failed = _count_lookups([name for c in rows for name in c.failed_lookups])
     return RunSummary(
         run_id=run.id,
         mode=run.mode,
@@ -171,6 +188,13 @@ def _label(c: CaseLine) -> str:
     return f"{c.outcome} ({', '.join(notes)})" if notes else c.outcome
 
 
+def _failed_lines(c: CaseLine) -> list[str]:
+    if not c.failed_lookups:
+        return []
+    counted = _count_lookups(c.failed_lookups)
+    return ["    lookups failed: " + ", ".join(f"{k} {v}" for k, v in sorted(counted.items()))]
+
+
 def _coverage_lines(c: CaseLine) -> list[str]:
     if c.coverage is None:
         return []
@@ -202,11 +226,6 @@ def _coverage_lines(c: CaseLine) -> list[str]:
         out.append("    candidate bugs: none")
     for hit in c.coverage.measure_only:
         out.append(f"    measure-only: LP: #{hit.bug} [{', '.join(hit.found_by)}] {hit.title}")
-    if failed:
-        counted = Counter(failed)
-        out.append(
-            "    lookups failed: " + ", ".join(f"{k} {v}" for k, v in sorted(counted.items()))
-        )
     return out
 
 
@@ -248,6 +267,7 @@ def render(s: RunSummary) -> str:
             if c.outcome == "report-only" and c.reason == "unsure-coverage" and c.bug is not None:
                 out.append(f"    unsure about {BUG_URL.format(c.bug)}")
             out += _coverage_lines(c)
+            out += _failed_lines(c)
             if c.proposal is not None and c.outcome == "would-file":
                 out += _proposal_lines(c.proposal)
     return "\n".join(out) + "\n"

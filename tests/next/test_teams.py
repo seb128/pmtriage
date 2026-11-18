@@ -61,3 +61,13 @@ def test_a_network_failure_is_a_failed_read():
 
     with pytest.raises(teams.TeamMappingError):
         teams.download(opener=urlopen, sleep=lambda s: None)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b'{"t": [' + b"9" * 5000 + b"]}", b"[" * 100000 + b"]" * 100000],
+    ids=["huge-int", "deep-nesting"],
+)
+def test_any_decoder_failure_is_a_failed_read(body):
+    with pytest.raises(teams.TeamMappingError):
+        teams.parse(body, what="x")

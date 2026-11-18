@@ -92,9 +92,9 @@ def test_an_unknown_row_name_stops_the_run(tmp_path):
 
 def test_dropped_architecture_has_two_rows_for_one_case():
     pol = policy.load(os.path.join(ROOT, "policy.toml"))
-    assert policy.case_of("dropped-architecture-virtual") == "dropped-architecture"
-    assert policy.case_of("dropped-architecture-narrowed") == "dropped-architecture"
-    assert policy.case_of("leftover-binary") == "leftover-binary"
+    assert policy.ROW_CASES["dropped-architecture-virtual"] == "dropped-architecture"
+    assert policy.ROW_CASES["dropped-architecture-narrowed"] == "dropped-architecture"
+    assert policy.ROW_CASES["leftover-binary"] == "leftover-binary"
     assert pol.row("dropped-architecture-virtual").file.cap == 20
     assert pol.row("dropped-architecture-narrowed").file.cap == 10
 
@@ -127,11 +127,10 @@ def test_a_team_absent_from_the_mapping_stops_the_run(tmp_path):
         pol.check_teams(_mapping(**{"foundations-packages": ["a"]}))
 
 
-def test_unsubscribed_cannot_be_opted_in(tmp_path):
-    pol = _load(tmp_path, GOOD.replace('"debcrafters-packages"', '"unsubscribed"'))
-    with pytest.raises(policy.PolicyError, match="unsubscribed"):
-        pol.check_teams(_mapping(unsubscribed=["a"]))
-
-
 def test_automatic_rules_are_listed(tmp_path):
     assert _load(tmp_path, GOOD).automatic_rules() == [("ftbfs", "file")]
+
+
+def test_opting_in_unsubscribed_stops_the_run_at_load(tmp_path):
+    with pytest.raises(policy.PolicyError, match="unsubscribed"):
+        _load(tmp_path, GOOD.replace('"debcrafters-packages"', '"unsubscribed"'))

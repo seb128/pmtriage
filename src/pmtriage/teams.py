@@ -14,16 +14,15 @@ import urllib.request
 from collections.abc import Callable
 from typing import IO
 
-from pydantic import Field, ValidationError
+from pydantic import Field
 
 from . import fetch
 from .model import Model
+from .policy import UNSUBSCRIBED
 
 TEAM_MAPPING_URL = "https://static-reports.ubuntu.com/package-team-mapping.json"
 TIMEOUT_S = 60
 
-#: The mapping's key for packages no team looks after; never a team scope.
-UNSUBSCRIBED = "unsubscribed"
 
 #: The default opener; tests replace it so that none reads the live file.
 _urlopen: Callable[..., IO[bytes]] = urllib.request.urlopen
@@ -52,7 +51,9 @@ def parse(data: bytes, *, what: str) -> TeamMapping:
     try:
         raw = json.loads(data.decode("utf-8"))
         return TeamMapping.model_validate({"teams": raw})
-    except (UnicodeDecodeError, json.JSONDecodeError, ValidationError) as exc:
+    # ValueError covers JSONDecodeError, UnicodeDecodeError, Pydantic's
+    # ValidationError and the integer-digits limit; RecursionError, nesting.
+    except (ValueError, RecursionError) as exc:
         raise TeamMappingError(f"{what} is not a package-team mapping: {exc}") from exc
 
 

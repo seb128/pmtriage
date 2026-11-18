@@ -17,7 +17,7 @@ from .model import Outcome
 from .points import bug_coverage
 from .policy import Policy
 from .store import AnswerRecord, Store
-from .writer import Writer
+from .writer import WriteDecision, Writer
 
 CASES = [leftover_binary]
 
@@ -90,12 +90,24 @@ def _decide(
         return held
     if result.proposal is None:
         raise AssertionError(f"{result.case}: matched without a proposal")
-    decision = writer.file_bug(
-        result.case, result.proposal, source=facts.source, current_age=facts.current_age
+    return _from_writer(
+        writer.file_bug(
+            result.row, result.proposal, source=facts.source, current_age=facts.current_age
+        )
     )
-    if decision.outcome == "lookup-failed":
-        return Decision("lookup-failed", failed_lookup=decision.failed_lookup)
-    return Decision(decision.outcome, decision.reason)
+
+
+def _from_writer(decision: WriteDecision) -> Decision:
+    return Decision(decision.outcome, decision.reason, failed_lookup=decision.failed_lookup)
+
+
+def _out_of_scope(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
+    """Scope comes before "is it already reported": a match outside the
+    scope, or with the team mapping unread, needs no bug lookups."""
+    if result.status != "matched":
+        return None
+    held = writer.scope(result.row, facts.source)
+    return None if held is None else _from_writer(held)
 
 
 def _check_reported(
@@ -162,8 +174,11 @@ def run_pipeline(
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
             result = case.evaluate(facts, reader, series=series)
-            found = _check_reported(result, facts, reader, series)
-            decision = _decide(result, found, facts, writer)
+            decision = _out_of_scope(result, facts, writer)
+            found = None
+            if decision is None:
+                found = _check_reported(result, facts, reader, series)
+                decision = _decide(result, found, facts, writer)
             filed += decision.outcome == "filed"
             store.add_case_evaluation(
                 package_id,

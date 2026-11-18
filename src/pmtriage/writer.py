@@ -46,21 +46,25 @@ class Writer:
         state_dir: str,
         team_mapping: TeamMapping | None,
     ) -> None:
+        self.check_mode(mode, policy)
+        self.mode = mode
+        self.policy = policy
+        self.team_mapping = team_mapping
+        self.stop_path = os.path.join(state_dir, STOP_FILE)
+        self.counts: Counter[tuple[str, WriteKind]] = Counter()
+        #: The stop file was seen at least once this run.
+        self.writes_stopped = False
+
+    @staticmethod
+    def check_mode(mode: RunMode, policy: Policy) -> None:
+        """Refuse a run mode that would need a write this writer cannot make;
+        cheap, so the run calls it before reading anything."""
         if mode == "interactive":
             raise WriterNotBuiltError("--interactive is not built yet")
         automatic = policy.automatic_rules()
         if mode == "unattended" and automatic:
             names = ", ".join(f"{row} {kind}" for row, kind in automatic)
             raise WriterNotBuiltError(f"writer not built yet: automatic rows ({names})")
-        self.mode = mode
-        self.policy = policy
-        self.team_mapping = team_mapping
-        self.stop_path = os.path.join(state_dir, STOP_FILE)
-        self.counts: Counter[tuple[str, WriteKind]] = Counter()
-        #: (row, write kind) pairs that reached their cap this run.
-        self.cap_exceeded: set[tuple[str, WriteKind]] = set()
-        #: The stop file was seen at least once this run.
-        self.writes_stopped = False
 
     def stop_requested(self) -> bool:
         """Checked before every write, so the file takes effect mid-run."""
@@ -68,9 +72,11 @@ class Writer:
         self.writes_stopped |= stopped
         return stopped
 
-    def _in_scope(self, row_name: str, source: str) -> WriteDecision | None:
-        row = self.policy.cases[row_name]
-        if row.scope == "all":
+    def scope(self, row_name: str, source: str) -> WriteDecision | None:
+        """Why ``source`` is outside the row's scope, if it is; None when in
+        scope or when there is no row (that answer is the decision's)."""
+        row = self.policy.row(row_name)
+        if row is None or row.scope == "all":
             return None
         if self.team_mapping is None:
             return WriteDecision(
@@ -87,7 +93,7 @@ class Writer:
         rule = row.rule(kind) if row is not None else None
         if row is None or rule is None:
             return WriteDecision(outcome="report-only", reason="no-policy-row")
-        held = self._in_scope(row_name, source)
+        held = self.scope(row_name, source)
         if held is not None:
             return held
         if current_age is None or current_age < row.wait_days:
@@ -97,7 +103,6 @@ class Writer:
         # Dry-run would-files count too, so a dry run shows where the cap
         # would bite once the row is automatic.
         if self.counts[(row_name, kind)] >= rule.cap:
-            self.cap_exceeded.add((row_name, kind))
             return WriteDecision(outcome="would-file", reason="cap-exceeded")
         self.counts[(row_name, kind)] += 1
         if self.mode == "dry-run" or rule.mode == "dry-run":

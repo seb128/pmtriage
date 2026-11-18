@@ -11,8 +11,9 @@ from functools import cmp_to_key
 from typing import Literal
 
 from debian.debian_support import version_compare
+from pydantic import model_validator
 
-from .. import tags
+from .. import policy, tags
 from ..facts import PackageFacts
 from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
@@ -49,12 +50,25 @@ class LeftoverCondition(Model):
 
 class RuleResult(Model):
     case: str
+    #: The policy row the writer consults, when it differs from the case:
+    #: each dropped-architecture variant has its own row (decision 1).
+    policy_row: str | None = None
     status: Literal["not-matched", "matched", "not-confirmed", "lookup-failed"]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).
     failed_lookups: list[str] = []
     condition: LeftoverCondition | None = None
     proposal: FileBugProposal | None = None
+
+    @model_validator(mode="after")
+    def _row_is_for_the_case(self) -> RuleResult:
+        if self.policy_row is not None and policy.ROW_CASES.get(self.policy_row) != self.case:
+            raise ValueError(f"policy row {self.policy_row!r} is not for case {self.case!r}")
+        return self
+
+    @property
+    def row(self) -> str:
+        return self.policy_row or self.case
 
 
 def _leftover_binaries(facts: PackageFacts) -> list[str]:

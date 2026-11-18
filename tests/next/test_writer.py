@@ -119,7 +119,6 @@ def test_the_eleventh_match_is_cap_exceeded_and_other_cases_keep_going(tmp_path)
     assert results[:10] == [("would-file", "dry-run")] * 10
     assert results[10] == ("would-file", "cap-exceeded")
     assert _file(w, row="mir-requirement") == ("would-file", "dry-run")
-    assert w.cap_exceeded == {("leftover-binary", "file")}
 
 
 def test_report_only_matches_do_not_count_towards_the_cap(tmp_path):
@@ -166,3 +165,19 @@ def test_the_writer_takes_only_a_proposal_object(tmp_path):
         _writer(tmp_path).file_bug(
             "leftover-binary", {"target": "x"}, source="hello", current_age=5.0
         )
+
+
+def test_check_mode_refuses_before_any_mapping_is_read(tmp_path):
+    with pytest.raises(WriterNotBuiltError, match="writer not built yet"):
+        Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC))
+    with pytest.raises(WriterNotBuiltError):
+        Writer.check_mode("interactive", _policy(tmp_path))
+    Writer.check_mode("dry-run", _policy(tmp_path, AUTOMATIC))
+
+
+def test_scope_alone_answers_before_dedupe(tmp_path):
+    w = _writer(tmp_path)
+    assert w.scope("leftover-binary", "anything") is None
+    assert w.scope("ftbfs", "hello") is None
+    assert w.scope("ftbfs", "gnome-shell").reason == "out-of-scope"
+    assert w.scope("no-such-row", "hello") is None

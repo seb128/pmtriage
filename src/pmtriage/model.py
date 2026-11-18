@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict
 #: How a run writes: ``--dry-run`` (the default), ``--interactive`` or ``--unattended``.
 RunMode = Literal["dry-run", "interactive", "unattended"]
 
-#: The outcomes the writer can return for a proposal.
+#: The outcomes of a write the policy allows (the writer can also answer
+#: report-only or lookup-failed, see ``writer.DecisionOutcome``).
 WriteOutcome = Literal["would-file", "filed"]
 
 #: Case evaluation outcomes (ticket 03, GLOSSARY.md).

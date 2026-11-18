@@ -69,17 +69,17 @@ def _team_mapping(path: str | None) -> teams.TeamMapping | None:
 def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     try:
         pol = policy.load(args.policy)
+        Writer.check_mode(args.mode, pol)
         mapping = _team_mapping(args.team_mapping)
         if mapping is not None:
             pol.check_teams(mapping)
     except policy.PolicyError as exc:
         print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
         return 2
-    try:
-        writer = Writer(args.mode, pol, state_dir=state_dir, team_mapping=mapping)
     except WriterNotBuiltError as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
         return 2
+    writer = Writer(args.mode, pol, state_dir=state_dir, team_mapping=mapping)
     store = Store.open(state_dir)
     excuses_path = args.excuses
     if excuses_path is None:

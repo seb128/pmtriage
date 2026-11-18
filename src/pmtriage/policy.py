@@ -53,8 +53,19 @@ class WriteRule(_Strict):
     cap: int = Field(ge=MIN_CAP)
 
 
+#: The mapping's key for packages no team looks after; never a team scope.
+UNSUBSCRIBED = "unsubscribed"
+
+
 class TeamScope(_Strict):
     teams: list[str] = Field(min_length=1)
+
+    @field_validator("teams")
+    @classmethod
+    def _not_unsubscribed(cls, value: list[str]) -> list[str]:
+        if UNSUBSCRIBED in value:
+            raise ValueError(f"{UNSUBSCRIBED!r} cannot be opted in")
+        return value
 
 
 class PolicyRow(_Strict):
@@ -119,21 +130,12 @@ class Policy(_Strict):
 
     def check_teams(self, mapping: TeamMapping) -> None:
         """Stop the run if a team scope names a team the mapping lacks (ticket 05)."""
-        from .teams import UNSUBSCRIBED
-
         for name, row in self.cases.items():
             if row.scope == "all":
                 continue
             for team in row.scope.teams:
-                if team == UNSUBSCRIBED:
-                    raise PolicyError(f"{name}: {UNSUBSCRIBED!r} cannot be opted in")
                 if not mapping.has_team(team):
                     raise PolicyError(f"{name}: team {team!r} is not in the team mapping")
-
-
-def case_of(row: str) -> str:
-    """The case a policy row is for: the own-bug key and the case tag use it."""
-    return ROW_CASES[row]
 
 
 def load(path: str) -> Policy:

@@ -73,3 +73,10 @@ def test_unattended_with_an_automatic_row_exits_writer_not_built(tmp_path, capsy
     assert code == 2
     assert "writer not built yet" in capsys.readouterr().err
     assert _no_run_recorded(state)
+
+
+def test_a_refused_mode_does_not_read_the_team_mapping(tmp_path, capsys):
+    text = POLICY.replace('mode = "dry-run"', 'mode = "automatic"', 1)
+    code, _ = _main(tmp_path, text, "--unattended")
+    assert code == 2
+    assert "package-team-mapping" not in capsys.readouterr().err
