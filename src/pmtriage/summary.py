@@ -114,11 +114,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         new_snapshots=run.new_snapshots,
         cases=cases,
         failed_lookups=dict(sorted(failed.items())),
-        unsure_answers=sum(
-            1
-            for a in answers
-            if isinstance(a.answer, BugCoverageAnswer) and a.answer.verdict == "unsure"
-        ),
+        unsure_answers=sum(1 for a in answers if a.unsure_source is not None),
     )
 
 
@@ -128,17 +124,18 @@ def _answer_lines(coverage: object, answers: list[AnswerRow]) -> list[AnswerLine
     )
     lines = []
     for a in answers:
-        if not isinstance(a.input, BugCoverageInput) or not isinstance(
-            a.answer, BugCoverageAnswer
-        ):
+        if not isinstance(a.input, BugCoverageInput):
+            continue
+        if a.unsure_source is not None:
+            verdict = f"unsure ({a.unsure_source})"
+        elif isinstance(a.answer, BugCoverageAnswer):
+            verdict = a.answer.verdict
+        else:
             continue
         bug = a.input.bug
         lines.append(
             AnswerLine(
-                bug=bug.id,
-                title=bug.title,
-                found_by=found_by.get(bug.id, []),
-                verdict=a.answer.verdict,
+                bug=bug.id, title=bug.title, found_by=found_by.get(bug.id, []), verdict=verdict
             )
         )
     return lines
@@ -236,7 +233,7 @@ def render(s: RunSummary) -> str:
             out.append(f"  {_label(c)}: {c.source} {c.new_version}")
             if c.detail:
                 out.append(f"    {c.detail}")
-            if c.outcome == "report-only" and c.reason == "unsure" and c.bug is not None:
+            if c.outcome == "report-only" and c.reason == "unsure-coverage" and c.bug is not None:
                 out.append(f"    unsure about {BUG_URL.format(c.bug)}")
             out += _coverage_lines(c)
             if c.proposal is not None and c.outcome == "would-file":

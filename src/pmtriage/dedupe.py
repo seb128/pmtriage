@@ -20,7 +20,8 @@ from .lp_read import Bug, BugHit, LookupFailedError, Reader, SourcePublication
 from .model import Model
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, Problem, heuristic
 
-#: Fixed free-text phrases per case for the measure-only keyword search.
+#: Fixed free-text phrases per case for the measure-only keyword search;
+#: a case with no entry fails loudly rather than search nothing.
 KEYWORDS: dict[str, list[str]] = {
     "leftover-binary": ["leftover", "cruft", "NBS"],
 }
@@ -154,7 +155,7 @@ def _measure_only(
             if hit.id not in skip:
                 hits.setdefault(hit.id, (hit, []))[1].append(label)
 
-    for phrase in KEYWORDS.get(case, []):
+    for phrase in KEYWORDS[case]:
         found = _search(
             lookups,
             "keyword-search",

@@ -203,13 +203,14 @@ def test_a_match_with_no_candidate_bug_would_file_and_records_its_blockage_start
     assert "candidate bugs: none" in text
 
 
-def test_a_covering_bug_makes_the_case_covered_with_that_bug_and_nothing_proposed(tmp_path):
+def test_a_covering_bug_makes_the_case_covered_and_the_writer_is_not_asked(tmp_path):
     bugs = [make_bug(2100001, tags=["update-excuse", "leftover-binary"], created=AFTER_ECLIB)]
     writer = RecordingWriter(Writer(mode="dry-run"))
     store, run_id = _run(tmp_path, live_like_reader(bugs), writer=writer)
     eclib = _eclib(store, run_id)
     assert (eclib.outcome, eclib.bug) == ("covered", 2100001)
-    assert ("leftover-binary", "ubuntu/+source/eclib", "would-file") not in writer.calls
+    assert [c for c in writer.calls if c[1] == "ubuntu/+source/eclib"] == []
+    assert eclib.proposal is not None  # kept for review (ticket 03: "proposal if any")
     assert [(a.bug, a.verdict) for a in eclib.answers] == [(2100001, "covers")]
     text = summary.render(summary.load(store, run_id))
     assert "covered (LP: #2100001): eclib" in text
@@ -220,11 +221,11 @@ def test_an_unsure_candidate_makes_the_case_report_only_with_the_bug_link(tmp_pa
     bugs = [make_bug(2100002, tags=["update-excuse", "nbs"], created=AFTER_ECLIB)]
     store, run_id = _run(tmp_path, live_like_reader(bugs))
     eclib = _eclib(store, run_id)
-    assert (eclib.outcome, eclib.reason, eclib.bug) == ("report-only", "unsure", 2100002)
+    assert (eclib.outcome, eclib.reason, eclib.bug) == ("report-only", "unsure-coverage", 2100002)
     result = summary.load(store, run_id)
     assert result.unsure_answers == 1
     text = summary.render(result)
-    assert "report-only (unsure): eclib" in text
+    assert "report-only (unsure-coverage): eclib" in text
     assert "https://bugs.launchpad.net/bugs/2100002" in text
     assert "Bug coverage: 1 unsure" in text
 
@@ -270,8 +271,10 @@ def test_measure_only_hits_never_change_the_outcome_and_are_listed(tmp_path):
 def test_a_failed_measure_only_lookup_blocks_the_write(tmp_path):
     reader = live_like_reader()
     reader.failing = {"recent"}
-    store, run_id = _run(tmp_path, reader)
+    writer = RecordingWriter(Writer(mode="dry-run"))
+    store, run_id = _run(tmp_path, reader, writer=writer)
     assert _eclib(store, run_id).outcome == "lookup-failed"
+    assert writer.calls == []
 
 
 def test_a_failed_rule_lookup_is_counted_by_name(tmp_path):
@@ -326,3 +329,57 @@ def test_a_failed_candidate_search_shows_candidates_as_unknown_not_none(tmp_path
     text = summary.render(summary.load(store, run_id))
     assert "candidate bugs: none" not in text
     assert "candidate bugs: unknown (lookup failed)" in text
+
+
+def test_an_unsure_answer_with_no_answer_stored_is_counted_and_shown(tmp_path):
+    from pmtriage.points.bug_coverage import BugCoverageInput, Problem
+    from pmtriage.store import AnswerRecord
+
+    store, run_id = _run(tmp_path, live_like_reader())
+    package_id = store.add_package_evaluation(run_id, "x", "1", _facts_like())
+    inp = BugCoverageInput(
+        problem=Problem(case="leftover-binary", source="x", version="1", architectures=[]),
+        bug=make_bug(7, source="x"),
+        blockage_start=ECLIB_START,
+        devel_series="tenacious",
+    )
+    store.add_case_evaluation(
+        package_id,
+        case="leftover-binary",
+        outcome="report-only",
+        reason="unsure-coverage",
+        detail=None,
+        condition=None,
+        proposal=None,
+        answers=[
+            AnswerRecord(
+                point="bug-coverage",
+                input=inp,
+                answerer_kind="model",
+                answerer_version="m1",
+                answer=None,
+                unsure_source="check-failed",
+                validation_errors=[("literal_error", ["verdict"])],
+            )
+        ],
+        created_at=NOW,
+    )
+    result = summary.load(store, run_id)
+    assert result.unsure_answers == 1
+    x = next(c for c in result.cases if c.source == "x")
+    assert [(a.bug, a.verdict) for a in x.answers] == [(7, "unsure (check-failed)")]
+
+
+def _facts_like():
+    from pmtriage.facts import PackageFacts
+
+    return PackageFacts(
+        source="x",
+        old_version=None,
+        new_version="1",
+        reasons=[],
+        current_age=None,
+        old_binaries_left=[],
+        old_binaries={},
+        linked_bugs=[],
+    )

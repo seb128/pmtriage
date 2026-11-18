@@ -64,7 +64,7 @@ def _coverage(found: dedupe.DedupeResult) -> Decision | None:
         return Decision("covered", bug=covering[0])
     unsure = [bug for bug, v in verdicts if v == "unsure"]
     if unsure:
-        return Decision("report-only", "unsure", bug=unsure[0])
+        return Decision("report-only", "unsure-coverage", bug=unsure[0])
     return None
 
 

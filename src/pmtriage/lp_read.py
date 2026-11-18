@@ -238,9 +238,13 @@ def _task(task: Any) -> BugTask:
 
 
 def _aware(value: Any) -> datetime.datetime:
+    """A Launchpad date in UTC, with the standard UTC tzinfo (launchpadlib's
+    own tzinfo class would change the stored text and its hash)."""
     if not isinstance(value, datetime.datetime):
         raise ValueError(f"not a date: {value!r}")
-    return value if value.tzinfo else value.replace(tzinfo=datetime.timezone.utc)
+    if value.tzinfo is None:
+        return value.replace(tzinfo=datetime.timezone.utc)
+    return value.astimezone(datetime.timezone.utc)
 
 
 _ACTIVE = ("Pending", "Published")

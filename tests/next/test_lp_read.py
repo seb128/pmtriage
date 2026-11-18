@@ -418,3 +418,21 @@ def test_only_network_failures_are_retried(exc, tries):
     with pytest.raises(LookupFailedError):
         retrying_read(fail, what="x", sleep=lambda s: None)
     assert len(attempts) == tries
+
+
+def test_dates_are_read_as_utc_whatever_their_offset():
+    plus2 = datetime.timezone(datetime.timedelta(hours=2))
+    task = SimpleNamespace(
+        bug_link="https://api.launchpad.net/devel/bugs/1",
+        title='Bug #1 in ldc (Ubuntu): "t"',
+        date_created=datetime.datetime(2026, 11, 2, 13, 12, tzinfo=plus2),
+    )
+    naive = SimpleNamespace(
+        bug_link="https://api.launchpad.net/devel/bugs/2",
+        title='Bug #2 in ldc (Ubuntu): "t"',
+        date_created=datetime.datetime(2026, 11, 2, 11, 12),
+    )
+    reader = LaunchpadReader(connect=lambda: full_launchpad(tasks=[task, naive]))
+    hits = reader.search_bugs("ldc")
+    assert [h.created for h in hits] == [WHEN, WHEN]
+    assert all(h.created.tzinfo is UTC for h in hits)
