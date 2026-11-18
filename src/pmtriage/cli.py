@@ -38,6 +38,21 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _run(args: argparse.Namespace) -> int:
+    # The lock comes first: a run skipped because another holds it reports
+    # that, whatever else is wrong with its arguments.
+    state_dir = args.state_dir or default_state_dir()
+    try:
+        with run_lock(state_dir):
+            return _locked_run(args, state_dir)
+    except LockHeldError as exc:
+        print(f"pmtriage: run skipped: {exc}", file=sys.stderr)
+        return 3
+    except StoreError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+
+
+def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     try:
         writer = Writer(mode=args.mode)
     except WriterNotBuiltError as exc:
@@ -48,21 +63,6 @@ def _run(args: argparse.Namespace) -> int:
     except policy.PolicyError as exc:
         print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
         return 2
-    state_dir = args.state_dir or default_state_dir()
-    try:
-        with run_lock(state_dir):
-            return _locked_run(args, pol, writer, state_dir)
-    except LockHeldError as exc:
-        print(f"pmtriage: run skipped: {exc}", file=sys.stderr)
-        return 3
-    except StoreError as exc:
-        print(f"pmtriage: {exc}", file=sys.stderr)
-        return 1
-
-
-def _locked_run(
-    args: argparse.Namespace, pol: policy.Policy, writer: Writer, state_dir: str
-) -> int:
     store = Store.open(state_dir)
     excuses_path = args.excuses
     if excuses_path is None:

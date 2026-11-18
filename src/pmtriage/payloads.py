@@ -106,12 +106,20 @@ def load(name: str, version: int, payload: str) -> BaseModel:
     if version > current:
         raise PayloadError(f"{name} v{version} is newer than this code (v{current})")
     stored = version
-    data = json.loads(payload)
+    try:
+        data = json.loads(payload)
+    except json.JSONDecodeError as exc:
+        raise PayloadError(f"{name} v{stored} is not JSON: {exc}") from exc
     while version < current:
         step = UPGRADES.get((name, version))
         if step is None:
             raise PayloadError(f"no upgrade step for {name} v{version}")
-        data = step(data)
+        try:
+            data = step(data)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise PayloadError(
+                f"{name} v{version} to v{version + 1} failed: {type(exc).__name__}: {exc}"
+            ) from exc
         version += 1
     try:
         return cls.model_validate_json(json.dumps(data))

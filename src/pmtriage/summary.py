@@ -96,6 +96,11 @@ def _proposal_lines(p: FileBugProposal) -> list[str]:
     return lines
 
 
+def _count(value: int | None, what: str) -> str:
+    """A run that did not finish, or predates a count, has none recorded."""
+    return f"{what} not recorded" if value is None else f"{value} {what}"
+
+
 def render(s: RunSummary) -> str:
     finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
     out = [
@@ -103,9 +108,9 @@ def render(s: RunSummary) -> str:
         f"commit {s.pipeline_commit}, finished {finished}",
         f"Excuses generated {s.excuses_generated.isoformat(' ', 'seconds')}, "
         f"series {s.devel_series}",
-        f"{s.packages_evaluated} packages evaluated",
-        f"{s.launchpad_writes} Launchpad writes",
-        f"{s.new_snapshots} new snapshots",
+        _count(s.packages_evaluated, "packages evaluated"),
+        _count(s.launchpad_writes, "Launchpad writes"),
+        _count(s.new_snapshots, "new snapshots"),
     ]
     counts = Counter(c.outcome for c in s.cases)
     out.append("Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))

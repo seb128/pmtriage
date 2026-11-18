@@ -216,3 +216,24 @@ def test_unknown_snapshot_hash_is_a_store_error(tmp_path):
     store = Store.open(str(tmp_path))
     with pytest.raises(StoreError, match="no snapshot"):
         store.snapshot("missing")
+
+
+@pytest.mark.parametrize(
+    "name, version, payload",
+    [
+        ("LeftoverCondition", 2, "{not json"),
+        ("LeftoverCondition", 1, '{"new_version":"1","leftovers":[{"binary":"b"}]}'),
+        ("LeftoverCondition", 1, '{"new_version":"1","leftovers":"oops"}'),
+        ("LeftoverCondition", 1, "[]"),
+    ],
+)
+def test_a_malformed_stored_payload_is_a_payload_error(name, version, payload):
+    with pytest.raises(payloads.PayloadError):
+        payloads.load(name, version, payload)
+
+
+def test_a_snapshot_that_fails_to_replay_names_its_hash_class_and_version(tmp_path):
+    Store.open(str(tmp_path)).close()
+    _insert_raw(tmp_path, "badhash", "LeftoverCondition", 1, "{not json")
+    with pytest.raises(StoreError, match=r"snapshot badhash \(LeftoverCondition v1\)"):
+        Store.open(str(tmp_path)).snapshot("badhash")

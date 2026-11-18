@@ -299,7 +299,13 @@ class Store:
 
     def snapshot(self, digest: str) -> BaseModel:
         """The payload read through its upgrade chain, as the current class."""
-        return payloads.load(*self.raw_snapshot(digest))
+        name, version, payload = self.raw_snapshot(digest)
+        try:
+            return payloads.load(name, version, payload)
+        except payloads.PayloadError as exc:
+            raise StoreError(
+                f"snapshot {digest} ({name} v{version}) cannot be read: {exc}"
+            ) from exc
 
     # Writes
 
