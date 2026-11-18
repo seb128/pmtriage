@@ -1270,8 +1270,8 @@ None was asked as a question; object to any of them and the plan changes.
 
 | Item | From | Slice |
 |---|---|---|
-| `search_text` and creation-date filters on bug-task search | 04 | 3 |
-| No read pmtriage needs requires authentication | 05 | 3 |
+| `search_text` and creation-date filters on bug-task search | 04 | 3 (verified 2026-11-18, comment on 04) |
+| No read pmtriage needs requires authentication | 05 | 3 (verified 2026-11-18 for slice 3's reads, comment on 05) |
 | Case tag names against the official tag list | 04 | 7 (Sebastien's gate) |
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
