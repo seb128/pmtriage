@@ -10,12 +10,18 @@ from .conftest import ROOT
 SAMPLE = os.path.join(ROOT, "tests", "fixtures", "team_mapping_sample.json")
 
 
-def _opener(body):
-    def urlopen(url, timeout):
-        assert timeout > 0
-        return io.BytesIO(body)
+@pytest.fixture
+def serve(monkeypatch):
+    """Answer the next download with ``body``, through the module's opener."""
 
-    return urlopen
+    def set_body(body):
+        def urlopen(url, timeout):
+            assert timeout > 0
+            return io.BytesIO(body)
+
+        monkeypatch.setattr(teams, "_urlopen", urlopen)
+
+    return set_body
 
 
 def test_loads_the_sample_mapping():
@@ -33,8 +39,9 @@ def test_unsubscribed_is_never_a_team_of_a_package():
     assert mapping.teams_of("b") == {"t"}
 
 
-def test_download_parses_the_body():
-    mapping = teams.download(opener=_opener(b'{"t": ["a"]}'), sleep=lambda s: None)
+def test_download_parses_the_body(serve):
+    serve(b'{"t": ["a"]}')
+    mapping = teams.download(sleep=lambda s: None)
     assert mapping.teams_of("a") == {"t"}
 
 
@@ -50,17 +57,19 @@ def test_download_parses_the_body():
     ],
     ids=["html", "list", "not-a-list", "not-names", "empty", "not-utf8"],
 )
-def test_a_200_that_is_not_the_mapping_is_a_failed_read(body):
+def test_a_200_that_is_not_the_mapping_is_a_failed_read(serve, body):
+    serve(body)
     with pytest.raises(teams.TeamMappingError):
-        teams.download(opener=_opener(body), sleep=lambda s: None)
+        teams.download(sleep=lambda s: None)
 
 
-def test_a_network_failure_is_a_failed_read():
+def test_a_network_failure_is_a_failed_read(monkeypatch):
     def urlopen(url, timeout):
         raise ConnectionRefusedError("refused")
 
+    monkeypatch.setattr(teams, "_urlopen", urlopen)
     with pytest.raises(teams.TeamMappingError):
-        teams.download(opener=urlopen, sleep=lambda s: None)
+        teams.download(sleep=lambda s: None)
 
 
 @pytest.mark.parametrize(

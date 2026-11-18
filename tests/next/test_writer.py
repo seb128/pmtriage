@@ -175,9 +175,25 @@ def test_check_mode_refuses_before_any_mapping_is_read(tmp_path):
     Writer.check_mode("dry-run", _policy(tmp_path, AUTOMATIC))
 
 
-def test_scope_alone_answers_before_dedupe(tmp_path):
+NO_FILE = POLICY.replace(
+    'scope = { teams = ["debcrafters-packages", "foundations-packages"] }\nwait  = "0h"\n'
+    'file  = { mode = "dry-run", cap = 10 }',
+    'scope = { teams = ["debcrafters-packages", "foundations-packages"] }\nwait  = "0h"\n'
+    'close = { mode = "dry-run", cap = 10 }',
+)
+
+
+def test_precheck_answers_row_write_kind_and_scope_before_dedupe(tmp_path):
     w = _writer(tmp_path)
-    assert w.scope("leftover-binary", "anything") is None
-    assert w.scope("ftbfs", "hello") is None
-    assert w.scope("ftbfs", "gnome-shell").reason == "out-of-scope"
-    assert w.scope("no-such-row", "hello") is None
+    assert w.precheck("leftover-binary", "file", "anything") is None
+    assert w.precheck("ftbfs", "file", "hello") is None
+    assert w.precheck("ftbfs", "file", "gnome-shell").reason == "out-of-scope"
+    assert w.precheck("missing-from-ubuntu", "file", "hello").reason == "no-policy-row"
+    assert w.precheck("ftbfs", "update-own", "hello").reason == "no-policy-row"
+
+
+@pytest.mark.parametrize("mapping", [MAPPING, None], ids=["mapping", "no-mapping"])
+def test_a_missing_write_kind_wins_over_scope(tmp_path, mapping):
+    w = _writer(tmp_path, text=NO_FILE, mapping=mapping)
+    assert w.precheck("ftbfs", "file", "gnome-shell").reason == "no-policy-row"
+    assert _file(w, row="ftbfs", source="gnome-shell") == ("report-only", "no-policy-row")

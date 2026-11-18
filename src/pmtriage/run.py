@@ -101,12 +101,12 @@ def _from_writer(decision: WriteDecision) -> Decision:
     return Decision(decision.outcome, decision.reason, failed_lookup=decision.failed_lookup)
 
 
-def _out_of_scope(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
-    """Scope comes before "is it already reported": a match outside the
-    scope, or with the team mapping unread, needs no bug lookups."""
+def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
+    """The policy row, its write kind and the scope come before "is it
+    already reported": a match with no write due needs no bug lookups."""
     if result.status != "matched":
         return None
-    held = writer.scope(result.row, facts.source)
+    held = writer.precheck(result.row, "file", facts.source)
     return None if held is None else _from_writer(held)
 
 
@@ -146,9 +146,14 @@ def run_pipeline(
     writer: Writer,
     excuses_path: str,
     packages: list[str] | None = None,
+    failed_lookups: list[str] | None = None,
     now: Callable[[], datetime.datetime] = _utcnow,
 ) -> int:
-    """Evaluate every package in the excuses (or only ``packages``); return the run id."""
+    """Evaluate every package in the excuses (or only ``packages``); return the run id.
+
+    ``failed_lookups`` names run-level reads that failed before the run (the
+    team mapping); they are recorded on the run whether or not a case needed them.
+    """
     parsed = excuses.parse(excuses_path)
     try:
         series = reader.devel_series()
@@ -167,6 +172,7 @@ def run_pipeline(
         pipeline_commit=pipeline_commit(),
         config_hash=policy.config_hash,
         partial=bool(packages),
+        failed_lookups=failed_lookups,
     )
     writer.stop_requested()  # flag the stop file even if no write is attempted
     filed = 0
@@ -174,7 +180,7 @@ def run_pipeline(
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
             result = case.evaluate(facts, reader, series=series)
-            decision = _out_of_scope(result, facts, writer)
+            decision = _precheck(result, facts, writer)
             found = None
             if decision is None:
                 found = _check_reported(result, facts, reader, series)

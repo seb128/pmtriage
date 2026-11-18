@@ -69,13 +69,10 @@ def load(path: str) -> TeamMapping:
 def download(
     url: str = TEAM_MAPPING_URL,
     timeout: float = TIMEOUT_S,
-    opener: Callable[..., IO[bytes]] | None = None,
     sleep: Callable[[float], object] = time.sleep,
 ) -> TeamMapping:
-    open_url = opener or _urlopen
-
     def attempt() -> bytes:
-        with open_url(url, timeout=timeout) as response:
+        with _urlopen(url, timeout=timeout) as response:
             body: bytes = response.read()
             return body
 

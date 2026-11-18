@@ -13,7 +13,7 @@ import os
 from collections import Counter
 from typing import Literal
 
-from .model import Model, RunMode
+from .model import Model, RunMode, WriteOutcome
 from .policy import Policy, WriteKind
 from .proposals import FileBugProposal
 from .teams import TeamMapping
@@ -24,7 +24,7 @@ STOP_FILE = "STOP-WRITES"
 #: The name a failed team-mapping read is counted under.
 TEAM_MAPPING_LOOKUP = "team-mapping"
 
-DecisionOutcome = Literal["would-file", "filed", "report-only", "lookup-failed"]
+DecisionOutcome = Literal[WriteOutcome, "report-only", "lookup-failed"]
 
 
 class WriterNotBuiltError(RuntimeError):
@@ -72,11 +72,13 @@ class Writer:
         self.writes_stopped |= stopped
         return stopped
 
-    def scope(self, row_name: str, source: str) -> WriteDecision | None:
-        """Why ``source`` is outside the row's scope, if it is; None when in
-        scope or when there is no row (that answer is the decision's)."""
+    def precheck(self, row_name: str, kind: WriteKind, source: str) -> WriteDecision | None:
+        """What needs no other fact than the policy and the team mapping: the
+        row and its write kind, then the scope. None when a write may be due."""
         row = self.policy.row(row_name)
-        if row is None or row.scope == "all":
+        if row is None or row.rule(kind) is None:
+            return WriteDecision(outcome="report-only", reason="no-policy-row")
+        if row.scope == "all":
             return None
         if self.team_mapping is None:
             return WriteDecision(
@@ -89,13 +91,14 @@ class Writer:
     def _decide(
         self, row_name: str, kind: WriteKind, source: str, current_age: float | None
     ) -> WriteDecision:
-        row = self.policy.row(row_name)
-        rule = row.rule(kind) if row is not None else None
-        if row is None or rule is None:
-            return WriteDecision(outcome="report-only", reason="no-policy-row")
-        held = self.scope(row_name, source)
+        # The pipeline asks precheck before its bug lookups; asked again here
+        # so that the writer enforces the whole policy on its own.
+        held = self.precheck(row_name, kind, source)
         if held is not None:
             return held
+        row = self.policy.cases[row_name]
+        rule = row.rule(kind)
+        assert rule is not None  # checked by precheck
         if current_age is None or current_age < row.wait_days:
             return WriteDecision(outcome="report-only", reason="waiting")
         if self.stop_requested():

@@ -167,7 +167,8 @@ row, matched or not (03).
 
 ```
 pmtriage run [--dry-run | --interactive | --unattended]
-             [--policy FILE] [--state-dir DIR] [--excuses FILE] [--package NAME ...]
+             [--policy FILE] [--state-dir DIR] [--excuses FILE] [--team-mapping FILE]
+             [--package NAME ...]
 pmtriage summary [--run ID]
 pmtriage review [--bucket B] [--count N]
 pmtriage report accuracy | promotion [--runs N]
@@ -1266,7 +1267,7 @@ None was asked as a question; object to any of them and the plan changes.
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
 | Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12) |
 | The running cap counts dry-run would-files too, so a dry run shows where the cap would bite once the row is automatic; report-only and `stopped` do not count | 4 | 05 says "counts its writes"; counting only real writes would make `cap-exceeded` unobservable until promotion |
-| Order of the writer's checks: policy row and write kind, scope, wait, stop file, cap, then run flag and mode | 4 | report-only reasons say why no write was due; the stop file wins over the cap so a stopped run does not consume it |
+| Order of the writer's checks: policy row and write kind, scope, wait, stop file, cap, then run flag and mode. The first two (`Writer.precheck`) run before "is it already reported", so a match with no write due makes no bug lookups and is never `covered`; the wait runs after, so a waiting match still shows a covering bug | 4 | report-only reasons say why no write was due; the stop file wins over the cap so a stopped run does not consume it |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 
 ## Items the tickets left "to verify at implementation"

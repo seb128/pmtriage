@@ -199,8 +199,8 @@ class RecordingWriter:
     def stop_requested(self):
         return self.inner.stop_requested()
 
-    def scope(self, row, source):
-        return self.inner.scope(row, source)
+    def precheck(self, row, kind, source):
+        return self.inner.precheck(row, kind, source)
 
     def file_bug(self, row, proposal, **kwargs):
         decision = self.inner.file_bug(row, proposal, **kwargs)
@@ -217,7 +217,7 @@ class FilingWriter:
     def stop_requested(self):
         return False
 
-    def scope(self, row, source):
+    def precheck(self, row, kind, source):
         return None
 
     def file_bug(self, row, proposal, **kwargs):

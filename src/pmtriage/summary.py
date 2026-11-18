@@ -119,7 +119,12 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         )
         for c in rows
     ]
-    failed = _count_lookups([name for c in rows for name in c.failed_lookups])
+    # A run-level read is counted from the run row, once, whether or not a
+    # case needed it; the cases only annotate what it held back.
+    failed: Counter[str] = Counter(
+        name for c in rows for name in c.failed_lookups if name not in RUN_LOOKUPS
+    )
+    failed.update(run.failed_lookups)
     return RunSummary(
         run_id=run.id,
         mode=run.mode,

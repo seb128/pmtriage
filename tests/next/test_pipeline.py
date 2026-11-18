@@ -1,6 +1,8 @@
 import datetime
 import os
 
+import pytest
+
 from pmtriage import policy, run, summary, teams
 from pmtriage.store import Store
 from pmtriage.writer import Writer
@@ -30,7 +32,7 @@ def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING):
     return Writer(mode, policy.load(policy_path), state_dir=str(state), team_mapping=mapping)
 
 
-def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
+def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None, failed_lookups=()):
     store = Store.open(str(tmp_path / "state"))
     run_id = run.run_pipeline(
         store=store,
@@ -39,6 +41,7 @@ def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
         writer=writer or _writer(tmp_path, policy_path),
         excuses_path=EXCUSES,
         packages=packages,
+        failed_lookups=list(failed_lookups),
         now=lambda: NOW,
     )
     return store, run_id
@@ -451,7 +454,13 @@ def test_a_failed_team_mapping_read_is_lookup_failed_and_counted(tmp_path):
     path = tmp_path / "team.toml"
     path.write_text(TEAM_POLICY)
     writer = _writer(tmp_path, str(path), mapping=None)
-    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path), writer=writer)
+    store, run_id = _run(
+        tmp_path,
+        live_like_reader(),
+        policy_path=str(path),
+        writer=writer,
+        failed_lookups=["team-mapping"],
+    )
     result = summary.load(store, run_id)
     eclib = next(c for c in result.cases if c.source == "eclib")
     assert eclib.outcome == "lookup-failed"
@@ -522,3 +531,34 @@ def _eclib_case(store, run_id, case):
     return next(
         c for c in summary.load(store, run_id).cases if c.source == "eclib" and c.case == case
     )
+
+
+def test_a_failed_team_mapping_read_is_counted_when_no_case_needs_it(tmp_path):
+    writer = _writer(tmp_path, mapping=None)
+    store, run_id = _run(
+        tmp_path, live_like_reader(), writer=writer, failed_lookups=["team-mapping"]
+    )
+    result = summary.load(store, run_id)
+    assert result.failed_lookups == {"team-mapping": 1}
+    assert "Lookups failed: team-mapping 1" in summary.render(result)
+
+
+NO_FILE_TEAM_POLICY = TEAM_POLICY.replace("file = {", "close = {")
+
+
+@pytest.mark.parametrize("mapping", [MAPPING, None], ids=["mapping", "no-mapping"])
+def test_a_team_row_without_file_is_no_policy_row_and_skips_dedupe(tmp_path, mapping):
+    path = tmp_path / "team.toml"
+    path.write_text(NO_FILE_TEAM_POLICY)
+    writer = _writer(tmp_path, str(path), mapping=mapping)
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path), writer=writer)
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.reason, eclib.coverage) == ("report-only", "no-policy-row", None)
+
+
+def test_no_policy_row_wins_over_a_covering_bug(tmp_path):
+    path = os.path.join(FIXTURES, "policy_no_cruft.toml")
+    bugs = [make_bug(2100001, tags=["update-excuse", "leftover-binary"], created=AFTER_ECLIB)]
+    store, run_id = _run(tmp_path, live_like_reader(bugs), policy_path=path)
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.reason) == ("report-only", "no-policy-row")

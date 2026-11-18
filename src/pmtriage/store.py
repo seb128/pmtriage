@@ -157,6 +157,8 @@ class RunRow:
     launchpad_writes: int | None
     new_snapshots: int | None
     writes_stopped: bool | None
+    #: Run-level lookups that failed (the team mapping).
+    failed_lookups: list[str]
 
 
 @dataclass(frozen=True)
@@ -491,11 +493,13 @@ class Store:
         pipeline_commit: str,
         config_hash: str,
         partial: bool,
+        failed_lookups: list[str] | None = None,
     ) -> int:
         self._new_snapshots = 0
         cur = self._conn.execute(
             "INSERT INTO run (started_at, mode, excuses_generated, devel_series, "
-            "pipeline_commit, config_hash, partial) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            "pipeline_commit, config_hash, partial, failed_lookups) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 started_at.isoformat(),
                 mode,
@@ -504,6 +508,7 @@ class Store:
                 pipeline_commit,
                 config_hash,
                 int(partial),
+                json.dumps(failed_lookups) if failed_lookups else None,
             ),
         )
         return _row_id(cur)
@@ -624,7 +629,7 @@ class Store:
         row = self._conn.execute(
             "SELECT id, started_at, finished_at, mode, excuses_generated, devel_series, "
             "pipeline_commit, config_hash, partial, packages_evaluated, launchpad_writes, "
-            "new_snapshots, writes_stopped FROM run WHERE id = ?",
+            "new_snapshots, writes_stopped, failed_lookups FROM run WHERE id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -643,6 +648,7 @@ class Store:
             launchpad_writes=row[10],
             new_snapshots=row[11],
             writes_stopped=None if row[12] is None else bool(row[12]),
+            failed_lookups=json.loads(row[13]) if row[13] else [],
         )
 
     @_translated

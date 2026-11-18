@@ -42,20 +42,27 @@ def test_migration_from_each_old_version_reaches_the_fresh_schema(tmp_path, old)
 
 
 def test_migration_keeps_the_rows_of_an_old_database(tmp_path):
-    import datetime
-
-    old = Store.open(str(tmp_path), migrations=MIGRATIONS[:1])
-    run_id = old.start_run(
-        started_at=datetime.datetime(2026, 11, 17, tzinfo=datetime.timezone.utc),
-        mode="dry-run",
-        excuses_generated=datetime.datetime(2026, 11, 17),
-        devel_series="tenacious",
-        pipeline_commit="abc1234",
-        config_hash="0" * 64,
-        partial=False,
-    )
-    old.close()
-    assert Store.open(str(tmp_path)).run(run_id).pipeline_commit == "abc1234"
+    # The row is written as the first schema had it: today's start_run
+    # writes columns a version 1 database does not have.
+    Store.open(str(tmp_path), migrations=MIGRATIONS[:1]).close()
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    with conn:
+        run_id = conn.execute(
+            "INSERT INTO run (started_at, mode, excuses_generated, devel_series, "
+            "pipeline_commit, config_hash, partial) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (
+                "2026-11-17T00:00:00+00:00",
+                "dry-run",
+                "2026-11-17T00:00:00",
+                "tenacious",
+                "abc1234",
+                "0" * 64,
+                0,
+            ),
+        ).lastrowid
+    conn.close()
+    run = Store.open(str(tmp_path)).run(run_id)
+    assert (run.pipeline_commit, run.failed_lookups, run.writes_stopped) == ("abc1234", [], None)
 
 
 def test_a_database_newer_than_the_code_is_refused_and_left_alone(tmp_path):
