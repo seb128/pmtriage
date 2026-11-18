@@ -99,3 +99,23 @@ def test_creating_the_files_directory_syncs_its_parent(tmp_path, monkeypatch):
     store.put_file(b"data")
     assert str(tmp_path) in synced
     assert synced[-1] == str(tmp_path / "files")
+
+
+def test_a_retry_after_a_failed_parent_sync_on_first_put_syncs_the_parent(tmp_path, monkeypatch):
+    store = Store.open(str(tmp_path))
+    assert not (tmp_path / "files").exists()
+    synced = _dir_fsyncs(monkeypatch, fail_first=True)  # the parent sync fails
+    with pytest.raises(StoreError, match="Input/output error"):
+        store.put_file(b"data")
+    assert (tmp_path / "files").is_dir()
+    store.put_file(b"data")
+    assert synced == [str(tmp_path), str(tmp_path / "files")]
+
+
+def test_a_new_store_object_syncs_the_parent_once_more(tmp_path, monkeypatch):
+    Store.open(str(tmp_path)).put_file(b"one")
+    synced = _dir_fsyncs(monkeypatch)
+    store = Store.open(str(tmp_path))
+    store.put_file(b"two")
+    store.put_file(b"three")
+    assert synced.count(str(tmp_path)) == 1

@@ -1,4 +1,15 @@
-"""The state store: one SQLite database in the state directory (ticket 03)."""
+"""The state store: one SQLite database in the state directory (ticket 03).
+
+Two constraints the code does not enforce (handed to Deployment, ticket 03):
+
+- One code version at a time. An opener that finds the store current
+  takes no lock, so a process running older code can open the store just
+  before newer code migrates it, then fail on the changed schema. Stop
+  every pmtriage process before deploying code that adds a migration.
+- The state directory must be writable, also for read-only views: SQLite
+  in WAL mode creates its ``-wal`` and ``-shm`` files on open. A read-only
+  copy (a backup) is read with the ``sqlite3`` tool, not ``pmtriage``.
+"""
 
 from __future__ import annotations
 
@@ -217,6 +228,7 @@ class Store:
         self._conn = conn
         self._files = os.path.join(state_dir, FILES_DIR)
         self._new_snapshots = 0
+        self._files_dir_durable = False
 
     @classmethod
     def open(cls, state_dir: str, *, migrations: list[str] | None = None) -> Store:
@@ -333,9 +345,13 @@ class Store:
         digest = hashlib.sha256(data).hexdigest()
         path = os.path.join(self._files, digest)
         try:
-            if not os.path.isdir(self._files):
+            if not self._files_dir_durable:
+                # Until the parent sync has succeeded once for this Store,
+                # files/ itself might not survive a power loss; a retry after
+                # a failed sync must sync again, not trust that it exists.
                 _ensure_dir(self._files)
                 _sync_dir(os.path.dirname(self._files))
+                self._files_dir_durable = True
             if not self._file_matches(path, digest):
                 self._publish(path, data)
             _sync_dir(self._files)
