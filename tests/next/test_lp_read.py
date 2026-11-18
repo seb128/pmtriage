@@ -293,3 +293,66 @@ def test_http_errors_retry_on_5xx_and_429_only():
         with pytest.raises(LookupFailedError):
             retrying_read(fail, what="x", sleep=lambda s: None)
         assert len(attempts) == tries, status
+
+
+class ShortCollection(list):
+    """A collection whose page lost its entries: it reports more than it yields."""
+
+    def __init__(self, items, size):
+        super().__init__(items)
+        self.size = size
+
+    def __len__(self):
+        return self.size
+
+    def __iter__(self):
+        return iter(list.__getitem__(self, slice(None)))
+
+    def __getitem__(self, key):
+        return ShortCollection(list.__getitem__(self, key), self.size)
+
+
+def test_a_search_that_yields_fewer_entries_than_its_size_is_a_lookup_failure():
+    calls = []
+    lp = full_launchpad(calls=calls)
+    lp.distributions["ubuntu"].getSourcePackage = lambda name: SimpleNamespace(
+        searchTasks=lambda **kw: ShortCollection([], 3)
+    )
+    reader = LaunchpadReader(connect=lambda: lp, sleep=lambda s: None)
+    with pytest.raises(LookupFailedError, match="incomplete"):
+        reader.search_bugs("eclib", tags=["update-excuse"])
+
+
+def test_a_short_bug_task_list_is_a_lookup_failure():
+    lp_bug = SimpleNamespace(
+        id=1,
+        title="t",
+        description="",
+        tags=[],
+        date_created=WHEN,
+        bug_tasks=ShortCollection([], 1),
+    )
+    reader = LaunchpadReader(
+        connect=lambda: full_launchpad(bugs={1: lp_bug}), sleep=lambda s: None
+    )
+    with pytest.raises(LookupFailedError, match="incomplete"):
+        reader.bug(1)
+
+
+def test_search_with_a_limit_reads_only_that_many():
+    tasks = [
+        SimpleNamespace(
+            bug_link=f"https://api.launchpad.net/devel/bugs/{n}",
+            title=f'Bug #{n} in ldc (Ubuntu): "t{n}"',
+            date_created=WHEN,
+        )
+        for n in range(1, 8)
+    ]
+    reader = LaunchpadReader(connect=lambda: full_launchpad(tasks=tasks))
+    assert [h.id for h in reader.search_bugs("ldc", created_since=WHEN, limit=5)] == [
+        1,
+        2,
+        3,
+        4,
+        5,
+    ]

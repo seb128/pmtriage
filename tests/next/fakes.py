@@ -104,7 +104,7 @@ class FakeReader:
             raise LookupFailedError(f"no bug {bug_id}")
         return self.bugs[bug_id]
 
-    def search_bugs(self, source, *, tags=None, search_text=None, created_since=None):
+    def search_bugs(self, source, *, tags=None, search_text=None, created_since=None, limit=None):
         self.calls.append(("search", source, tuple(tags or ()), search_text, created_since))
         self._fail(f"search:{source}")
         for tag in tags or ():
@@ -125,7 +125,8 @@ class FakeReader:
             if created_since and b.created < created_since:
                 continue
             found.append(BugHit(id=b.id, title=b.title, created=b.created))
-        return sorted(found, key=lambda h: h.created, reverse=True)
+        found.sort(key=lambda h: h.created, reverse=True)
+        return found if limit is None else found[:limit]
 
 
 ARCHES_BRIAL = ["amd64", "amd64v3", "arm64", "riscv64"]

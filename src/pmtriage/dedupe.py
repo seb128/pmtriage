@@ -160,10 +160,14 @@ def _measure_only(
             lambda: reader.search_bugs(facts.source, search_text=phrase),
         )
         add(found, f"keyword:{phrase}")
+    # Launchpad filters and orders on the task's creation, which can follow
+    # the bug's by a day or more: acceptable for a measure-only source.
     recent = _search(
-        lookups, "recent-bugs", lambda: reader.search_bugs(facts.source, created_since=start)
+        lookups,
+        "recent-bugs",
+        lambda: reader.search_bugs(facts.source, created_since=start, limit=RECENT_CAP),
     )
-    add(recent[:RECENT_CAP], "recent")
+    add(recent, "recent")
     return [
         MeasureHit(bug=hit.id, title=hit.title, created=hit.created, found_by=by)
         for hit, by in hits.values()

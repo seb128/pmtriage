@@ -46,6 +46,23 @@ class LookupFailedError(RuntimeError):
     """A Launchpad read failed."""
 
 
+class IncompleteReadError(RuntimeError):
+    """A collection yielded fewer entries than the size it reports: a page
+    came back without its entries. Retried like a network failure."""
+
+
+def entries(collection: Any, limit: int | None = None) -> list[Any]:
+    """Every entry of a launchpadlib collection (the first ``limit``), checked
+    against the collection's reported size, so a page that lost its entries
+    is a failure and never reads as "found nothing"."""
+    items = list(collection[:limit] if limit is not None else collection)
+    size = len(collection)
+    expected = size if limit is None else min(limit, size)
+    if len(items) != expected:
+        raise IncompleteReadError(f"incomplete read: {len(items)} of {expected} entries")
+    return items
+
+
 class BinaryPublication(Model):
     """One published binary package in -proposed on one architecture."""
 
@@ -122,8 +139,10 @@ class Reader(Protocol):
         tags: list[str] | None = None,
         search_text: str | None = None,
         created_since: datetime.datetime | None = None,
+        limit: int | None = None,
     ) -> list[BugHit]:
-        """Open bugs on ``ubuntu/+source/<source>`` matching every filter, newest first."""
+        """Open bugs on ``ubuntu/+source/<source>`` matching every filter,
+        newest first; only the first ``limit`` if given."""
         ...
 
 
@@ -133,6 +152,8 @@ def _transient(exc: BaseException) -> bool:
     status = getattr(getattr(exc, "response", None), "status", None)
     if isinstance(status, int):
         return status >= 500 or status == 429
+    if isinstance(exc, IncompleteReadError):
+        return True
     if isinstance(exc, (OSError, http.client.HTTPException)):
         return True
     # httplib2, which launchpadlib uses, raises its own network errors.
@@ -277,7 +298,7 @@ class LaunchpadReader:
                 binary_name=binary, exact_match=True, pocket="Proposed", status="Published"
             )
             result = []
-            for p in pubs:
+            for p in entries(pubs):
                 link = str(p.distro_arch_series_link)
                 if marker not in link:
                     continue
@@ -306,7 +327,7 @@ class LaunchpadReader:
                     created=_aware(p.date_created),
                     ended=_ended(p),
                 )
-                for p in pubs
+                for p in entries(pubs)
             ]
 
         return self._read(read, f"source publications of {source}")
@@ -320,7 +341,7 @@ class LaunchpadReader:
                 description=str(b.description or ""),
                 tags=[str(t) for t in b.tags],
                 created=_aware(b.date_created),
-                tasks=[_task(t) for t in b.bug_tasks],
+                tasks=[_task(t) for t in entries(b.bug_tasks)],
             )
 
         return self._read(read, f"bug {bug_id}")
@@ -332,6 +353,7 @@ class LaunchpadReader:
         tags: list[str] | None = None,
         search_text: str | None = None,
         created_since: datetime.datetime | None = None,
+        limit: int | None = None,
     ) -> list[BugHit]:
         filters: dict[str, Any] = {"status": OPEN_STATUSES, "order_by": "-datecreated"}
         if tags:
@@ -343,7 +365,7 @@ class LaunchpadReader:
 
         def read() -> list[BugHit]:
             package = self._ubuntu().getSourcePackage(name=source)
-            return [_hit(t) for t in package.searchTasks(**filters)]
+            return [_hit(t) for t in entries(package.searchTasks(**filters), limit)]
 
         return self._read(read, f"bugs of {source} ({_describe(filters)})")
 
