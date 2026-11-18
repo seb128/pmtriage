@@ -8,7 +8,7 @@ import sys
 
 from . import excuses, fetch, policy, run, summary
 from .lp_read import LaunchpadReader
-from .store import Store, StoreError, default_state_dir
+from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterNotBuiltError
 
 DEFAULT_POLICY = os.path.join(
@@ -49,6 +49,20 @@ def _run(args: argparse.Namespace) -> int:
         print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
         return 2
     state_dir = args.state_dir or default_state_dir()
+    try:
+        with run_lock(state_dir):
+            return _locked_run(args, pol, writer, state_dir)
+    except LockHeldError as exc:
+        print(f"pmtriage: run skipped: {exc}", file=sys.stderr)
+        return 3
+    except StoreError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+
+
+def _locked_run(
+    args: argparse.Namespace, pol: policy.Policy, writer: Writer, state_dir: str
+) -> int:
     store = Store.open(state_dir)
     excuses_path = args.excuses
     if excuses_path is None:
@@ -76,8 +90,8 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _summary(args: argparse.Namespace) -> int:
-    store = Store.open(args.state_dir or default_state_dir())
     try:
+        store = Store.open(args.state_dir or default_state_dir())
         print(summary.render(summary.load(store, args.run)), end="")
     except StoreError as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)

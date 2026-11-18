@@ -330,7 +330,7 @@ asserting the rows written and that the writer was never asked to write.
 
 ### Slice 2: state store and migrations
 
-Status: not started
+Status: in progress, from 2549f5b
 
 **Risky**: yes (payload migrations; a mistake corrupts history).
 
@@ -396,7 +396,10 @@ point), 03 (answer rows).
 
 **What it builds**:
 
-- Blockage start as a fact, from Launchpad publication records.
+- Blockage start as a fact, from Launchpad publication records. The
+  summary's *new* / *still pending* split (slice 2) keys on (source, case)
+  in `Store.case_evaluations`; add the blockage start to that key here
+  (05). (2026-11-18, slice 2.)
 - Candidate bugs: linked on the excuse; open bugs on
   `ubuntu/+source/<pkg>` with the case tag or `update-excuse`. Typed bug
   fact: title, description, tags, status, tasks with series, creation

@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime
+import fcntl
+import hashlib
 import os
 import sqlite3
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterator
 
 from pydantic import BaseModel
 
@@ -14,11 +19,37 @@ from . import payloads
 from .model import Outcome, RunMode
 
 DB_NAME = "pmtriage.db"
+FILES_DIR = "files"
+LOCK_NAME = "run.lock"
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
 class StoreError(RuntimeError):
     pass
+
+
+class LockHeldError(StoreError):
+    """Another run holds the state directory's run lock."""
+
+
+@contextlib.contextmanager
+def run_lock(state_dir: str) -> Iterator[None]:
+    """Hold the state directory's run lock for the length of a run.
+
+    An exclusive ``flock``, released when the block ends or the process
+    dies; raises ``LockHeldError`` at once if another run holds it.
+    """
+    os.makedirs(state_dir, exist_ok=True)
+    path = os.path.join(state_dir, LOCK_NAME)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise LockHeldError(f"another run holds the lock ({path})") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def default_state_dir() -> str:
@@ -27,8 +58,17 @@ def default_state_dir() -> str:
     )
 
 
-def _migrations() -> list[str]:
-    return [p.read_text() for p in sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))]
+def _migration_paths() -> list[Path]:
+    return sorted(MIGRATIONS_DIR.glob("[0-9][0-9][0-9][0-9]_*.sql"))
+
+
+def migration_names() -> list[str]:
+    return [p.name for p in _migration_paths()]
+
+
+def migrations() -> list[str]:
+    """The SQL of every table migration, in order; step N sets ``user_version`` N."""
+    return [p.read_text() for p in _migration_paths()]
 
 
 @dataclass(frozen=True)
@@ -44,6 +84,7 @@ class RunRow:
     partial: bool
     packages_evaluated: int | None
     launchpad_writes: int | None
+    new_snapshots: int | None
 
 
 @dataclass(frozen=True)
@@ -56,6 +97,10 @@ class CaseRow:
     detail: str | None
     condition: BaseModel | None
     proposal: BaseModel | None
+    #: For a would-file: whether an earlier run already had a would-file for
+    #: the same key. The key is (source, case) until slice 3 adds the
+    #: blockage start.
+    seen_before: bool
 
 
 def _ts(value: str | None) -> datetime.datetime | None:
@@ -69,22 +114,43 @@ def _row_id(cur: sqlite3.Cursor) -> int:
     return cur.lastrowid
 
 
+def _migrations_or_default(given: list[str] | None) -> list[str]:
+    return migrations() if given is None else given
+
+
 class Store:
-    def __init__(self, conn: sqlite3.Connection) -> None:
+    def __init__(self, conn: sqlite3.Connection, state_dir: str) -> None:
         self._conn = conn
+        self._files = os.path.join(state_dir, FILES_DIR)
+        self._new_snapshots = 0
 
     @classmethod
-    def open(cls, state_dir: str) -> Store:
+    def open(cls, state_dir: str, *, migrations: list[str] | None = None) -> Store:
+        """Open (creating if needed) the store and bring its tables up to date.
+
+        ``migrations`` replaces the packaged steps; tests use it to build a
+        database at an old version.
+        """
         os.makedirs(state_dir, exist_ok=True)
         conn = sqlite3.connect(os.path.join(state_dir, DB_NAME), isolation_level=None)
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA foreign_keys=ON")
-        store = cls(conn)
-        store._migrate()
+        try:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA foreign_keys=ON")
+            store = cls(conn, state_dir)
+            store._migrate(_migrations_or_default(migrations))
+        except BaseException:
+            conn.close()
+            raise
         return store
 
-    def _migrate(self) -> None:
-        migrations = _migrations()
+    def close(self) -> None:
+        self._conn.close()
+
+    def journal_mode(self) -> str:
+        mode: str = self._conn.execute("PRAGMA journal_mode").fetchone()[0]
+        return mode
+
+    def _migrate(self, migrations: list[str]) -> None:
         current = self._conn.execute("PRAGMA user_version").fetchone()[0]
         if current > len(migrations):
             raise StoreError(
@@ -104,20 +170,65 @@ class Store:
         if model is None:
             return None
         digest, name, version, payload = payloads.dump(model)
-        self._conn.execute(
+        cur = self._conn.execute(
             "INSERT OR IGNORE INTO snapshot (hash, class_name, schema_version, payload) "
             "VALUES (?, ?, ?, ?)",
             (digest, name, version, payload),
         )
+        self._new_snapshots += cur.rowcount
         return digest
 
+    def snapshot_count(self) -> int:
+        count: int = self._conn.execute("SELECT count(*) FROM snapshot").fetchone()[0]
+        return count
+
+    # Large inputs, as files named by content hash beside the database
+
+    def put_file(self, data: bytes) -> str:
+        """Store ``data`` once under its SHA-256; return the hash."""
+        digest = hashlib.sha256(data).hexdigest()
+        path = os.path.join(self._files, digest)
+        if os.path.exists(path):
+            return digest
+        os.makedirs(self._files, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=self._files, prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            if os.path.exists(tmp):
+                os.unlink(tmp)
+            raise
+        return digest
+
+    def read_file(self, digest: str) -> bytes:
+        try:
+            with open(os.path.join(self._files, digest), "rb") as handle:
+                data = handle.read()
+        except FileNotFoundError as exc:
+            raise StoreError(f"no file {digest}") from exc
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise StoreError(f"file {digest} does not match its hash")
+        return data
+
     def _get(self, digest: str | None) -> BaseModel | None:
-        if digest is None:
-            return None
-        name, version, payload = self._conn.execute(
+        return None if digest is None else self.snapshot(digest)
+
+    def raw_snapshot(self, digest: str) -> tuple[str, int, str]:
+        """The payload exactly as stored: ``(class name, schema version, JSON)``."""
+        row = self._conn.execute(
             "SELECT class_name, schema_version, payload FROM snapshot WHERE hash = ?", (digest,)
         ).fetchone()
-        return payloads.load(name, version, payload)
+        if row is None:
+            raise StoreError(f"no snapshot {digest}")
+        return row[0], row[1], row[2]
+
+    def snapshot(self, digest: str) -> BaseModel:
+        """The payload read through its upgrade chain, as the current class."""
+        return payloads.load(*self.raw_snapshot(digest))
 
     # Writes
 
@@ -132,6 +243,7 @@ class Store:
         config_hash: str,
         partial: bool,
     ) -> int:
+        self._new_snapshots = 0
         cur = self._conn.execute(
             "INSERT INTO run (started_at, mode, excuses_generated, devel_series, "
             "pipeline_commit, config_hash, partial) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -196,9 +308,15 @@ class Store:
         launchpad_writes: int,
     ) -> None:
         self._conn.execute(
-            "UPDATE run SET finished_at = ?, packages_evaluated = ?, launchpad_writes = ? "
-            "WHERE id = ?",
-            (finished_at.isoformat(), packages_evaluated, launchpad_writes, run_id),
+            "UPDATE run SET finished_at = ?, packages_evaluated = ?, launchpad_writes = ?, "
+            "new_snapshots = ? WHERE id = ?",
+            (
+                finished_at.isoformat(),
+                packages_evaluated,
+                launchpad_writes,
+                self._new_snapshots,
+                run_id,
+            ),
         )
 
     # Reads
@@ -211,8 +329,8 @@ class Store:
     def run(self, run_id: int) -> RunRow:
         row = self._conn.execute(
             "SELECT id, started_at, finished_at, mode, excuses_generated, devel_series, "
-            "pipeline_commit, config_hash, partial, packages_evaluated, launchpad_writes "
-            "FROM run WHERE id = ?",
+            "pipeline_commit, config_hash, partial, packages_evaluated, launchpad_writes, "
+            "new_snapshots FROM run WHERE id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -229,12 +347,18 @@ class Store:
             partial=bool(row[8]),
             packages_evaluated=row[9],
             launchpad_writes=row[10],
+            new_snapshots=row[11],
         )
 
     def case_evaluations(self, run_id: int) -> list[CaseRow]:
         rows = self._conn.execute(
             "SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail, "
-            "c.condition_hash, c.proposal_hash FROM case_evaluation c "
+            "c.condition_hash, c.proposal_hash, EXISTS ("
+            "  SELECT 1 FROM case_evaluation c2"
+            "  JOIN package_evaluation p2 ON p2.id = c2.package_evaluation_id"
+            "  WHERE p2.run_id < p.run_id AND p2.source = p.source"
+            "  AND c2.case_name = c.case_name AND c2.outcome = 'would-file'"
+            ") FROM case_evaluation c "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
             "WHERE p.run_id = ? ORDER BY c.id",
             (run_id,),
@@ -249,6 +373,7 @@ class Store:
                 detail=r[5],
                 condition=self._get(r[6]),
                 proposal=self._get(r[7]),
+                seen_before=bool(r[8]),
             )
             for r in rows
         ]

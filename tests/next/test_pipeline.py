@@ -68,8 +68,8 @@ def test_summary_text_lists_each_would_file_with_its_full_proposal(tmp_path):
     assert "6 packages evaluated" in text
     assert "0 Launchpad writes" in text
     section = text.split("leftover-binary", 1)[1]
-    assert "would-file (dry-run): eclib" in section
-    assert "would-file (dry-run): brial" in section
+    assert "would-file (dry-run, new): eclib" in section
+    assert "would-file (dry-run, new): brial" in section
     assert "target: ubuntu/+source/eclib" in section
     assert "tags: tenacious update-excuse nbs leftover-binary" in section
     assert "subscribers: ubuntu-archive" in section
@@ -132,3 +132,45 @@ def test_devel_series_lookup_failure_stops_before_any_case(tmp_path):
 
     with pytest.raises(run.RunError):
         _run(tmp_path, Broken())
+
+
+def test_second_run_marks_would_files_still_pending_and_adds_no_snapshots(tmp_path):
+    store, first = _run(tmp_path, live_like_reader())
+    _, second = _run(tmp_path, live_like_reader())
+    one, two = summary.load(store, first), summary.load(store, second)
+
+    assert one.new_snapshots > 0
+    assert two.new_snapshots == 0
+    assert {c.source: c.pending for c in one.cases if c.outcome == "would-file"} == {
+        "eclib": "new",
+        "brial": "new",
+    }
+    assert {c.source: c.pending for c in two.cases if c.outcome == "would-file"} == {
+        "eclib": "still pending",
+        "brial": "still pending",
+    }
+    text = summary.render(two)
+    assert "0 new snapshots" in text
+    assert "would-file (dry-run, still pending): eclib" in text
+    assert "leftover-binary: 2 matched; would-file 0 new, 2 still pending" in text
+
+
+def test_a_would_file_after_a_run_where_it_was_report_only_is_new(tmp_path):
+    path = tmp_path / "policy.toml"
+    path.write_text("schema-version = 1\n[cases]\n")
+    store, _ = _run(tmp_path, live_like_reader(), policy_path=str(path))
+    _, second = _run(tmp_path, live_like_reader())
+    pending = {c.source: c.pending for c in summary.load(store, second).cases}
+    assert pending["eclib"] == "new"
+    assert pending["kas"] is None
+
+
+def test_identical_facts_are_stored_once_and_a_changed_package_adds_one(tmp_path):
+    store, _ = _run(tmp_path, live_like_reader())
+    before = store.snapshot_count()
+    reader = live_like_reader()
+    reader.publications["libec14"] = reader.publications["libec14"][:-1]
+    _, second = _run(tmp_path, reader)
+    # eclib's condition and proposal change (one architecture fewer); its facts do not.
+    assert store.snapshot_count() == before + 2
+    assert summary.load(store, second).new_snapshots == 2

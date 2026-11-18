@@ -5,10 +5,13 @@ from __future__ import annotations
 import datetime
 from collections import Counter
 from dataclasses import dataclass
+from typing import Literal
 
 from .model import Outcome, RunMode
 from .proposals import FileBugProposal
 from .store import Store, StoreError
+
+Pending = Literal["new", "still pending"]
 
 
 @dataclass(frozen=True)
@@ -20,6 +23,8 @@ class CaseLine:
     reason: str | None
     detail: str | None
     proposal: FileBugProposal | None
+    #: For a would-file only: ``new`` or ``still pending`` (ticket 05).
+    pending: Pending | None
 
 
 @dataclass(frozen=True)
@@ -34,7 +39,14 @@ class RunSummary:
     partial: bool
     packages_evaluated: int | None
     launchpad_writes: int | None
+    new_snapshots: int | None
     cases: list[CaseLine]
+
+
+def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
+    if outcome != "would-file":
+        return None
+    return "still pending" if seen_before else "new"
 
 
 def load(store: Store, run_id: int | None = None) -> RunSummary:
@@ -52,6 +64,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             reason=c.reason,
             detail=c.detail,
             proposal=c.proposal if isinstance(c.proposal, FileBugProposal) else None,
+            pending=_pending(c.outcome, c.seen_before),
         )
         for c in store.case_evaluations(run_id)
     ]
@@ -66,6 +79,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         partial=run.partial,
         packages_evaluated=run.packages_evaluated,
         launchpad_writes=run.launchpad_writes,
+        new_snapshots=run.new_snapshots,
         cases=cases,
     )
 
@@ -91,14 +105,22 @@ def render(s: RunSummary) -> str:
         f"series {s.devel_series}",
         f"{s.packages_evaluated} packages evaluated",
         f"{s.launchpad_writes} Launchpad writes",
+        f"{s.new_snapshots} new snapshots",
     ]
     counts = Counter(c.outcome for c in s.cases)
     out.append("Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
     for case in sorted({c.case for c in s.cases}):
         shown = [c for c in s.cases if c.case == case and c.outcome != "not-matched"]
-        out += ["", f"{case}: {len(shown)} matched"]
+        header = f"{case}: {len(shown)} matched"
+        pending = Counter(c.pending for c in shown if c.pending)
+        if pending:
+            header += (
+                f"; would-file {pending['new']} new, {pending['still pending']} still pending"
+            )
+        out += ["", header]
         for c in shown:
-            label = f"{c.outcome} ({c.reason})" if c.reason else c.outcome
+            notes = [n for n in (c.reason, c.pending) if n]
+            label = f"{c.outcome} ({', '.join(notes)})" if notes else c.outcome
             out.append(f"  {label}: {c.source} {c.new_version}")
             if c.detail:
                 out.append(f"    {c.detail}")

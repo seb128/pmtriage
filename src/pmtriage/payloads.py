@@ -11,7 +11,7 @@ import hashlib
 import json
 from typing import Any, Callable
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from .cases.leftover_binary import LeftoverCondition
 from .facts import PackageFacts
@@ -48,24 +48,41 @@ class PayloadError(ValueError):
 
 
 def dump(model: BaseModel) -> tuple[str, str, int, str]:
-    """Return ``(hash, class name, schema version, JSON)`` for ``model``."""
+    """Return ``(hash, class name, schema version, JSON)`` for ``model``.
+
+    The JSON is validated again with the current class before it is
+    returned, so a model built without validation (``model_construct``)
+    cannot be stored.
+    """
     name = type(model).__name__
-    if name not in CURRENT:
+    if name not in CURRENT or CURRENT[name][0] is not type(model):
         raise PayloadError(f"{name} is not a stored payload class")
-    payload = model.model_dump_json()
-    version = CURRENT[name][1]
+    cls, version = CURRENT[name]
+    payload = model.model_dump_json(warnings=False)
+    try:
+        cls.model_validate_json(payload)
+    except ValidationError as exc:
+        raise PayloadError(f"{name} refused on write: {exc}") from exc
     digest = hashlib.sha256(f"{name}:{version}:{payload}".encode()).hexdigest()
     return digest, name, version, payload
 
 
 def load(name: str, version: int, payload: str) -> BaseModel:
+    """Read a stored payload: upgrade it to the current version, then validate."""
     if name not in CURRENT:
         raise PayloadError(f"unknown payload class {name}")
     cls, current = CURRENT[name]
     if version > current:
         raise PayloadError(f"{name} v{version} is newer than this code (v{current})")
+    stored = version
     data = json.loads(payload)
     while version < current:
-        data = UPGRADES[(name, version)](data)
+        step = UPGRADES.get((name, version))
+        if step is None:
+            raise PayloadError(f"no upgrade step for {name} v{version}")
+        data = step(data)
         version += 1
-    return cls.model_validate_json(json.dumps(data))
+    try:
+        return cls.model_validate_json(json.dumps(data))
+    except ValidationError as exc:
+        raise PayloadError(f"{name} v{stored} does not load as v{current}: {exc}") from exc

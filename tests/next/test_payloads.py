@@ -1,8 +1,19 @@
-"""Stored payloads are read through the upgrade chain (ticket 03): one stored
-example per old schema version must still load."""
+"""Stored payloads (ticket 03): class name and schema version on every
+payload; new writes use the current class and refuse unknown keys; stored
+payloads are never rewritten; reading runs the upgrade chain, then validates
+with the current class."""
+
+import sqlite3
+import typing
+
+import pytest
+from pydantic import BaseModel, ValidationError
 
 from pmtriage import payloads
 from pmtriage.cases.leftover_binary import Leftover, LeftoverCondition
+from pmtriage.facts import PackageFacts
+from pmtriage.model import Model
+from pmtriage.store import DB_NAME, Store, StoreError
 
 # Stored by the live dry run of 2026-11-18, before the field was split.
 LEFTOVER_CONDITION_V1 = (
@@ -10,6 +21,40 @@ LEFTOVER_CONDITION_V1 = (
     '"from_version":"0.8.1+dfsg1-10build1",'
     '"architectures":["amd64","amd64v3","arm64","ppc64el","s390x"]}]}'
 )
+
+#: One stored example per old payload version: (class name, version) -> JSON.
+OLD_EXAMPLES = {
+    ("LeftoverCondition", 1): LEFTOVER_CONDITION_V1,
+}
+
+
+def _facts(source="eclib", age=15.1):
+    return PackageFacts(
+        source=source,
+        old_version="20250122-1",
+        new_version="20250627-1",
+        reasons=["cruft"],
+        current_age=age,
+        old_binaries_left=[],
+        old_binaries={},
+    )
+
+
+def test_every_old_payload_version_has_a_stored_example():
+    old = {
+        (name, version)
+        for name, (_, current) in payloads.CURRENT.items()
+        for version in range(1, current)
+    }
+    assert set(OLD_EXAMPLES) == old
+
+
+@pytest.mark.parametrize("key", sorted(OLD_EXAMPLES))
+def test_payload_upgrade_chain_loads_each_old_version(key):
+    name, version = key
+    loaded = payloads.load(name, version, OLD_EXAMPLES[key])
+    cls, _ = payloads.CURRENT[name]
+    assert type(loaded) is cls
 
 
 def test_leftover_condition_v1_reads_from_version_as_both_versions():
@@ -33,3 +78,100 @@ def test_new_leftover_conditions_are_stored_as_v2():
     condition = LeftoverCondition(new_version="1", leftovers=[])
     _, name, version, _ = payloads.dump(condition)
     assert (name, version) == ("LeftoverCondition", 2)
+
+
+def test_payload_with_an_unknown_key_is_refused_on_write():
+    data = {**_facts().model_dump(), "rc_bugs": [1]}
+    with pytest.raises(ValidationError, match="rc_bugs"):
+        PackageFacts.model_validate(data)
+
+
+def _models_in(cls, seen):
+    if cls in seen:
+        return
+    seen.add(cls)
+    for field in cls.model_fields.values():
+        for arg in [field.annotation, *typing.get_args(field.annotation)]:
+            for inner in [arg, *typing.get_args(arg)]:
+                if isinstance(inner, type) and issubclass(inner, BaseModel):
+                    _models_in(inner, seen)
+
+
+@pytest.mark.parametrize("name", sorted(payloads.CURRENT))
+def test_every_stored_payload_class_refuses_unknown_keys_and_coercion(name):
+    seen = set()
+    _models_in(payloads.CURRENT[name][0], seen)
+    for cls in seen:
+        assert cls.model_config.get("extra") == "forbid", cls
+        assert cls.model_config.get("strict") is True, cls
+
+
+def test_payload_with_a_wrong_type_is_refused_on_write():
+    sneaky = PackageFacts.model_construct(**{**_facts().__dict__, "current_age": "old"})
+    with pytest.raises(payloads.PayloadError):
+        payloads.dump(sneaky)
+
+
+def test_payload_of_an_unregistered_class_with_a_known_name_is_refused():
+    class PackageFacts(Model):  # noqa: N801 - same name, different class
+        source: str
+
+    with pytest.raises(payloads.PayloadError, match="not a stored payload class"):
+        payloads.dump(PackageFacts(source="x"))
+
+
+def test_payload_newer_than_the_code_is_refused_on_read():
+    with pytest.raises(payloads.PayloadError, match="newer than this code"):
+        payloads.load("LeftoverCondition", 3, "{}")
+
+
+def test_payload_that_fails_validation_after_upgrade_is_a_payload_error():
+    with pytest.raises(payloads.PayloadError, match="LeftoverCondition v1"):
+        payloads.load("LeftoverCondition", 1, '{"new_version":"1","leftovers":[],"x":1}')
+
+
+def test_payload_hash_is_stable_and_depends_on_the_content():
+    a = payloads.dump(_facts())[0]
+    assert a == payloads.dump(_facts())[0]
+    assert a != payloads.dump(_facts(age=16.0))[0]
+
+
+# Through the store
+
+
+def _insert_raw(state_dir, digest, name, version, payload):
+    conn = sqlite3.connect(str(state_dir / DB_NAME))
+    with conn:
+        conn.execute(
+            "INSERT INTO snapshot (hash, class_name, schema_version, payload) VALUES (?,?,?,?)",
+            (digest, name, version, payload),
+        )
+    conn.close()
+
+
+def test_store_reads_an_old_payload_upgraded_and_keeps_the_original(tmp_path):
+    Store.open(str(tmp_path)).close()
+    _insert_raw(tmp_path, "h1", "LeftoverCondition", 1, LEFTOVER_CONDITION_V1)
+    store = Store.open(str(tmp_path))
+
+    upgraded = store.snapshot("h1")
+    assert isinstance(upgraded, LeftoverCondition)
+    assert upgraded.leftovers[0].binary_version == "0.8.1+dfsg1-10build1"
+    assert store.raw_snapshot("h1") == ("LeftoverCondition", 1, LEFTOVER_CONDITION_V1)
+
+
+def test_stored_payloads_cannot_be_rewritten_or_deleted(tmp_path):
+    Store.open(str(tmp_path)).close()
+    _insert_raw(tmp_path, "h1", "LeftoverCondition", 1, LEFTOVER_CONDITION_V1)
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    with pytest.raises(sqlite3.IntegrityError, match="never rewritten"):
+        conn.execute("UPDATE snapshot SET payload = '{}'")
+    with pytest.raises(sqlite3.IntegrityError, match="never rewritten"):
+        conn.execute("DELETE FROM snapshot")
+    conn.close()
+
+
+def test_unknown_snapshot_hash_is_a_store_error(tmp_path):
+    store = Store.open(str(tmp_path))
+    with pytest.raises(StoreError, match="no snapshot"):
+        store.snapshot("missing")
