@@ -106,3 +106,31 @@ def test_a_devel_task_counts_only_if_open_and_on_this_source():
     )
     assert ask(bug(tasks=[other])) == "does-not-cover"
     assert ask(bug(tasks=[closed])) == "does-not-cover"
+
+
+def ask_version(text, version="20260707-4"):
+    b = bug(description=text)
+    return bug_coverage.heuristic(
+        BugCoverageInput(
+            problem=Problem(
+                case="leftover-binary", source="eclib", version=version, architectures=["amd64"]
+            ),
+            bug=b,
+            blockage_start=START,
+            devel_series="tenacious",
+        )
+    ).verdict
+
+
+def test_a_version_mention_is_the_whole_version():
+    assert ask_version("fails with 1.2-10", version="1.2-1") == "does-not-cover"
+    assert ask_version("fails with 11.2-1", version="1.2-1") == "does-not-cover"
+    assert ask_version("fails with 1.2-1.", version="1.2-1") == "unsure"
+    assert ask_version("eclib_1.2-1_amd64.deb", version="1.2-1") == "unsure"
+    assert ask_version("(1.2-1)", version="1.2-1") == "unsure"
+
+
+def test_a_version_with_an_epoch_is_mentioned_with_or_without_it():
+    assert ask_version("seen in 3.12-1ubuntu2", version="1:3.12-1ubuntu2") == "unsure"
+    assert ask_version("seen in 1:3.12-1ubuntu2", version="1:3.12-1ubuntu2") == "unsure"
+    assert ask_version("seen in 2:3.12-1ubuntu2", version="1:3.12-1ubuntu2") == "does-not-cover"

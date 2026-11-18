@@ -241,7 +241,7 @@ def test_answers_are_recorded_one_per_candidate_with_the_answerer(tmp_path):
         (2, "unsure", "declined"),
     ]
     assert {(r.point, r.answerer_kind, r.answerer_version) for r in rows} == {
-        ("bug-coverage", "heuristic", "alpha-2")
+        ("bug-coverage", "heuristic", "alpha-3")
     }
 
 

@@ -14,6 +14,7 @@ heuristic, in order:
 from __future__ import annotations
 
 import datetime
+import re
 from typing import Literal
 
 from .. import tags
@@ -24,7 +25,7 @@ POINT = "bug-coverage"
 
 #: Bumped whenever the heuristic's rules change, so answers can be compared
 #: per version (ticket 10).
-HEURISTIC_VERSION = "alpha-2"
+HEURISTIC_VERSION = "alpha-3"
 
 Verdict = Literal["covers", "does-not-cover", "unsure"]
 
@@ -49,13 +50,26 @@ class BugCoverageAnswer(Model):
     verdict: Verdict
 
 
+def mentions_version(text: str, version: str) -> bool:
+    """Whether ``text`` names ``version`` as a whole version (so ``1.2-1`` is
+    not found in ``1.2-10``), with or without its epoch."""
+    forms = {version, version.split(":", 1)[1]} if ":" in version else {version}
+    for form in forms:
+        pattern = (
+            r"(?<![A-Za-z0-9.+~:-])" + re.escape(form) + r"(?![A-Za-z0-9+~-]|[.:][A-Za-z0-9])"
+        )
+        if re.search(pattern, text):
+            return True
+    return False
+
+
 def _older_unrelated(inp: BugCoverageInput) -> bool:
     bug = inp.bug
     on_devel = any(
         t.package == inp.problem.source and t.series == inp.devel_series and t.is_open()
         for t in bug.tasks
     )
-    mentions = inp.problem.version in bug.title or inp.problem.version in bug.description
+    mentions = mentions_version(f"{bug.title}\n{bug.description}", inp.problem.version)
     return bug.created < inp.blockage_start and not on_devel and not mentions
 
 
