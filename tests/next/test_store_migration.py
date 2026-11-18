@@ -201,3 +201,72 @@ def test_snapshots_of_a_rolled_back_evaluation_are_not_counted(tmp_path):
     )
     assert s.snapshot_count() == 0
     assert s.run(run_id).new_snapshots == 0
+
+
+def _v3_store_with_answer(tmp_path, errors, annotate):
+    Store.open(str(tmp_path), migrations=MIGRATIONS[:3]).close()
+    conn = sqlite3.connect(str(tmp_path / DB_NAME), isolation_level=None)
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.executescript(
+        f"""
+        INSERT INTO run (id, started_at, mode, excuses_generated, devel_series,
+            pipeline_commit, config_hash, partial)
+            VALUES (1, 't', 'dry-run', 't', 'tenacious', 'abc', 'h', 0);
+        INSERT INTO snapshot VALUES ('in', 'X', 1, '{{}}');
+        INSERT INTO package_evaluation VALUES (1, 1, 'eclib', '1', 'in');
+        INSERT INTO case_evaluation (id, package_evaluation_id, case_name, outcome)
+            VALUES (1, 1, 'ftbfs', 'would-file');
+        INSERT INTO answer (id, case_evaluation_id, point, input_hash, answerer_kind,
+            answerer_version, unsure_source, validation_errors, created_at)
+            VALUES (7, 1, 'failure-extraction', 'in', 'heuristic', '1', 'check-failed',
+                    '{errors}', 't');
+        """
+    )
+    if annotate:
+        conn.execute(
+            "INSERT INTO annotation (answer_id, verdict, source, who, created_at) "
+            "VALUES (7, 'right', 'human-reviewed', 'seb', 't')"
+        )
+    conn.close()
+
+
+def test_migration_keeps_an_annotated_answer_and_its_link(tmp_path):
+    _v3_store_with_answer(tmp_path, '[["value_error", ["excerpt", 0]]]', annotate=True)
+    Store.open(str(tmp_path)).close()
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    assert conn.execute("SELECT answer_id FROM annotation").fetchall() == [(7,)]
+    assert conn.execute("SELECT id FROM answer").fetchall() == [(7,)]
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+    conn.close()
+
+
+def test_migration_refuses_malformed_answer_errors_and_changes_nothing(tmp_path):
+    _v3_store_with_answer(tmp_path, "[42]", annotate=False)
+    before = _schema(tmp_path)
+    with pytest.raises(StoreError, match="migration 4 failed"):
+        Store.open(str(tmp_path))
+    assert _schema(tmp_path) == before
+
+
+def test_a_migration_that_breaks_a_foreign_key_is_refused(tmp_path):
+    Store.open(str(tmp_path)).close()
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    with conn:
+        conn.execute(
+            "INSERT INTO run (id, started_at, mode, excuses_generated, devel_series, "
+            "pipeline_commit, config_hash, partial) VALUES (1,'t','dry-run','t','s','a','h',0)"
+        )
+    conn.close()
+    before = _schema(tmp_path)
+    broken = MIGRATIONS + [
+        "INSERT INTO package_evaluation VALUES (1, 1, 'x', '1', 'no-such-snapshot');"
+    ]
+    with pytest.raises(StoreError, match="foreign key"):
+        Store.open(str(tmp_path), migrations=broken)
+    assert _schema(tmp_path) == before
+
+
+def test_foreign_keys_are_enforced_after_migrating(tmp_path):
+    s = Store.open(str(tmp_path))
+    assert s._conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+    s.close()

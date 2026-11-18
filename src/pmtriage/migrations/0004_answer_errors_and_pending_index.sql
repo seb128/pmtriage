@@ -29,46 +29,51 @@ CREATE TABLE answer_new (
         )
     )
 );
+-- CHECK cannot read json_each, so the pair shape is checked by triggers,
+-- installed before the copy so copied rows are checked too. They follow
+-- the table through the rename.
+CREATE TRIGGER answer_errors_shape_insert BEFORE INSERT ON answer_new
+WHEN NEW.validation_errors IS NOT NULL AND json_valid(NEW.validation_errors) AND (
+    EXISTS (
+        SELECT 1 FROM json_each(NEW.validation_errors) AS e
+        WHERE e.type != 'array'
+           OR json_array_length(e.value) != 2
+           OR json_type(e.value, '$[0]') != 'text'
+           OR json_type(e.value, '$[1]') != 'array'
+    )
+    OR EXISTS (
+        SELECT 1 FROM json_each(NEW.validation_errors) AS e, json_each(e.value, '$[1]') AS l
+        WHERE e.type = 'array' AND json_type(e.value, '$[1]') = 'array'
+          AND l.type NOT IN ('text', 'integer')
+    )
+)
+BEGIN SELECT RAISE(ABORT, 'validation_errors must be [type, loc] pairs'); END;
+
+CREATE TRIGGER answer_errors_shape_update BEFORE UPDATE OF validation_errors ON answer_new
+WHEN NEW.validation_errors IS NOT NULL AND json_valid(NEW.validation_errors) AND (
+    EXISTS (
+        SELECT 1 FROM json_each(NEW.validation_errors) AS e
+        WHERE e.type != 'array'
+           OR json_array_length(e.value) != 2
+           OR json_type(e.value, '$[0]') != 'text'
+           OR json_type(e.value, '$[1]') != 'array'
+    )
+    OR EXISTS (
+        SELECT 1 FROM json_each(NEW.validation_errors) AS e, json_each(e.value, '$[1]') AS l
+        WHERE e.type = 'array' AND json_type(e.value, '$[1]') = 'array'
+          AND l.type NOT IN ('text', 'integer')
+    )
+)
+BEGIN SELECT RAISE(ABORT, 'validation_errors must be [type, loc] pairs'); END;
+
+-- Runs with foreign keys off (store.py), so dropping the old table keeps
+-- annotations that link to its rows; the runner checks every foreign key
+-- before committing.
 INSERT INTO answer_new SELECT * FROM answer;
 DROP TABLE answer;
 ALTER TABLE answer_new RENAME TO answer;
 CREATE INDEX answer_case_evaluation ON answer(case_evaluation_id);
 CREATE INDEX answer_input ON answer(point, input_hash);
-
--- CHECK cannot read json_each, so the pair shape is checked here.
-CREATE TRIGGER answer_errors_shape_insert BEFORE INSERT ON answer
-WHEN NEW.validation_errors IS NOT NULL AND json_valid(NEW.validation_errors) AND (
-    EXISTS (
-        SELECT 1 FROM json_each(NEW.validation_errors) AS e
-        WHERE e.type != 'array'
-           OR json_array_length(e.value) != 2
-           OR json_type(e.value, '$[0]') != 'text'
-           OR json_type(e.value, '$[1]') != 'array'
-    )
-    OR EXISTS (
-        SELECT 1 FROM json_each(NEW.validation_errors) AS e, json_each(e.value, '$[1]') AS l
-        WHERE e.type = 'array' AND json_type(e.value, '$[1]') = 'array'
-          AND l.type NOT IN ('text', 'integer')
-    )
-)
-BEGIN SELECT RAISE(ABORT, 'validation_errors must be [type, loc] pairs'); END;
-
-CREATE TRIGGER answer_errors_shape_update BEFORE UPDATE OF validation_errors ON answer
-WHEN NEW.validation_errors IS NOT NULL AND json_valid(NEW.validation_errors) AND (
-    EXISTS (
-        SELECT 1 FROM json_each(NEW.validation_errors) AS e
-        WHERE e.type != 'array'
-           OR json_array_length(e.value) != 2
-           OR json_type(e.value, '$[0]') != 'text'
-           OR json_type(e.value, '$[1]') != 'array'
-    )
-    OR EXISTS (
-        SELECT 1 FROM json_each(NEW.validation_errors) AS e, json_each(e.value, '$[1]') AS l
-        WHERE e.type = 'array' AND json_type(e.value, '$[1]') = 'array'
-          AND l.type NOT IN ('text', 'integer')
-    )
-)
-BEGIN SELECT RAISE(ABORT, 'validation_errors must be [type, loc] pairs'); END;
 
 -- The pending lookup: earlier would-files for one (source, case).
 CREATE INDEX package_evaluation_source_run ON package_evaluation(source, run_id);

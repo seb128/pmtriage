@@ -207,15 +207,43 @@ class Store:
         return mode
 
     def _migrate(self, migrations: list[str], current: int) -> None:
-        for number, sql in enumerate(migrations[current:], start=current + 1):
-            try:
-                self._conn.executescript(
-                    f"BEGIN;\n{sql}\nPRAGMA user_version = {number};\nCOMMIT;"
+        """Apply each pending step in its own transaction.
+
+        Foreign keys are off while steps run, as SQLite requires for
+        rebuilding a table others reference, and every key is checked
+        before a step commits.
+        """
+        if current >= len(migrations):
+            return
+        self._conn.execute("PRAGMA foreign_keys=OFF")
+        try:
+            for number, sql in enumerate(migrations[current:], start=current + 1):
+                self._apply(number, sql)
+        finally:
+            self._conn.execute("PRAGMA foreign_keys=ON")
+
+    def _apply(self, number: int, sql: str) -> None:
+        try:
+            # executescript leaves the transaction open: the script has no COMMIT.
+            self._conn.executescript(f"BEGIN;\n{sql}")
+            broken = self._conn.execute("PRAGMA foreign_key_check").fetchall()
+            if broken:
+                raise StoreError(
+                    f"migration {number} failed: foreign key check failed for "
+                    + ", ".join(f"{r[0]} row {r[1]} -> {r[2]}" for r in broken[:5])
                 )
-            except sqlite3.Error as exc:
-                if self._conn.in_transaction:
-                    self._conn.rollback()
-                raise StoreError(f"migration {number} failed: {exc}") from exc
+            self._conn.execute(f"PRAGMA user_version = {number}")
+            self._conn.execute("COMMIT")
+        except sqlite3.Error as exc:
+            self._rollback()
+            raise StoreError(f"migration {number} failed: {exc}") from exc
+        except BaseException:
+            self._rollback()
+            raise
+
+    def _rollback(self) -> None:
+        if self._conn.in_transaction:
+            self._conn.rollback()
 
     def _put(self, model: BaseModel | None, added: list[str]) -> str | None:
         """Store ``model`` inside the caller's transaction; append its hash to

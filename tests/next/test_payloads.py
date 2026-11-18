@@ -3,6 +3,7 @@ payload; new writes use the current class and refuse unknown keys; stored
 payloads are never rewritten; reading runs the upgrade chain, then validates
 with the current class."""
 
+import datetime
 import sqlite3
 import typing
 
@@ -210,6 +211,44 @@ def test_a_replacing_insert_keeps_the_stored_snapshot(tmp_path):
         1,
         LEFTOVER_CONDITION_V1,
     )
+
+
+def test_a_rowid_replacement_cannot_change_a_referenced_snapshot(tmp_path):
+    from pmtriage import run as run_mod  # noqa: F401 - imports every payload class
+
+    store = Store.open(str(tmp_path))
+    run_id = store.start_run(
+        started_at=datetime.datetime(2026, 11, 18, tzinfo=datetime.timezone.utc),
+        mode="dry-run",
+        excuses_generated=datetime.datetime(2026, 11, 18),
+        devel_series="tenacious",
+        pipeline_commit="abc",
+        config_hash="h",
+        partial=False,
+    )
+    store.add_package_evaluation(run_id, "eclib", "20250627-1", _facts())
+    digest, name, version, original = payloads.dump(_facts())
+    store.close()
+
+    # Whatever the client's foreign-key setting (the sqlite3 shell's default
+    # is off), aiming a replacement at the row's rowid must not change it.
+    for fk in ("ON", "OFF"):
+        conn = sqlite3.connect(str(tmp_path / DB_NAME), isolation_level=None)
+        conn.execute(f"PRAGMA foreign_keys={fk}")
+        rowid = None
+        try:
+            rowid = conn.execute(
+                "SELECT rowid FROM snapshot WHERE hash = ?", (digest,)
+            ).fetchone()[0]
+            conn.execute(
+                "INSERT OR REPLACE INTO snapshot (rowid, hash, class_name, schema_version, "
+                "payload) VALUES (?, 'other', 'PackageFacts', 1, '{}')",
+                (rowid,),
+            )
+        except sqlite3.Error:
+            pass  # refused, or the table has no rowid to aim at
+        conn.close()
+    assert Store.open(str(tmp_path)).raw_snapshot(digest) == (name, version, original)
 
 
 def test_unknown_snapshot_hash_is_a_store_error(tmp_path):
