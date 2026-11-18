@@ -448,7 +448,7 @@ change the outcome; a failed measure-only lookup blocks the write (04).
 
 ### Slice 4: policy table
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: yes (it decides whether a write happens).
 
@@ -509,7 +509,7 @@ file appearing mid-run; the config hash changes when the file changes.
 
 ### Slice 5: the writer and intent rows
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: yes.
 
@@ -569,7 +569,7 @@ dry-run never constructs the authenticated client; the import test.
 
 ### Slice 6: recovery, and respecting what humans did
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: yes.
 
@@ -610,7 +610,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: yes (a `y` is a real write).
 
@@ -693,7 +693,7 @@ adopts that bug and finishes it once.
 
 ### Slice 8: build facts for all of proposed
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no.
 
@@ -750,7 +750,7 @@ the new classes.
 
 ### Slice 9: dropped architecture
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no (it only produces proposals; the writer is unchanged).
 
@@ -810,7 +810,7 @@ evaluation and one own-bug key.
 
 ### Slice 10: FTBFS
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: yes (assignment and subscriptions are new writes, on bugs that
 reach uploaders).
@@ -877,7 +877,7 @@ boundary with `current-age`.
 
 ### Slice 11: failure extraction
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no.
 
@@ -925,7 +925,7 @@ links only; the two unsure sources are recorded apart.
 
 ### Slice 12: missing from Ubuntu
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no.
 
@@ -973,7 +973,7 @@ on `architecture-is-*` stays with slice 9.
 
 ### Slice 13: new MIR requirement
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: yes (`update-other`: the first write to a bug pmtriage did not
 file; multi-task bugs).
@@ -1024,7 +1024,7 @@ is finished by recovery without repeating a step (no duplicate comment);
 
 ### Slice 14: the remaining recognised and report-only states
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no.
 
@@ -1074,7 +1074,7 @@ fixture; removal precedence; `block` hints; a madison failure is
 
 ### Slice 15: `pmtriage review`
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no (it never writes to Launchpad; annotations are append-only).
 
@@ -1118,7 +1118,7 @@ no Launchpad client is ever built; a correction is a new row.
 
 ### Slice 16: `pmtriage report`, and removing the old tree
 
-Status: in progress, from a5c295d
+Status: done, a5c295d..32c0b0b
 
 **Risky**: no.
 
