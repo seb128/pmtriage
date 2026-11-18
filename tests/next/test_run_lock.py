@@ -39,12 +39,16 @@ def test_different_state_dirs_do_not_contend(tmp_path):
             pass
 
 
-def test_run_command_skips_when_another_run_holds_the_lock(tmp_path, capsys):
+def test_run_command_skips_when_another_run_holds_the_lock(tmp_path, capsys, monkeypatch):
+    def no_launchpad():
+        raise AssertionError("a skipped run must not build a Launchpad reader")
+
+    monkeypatch.setattr(cli, "LaunchpadReader", no_launchpad)
     state = str(tmp_path / "state")
     with run_lock(state):
         excuses = os.path.join(FIXTURES, "excuses_cruft.yaml")
         code = cli.main(["run", "--state-dir", state, "--excuses", excuses])
-    assert code != 0
+    assert code == 3
     assert "another run holds the lock" in capsys.readouterr().err
     assert Store.open(state).latest_run_id() is None
 

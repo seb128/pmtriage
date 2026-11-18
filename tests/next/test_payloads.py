@@ -291,3 +291,13 @@ def test_a_tuple_held_where_a_list_is_declared_is_refused_on_write():
     sneaky = LeftoverCondition(new_version="1", leftovers=[]).model_copy(update={"leftovers": ()})
     with pytest.raises(payloads.PayloadError, match="leftovers"):
         payloads.dump(sneaky)
+
+
+def test_a_stored_v1_fact_with_a_non_finite_age_fails_replay_clearly():
+    """No such row exists: a probe on 2026-11-18 found all 10,350 snapshots
+    of the dev store valid JSON, which a bare NaN or Infinity is not. So no
+    replay rule maps them; reading one is a clear error, never a crash."""
+    payload = _facts().model_dump_json().replace('"current_age":15.1', '"current_age":Infinity')
+    assert "Infinity" in payload
+    with pytest.raises(payloads.PayloadError, match="PackageFacts v1"):
+        payloads.load("PackageFacts", 1, payload)
