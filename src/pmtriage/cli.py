@@ -9,7 +9,7 @@ import sys
 from . import excuses, fetch, policy, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
-from .writer import TEAM_MAPPING_LOOKUP, Writer, WriterNotBuiltError
+from .writer import Writer, WriterNotBuiltError
 
 DEFAULT_POLICY = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "policy.toml"
@@ -93,12 +93,10 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     try:
         run_id = run.run_pipeline(
             store=store,
-            policy=pol,
             reader=LaunchpadReader(),
             writer=writer,
             excuses_path=excuses_path,
             packages=args.package,
-            failed_lookups=[TEAM_MAPPING_LOOKUP] if mapping is None else None,
         )
     except run.RunError as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)

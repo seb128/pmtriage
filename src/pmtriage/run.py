@@ -15,7 +15,6 @@ from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
 from .points import bug_coverage
-from .policy import Policy
 from .store import AnswerRecord, Store
 from .writer import WriteDecision, Writer
 
@@ -141,18 +140,16 @@ def _answer_records(found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
 def run_pipeline(
     *,
     store: Store,
-    policy: Policy,
     reader: Reader,
     writer: Writer,
     excuses_path: str,
     packages: list[str] | None = None,
-    failed_lookups: list[str] | None = None,
     now: Callable[[], datetime.datetime] = _utcnow,
 ) -> int:
     """Evaluate every package in the excuses (or only ``packages``); return the run id.
 
-    ``failed_lookups`` names run-level reads that failed before the run (the
-    team mapping); they are recorded on the run whether or not a case needed them.
+    The writer's run-level failed reads (the team mapping) are recorded on
+    the run whether or not a case needed them.
     """
     parsed = excuses.parse(excuses_path)
     try:
@@ -170,9 +167,9 @@ def run_pipeline(
         excuses_generated=parsed.generated_date,
         devel_series=series,
         pipeline_commit=pipeline_commit(),
-        config_hash=policy.config_hash,
+        config_hash=writer.policy.config_hash,
         partial=bool(packages),
-        failed_lookups=failed_lookups,
+        failed_lookups=writer.failed_lookups,
     )
     writer.stop_requested()  # flag the stop file even if no write is attempted
     filed = 0

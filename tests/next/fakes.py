@@ -196,6 +196,14 @@ class RecordingWriter:
     def writes_stopped(self):
         return self.inner.writes_stopped
 
+    @property
+    def policy(self):
+        return self.inner.policy
+
+    @property
+    def failed_lookups(self):
+        return self.inner.failed_lookups
+
     def stop_requested(self):
         return self.inner.stop_requested()
 
@@ -208,14 +216,8 @@ class RecordingWriter:
         return decision
 
 
-class FilingWriter:
+class FilingWriter(RecordingWriter):
     """Answers ``filed`` to every call, as a real write would; writes nothing."""
-
-    mode = "dry-run"
-    writes_stopped = False
-
-    def stop_requested(self):
-        return False
 
     def precheck(self, row, kind, source):
         return None

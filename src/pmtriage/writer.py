@@ -55,6 +55,11 @@ class Writer:
         #: The stop file was seen at least once this run.
         self.writes_stopped = False
 
+    @property
+    def failed_lookups(self) -> list[str]:
+        """Run-level reads the writer was built without (the team mapping)."""
+        return [TEAM_MAPPING_LOOKUP] if self.team_mapping is None else []
+
     @staticmethod
     def check_mode(mode: RunMode, policy: Policy) -> None:
         """Refuse a run mode that would need a write this writer cannot make;

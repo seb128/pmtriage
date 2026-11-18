@@ -75,16 +75,6 @@ class RunSummary:
     writes_stopped: bool | None = None
 
 
-def _count_lookups(names: list[str]) -> Counter[str]:
-    """Failed reads by name; a run-level read counts once, however many
-    cases it held back."""
-    counted = Counter(names)
-    for name in RUN_LOOKUPS:
-        if counted[name]:
-            counted[name] = 1
-    return counted
-
-
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
     if outcome != "would-file":
         return None
@@ -119,12 +109,15 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         )
         for c in rows
     ]
-    # A run-level read is counted from the run row, once, whether or not a
-    # case needed it; the cases only annotate what it held back.
-    failed: Counter[str] = Counter(
-        name for c in rows for name in c.failed_lookups if name not in RUN_LOOKUPS
-    )
+    # A run-level read is counted once, from the run row, whether or not a
+    # case needed it; the cases only annotate what it held back. Runs from
+    # before migration 0008 have it on their case rows only.
+    in_cases = [name for c in rows for name in c.failed_lookups]
+    failed: Counter[str] = Counter(n for n in in_cases if n not in RUN_LOOKUPS)
     failed.update(run.failed_lookups)
+    for name in RUN_LOOKUPS:
+        if name in in_cases and not failed[name]:
+            failed[name] = 1
     return RunSummary(
         run_id=run.id,
         mode=run.mode,
@@ -196,7 +189,7 @@ def _label(c: CaseLine) -> str:
 def _failed_lines(c: CaseLine) -> list[str]:
     if not c.failed_lookups:
         return []
-    counted = _count_lookups(c.failed_lookups)
+    counted = Counter(c.failed_lookups)
     return ["    lookups failed: " + ", ".join(f"{k} {v}" for k, v in sorted(counted.items()))]
 
 

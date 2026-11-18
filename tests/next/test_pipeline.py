@@ -32,16 +32,14 @@ def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING):
     return Writer(mode, policy.load(policy_path), state_dir=str(state), team_mapping=mapping)
 
 
-def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None, failed_lookups=()):
+def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
     store = Store.open(str(tmp_path / "state"))
     run_id = run.run_pipeline(
         store=store,
-        policy=policy.load(policy_path),
         reader=reader,
         writer=writer or _writer(tmp_path, policy_path),
         excuses_path=EXCUSES,
         packages=packages,
-        failed_lookups=list(failed_lookups),
         now=lambda: NOW,
     )
     return store, run_id
@@ -76,7 +74,7 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
 
 
 def test_launchpad_writes_counts_the_filed_decisions(tmp_path):
-    store, run_id = _run(tmp_path, live_like_reader(), writer=FilingWriter())
+    store, run_id = _run(tmp_path, live_like_reader(), writer=FilingWriter(_writer(tmp_path)))
     assert summary.load(store, run_id).launchpad_writes == 2
 
 
@@ -454,13 +452,7 @@ def test_a_failed_team_mapping_read_is_lookup_failed_and_counted(tmp_path):
     path = tmp_path / "team.toml"
     path.write_text(TEAM_POLICY)
     writer = _writer(tmp_path, str(path), mapping=None)
-    store, run_id = _run(
-        tmp_path,
-        live_like_reader(),
-        policy_path=str(path),
-        writer=writer,
-        failed_lookups=["team-mapping"],
-    )
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path), writer=writer)
     result = summary.load(store, run_id)
     eclib = next(c for c in result.cases if c.source == "eclib")
     assert eclib.outcome == "lookup-failed"
@@ -535,9 +527,7 @@ def _eclib_case(store, run_id, case):
 
 def test_a_failed_team_mapping_read_is_counted_when_no_case_needs_it(tmp_path):
     writer = _writer(tmp_path, mapping=None)
-    store, run_id = _run(
-        tmp_path, live_like_reader(), writer=writer, failed_lookups=["team-mapping"]
-    )
+    store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
     result = summary.load(store, run_id)
     assert result.failed_lookups == {"team-mapping": 1}
     assert "Lookups failed: team-mapping 1" in summary.render(result)
@@ -562,3 +552,22 @@ def test_no_policy_row_wins_over_a_covering_bug(tmp_path):
     store, run_id = _run(tmp_path, live_like_reader(bugs), policy_path=path)
     eclib = _eclib(store, run_id)
     assert (eclib.outcome, eclib.reason) == ("report-only", "no-policy-row")
+
+
+def test_a_run_recorded_before_run_level_lookups_counts_its_case_rows_once(tmp_path):
+    """Before migration 0008 a failed team-mapping read was only on the case rows."""
+    import sqlite3
+
+    from pmtriage.store import DB_NAME
+
+    path = tmp_path / "team.toml"
+    path.write_text(TEAM_POLICY)
+    writer = _writer(tmp_path, str(path), mapping=None)
+    store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path), writer=writer)
+    store.close()
+    conn = sqlite3.connect(str(tmp_path / "state" / DB_NAME))
+    with conn:
+        conn.execute("UPDATE run SET failed_lookups = NULL WHERE id = ?", (run_id,))
+    conn.close()
+    result = summary.load(Store.open(str(tmp_path / "state")), run_id)
+    assert result.failed_lookups == {"team-mapping": 1}
