@@ -62,18 +62,20 @@ def test_put_file_syncs_the_directory_after_publishing(tmp_path, monkeypatch):
     assert synced[-1] == str(tmp_path / "files")
 
 
-def _dir_fsyncs(monkeypatch, fail_first=False):
+def _dir_fsyncs(monkeypatch, fail_once=None):
+    """Record directory syncs; the first sync of directory ``fail_once``
+    (a path) fails with EIO."""
     import os
 
     synced = []
     real_fsync = os.fsync
-    state = {"failed": not fail_first}
+    pending = {str(fail_once)} if fail_once is not None else set()
 
     def fsync(fd):
         target = os.readlink(f"/proc/self/fd/{fd}")
         if os.path.isdir(target):
-            if not state["failed"]:
-                state["failed"] = True
+            if target in pending:
+                pending.discard(target)
                 raise OSError(5, "Input/output error")
             synced.append(target)
         real_fsync(fd)
@@ -82,15 +84,20 @@ def _dir_fsyncs(monkeypatch, fail_first=False):
     return synced
 
 
-def test_a_retry_after_a_failed_directory_sync_syncs_again(tmp_path, monkeypatch):
+def test_a_retry_after_a_failed_files_sync_syncs_files_again(tmp_path, monkeypatch):
+    """The sync after the rename fails: the file is already visible under its
+    name, and the retry must still sync files/ before returning the hash."""
     store = Store.open(str(tmp_path))
-    (tmp_path / "files").mkdir()
-    synced = _dir_fsyncs(monkeypatch, fail_first=True)
+    files = tmp_path / "files"
+    synced = _dir_fsyncs(monkeypatch, fail_once=files)
     with pytest.raises(StoreError, match="Input/output error"):
         store.put_file(b"data")
-    digest = store.put_file(b"data")
-    assert str(tmp_path / "files") in synced
-    assert store.read_file(digest) == b"data"
+    digest = hashlib.sha256(b"data").hexdigest()
+    assert (files / digest).read_bytes() == b"data"
+    assert synced == [str(tmp_path)]
+
+    assert store.put_file(b"data") == digest
+    assert synced == [str(tmp_path), str(files)]
 
 
 def test_creating_the_files_directory_syncs_its_parent(tmp_path, monkeypatch):
@@ -104,7 +111,7 @@ def test_creating_the_files_directory_syncs_its_parent(tmp_path, monkeypatch):
 def test_a_retry_after_a_failed_parent_sync_on_first_put_syncs_the_parent(tmp_path, monkeypatch):
     store = Store.open(str(tmp_path))
     assert not (tmp_path / "files").exists()
-    synced = _dir_fsyncs(monkeypatch, fail_first=True)  # the parent sync fails
+    synced = _dir_fsyncs(monkeypatch, fail_once=tmp_path)  # the parent sync fails
     with pytest.raises(StoreError, match="Input/output error"):
         store.put_file(b"data")
     assert (tmp_path / "files").is_dir()
