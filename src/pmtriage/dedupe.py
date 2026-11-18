@@ -56,7 +56,7 @@ class Coverage(Model):
     #: Linked bugs with no open task on this source: listed, not asked
     #: (ticket 04, 2026-11-18).
     linked_closed: list[int]
-    #: Names of the lookups that failed: ``source-publications``,
+    #: One entry per failed read, named by lookup: ``source-publications``,
     #: ``case-tag-search``, ``update-excuse-search``, ``bug``,
     #: ``keyword-search``, ``recent-bugs``.
     failed_lookups: list[str]
@@ -107,12 +107,13 @@ def blockage_start(
 
 
 class _Lookups:
+    """Every failed read, by lookup name, once per read."""
+
     def __init__(self) -> None:
         self.failed: list[str] = []
 
     def note(self, name: str) -> None:
-        if name not in self.failed:
-            self.failed.append(name)
+        self.failed.append(name)
 
 
 def _search(lookups: _Lookups, name: str, action: Callable[[], list[BugHit]]) -> list[BugHit]:

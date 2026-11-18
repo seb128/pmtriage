@@ -142,3 +142,15 @@ def test_a_linked_bug_with_no_open_task_on_this_source_is_listed_not_asked():
     result = check(live_like_reader(bugs), linked=[1, 2, 3])
     assert result.coverage.linked_closed == [1, 2]
     assert verdicts(result) == {3: "covers"}
+
+
+def test_each_failed_read_is_counted():
+    reader = live_like_reader([make_bug(3, created=AFTER), make_bug(4, created=AFTER)])
+    reader.failing = {"bug:3", "bug:4", "text:leftover", "text:cruft"}
+    result = check(reader, linked=[3, 4])
+    assert sorted(result.coverage.failed_lookups) == [
+        "bug",
+        "bug",
+        "keyword-search",
+        "keyword-search",
+    ]

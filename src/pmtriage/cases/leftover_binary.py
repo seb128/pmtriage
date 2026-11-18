@@ -51,7 +51,7 @@ class RuleResult(Model):
     case: str
     status: Literal["not-matched", "matched", "not-confirmed", "lookup-failed"]
     detail: str | None = None
-    #: Names of the lookups that failed (``binary-publications``).
+    #: One entry per failed read, named by lookup (``binary-publications``).
     failed_lookups: list[str] = []
     condition: LeftoverCondition | None = None
     proposal: FileBugProposal | None = None
@@ -118,7 +118,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
             case=CASE,
             status="lookup-failed",
             detail="; ".join(failures),
-            failed_lookups=["binary-publications"],
+            failed_lookups=["binary-publications"] * len(failures),
         )
 
     leftovers: list[Leftover] = []

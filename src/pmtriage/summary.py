@@ -174,8 +174,11 @@ def _coverage_lines(c: CaseLine) -> list[str]:
     out = []
     if c.blockage_start is not None:
         out.append(f"    blockage start {c.blockage_start.isoformat(' ', 'seconds')}")
+    failed = c.coverage.failed_lookups
+    searches_failed = "case-tag-search" in failed or "update-excuse-search" in failed
     if c.coverage.candidates:
-        out.append("    candidate bugs:")
+        incomplete = " (incomplete: lookup failed)" if searches_failed else ""
+        out.append(f"    candidate bugs:{incomplete}")
         asked = {a.bug for a in c.answers}
         for a in c.answers:
             out.append(
@@ -190,12 +193,17 @@ def _coverage_lines(c: CaseLine) -> list[str]:
                 )
             elif cand.bug not in asked:
                 out.append(f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: not read")
+    elif searches_failed:
+        out.append("    candidate bugs: unknown (lookup failed)")
     elif c.blockage_start is not None:
         out.append("    candidate bugs: none")
     for hit in c.coverage.measure_only:
         out.append(f"    measure-only: LP: #{hit.bug} [{', '.join(hit.found_by)}] {hit.title}")
-    if c.coverage.failed_lookups:
-        out.append(f"    lookups failed: {', '.join(c.coverage.failed_lookups)}")
+    if failed:
+        counted = Counter(failed)
+        out.append(
+            "    lookups failed: " + ", ".join(f"{k} {v}" for k, v in sorted(counted.items()))
+        )
     return out
 
 

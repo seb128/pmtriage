@@ -142,3 +142,25 @@ def test_source_and_binary_versions_are_kept_apart():
     ]
     assert "python3-brial 1.2.12-2+b1 (source 1.2.12-2): amd64" in result.proposal.body
     assert "python3-brial 1.2.12-2: arm64" in result.proposal.body
+
+
+def test_each_failed_publication_read_is_counted():
+    from pmtriage.cases import leftover_binary
+    from pmtriage.facts import OldBinariesLeft, PackageFacts
+
+    from .fakes import FakeReader
+
+    facts = PackageFacts(
+        source="eclib",
+        old_version="1",
+        new_version="2",
+        reasons=["cruft"],
+        current_age=1.0,
+        old_binaries_left=[
+            OldBinariesLeft(architecture="amd64", binaries=["a", "b", "c"], from_version="1")
+        ],
+        old_binaries={},
+        linked_bugs=[],
+    )
+    result = leftover_binary.evaluate(facts, FakeReader(failing={"a", "c"}), series="tenacious")
+    assert result.failed_lookups == ["binary-publications", "binary-publications"]

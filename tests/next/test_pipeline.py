@@ -317,3 +317,12 @@ def test_a_closed_linked_bug_is_listed_and_does_not_hold_the_filing(tmp_path, mo
     assert _eclib(store, run_id).outcome == "would-file"
     text = summary.render(summary.load(store, run_id))
     assert "LP: #2100009 [linked]: linked, closed" in text
+
+
+def test_a_failed_candidate_search_shows_candidates_as_unknown_not_none(tmp_path):
+    reader = live_like_reader()
+    reader.failing = {"tags:leftover-binary"}
+    store, run_id = _run(tmp_path, reader)
+    text = summary.render(summary.load(store, run_id))
+    assert "candidate bugs: none" not in text
+    assert "candidate bugs: unknown (lookup failed)" in text
