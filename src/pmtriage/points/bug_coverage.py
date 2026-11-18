@@ -25,7 +25,7 @@ POINT = "bug-coverage"
 
 #: Bumped whenever the heuristic's rules change, so answers can be compared
 #: per version (ticket 10).
-HEURISTIC_VERSION = "alpha-3"
+HEURISTIC_VERSION = "alpha-4"
 
 Verdict = Literal["covers", "does-not-cover", "unsure"]
 
@@ -52,12 +52,11 @@ class BugCoverageAnswer(Model):
 
 def mentions_version(text: str, version: str) -> bool:
     """Whether ``text`` names ``version`` as a whole version (so ``1.2-1`` is
-    not found in ``1.2-10``), with or without its epoch."""
+    not found in ``1.2-10`` or ``1.2-1.1``, but is in ``eclib_1.2-1.dsc``),
+    with or without its epoch."""
     forms = {version, version.split(":", 1)[1]} if ":" in version else {version}
     for form in forms:
-        pattern = (
-            r"(?<![A-Za-z0-9.+~:-])" + re.escape(form) + r"(?![A-Za-z0-9+~-]|[.:][A-Za-z0-9])"
-        )
+        pattern = r"(?<![A-Za-z0-9.+~:-])" + re.escape(form) + r"(?![A-Za-z0-9+~-]|[.:][0-9])"
         if re.search(pattern, text):
             return True
     return False

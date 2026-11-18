@@ -128,6 +128,9 @@ def test_a_version_mention_is_the_whole_version():
     assert ask_version("fails with 1.2-1.", version="1.2-1") == "unsure"
     assert ask_version("eclib_1.2-1_amd64.deb", version="1.2-1") == "unsure"
     assert ask_version("(1.2-1)", version="1.2-1") == "unsure"
+    assert ask_version("eclib_1.2-1.dsc", version="1.2-1") == "unsure"
+    assert ask_version("eclib_1.2-1.debian.tar.xz", version="1.2-1") == "unsure"
+    assert ask_version("fails with 1.2-1.1", version="1.2-1") == "does-not-cover"
 
 
 def test_a_version_with_an_epoch_is_mentioned_with_or_without_it():

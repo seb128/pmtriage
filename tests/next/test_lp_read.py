@@ -1,5 +1,7 @@
 """The real Launchpad reader, against a hand-written stand-in for launchpadlib."""
 
+import errno
+import ssl
 from types import SimpleNamespace
 
 import pytest
@@ -406,6 +408,11 @@ def _httplib2_error(name, status=None):
         (_httplib2_error("FailedToDecompressContent", status=200), 3),
         (_httplib2_error("RelativeURIError"), 1),
         (_httplib2_error("ProxiesUnavailableError"), 1),
+        (OSError(errno.ENETUNREACH, "Network is unreachable"), 3),
+        (OSError(errno.EHOSTUNREACH, "No route to host"), 3),
+        (OSError(errno.ENETDOWN, "Network is down"), 3),
+        (ssl.SSLCertVerificationError("certificate verify failed"), 1),
+        (ssl.SSLError("bad record mac"), 3),
     ],
 )
 def test_only_network_failures_are_retried(exc, tries):

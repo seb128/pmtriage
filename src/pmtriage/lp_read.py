@@ -8,6 +8,7 @@ nothing". Every read goes through ``retrying_read``.
 from __future__ import annotations
 
 import datetime
+import errno
 import http.client
 import os
 import re
@@ -159,6 +160,10 @@ class Reader(Protocol):
 _HTTPLIB2_TRANSIENT = ("ServerNotFoundError", "FailedToDecompressContent")
 
 
+#: Network failures Linux reports as a plain ``OSError``.
+_NETWORK_ERRNOS = {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.ETIMEDOUT}
+
+
 def _transient(exc: BaseException) -> bool:
     """Worth another attempt: a network failure, a short read, HTTP 500, 504
     or 429. Not 502 or 503: lazr.restfulclient already retries those six
@@ -171,6 +176,10 @@ def _transient(exc: BaseException) -> bool:
     status = getattr(getattr(exc, "response", None), "status", None)
     if isinstance(status, int):
         return status in (500, 504, 429)
+    if isinstance(exc, ssl.SSLCertVerificationError):
+        return False
+    if type(exc) is OSError and exc.errno in _NETWORK_ERRNOS:
+        return True
     return isinstance(
         exc,
         (
