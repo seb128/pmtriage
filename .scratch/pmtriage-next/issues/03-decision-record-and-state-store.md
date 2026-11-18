@@ -116,6 +116,14 @@ What does pmtriage remember, and where? Covers: how an item is identified (sourc
   annotation writes work during a run. Backups must include the `-wal`
   file or use SQLite's backup command; lock mechanism and cadence are
   Deployment's.
+- 2026-11-18, from slice 2's second review, for Deployment: (1) one code
+  version at a time against a store: an opener that finds the store
+  current takes no lock, so older code running across a deploy that adds
+  a migration can fail on the new schema; stop pmtriage processes before
+  such a deploy. (2) The state directory must stay writable even for
+  read-only views (WAL creates `-wal` and `-shm` on open); read-only
+  backup copies are read with the `sqlite3` tool, not `pmtriage`. Both
+  are written at the top of `src/pmtriage/store.py`.
 
 ## Answer
 
