@@ -84,7 +84,17 @@ def test_answers_found_declined_and_check_failed_are_accepted(db):
         {"kind": "oracle"},
         {"answer": None},
         {"unsure": "maybe"},
-        {"errors": "[]"},
+        {"errors": '[["value_error", ["excerpt"]]]'},
+        {"unsure": "declined", "errors": '[["value_error", ["excerpt"]]]'},
+        {"unsure": "check-failed"},
+        {"unsure": "check-failed", "errors": "not-json"},
+        {"unsure": "check-failed", "errors": "[]"},
+        {"unsure": "check-failed", "errors": '{"type": "value_error"}'},
+        {"unsure": "check-failed", "errors": '[["value_error"]]'},
+        {"unsure": "check-failed", "errors": '[[1, ["excerpt"]]]'},
+        {"unsure": "check-failed", "errors": '[["value_error", "excerpt"]]'},
+        {"unsure": "check-failed", "errors": '[["value_error", [1.5]]]'},
+        {"unsure": "check-failed", "errors": '[["value_error", ["a"], "extra"]]'},
     ],
 )
 def test_answer_schema_refuses_inconsistent_rows(db, kwargs):
@@ -138,3 +148,18 @@ def test_a_replacing_insert_cannot_change_an_annotation(db):
             (row,),
         )
     assert db.execute("SELECT verdict FROM annotation").fetchall() == [("right",)]
+
+
+def test_validation_errors_cannot_be_changed_into_an_invalid_shape(db):
+    row = _answer(db, unsure="check-failed", errors='[["value_error", ["excerpt", 0]]]')
+    with pytest.raises(sqlite3.IntegrityError):
+        db.execute("UPDATE answer SET validation_errors = '[[\"x\"]]' WHERE id = ?", (row,))
+
+
+def test_the_pending_lookup_uses_indexes_not_a_scan_of_history(tmp_path):
+    from pmtriage import store as store_mod
+
+    s = store_mod.Store.open(str(tmp_path))
+    plan = s._conn.execute("EXPLAIN QUERY PLAN " + store_mod.CASE_EVALUATIONS_SQL, (1,)).fetchall()
+    details = [r[-1] for r in plan]
+    assert not [d for d in details if d.startswith("SCAN") and ("c2" in d or "p2" in d)], details

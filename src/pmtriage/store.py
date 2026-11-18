@@ -134,6 +134,25 @@ def _migrations_or_default(given: list[str] | None) -> list[str]:
     return migrations() if given is None else given
 
 
+#: A run's case evaluations; for a would-file, whether an earlier run had a
+#: would-file for the same (source, case). Only would-file rows look back,
+#: through indexes (migration 0004).
+CASE_EVALUATIONS_SQL = """
+SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail,
+       c.condition_hash, c.proposal_hash,
+       CASE WHEN c.outcome = 'would-file' THEN EXISTS (
+           SELECT 1 FROM package_evaluation p2
+           JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id
+           WHERE p2.source = p.source AND p2.run_id < p.run_id
+             AND c2.case_name = c.case_name AND c2.outcome = 'would-file'
+       ) ELSE 0 END
+FROM case_evaluation c
+JOIN package_evaluation p ON p.id = c.package_evaluation_id
+WHERE p.run_id = ?
+ORDER BY c.id
+"""
+
+
 def _check_version(conn: sqlite3.Connection, known: int) -> int:
     current: int = conn.execute("PRAGMA user_version").fetchone()[0]
     if current > known:
@@ -382,15 +401,7 @@ class Store:
 
     def case_evaluations(self, run_id: int) -> list[CaseRow]:
         rows = self._conn.execute(
-            "SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail, "
-            "c.condition_hash, c.proposal_hash, EXISTS ("
-            "  SELECT 1 FROM case_evaluation c2"
-            "  JOIN package_evaluation p2 ON p2.id = c2.package_evaluation_id"
-            "  WHERE p2.run_id < p.run_id AND p2.source = p.source"
-            "  AND c2.case_name = c.case_name AND c2.outcome = 'would-file'"
-            ") FROM case_evaluation c "
-            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
-            "WHERE p.run_id = ? ORDER BY c.id",
+            CASE_EVALUATIONS_SQL,
             (run_id,),
         ).fetchall()
         return [
