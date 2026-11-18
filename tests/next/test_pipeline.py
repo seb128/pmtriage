@@ -74,8 +74,10 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
 
 
 def test_launchpad_writes_counts_the_filed_decisions(tmp_path):
-    store, run_id = _run(tmp_path, live_like_reader(), writer=FilingWriter(_writer(tmp_path)))
+    writer = FilingWriter(_writer(tmp_path))
+    store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
     assert summary.load(store, run_id).launchpad_writes == 2
+    assert sorted(o for _, _, o in writer.calls) == ["filed", "filed"]
 
 
 def test_summary_text_lists_each_would_file_with_its_full_proposal(tmp_path):

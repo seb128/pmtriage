@@ -197,18 +197,22 @@ class RecordingWriter:
         return getattr(self.inner, name)
 
     def file_bug(self, row, proposal, **kwargs):
-        decision = self.inner.file_bug(row, proposal, **kwargs)
+        decision = self._decide(row, proposal, **kwargs)
         self.calls.append((row, proposal.target, decision.outcome))
         return decision
 
+    def _decide(self, row, proposal, **kwargs):
+        return self.inner.file_bug(row, proposal, **kwargs)
+
 
 class FilingWriter(RecordingWriter):
-    """Answers ``filed`` to every call, as a real write would; writes nothing."""
+    """Answers ``filed`` to every call, as a real write would, and records it
+    like ``RecordingWriter``; writes nothing."""
 
     def precheck(self, row, kind, source):
         return None
 
-    def file_bug(self, row, proposal, **kwargs):
+    def _decide(self, row, proposal, **kwargs):
         from pmtriage.writer import WriteDecision
 
         return WriteDecision(outcome="filed", reason=None)
