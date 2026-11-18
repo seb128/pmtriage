@@ -182,6 +182,17 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
     not asked: it neither covers nor makes the case unsure. Same "open"
     rule as the two searches. Rule 1's development-series task counts
     only an open task on this source.
+  - Refined after slice 3's re-reviews (within the decisions above):
+    an upload to a released series' -proposed is a stable update, not
+    part of the blockage, so a publication counts only if it was created
+    before its series' release date (`datereleased`, read anonymously from
+    `ubuntu.series`); the last stretch must hold an active upload in the
+    development series; and a missing end date, or an old series' upload
+    left active after its release, carries the stretch to the next upload
+    but never makes a gap or keeps a blockage open. Probe: stonking was
+    released 2026-10-15 13:06, and tenacious copied -proposed over at
+    14:40 the same day, so the copied uploads count as made in
+    development.
 
 ## Answer
 

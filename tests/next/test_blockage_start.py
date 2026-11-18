@@ -138,3 +138,30 @@ def test_versions_are_compared_as_debian_versions():
 def test_a_series_missing_from_the_release_dates_is_refused():
     with pytest.raises(KeyError):
         start([spub("1.0-2", day(1), series="unknown")])
+
+
+def test_an_old_series_leftover_does_not_bridge_a_deletion_in_development():
+    # stonking's pre-release upload was never cleaned up; in tenacious the
+    # blockage was deleted, then a new upload arrived: a new blockage.
+    pubs = [
+        spub("1.0-2", day(1), series="stonking"),  # still Published
+        spub("1.0-2", day(15, 10), ended=day(18), status="Deleted"),
+        spub("1.0-3", day(25)),
+    ]
+    assert start(pubs) == day(25)
+
+
+def test_an_old_series_leftover_still_carries_the_blockage_to_its_copy():
+    pubs = [
+        spub("1.0-2", day(1), series="stonking"),  # still Published
+        spub("1.0-2", day(15)),  # the copy when tenacious opened
+    ]
+    assert start(pubs) == day(1)
+
+
+def test_an_unknown_end_bridges_to_the_next_upload_whatever_the_order_of_equals():
+    unknown = spub("1.0-2", day(10), status="Superseded")
+    ended = spub("1.0-2", day(10), ended=day(11), status="Deleted", series="stonking")
+    later = spub("1.0-3", day(20))
+    assert start([unknown, ended, later]) == day(10)
+    assert start([ended, unknown, later]) == day(10)

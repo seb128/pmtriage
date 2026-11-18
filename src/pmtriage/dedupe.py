@@ -107,8 +107,10 @@ def blockage_start(
     keeps the stretch going, because the newer upload is already there; a
     series opening too, because the copy overlaps the original. A deletion
     with nothing newer present leaves a gap, and so starts a new blockage.
-    An inactive publication whose end Launchpad does not give is taken to
-    last until the next upload: missing dates never make a gap.
+    An inactive publication whose end Launchpad does not give, and an old
+    series' upload still active, are taken to last until the next upload:
+    missing dates and late cleanups never make a gap, nor keep a blockage
+    open.
     """
     kept = sorted(
         (
@@ -120,23 +122,26 @@ def blockage_start(
         key=lambda p: p.created,
     )
     start: datetime.datetime | None = None
-    reach: datetime.datetime | None = None  # end of the stretch so far, if known
-    bridging = False  # the stretch reaches at least the next upload
-    open_now = False  # a publication in the stretch is still active
-    devel_active = False
+    reach: datetime.datetime | None = None  # latest known end in the stretch
+    bridge_at: datetime.datetime | None = None  # a bridge reaches the next upload after this
+    open_now = False  # an upload in the development series is still active
     for p in kept:
-        joined = open_now or bridging or (reach is not None and p.created <= reach)
+        joined = open_now or bridge_at is not None or (reach is not None and p.created <= reach)
         if start is None or not joined:
-            start, reach, open_now, devel_active = p.created, None, False, False
+            start, reach, open_now = p.created, None, False
+        if bridge_at is not None and p.created > bridge_at:
+            bridge_at = None  # this is the upload the bridge reached
         active = p.status in ("Pending", "Published")
-        # An end Launchpad does not give carries the stretch to the next upload.
-        bridging = not active and p.ended is None
-        if active:
+        if active and p.series == devel_series:
             open_now = True
-            devel_active = devel_active or p.series == devel_series
-        elif p.ended is not None:
+        elif active or p.ended is None:
+            # An end Launchpad does not give, or an old series' upload still
+            # active (not yet cleaned up): it carries the stretch to the next
+            # upload, but never keeps a blockage open on its own.
+            bridge_at = p.created
+        else:
             reach = p.ended if reach is None else max(reach, p.ended)
-    return start if open_now and devel_active else None
+    return start if open_now else None
 
 
 class _Lookups:
