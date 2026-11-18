@@ -196,7 +196,7 @@ def test_reads_every_proposed_publication_of_a_source_in_every_series():
                 lp_spub("tenacious", "1-3", "Published"),
                 lp_spub("tenacious", "1-2", "Superseded", superseded=later),
                 lp_spub("stonking", "1-2", "Deleted", removed=later),
-                lp_spub("stonking", "1-1", "Deleted"),
+                lp_spub("stonking", "1-1", "Deleted"),  # no end date given
             ]
 
     archive = Archive()
@@ -206,7 +206,7 @@ def test_reads_every_proposed_publication_of_a_source_in_every_series():
         ("tenacious", "1-3", "Published", WHEN, None),
         ("tenacious", "1-2", "Superseded", WHEN, later),
         ("stonking", "1-2", "Deleted", WHEN, later),
-        ("stonking", "1-1", "Deleted", WHEN, WHEN),
+        ("stonking", "1-1", "Deleted", WHEN, None),
     ]
     assert archive.calls == [{"source_name": "eclib", "exact_match": True, "pocket": "Proposed"}]
 
@@ -436,3 +436,24 @@ def test_dates_are_read_as_utc_whatever_their_offset():
     hits = reader.search_bugs("ldc")
     assert [h.created for h in hits] == [WHEN, WHEN]
     assert all(h.created.tzinfo is UTC for h in hits)
+
+
+def test_reads_series_release_dates_once():
+    reads = []
+    series = [
+        SimpleNamespace(name="tenacious", datereleased=None),
+        SimpleNamespace(name="stonking", datereleased=WHEN),
+    ]
+    lp = full_launchpad()
+
+    class Ubuntu(SimpleNamespace):
+        @property
+        def series(self):
+            reads.append(1)
+            return series
+
+    lp.distributions["ubuntu"] = Ubuntu(**vars(lp.distributions["ubuntu"]))
+    reader = LaunchpadReader(connect=lambda: lp)
+    assert reader.series_release_dates() == {"tenacious": None, "stonking": WHEN}
+    reader.series_release_dates()
+    assert len(reads) == 1

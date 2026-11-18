@@ -77,34 +77,66 @@ class DedupeResult:
     answers: list[Asked]
 
 
+def _counts(
+    p: SourcePublication, devel_series: str, released: dict[str, datetime.datetime | None]
+) -> bool:
+    """An upload counts if made while its series was in development: one to
+    a released series' -proposed is a stable update, another blockage."""
+    if p.series == devel_series:
+        return True
+    when = released[p.series]
+    return when is None or p.created < when
+
+
 def blockage_start(
-    pubs: list[SourcePublication], release_version: str | None
+    pubs: list[SourcePublication],
+    release_version: str | None,
+    *,
+    devel_series: str,
+    released: dict[str, datetime.datetime | None],
 ) -> datetime.datetime | None:
-    """The start of the last unbroken stretch in which -proposed, in any
-    series, held a version newer than the release pocket (any version, for a
-    new package); None if no such version is active now.
+    """The start of the last unbroken stretch in which -proposed held a
+    version newer than the release pocket (any version, for a new package),
+    following the package back through series openings; None unless that
+    stretch holds an active upload in the development series.
+
+    ``released`` gives each series' release date (None while in
+    development); a series missing from it raises ``KeyError``.
 
     Each publication counts from its creation until it ended. Supersession
     keeps the stretch going, because the newer upload is already there; a
     series opening too, because the copy overlaps the original. A deletion
     with nothing newer present leaves a gap, and so starts a new blockage.
+    An inactive publication whose end Launchpad does not give is taken to
+    last until the next upload: missing dates never make a gap.
     """
-    spans = sorted(
-        (p.created, p.ended)
-        for p in pubs
-        if release_version is None or version_compare(p.version, release_version) > 0
+    kept = sorted(
+        (
+            p
+            for p in pubs
+            if (release_version is None or version_compare(p.version, release_version) > 0)
+            and _counts(p, devel_series, released)
+        ),
+        key=lambda p: p.created,
     )
     start: datetime.datetime | None = None
-    end: datetime.datetime | None = None  # None: still active
-    open_now = False
-    for created, ended in spans:
-        if start is None or (not open_now and end is not None and created > end):
-            start, end, open_now = created, ended, ended is None
-        elif ended is None:
+    reach: datetime.datetime | None = None  # end of the stretch so far, if known
+    bridging = False  # the stretch reaches at least the next upload
+    open_now = False  # a publication in the stretch is still active
+    devel_active = False
+    for p in kept:
+        joined = open_now or bridging or (reach is not None and p.created <= reach)
+        if start is None or not joined:
+            start, reach, open_now, devel_active = p.created, None, False, False
+        active = p.status in ("Pending", "Published")
+        # An end Launchpad does not give carries the stretch to the next upload.
+        bridging = not active and p.ended is None
+        if active:
             open_now = True
-        elif not open_now and end is not None and ended > end:
-            end = ended
-    return start if open_now else None
+            devel_active = devel_active or p.series == devel_series
+        elif p.ended is not None:
+            reach = p.ended if reach is None else max(reach, p.ended)
+    return start if open_now and devel_active else None
 
 
 class _Lookups:
@@ -180,12 +212,17 @@ def check(facts: PackageFacts, problem: Problem, reader: Reader, *, series: str)
     """Read everything "is it already reported" needs for one matched case,
     and answer the bug-coverage point once per candidate."""
     lookups = _Lookups()
+    start = None
     try:
         pubs = reader.proposed_source_publications(facts.source)
+        released = reader.series_release_dates()
     except LookupFailedError:
         lookups.note("source-publications")
-        pubs = None
-    start = None if pubs is None else blockage_start(pubs, facts.old_version)
+    else:
+        try:
+            start = blockage_start(pubs, facts.old_version, devel_series=series, released=released)
+        except KeyError:  # a series Launchpad did not list
+            lookups.note("source-publications")
     if start is None:
         return DedupeResult(
             coverage=Coverage(

@@ -78,6 +78,13 @@ class FakeReader:
         self.bugs = {b.id: b for b in bugs}
         self.failing = set(failing)
         self.series = series
+        self.released = {
+            "tenacious": None,
+            # As Launchpad gave them on 2026-11-18.
+            "stonking": datetime.datetime(2026, 10, 15, 13, 6, 23, tzinfo=UTC),
+            "resolute": datetime.datetime(2026, 4, 23, 17, 22, 28, tzinfo=UTC),
+            "questing": datetime.datetime(2025, 10, 9, 10, 24, 29, tzinfo=UTC),
+        }
         self.calls = []
 
     def _fail(self, name):
@@ -96,6 +103,10 @@ class FakeReader:
         self.calls.append(("source", source))
         self._fail(f"source:{source}")
         return list(self.sources.get(source, []))
+
+    def series_release_dates(self):
+        self._fail("series")
+        return dict(self.released)
 
     def bug(self, bug_id):
         self.calls.append(("bug", bug_id))

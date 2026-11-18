@@ -78,7 +78,8 @@ class SourcePublication(Model):
     """One publication of a source in -proposed, in any series and status.
 
     ``ended`` is when it stopped being active (superseded, deleted, or
-    removed when its version migrated); None while Pending or Published.
+    removed when its version migrated); None while Pending or Published,
+    and None too when Launchpad gives no date for an inactive one.
     """
 
     series: str
@@ -130,6 +131,11 @@ class Reader(Protocol):
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         """Every publication of ``source`` in -proposed, in every series,
         whatever its status."""
+        ...
+
+    def series_release_dates(self) -> dict[str, datetime.datetime | None]:
+        """Every Ubuntu series by name, with its release date (None while
+        in development)."""
         ...
 
     def bug(self, bug_id: int) -> Bug: ...
@@ -253,14 +259,14 @@ _ACTIVE = ("Pending", "Published")
 def _ended(pub: Any) -> datetime.datetime | None:
     """When a publication stopped being active. Launchpad sets
     ``date_superseded`` on superseded and deleted publications alike; the
-    later dates stand in if it is missing, and the creation date (an empty
-    stretch) if all are."""
+    later dates stand in if it is missing. None if no date is given: the
+    end is unknown, and never invented."""
     if str(pub.status) in _ACTIVE:
         return None
     for value in (pub.date_superseded, pub.date_removed, pub.scheduled_deletion_date):
         if value is not None:
             return _aware(value)
-    return _aware(pub.date_created)
+    return None
 
 
 def _hit(task: Any) -> BugHit:
@@ -292,6 +298,7 @@ class LaunchpadReader:
         self._connect = connect or (lambda: _anonymous_client(cache))
         self._sleep = sleep
         self._lp: Any = None
+        self._released: dict[str, datetime.datetime | None] | None = None
 
     def _client(self) -> Any:
         """The client, connecting on first use. Connecting reads the service
@@ -357,6 +364,19 @@ class LaunchpadReader:
             ]
 
         return self._read(read, f"source publications of {source}")
+
+    def series_release_dates(self) -> dict[str, datetime.datetime | None]:
+        """Read once per reader: release dates do not change within a run."""
+        if self._released is None:
+
+            def read() -> dict[str, datetime.datetime | None]:
+                return {
+                    str(s.name): None if s.datereleased is None else _aware(s.datereleased)
+                    for s in entries(self._ubuntu().series)
+                }
+
+            self._released = self._read(read, "the series release dates")
+        return self._released
 
     def bug(self, bug_id: int) -> Bug:
         def read() -> Bug:

@@ -154,3 +154,11 @@ def test_each_failed_read_is_counted():
         "keyword-search",
         "keyword-search",
     ]
+
+
+def test_a_failed_series_read_is_a_failed_lookup():
+    reader = live_like_reader()
+    reader.failing = {"series"}
+    result = check(reader)
+    assert result.coverage.failed_lookups == ["source-publications"]
+    assert result.coverage.blockage_start is None
