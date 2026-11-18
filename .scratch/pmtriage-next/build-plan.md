@@ -386,7 +386,7 @@ database unchanged; lock contention; identical facts stored once.
 
 ### Slice 3: is it already reported (for leftover binary)
 
-Status: in progress, from 27c1f8e
+Status: done, 27c1f8e..ad0ade2
 
 **Risky**: yes (a lookup error read as "no bug" files a duplicate).
 
