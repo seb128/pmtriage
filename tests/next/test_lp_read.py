@@ -93,14 +93,41 @@ def test_a_failed_series_read_is_a_lookup_failure():
         reader.devel_series()
 
 
-def test_a_failed_connection_is_a_lookup_failure():
+def test_a_transient_connection_failure_is_retried():
+    attempts = []
+
+    def flaky():
+        attempts.append(1)
+        if len(attempts) < 2:
+            raise TimeoutError("The read operation timed out")
+        return fake_launchpad()
+
+    reader = LaunchpadReader(connect=flaky, sleep=lambda s: None)
+    assert reader.devel_series() == "tenacious"
+    assert len(attempts) == 2
+
+
+def test_a_connection_failure_that_persists_is_a_lookup_failure():
     def refuse():
         raise ConnectionRefusedError("no route to host")
 
-    reader = LaunchpadReader(connect=refuse)
+    reader = LaunchpadReader(connect=refuse, sleep=lambda s: None)
 
-    with pytest.raises(LookupFailedError, match="could not connect"):
+    with pytest.raises(LookupFailedError, match="could not connect.*after 3 attempts"):
         reader.proposed_binary_publications("tenacious", "libec14")
+
+
+def test_a_permanent_connection_failure_is_not_retried():
+    attempts = []
+
+    def broken():
+        attempts.append(1)
+        raise PermissionError("cache directory not writable")
+
+    reader = LaunchpadReader(connect=broken, sleep=lambda s: None)
+    with pytest.raises(LookupFailedError, match="could not connect"):
+        reader.devel_series()
+    assert len(attempts) == 1
 
 
 def test_connects_once_and_reuses_the_client():
@@ -283,7 +310,8 @@ def test_http_errors_retry_on_5xx_and_429_only():
         def __init__(self, status):
             self.response = SimpleNamespace(status=status)
 
-    for status, tries in ((503, 3), (429, 3), (404, 1), (401, 1)):
+    # lazr.restfulclient already retries 502 and 503 six times itself.
+    for status, tries in ((500, 3), (504, 3), (429, 3), (502, 1), (503, 1), (404, 1), (401, 1)):
         attempts = []
 
         def fail(status=status):
@@ -356,3 +384,37 @@ def test_search_with_a_limit_reads_only_that_many():
         4,
         5,
     ]
+
+
+def _httplib2_error(name, status=None):
+    cls = type(name, (Exception,), {"__module__": "httplib2"})
+    exc = cls("boom")
+    if status is not None:
+        exc.response = SimpleNamespace(status=status)
+    return exc
+
+
+@pytest.mark.parametrize(
+    "exc, tries",
+    [
+        (PermissionError("read-only cache"), 1),
+        (OSError(28, "No space left on device"), 1),
+        (FileNotFoundError("cache"), 1),
+        (TimeoutError("timed out"), 3),
+        (ConnectionResetError("reset"), 3),
+        (_httplib2_error("ServerNotFoundError"), 3),
+        (_httplib2_error("FailedToDecompressContent", status=200), 3),
+        (_httplib2_error("RelativeURIError"), 1),
+        (_httplib2_error("ProxiesUnavailableError"), 1),
+    ],
+)
+def test_only_network_failures_are_retried(exc, tries):
+    attempts = []
+
+    def fail():
+        attempts.append(1)
+        raise exc
+
+    with pytest.raises(LookupFailedError):
+        retrying_read(fail, what="x", sleep=lambda s: None)
+    assert len(attempts) == tries

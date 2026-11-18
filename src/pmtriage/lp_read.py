@@ -11,6 +11,8 @@ import datetime
 import http.client
 import os
 import re
+import socket
+import ssl
 import time
 from collections.abc import Callable
 from typing import Any, Protocol, TypeVar
@@ -146,18 +148,34 @@ class Reader(Protocol):
         ...
 
 
+#: httplib2's errors (launchpadlib's HTTP client) that a later attempt can
+#: fix; its others (bad URI, proxy, auth options) cannot.
+_HTTPLIB2_TRANSIENT = ("ServerNotFoundError", "FailedToDecompressContent")
+
+
 def _transient(exc: BaseException) -> bool:
-    """Worth another attempt: a network failure, HTTP 5xx or 429. A 4xx, a
-    missing key or a bad value will not fix itself within a run."""
-    status = getattr(getattr(exc, "response", None), "status", None)
-    if isinstance(status, int):
-        return status >= 500 or status == 429
+    """Worth another attempt: a network failure, a short read, HTTP 500, 504
+    or 429. Not 502 or 503: lazr.restfulclient already retries those six
+    times itself. Not a 4xx, a missing key, a bad value, or a local error
+    (permissions, disk full), which will not fix themselves within a run."""
     if isinstance(exc, IncompleteReadError):
         return True
-    if isinstance(exc, (OSError, http.client.HTTPException)):
-        return True
-    # httplib2, which launchpadlib uses, raises its own network errors.
-    return type(exc).__module__.startswith("httplib2")
+    if type(exc).__module__.startswith("httplib2"):
+        return type(exc).__name__ in _HTTPLIB2_TRANSIENT
+    status = getattr(getattr(exc, "response", None), "status", None)
+    if isinstance(status, int):
+        return status in (500, 504, 429)
+    return isinstance(
+        exc,
+        (
+            TimeoutError,
+            ConnectionError,
+            socket.gaierror,
+            ssl.SSLError,
+            http.client.HTTPException,
+            EOFError,
+        ),
+    )
 
 
 def retrying_read(
@@ -272,14 +290,18 @@ class LaunchpadReader:
         self._lp: Any = None
 
     def _client(self) -> Any:
+        """The client, connecting on first use. Connecting reads the service
+        root over the network, so it is retried like any read."""
         if self._lp is None:
-            try:
-                self._lp = self._connect()
-            except Exception as exc:
-                raise LookupFailedError(f"could not connect to Launchpad: {exc}") from exc
+            self._lp = retrying_read(
+                self._connect, what="Launchpad (could not connect)", sleep=self._sleep
+            )
         return self._lp
 
     def _read(self, action: Callable[[], T], what: str) -> T:
+        # The client is created outside the read's own retries, so a failed
+        # connection is retried once, not once per attempt of the read.
+        self._client()
         return retrying_read(action, what=what, sleep=self._sleep)
 
     def _ubuntu(self) -> Any:
