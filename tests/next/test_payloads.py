@@ -81,9 +81,29 @@ def test_new_leftover_conditions_are_stored_as_v2():
 
 
 def test_payload_with_an_unknown_key_is_refused_on_write():
-    data = {**_facts().model_dump(), "rc_bugs": [1]}
+    sneaky = _facts().model_copy(update={"rc_bugs": [1]})
+    with pytest.raises(payloads.PayloadError, match="rc_bugs"):
+        payloads.dump(sneaky)
+
+
+def test_payload_with_an_unknown_key_in_a_nested_record_is_refused_on_write():
+    leftover = Leftover(binary="b", source_version="1", binary_version="1", architectures=[])
+    sneaky = LeftoverCondition(
+        new_version="2", leftovers=[leftover.model_copy(update={"from_version": "1"})]
+    )
+    with pytest.raises(payloads.PayloadError, match="from_version"):
+        payloads.dump(sneaky)
+
+
+def test_payload_with_bytes_in_a_text_field_is_refused_on_write():
+    sneaky = _facts().model_copy(update={"source": b"eclib"})
+    with pytest.raises(payloads.PayloadError, match="source"):
+        payloads.dump(sneaky)
+
+
+def test_record_classes_refuse_unknown_keys_on_construction():
     with pytest.raises(ValidationError, match="rc_bugs"):
-        PackageFacts.model_validate(data)
+        PackageFacts.model_validate({**_facts().model_dump(), "rc_bugs": [1]})
 
 
 def _models_in(cls, seen):
@@ -130,6 +150,13 @@ def test_payload_that_fails_validation_after_upgrade_is_a_payload_error():
         payloads.load("LeftoverCondition", 1, '{"new_version":"1","leftovers":[],"x":1}')
 
 
+def test_payload_hash_ignores_mapping_insertion_order():
+    one = _facts().model_copy(update={"old_binaries": {"1": ["a"], "2": ["b"]}})
+    two = _facts().model_copy(update={"old_binaries": {"2": ["b"], "1": ["a"]}})
+    assert one == two
+    assert payloads.dump(one) == payloads.dump(two)
+
+
 def test_payload_hash_is_stable_and_depends_on_the_content():
     a = payloads.dump(_facts())[0]
     assert a == payloads.dump(_facts())[0]
@@ -169,6 +196,20 @@ def test_stored_payloads_cannot_be_rewritten_or_deleted(tmp_path):
     with pytest.raises(sqlite3.IntegrityError, match="never rewritten"):
         conn.execute("DELETE FROM snapshot")
     conn.close()
+
+
+def test_a_replacing_insert_keeps_the_stored_snapshot(tmp_path):
+    Store.open(str(tmp_path)).close()
+    _insert_raw(tmp_path, "h1", "LeftoverCondition", 1, LEFTOVER_CONDITION_V1)
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO snapshot VALUES ('h1', 'LeftoverCondition', 2, '{}')")
+    conn.close()
+    assert Store.open(str(tmp_path)).raw_snapshot("h1") == (
+        "LeftoverCondition",
+        1,
+        LEFTOVER_CONDITION_V1,
+    )
 
 
 def test_unknown_snapshot_hash_is_a_store_error(tmp_path):

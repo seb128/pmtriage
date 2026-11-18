@@ -47,22 +47,53 @@ class PayloadError(ValueError):
     pass
 
 
+def _raw(value: Any, where: str) -> Any:
+    """The values a model holds, as plain data, without serialising them.
+
+    Serialisation is lossy: it drops a field that is not declared (as
+    ``model_copy(update=...)`` can add) and turns bytes into text. Reading
+    the held values directly lets validation see what is really there.
+    """
+    if isinstance(value, BaseModel):
+        held = set(value.__dict__) | set(value.__pydantic_extra__ or {})
+        declared = set(type(value).model_fields)
+        if held != declared:
+            unknown = ", ".join(sorted(held - declared)) or "none"
+            missing = ", ".join(sorted(declared - held)) or "none"
+            raise PayloadError(
+                f"{where}: {type(value).__name__} holds unknown fields {unknown}, misses {missing}"
+            )
+        return {k: _raw(v, f"{where}.{k}") for k, v in value.__dict__.items()}
+    if isinstance(value, (list, tuple)):
+        return [_raw(v, f"{where}[{i}]") for i, v in enumerate(value)]
+    if isinstance(value, dict):
+        return {k: _raw(v, f"{where}[{k!r}]") for k, v in value.items()}
+    return value
+
+
+def canonical_json(model: BaseModel) -> str:
+    """JSON with sorted keys, so equal models give equal text and hash."""
+    return json.dumps(
+        model.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+
+
 def dump(model: BaseModel) -> tuple[str, str, int, str]:
     """Return ``(hash, class name, schema version, JSON)`` for ``model``.
 
-    The JSON is validated again with the current class before it is
-    returned, so a model built without validation (``model_construct``)
-    cannot be stored.
+    The values the model holds are validated again, strictly, with the
+    registered class before anything is serialised, so a model built or
+    copied without validation cannot be stored.
     """
     name = type(model).__name__
     if name not in CURRENT or CURRENT[name][0] is not type(model):
         raise PayloadError(f"{name} is not a stored payload class")
     cls, version = CURRENT[name]
-    payload = model.model_dump_json(warnings=False)
     try:
-        cls.model_validate_json(payload)
+        checked = cls.model_validate(_raw(model, name))
     except ValidationError as exc:
         raise PayloadError(f"{name} refused on write: {exc}") from exc
+    payload = canonical_json(checked)
     digest = hashlib.sha256(f"{name}:{version}:{payload}".encode()).hexdigest()
     return digest, name, version, payload
 

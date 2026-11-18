@@ -127,3 +127,14 @@ def test_annotations_are_append_only(db):
         db.execute("UPDATE annotation SET verdict = 'wrong' WHERE id = ?", (row,))
     with pytest.raises(sqlite3.IntegrityError, match="append-only"):
         db.execute("DELETE FROM annotation")
+
+
+def test_a_replacing_insert_cannot_change_an_annotation(db):
+    row = _annotate(db, case_id=1)
+    with pytest.raises(sqlite3.IntegrityError, match="append-only"):
+        db.execute(
+            "INSERT OR REPLACE INTO annotation (id, case_evaluation_id, verdict, source, who, "
+            "created_at) VALUES (?, 1, 'wrong', 'human-reviewed', 'seb', 't')",
+            (row,),
+        )
+    assert db.execute("SELECT verdict FROM annotation").fetchall() == [("right",)]
