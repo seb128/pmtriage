@@ -17,6 +17,7 @@ Outcome = Literal["not-matched", "lookup-failed", "report-only", WriteOutcome]
 
 
 class Model(BaseModel):
-    """Base for every record class: unknown keys and type coercion are refused."""
+    """Base for every record class: unknown keys, type coercion and
+    non-finite numbers (which JSON cannot hold) are refused."""
 
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(extra="forbid", strict=True, frozen=True, allow_inf_nan=False)

@@ -276,3 +276,18 @@ def test_a_snapshot_that_fails_to_replay_names_its_hash_class_and_version(tmp_pa
     _insert_raw(tmp_path, "badhash", "LeftoverCondition", 1, "{not json")
     with pytest.raises(StoreError, match=r"snapshot badhash \(LeftoverCondition v1\)"):
         Store.open(str(tmp_path)).snapshot("badhash")
+
+
+@pytest.mark.parametrize("age", [float("nan"), float("inf"), float("-inf")])
+def test_a_non_finite_number_is_refused(age):
+    with pytest.raises(ValidationError):
+        _facts(age=age)
+    sneaky = _facts().model_copy(update={"current_age": age})
+    with pytest.raises(payloads.PayloadError):
+        payloads.dump(sneaky)
+
+
+def test_a_tuple_held_where_a_list_is_declared_is_refused_on_write():
+    sneaky = LeftoverCondition(new_version="1", leftovers=[]).model_copy(update={"leftovers": ()})
+    with pytest.raises(payloads.PayloadError, match="leftovers"):
+        payloads.dump(sneaky)

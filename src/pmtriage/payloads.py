@@ -64,8 +64,11 @@ def _raw(value: Any, where: str) -> Any:
                 f"{where}: {type(value).__name__} holds unknown fields {unknown}, misses {missing}"
             )
         return {k: _raw(v, f"{where}.{k}") for k, v in value.__dict__.items()}
-    if isinstance(value, (list, tuple)):
+    if isinstance(value, list):
         return [_raw(v, f"{where}[{i}]") for i, v in enumerate(value)]
+    if isinstance(value, tuple):
+        # Kept a tuple, so strict validation refuses it where a list is declared.
+        return tuple(_raw(v, f"{where}[{i}]") for i, v in enumerate(value))
     if isinstance(value, dict):
         return {k: _raw(v, f"{where}[{k!r}]") for k, v in value.items()}
     return value
@@ -74,7 +77,11 @@ def _raw(value: Any, where: str) -> Any:
 def canonical_json(model: BaseModel) -> str:
     """JSON with sorted keys, so equal models give equal text and hash."""
     return json.dumps(
-        model.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        model.model_dump(mode="json"),
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
     )
 
 
@@ -93,7 +100,10 @@ def dump(model: BaseModel) -> tuple[str, str, int, str]:
         checked = cls.model_validate(_raw(model, name))
     except ValidationError as exc:
         raise PayloadError(f"{name} refused on write: {exc}") from exc
-    payload = canonical_json(checked)
+    try:
+        payload = canonical_json(checked)
+    except ValueError as exc:  # a non-finite number: not JSON
+        raise PayloadError(f"{name} refused on write: {exc}") from exc
     digest = hashlib.sha256(f"{name}:{version}:{payload}".encode()).hexdigest()
     return digest, name, version, payload
 
