@@ -386,7 +386,7 @@ database unchanged; lock contention; identical facts stored once.
 
 ### Slice 3: is it already reported (for leftover binary)
 
-Status: done, 27c1f8e..ad0ade2; review fixes: 913be57, 1af74b5, 62d613e, aa113b2, b770909, 7913d6c, 620c0e3, f5c32d1; re-review fixes: e96228e, 21c5516, 9de3cb1, 4a56226
+Status: done, 27c1f8e..ad0ade2; review fixes: 913be57, 1af74b5, 62d613e, aa113b2, b770909, 7913d6c, 620c0e3, f5c32d1; re-review fixes: e96228e, 21c5516, 9de3cb1, 4a56226; third review fix: 0f23c8d
 
 **Risky**: yes (a lookup error read as "no bug" files a duplicate).
 
