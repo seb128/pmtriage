@@ -9,6 +9,7 @@ from typing import Literal
 
 from .dedupe import Coverage
 from .model import Outcome, RunMode
+from .points import bug_coverage
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
 from .store import AnswerRow, Store, StoreError
@@ -60,7 +61,7 @@ class RunSummary:
     launchpad_writes: int | None
     new_snapshots: int | None
     cases: list[CaseLine]
-    #: Failed lookups by name, counted once per case evaluation.
+    #: Failed lookups by name, counted once per failed read.
     failed_lookups: dict[str, int]
     #: Bug-coverage answers that were unsure.
     unsure_answers: int
@@ -114,7 +115,9 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         new_snapshots=run.new_snapshots,
         cases=cases,
         failed_lookups=dict(sorted(failed.items())),
-        unsure_answers=sum(1 for a in answers if a.unsure_source is not None),
+        unsure_answers=sum(
+            1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
+        ),
     )
 
 

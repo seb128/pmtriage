@@ -383,3 +383,32 @@ def _facts_like():
         old_binaries={},
         linked_bugs=[],
     )
+
+
+def test_bug_coverage_unsure_count_ignores_other_points(tmp_path):
+    from pmtriage.points.bug_coverage import BugCoverageAnswer
+    from pmtriage.store import AnswerRecord
+
+    store, run_id = _run(tmp_path, live_like_reader())
+    package_id = store.add_package_evaluation(run_id, "x", "1", _facts_like())
+    store.add_case_evaluation(
+        package_id,
+        case="ftbfs",
+        outcome="report-only",
+        reason=None,
+        detail=None,
+        condition=None,
+        proposal=None,
+        answers=[
+            AnswerRecord(
+                point="failure-extraction",
+                input=_facts_like(),
+                answerer_kind="heuristic",
+                answerer_version="1",
+                answer=BugCoverageAnswer(verdict="unsure"),
+                unsure_source="declined",
+            )
+        ],
+        created_at=NOW,
+    )
+    assert summary.load(store, run_id).unsure_answers == 0

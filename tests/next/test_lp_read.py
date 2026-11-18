@@ -1,12 +1,24 @@
 """The real Launchpad reader, against a hand-written stand-in for launchpadlib."""
 
+import datetime
 import errno
 import ssl
 from types import SimpleNamespace
 
 import pytest
 
-from pmtriage.lp_read import BinaryPublication, LaunchpadReader, LookupFailedError
+from pmtriage.lp_read import (
+    BinaryPublication,
+    Bug,
+    BugHit,
+    BugTask,
+    IncompleteReadError,
+    LaunchpadReader,
+    LookupFailedError,
+    entries,
+    parse_target,
+    retrying_read,
+)
 
 ARCH_LINK = "https://api.launchpad.net/devel/ubuntu/{series}/{arch}"
 
@@ -148,9 +160,6 @@ def test_connects_once_and_reuses_the_client():
 
 # Slice 3: source publications, bugs, bug search, retries
 
-import datetime  # noqa: E402
-
-from pmtriage.lp_read import Bug, BugHit, BugTask, retrying_read  # noqa: E402
 
 UTC = datetime.timezone.utc
 WHEN = datetime.datetime(2026, 11, 2, 11, 12, tzinfo=UTC)
@@ -478,3 +487,28 @@ def test_a_task_without_a_status_is_a_failed_read_not_a_closed_task():
     reader = LaunchpadReader(connect=lambda: full_launchpad(bugs={42: lp_bug}))
     with pytest.raises(LookupFailedError, match="bug 42"):
         reader.bug(42)
+
+
+def test_an_empty_collection_is_not_read_page_by_page():
+    class Empty(list):
+        def __getitem__(self, key):
+            raise AssertionError("an empty collection needs no slice")
+
+    assert entries(Empty(), limit=5) == []
+
+
+def test_a_page_without_entries_in_a_slice_is_a_short_read():
+    class Broken(list):
+        def __len__(self):
+            return 2
+
+        def __getitem__(self, key):
+            raise KeyError("entries")
+
+    with pytest.raises(IncompleteReadError):
+        entries(Broken(), limit=5)
+
+
+@pytest.mark.parametrize("target", ["pkg (   )", "pkg ()", "", "(Ubuntu)"])
+def test_parse_target_never_raises(target):
+    assert parse_target(target) == (None, None)

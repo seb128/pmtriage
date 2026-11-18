@@ -58,8 +58,13 @@ def entries(collection: Any, limit: int | None = None) -> list[Any]:
     """Every entry of a launchpadlib collection (the first ``limit``), checked
     against the collection's reported size, so a page that lost its entries
     is a failure and never reads as "found nothing"."""
-    items = list(collection[:limit] if limit is not None else collection)
     size = len(collection)
+    if size == 0:
+        return []  # no second request for an empty result
+    try:
+        items = list(collection[:limit] if limit is not None else collection)
+    except KeyError as exc:  # lazr's slice path on a page without entries
+        raise IncompleteReadError(f"incomplete read: page without {exc}") from exc
     expected = size if limit is None else min(limit, size)
     if len(items) != expected:
         raise IncompleteReadError(f"incomplete read: {len(items)} of {expected} entries")
@@ -241,7 +246,7 @@ def parse_target(target: str) -> tuple[str | None, str | None]:
     if not m:
         return None, None
     context = m.group("context").split()
-    if context[0] != "Ubuntu" or len(context) > 2:
+    if not context or context[0] != "Ubuntu" or len(context) > 2:
         return None, None
     return m.group("pkg"), context[1].lower() if len(context) == 2 else None
 
