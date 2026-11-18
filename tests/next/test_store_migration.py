@@ -98,3 +98,70 @@ def test_the_store_runs_in_wal_mode(tmp_path):
         assert s.journal_mode() == "wal"
     finally:
         s.close()
+
+
+def _journal_mode(state_dir):
+    conn = sqlite3.connect(str(state_dir / DB_NAME))
+    try:
+        return conn.execute("PRAGMA journal_mode").fetchone()[0]
+    finally:
+        conn.close()
+
+
+def test_refusing_a_newer_database_does_not_change_its_journal_mode(tmp_path):
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    conn.execute(f"PRAGMA user_version = {len(MIGRATIONS) + 1}")
+    conn.close()
+    assert _journal_mode(tmp_path) == "delete"
+    with pytest.raises(StoreError, match="newer than this code"):
+        Store.open(str(tmp_path))
+    assert _journal_mode(tmp_path) == "delete"
+
+
+def test_steps_before_a_failing_step_stay_applied(tmp_path):
+    steps = MIGRATIONS + ["CREATE TABLE extra (a);", "SELECT * FROM nope;"]
+    with pytest.raises(StoreError, match=f"migration {len(steps)} failed"):
+        Store.open(str(tmp_path), migrations=steps)
+    version, rows = _schema(tmp_path)
+    assert version == len(steps) - 1
+    assert ("table", "extra") in [(r[0], r[1]) for r in rows]
+
+
+def test_a_failed_step_rolls_back_its_changes_to_existing_rows(tmp_path):
+    seed = MIGRATIONS + ["CREATE TABLE kept (a); INSERT INTO kept VALUES (1);"]
+    Store.open(str(tmp_path), migrations=seed).close()
+    broken = seed + ["UPDATE kept SET a = 2; SELECT * FROM nope;"]
+    with pytest.raises(StoreError):
+        Store.open(str(tmp_path), migrations=broken)
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    assert conn.execute("SELECT a FROM kept").fetchall() == [(1,)]
+    conn.close()
+
+
+def _open_after(barrier, state_dir, results):
+    barrier.wait()
+    try:
+        Store.open(state_dir).close()
+        results.put("ok")
+    except Exception as exc:  # reported to the parent
+        results.put(repr(exc))
+
+
+def test_concurrent_opens_of_an_old_database_migrate_it_once(tmp_path):
+    import multiprocessing
+
+    Store.open(str(tmp_path), migrations=MIGRATIONS[:1]).close()
+    ctx = multiprocessing.get_context("fork")
+    workers = 6
+    barrier, results = ctx.Barrier(workers), ctx.Queue()
+    procs = [
+        ctx.Process(target=_open_after, args=(barrier, str(tmp_path), results))
+        for _ in range(workers)
+    ]
+    for p in procs:
+        p.start()
+    outcomes = [results.get(timeout=30) for _ in procs]
+    for p in procs:
+        p.join()
+    assert outcomes == ["ok"] * workers
+    assert _schema(tmp_path)[0] == len(MIGRATIONS)

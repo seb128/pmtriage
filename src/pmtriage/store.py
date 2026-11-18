@@ -21,6 +21,7 @@ from .model import Outcome, RunMode
 DB_NAME = "pmtriage.db"
 FILES_DIR = "files"
 LOCK_NAME = "run.lock"
+MIGRATE_LOCK_NAME = "migrate.lock"
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
@@ -32,24 +33,39 @@ class LockHeldError(StoreError):
     """Another run holds the state directory's run lock."""
 
 
-@contextlib.contextmanager
-def run_lock(state_dir: str) -> Iterator[None]:
-    """Hold the state directory's run lock for the length of a run.
-
-    An exclusive ``flock``, released when the block ends or the process
-    dies; raises ``LockHeldError`` at once if another run holds it.
-    """
-    os.makedirs(state_dir, exist_ok=True)
-    path = os.path.join(state_dir, LOCK_NAME)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+def _ensure_dir(path: str) -> None:
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError as exc:
-            raise LockHeldError(f"another run holds the lock ({path})") from exc
+        os.makedirs(path, exist_ok=True)
+    except OSError as exc:
+        raise StoreError(f"cannot create {path}: {exc}") from exc
+
+
+@contextlib.contextmanager
+def _flock(path: str, *, wait: bool) -> Iterator[None]:
+    """An exclusive ``flock`` on ``path``, released when the block ends or the
+    process dies. Without ``wait``, raises ``BlockingIOError`` if held."""
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    except OSError as exc:
+        raise StoreError(f"cannot open {path}: {exc}") from exc
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
         yield
     finally:
         os.close(fd)
+
+
+@contextlib.contextmanager
+def run_lock(state_dir: str) -> Iterator[None]:
+    """Hold the state directory's run lock for the length of a run; raise
+    ``LockHeldError`` at once if another run holds it."""
+    _ensure_dir(state_dir)
+    path = os.path.join(state_dir, LOCK_NAME)
+    try:
+        with _flock(path, wait=False):
+            yield
+    except BlockingIOError as exc:
+        raise LockHeldError(f"another run holds the lock ({path})") from exc
 
 
 def default_state_dir() -> str:
@@ -118,6 +134,13 @@ def _migrations_or_default(given: list[str] | None) -> list[str]:
     return migrations() if given is None else given
 
 
+def _check_version(conn: sqlite3.Connection, known: int) -> int:
+    current: int = conn.execute("PRAGMA user_version").fetchone()[0]
+    if current > known:
+        raise StoreError(f"database is at version {current}, newer than this code ({known})")
+    return current
+
+
 class Store:
     def __init__(self, conn: sqlite3.Connection, state_dir: str) -> None:
         self._conn = conn
@@ -131,16 +154,28 @@ class Store:
         ``migrations`` replaces the packaged steps; tests use it to build a
         database at an old version.
         """
-        os.makedirs(state_dir, exist_ok=True)
-        conn = sqlite3.connect(os.path.join(state_dir, DB_NAME), isolation_level=None)
-        try:
-            conn.execute("PRAGMA journal_mode=WAL")
-            conn.execute("PRAGMA foreign_keys=ON")
-            store = cls(conn, state_dir)
-            store._migrate(_migrations_or_default(migrations))
-        except BaseException:
-            conn.close()
-            raise
+        steps = _migrations_or_default(migrations)
+        _ensure_dir(state_dir)
+        # Openers take turns, so two of them cannot both read the same old
+        # user_version and both apply the next step.
+        with _flock(os.path.join(state_dir, MIGRATE_LOCK_NAME), wait=True):
+            try:
+                conn = sqlite3.connect(os.path.join(state_dir, DB_NAME), isolation_level=None)
+            except sqlite3.Error as exc:
+                raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
+            try:
+                # Checked before any persistent setting changes the file.
+                current = _check_version(conn, len(steps))
+                conn.execute("PRAGMA journal_mode=WAL")
+                conn.execute("PRAGMA foreign_keys=ON")
+                store = cls(conn, state_dir)
+                store._migrate(steps, current)
+            except sqlite3.Error as exc:
+                conn.close()
+                raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
+            except BaseException:
+                conn.close()
+                raise
         return store
 
     def close(self) -> None:
@@ -150,12 +185,7 @@ class Store:
         mode: str = self._conn.execute("PRAGMA journal_mode").fetchone()[0]
         return mode
 
-    def _migrate(self, migrations: list[str]) -> None:
-        current = self._conn.execute("PRAGMA user_version").fetchone()[0]
-        if current > len(migrations):
-            raise StoreError(
-                f"database is at version {current}, newer than this code ({len(migrations)})"
-            )
+    def _migrate(self, migrations: list[str], current: int) -> None:
         for number, sql in enumerate(migrations[current:], start=current + 1):
             try:
                 self._conn.executescript(
