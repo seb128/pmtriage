@@ -7,6 +7,7 @@ import datetime
 import fcntl
 import hashlib
 import os
+import re
 import sqlite3
 import tempfile
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ DB_NAME = "pmtriage.db"
 FILES_DIR = "files"
 LOCK_NAME = "run.lock"
 MIGRATE_LOCK_NAME = "migrate.lock"
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 MIGRATIONS_DIR = Path(__file__).parent / "migrations"
 
 
@@ -215,7 +217,9 @@ class Store:
                     self._conn.rollback()
                 raise StoreError(f"migration {number} failed: {exc}") from exc
 
-    def _put(self, model: BaseModel | None) -> str | None:
+    def _put(self, model: BaseModel | None, added: list[str]) -> str | None:
+        """Store ``model`` inside the caller's transaction; append its hash to
+        ``added`` if it was new. The caller counts ``added`` once it commits."""
         if model is None:
             return None
         digest, name, version, payload = payloads.dump(model)
@@ -224,7 +228,8 @@ class Store:
             "VALUES (?, ?, ?, ?)",
             (digest, name, version, payload),
         )
-        self._new_snapshots += cur.rowcount
+        if cur.rowcount:
+            added.append(digest)
         return digest
 
     def snapshot_count(self) -> int:
@@ -234,12 +239,14 @@ class Store:
     # Large inputs, as files named by content hash beside the database
 
     def put_file(self, data: bytes) -> str:
-        """Store ``data`` once under its SHA-256; return the hash."""
+        """Store ``data`` under its SHA-256 and return the hash, once the file
+        and its name are on disk. A file already there with other contents
+        is replaced."""
         digest = hashlib.sha256(data).hexdigest()
         path = os.path.join(self._files, digest)
-        if os.path.exists(path):
+        if self._file_matches(path, digest):
             return digest
-        os.makedirs(self._files, exist_ok=True)
+        _ensure_dir(self._files)
         fd, tmp = tempfile.mkstemp(dir=self._files, prefix=".tmp-")
         try:
             with os.fdopen(fd, "wb") as handle:
@@ -251,9 +258,24 @@ class Store:
             if os.path.exists(tmp):
                 os.unlink(tmp)
             raise
+        dir_fd = os.open(self._files, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
         return digest
 
+    @staticmethod
+    def _file_matches(path: str, digest: str) -> bool:
+        try:
+            with open(path, "rb") as handle:
+                return hashlib.sha256(handle.read()).hexdigest() == digest
+        except FileNotFoundError:
+            return False
+
     def read_file(self, digest: str) -> bytes:
+        if not _SHA256_RE.fullmatch(digest):
+            raise StoreError(f"{digest!r} is not a SHA-256 file name")
         try:
             with open(os.path.join(self._files, digest), "rb") as handle:
                 data = handle.read()
@@ -311,14 +333,16 @@ class Store:
     def add_package_evaluation(
         self, run_id: int, source: str, new_version: str, facts: BaseModel
     ) -> int:
+        added: list[str] = []
         with self._conn:
             self._conn.execute("BEGIN")
-            digest = self._put(facts)
+            digest = self._put(facts, added)
             cur = self._conn.execute(
                 "INSERT INTO package_evaluation (run_id, source, new_version, facts_hash) "
                 "VALUES (?, ?, ?, ?)",
                 (run_id, source, new_version, digest),
             )
+        self._new_snapshots += len(added)
         return _row_id(cur)
 
     def add_case_evaluation(
@@ -332,6 +356,7 @@ class Store:
         condition: BaseModel | None,
         proposal: BaseModel | None,
     ) -> None:
+        added: list[str] = []
         with self._conn:
             self._conn.execute("BEGIN")
             self._conn.execute(
@@ -343,10 +368,11 @@ class Store:
                     outcome,
                     reason,
                     detail,
-                    self._put(condition),
-                    self._put(proposal),
+                    self._put(condition, added),
+                    self._put(proposal, added),
                 ),
             )
+        self._new_snapshots += len(added)
 
     def finish_run(
         self,

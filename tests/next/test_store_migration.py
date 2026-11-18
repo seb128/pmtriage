@@ -165,3 +165,39 @@ def test_concurrent_opens_of_an_old_database_migrate_it_once(tmp_path):
         p.join()
     assert outcomes == ["ok"] * workers
     assert _schema(tmp_path)[0] == len(MIGRATIONS)
+
+
+def test_snapshots_of_a_rolled_back_evaluation_are_not_counted(tmp_path):
+    import datetime
+    import sqlite3 as sq
+
+    from pmtriage.cases.leftover_binary import LeftoverCondition
+
+    s = Store.open(str(tmp_path))
+    run_id = s.start_run(
+        started_at=datetime.datetime(2026, 11, 18, tzinfo=datetime.timezone.utc),
+        mode="dry-run",
+        excuses_generated=datetime.datetime(2026, 11, 18),
+        devel_series="tenacious",
+        pipeline_commit="abc",
+        config_hash="h",
+        partial=False,
+    )
+    with pytest.raises(sq.IntegrityError):
+        s.add_case_evaluation(
+            999,  # no such package evaluation
+            case="leftover-binary",
+            outcome="not-matched",
+            reason=None,
+            detail=None,
+            condition=LeftoverCondition(new_version="1", leftovers=[]),
+            proposal=None,
+        )
+    s.finish_run(
+        run_id,
+        finished_at=datetime.datetime(2026, 11, 18, tzinfo=datetime.timezone.utc),
+        packages_evaluated=0,
+        launchpad_writes=0,
+    )
+    assert s.snapshot_count() == 0
+    assert s.run(run_id).new_snapshots == 0

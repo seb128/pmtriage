@@ -30,3 +30,33 @@ def test_a_missing_file_is_a_store_error(tmp_path):
     store = Store.open(str(tmp_path))
     with pytest.raises(StoreError, match="no file"):
         store.read_file("0" * 64)
+
+
+def test_storing_the_right_bytes_again_repairs_a_corrupted_file(tmp_path):
+    store = Store.open(str(tmp_path))
+    digest = store.put_file(b"original")
+    (tmp_path / "files" / digest).write_bytes(b"tampered")
+    assert store.put_file(b"original") == digest
+    assert store.read_file(digest) == b"original"
+
+
+@pytest.mark.parametrize("bad", ["../pmtriage.db", "/etc/passwd", "ABC", "0" * 63, "g" * 64, ""])
+def test_a_name_that_is_not_a_sha256_is_refused_before_any_read(tmp_path, bad):
+    store = Store.open(str(tmp_path))
+    with pytest.raises(StoreError, match="not a SHA-256"):
+        store.read_file(bad)
+
+
+def test_put_file_syncs_the_directory_after_publishing(tmp_path, monkeypatch):
+    import os
+
+    synced = []
+    real_fsync = os.fsync
+
+    def fsync(fd):
+        synced.append(os.readlink(f"/proc/self/fd/{fd}"))
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    Store.open(str(tmp_path)).put_file(b"data")
+    assert synced[-1] == str(tmp_path / "files")
