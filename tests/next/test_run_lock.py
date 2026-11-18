@@ -62,3 +62,9 @@ def test_tests_never_see_the_real_state_dir(tmp_path):
     from pmtriage.store import default_state_dir
 
     assert default_state_dir() == str(tmp_path / "isolated-state")
+
+
+def test_a_blocking_io_error_inside_the_run_is_not_reported_as_a_held_lock(tmp_path):
+    with pytest.raises(BlockingIOError):
+        with run_lock(str(tmp_path)):
+            raise BlockingIOError("from the run body")

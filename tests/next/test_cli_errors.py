@@ -7,6 +7,7 @@ from pmtriage import cli
 from pmtriage.store import DB_NAME, Store, run_lock
 
 from .conftest import FIXTURES
+from .fakes import live_like_reader
 
 EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 
@@ -84,3 +85,60 @@ def test_a_run_without_a_snapshot_count_says_not_recorded():
     text = summary.render(s)
     assert "new snapshots not recorded" in text
     assert "None" not in text
+
+
+def test_a_busy_database_during_a_run_is_reported_not_a_traceback(tmp_path, capsys, monkeypatch):
+    import pmtriage.store as store_mod
+
+    state = tmp_path / "state"
+    Store.open(str(state)).close()
+    monkeypatch.setattr(store_mod, "BUSY_TIMEOUT", 0.05)
+    monkeypatch.setattr(cli, "LaunchpadReader", live_like_reader)  # never the network
+    other = sqlite3.connect(str(state / DB_NAME), isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        code = cli.main(["run", "--state-dir", str(state), "--excuses", EXCUSES])
+    finally:
+        other.rollback()
+        other.close()
+    assert code == 1
+    assert "database is locked" in capsys.readouterr().err
+
+
+def test_store_operational_errors_are_store_errors(tmp_path, monkeypatch):
+    import datetime
+
+    import pytest
+
+    import pmtriage.store as store_mod
+    from pmtriage.store import StoreError
+
+    monkeypatch.setattr(store_mod, "BUSY_TIMEOUT", 0.05)
+    s = Store.open(str(tmp_path))
+    other = sqlite3.connect(str(tmp_path / DB_NAME), isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        with pytest.raises(StoreError, match="database is locked"):
+            s.start_run(
+                started_at=datetime.datetime(2026, 11, 18, tzinfo=datetime.timezone.utc),
+                mode="dry-run",
+                excuses_generated=datetime.datetime(2026, 11, 18),
+                devel_series="tenacious",
+                pipeline_commit="abc",
+                config_hash="h",
+                partial=False,
+            )
+    finally:
+        other.rollback()
+        other.close()
+
+
+def test_summary_of_a_current_store_does_not_need_the_migration_lock(tmp_path, capsys):
+    state = tmp_path / "state"
+    Store.open(str(state)).close()
+    lock = state / "migrate.lock"
+    lock.unlink()
+    lock.mkdir()  # cannot be opened for writing, even by root
+    assert cli.main(["summary", "--state-dir", str(state)]) == 1
+    err = capsys.readouterr().err
+    assert "no run recorded yet" in err

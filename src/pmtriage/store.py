@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import datetime
 import fcntl
+import functools
 import hashlib
 import os
 import re
@@ -12,12 +13,15 @@ import sqlite3
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterator
+from typing import Callable, Iterator, ParamSpec, TypeVar
 
 from pydantic import BaseModel
 
 from . import payloads
 from .model import Outcome, RunMode
+
+P = ParamSpec("P")
+R = TypeVar("R")
 
 DB_NAME = "pmtriage.db"
 FILES_DIR = "files"
@@ -42,16 +46,19 @@ def _ensure_dir(path: str) -> None:
         raise StoreError(f"cannot create {path}: {exc}") from exc
 
 
-@contextlib.contextmanager
-def _flock(path: str, *, wait: bool) -> Iterator[None]:
-    """An exclusive ``flock`` on ``path``, released when the block ends or the
-    process dies. Without ``wait``, raises ``BlockingIOError`` if held."""
+def _open_lock_file(path: str) -> int:
     try:
-        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+        return os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
     except OSError as exc:
         raise StoreError(f"cannot open {path}: {exc}") from exc
+
+
+@contextlib.contextmanager
+def _migration_lock(state_dir: str) -> Iterator[None]:
+    """A blocking exclusive ``flock``, so openers migrate one at a time."""
+    fd = _open_lock_file(os.path.join(state_dir, MIGRATE_LOCK_NAME))
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(fd, fcntl.LOCK_EX)
         yield
     finally:
         os.close(fd)
@@ -60,14 +67,19 @@ def _flock(path: str, *, wait: bool) -> Iterator[None]:
 @contextlib.contextmanager
 def run_lock(state_dir: str) -> Iterator[None]:
     """Hold the state directory's run lock for the length of a run; raise
-    ``LockHeldError`` at once if another run holds it."""
+    ``LockHeldError`` at once if another run holds it. Released when the
+    block ends or the process dies."""
     _ensure_dir(state_dir)
     path = os.path.join(state_dir, LOCK_NAME)
+    fd = _open_lock_file(path)
     try:
-        with _flock(path, wait=False):
-            yield
-    except BlockingIOError as exc:
-        raise LockHeldError(f"another run holds the lock ({path})") from exc
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise LockHeldError(f"another run holds the lock ({path})") from exc
+        yield
+    finally:
+        os.close(fd)
 
 
 def default_state_dir() -> str:
@@ -155,11 +167,40 @@ ORDER BY c.id
 """
 
 
+#: Seconds a statement waits for another connection's write lock.
+BUSY_TIMEOUT = 5.0
+
+
+def _connect(state_dir: str) -> sqlite3.Connection:
+    try:
+        return sqlite3.connect(
+            os.path.join(state_dir, DB_NAME), isolation_level=None, timeout=BUSY_TIMEOUT
+        )
+    except sqlite3.Error as exc:
+        raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
+
+
 def _check_version(conn: sqlite3.Connection, known: int) -> int:
     current: int = conn.execute("PRAGMA user_version").fetchone()[0]
     if current > known:
         raise StoreError(f"database is at version {current}, newer than this code ({known})")
     return current
+
+
+def _translated(method: Callable[P, R]) -> Callable[P, R]:
+    """Turn a database failure (busy, I/O, corruption) into a StoreError.
+    Integrity errors are left as they are: they are bugs, not conditions."""
+
+    @functools.wraps(method)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return method(*args, **kwargs)
+        except sqlite3.IntegrityError:
+            raise
+        except sqlite3.Error as exc:
+            raise StoreError(f"store {method.__name__}: {exc}") from exc
+
+    return wrapper
 
 
 class Store:
@@ -177,31 +218,39 @@ class Store:
         """
         steps = _migrations_or_default(migrations)
         _ensure_dir(state_dir)
-        # Openers take turns, so two of them cannot both read the same old
-        # user_version and both apply the next step.
-        with _flock(os.path.join(state_dir, MIGRATE_LOCK_NAME), wait=True):
-            try:
-                conn = sqlite3.connect(os.path.join(state_dir, DB_NAME), isolation_level=None)
-            except sqlite3.Error as exc:
-                raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
-            try:
-                # Checked before any persistent setting changes the file.
-                current = _check_version(conn, len(steps))
-                conn.execute("PRAGMA journal_mode=WAL")
-                conn.execute("PRAGMA foreign_keys=ON")
-                store = cls(conn, state_dir)
-                store._migrate(steps, current)
-            except sqlite3.Error as exc:
-                conn.close()
-                raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
-            except BaseException:
-                conn.close()
-                raise
+        conn = _connect(state_dir)
+        try:
+            # Checked before any persistent setting changes the file.
+            current = _check_version(conn, len(steps))
+            if current < len(steps):
+                # Openers take turns, so two cannot both read the same old
+                # user_version and both apply the next step. A store already
+                # current needs no lock, so read-only views work without it.
+                with _migration_lock(state_dir):
+                    current = _check_version(conn, len(steps))
+                    store = cls._prepare(conn, state_dir)
+                    store._migrate(steps, current)
+            else:
+                store = cls._prepare(conn, state_dir)
+        except sqlite3.Error as exc:
+            conn.close()
+            raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
+        except BaseException:
+            conn.close()
+            raise
         return store
+
+    @classmethod
+    def _prepare(cls, conn: sqlite3.Connection, state_dir: str) -> Store:
+        if conn.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+            conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA foreign_keys=ON")
+        return cls(conn, state_dir)
 
     def close(self) -> None:
         self._conn.close()
 
+    @_translated
     def journal_mode(self) -> str:
         mode: str = self._conn.execute("PRAGMA journal_mode").fetchone()[0]
         return mode
@@ -260,6 +309,7 @@ class Store:
             added.append(digest)
         return digest
 
+    @_translated
     def snapshot_count(self) -> int:
         count: int = self._conn.execute("SELECT count(*) FROM snapshot").fetchone()[0]
         return count
@@ -316,6 +366,7 @@ class Store:
     def _get(self, digest: str | None) -> BaseModel | None:
         return None if digest is None else self.snapshot(digest)
 
+    @_translated
     def raw_snapshot(self, digest: str) -> tuple[str, int, str]:
         """The payload exactly as stored: ``(class name, schema version, JSON)``."""
         row = self._conn.execute(
@@ -337,6 +388,7 @@ class Store:
 
     # Writes
 
+    @_translated
     def start_run(
         self,
         *,
@@ -364,6 +416,7 @@ class Store:
         )
         return _row_id(cur)
 
+    @_translated
     def add_package_evaluation(
         self, run_id: int, source: str, new_version: str, facts: BaseModel
     ) -> int:
@@ -379,6 +432,7 @@ class Store:
         self._new_snapshots += len(added)
         return _row_id(cur)
 
+    @_translated
     def add_case_evaluation(
         self,
         package_evaluation_id: int,
@@ -408,6 +462,7 @@ class Store:
             )
         self._new_snapshots += len(added)
 
+    @_translated
     def finish_run(
         self,
         run_id: int,
@@ -430,11 +485,13 @@ class Store:
 
     # Reads
 
+    @_translated
     def latest_run_id(self) -> int | None:
         row = self._conn.execute("SELECT max(id) FROM run").fetchone()
         latest: int | None = row[0]
         return latest
 
+    @_translated
     def run(self, run_id: int) -> RunRow:
         row = self._conn.execute(
             "SELECT id, started_at, finished_at, mode, excuses_generated, devel_series, "
@@ -459,6 +516,7 @@ class Store:
             new_snapshots=row[11],
         )
 
+    @_translated
     def case_evaluations(self, run_id: int) -> list[CaseRow]:
         rows = self._conn.execute(
             CASE_EVALUATIONS_SQL,
