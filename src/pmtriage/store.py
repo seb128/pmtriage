@@ -46,6 +46,15 @@ def _ensure_dir(path: str) -> None:
         raise StoreError(f"cannot create {path}: {exc}") from exc
 
 
+def _sync_dir(path: str) -> None:
+    """Make the names in directory ``path`` durable."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _open_lock_file(path: str) -> int:
     try:
         return os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
@@ -319,12 +328,22 @@ class Store:
     def put_file(self, data: bytes) -> str:
         """Store ``data`` under its SHA-256 and return the hash, once the file
         and its name are on disk. A file already there with other contents
-        is replaced."""
+        is replaced. The directory is synced on every call, so a retry after
+        a failed sync syncs again before the hash is returned."""
         digest = hashlib.sha256(data).hexdigest()
         path = os.path.join(self._files, digest)
-        if self._file_matches(path, digest):
-            return digest
-        _ensure_dir(self._files)
+        try:
+            if not os.path.isdir(self._files):
+                _ensure_dir(self._files)
+                _sync_dir(os.path.dirname(self._files))
+            if not self._file_matches(path, digest):
+                self._publish(path, data)
+            _sync_dir(self._files)
+        except OSError as exc:
+            raise StoreError(f"cannot store file {digest}: {exc}") from exc
+        return digest
+
+    def _publish(self, path: str, data: bytes) -> None:
         fd, tmp = tempfile.mkstemp(dir=self._files, prefix=".tmp-")
         try:
             with os.fdopen(fd, "wb") as handle:
@@ -336,12 +355,6 @@ class Store:
             if os.path.exists(tmp):
                 os.unlink(tmp)
             raise
-        dir_fd = os.open(self._files, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(dir_fd)
-        finally:
-            os.close(dir_fd)
-        return digest
 
     @staticmethod
     def _file_matches(path: str, digest: str) -> bool:

@@ -60,3 +60,42 @@ def test_put_file_syncs_the_directory_after_publishing(tmp_path, monkeypatch):
     monkeypatch.setattr(os, "fsync", fsync)
     Store.open(str(tmp_path)).put_file(b"data")
     assert synced[-1] == str(tmp_path / "files")
+
+
+def _dir_fsyncs(monkeypatch, fail_first=False):
+    import os
+
+    synced = []
+    real_fsync = os.fsync
+    state = {"failed": not fail_first}
+
+    def fsync(fd):
+        target = os.readlink(f"/proc/self/fd/{fd}")
+        if os.path.isdir(target):
+            if not state["failed"]:
+                state["failed"] = True
+                raise OSError(5, "Input/output error")
+            synced.append(target)
+        real_fsync(fd)
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    return synced
+
+
+def test_a_retry_after_a_failed_directory_sync_syncs_again(tmp_path, monkeypatch):
+    store = Store.open(str(tmp_path))
+    (tmp_path / "files").mkdir()
+    synced = _dir_fsyncs(monkeypatch, fail_first=True)
+    with pytest.raises(StoreError, match="Input/output error"):
+        store.put_file(b"data")
+    digest = store.put_file(b"data")
+    assert str(tmp_path / "files") in synced
+    assert store.read_file(digest) == b"data"
+
+
+def test_creating_the_files_directory_syncs_its_parent(tmp_path, monkeypatch):
+    store = Store.open(str(tmp_path))
+    synced = _dir_fsyncs(monkeypatch)
+    store.put_file(b"data")
+    assert str(tmp_path) in synced
+    assert synced[-1] == str(tmp_path / "files")
