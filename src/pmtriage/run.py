@@ -171,7 +171,7 @@ def run_pipeline(
         partial=bool(packages),
         failed_lookups=writer.failed_lookups,
     )
-    writer.stop_requested()  # flag the stop file even if no write is attempted
+    writer.check_stop_file()  # flag the stop file even if no write is attempted
     filed = 0
     for facts in selected:
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
@@ -205,6 +205,6 @@ def run_pipeline(
         finished_at=now(),
         packages_evaluated=len(selected),
         launchpad_writes=filed,
-        writes_stopped=writer.writes_stopped or writer.stop_requested(),
+        writes_stopped=writer.writes_stopped or writer.check_stop_file(),
     )
     return run_id

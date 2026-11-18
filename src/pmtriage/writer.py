@@ -71,8 +71,9 @@ class Writer:
             names = ", ".join(f"{row} {kind}" for row, kind in automatic)
             raise WriterNotBuiltError(f"writer not built yet: automatic rows ({names})")
 
-    def stop_requested(self) -> bool:
-        """Checked before every write, so the file takes effect mid-run."""
+    def check_stop_file(self) -> bool:
+        """Whether the stop file exists now; records in ``writes_stopped`` that
+        it was seen. Checked before every write, so it takes effect mid-run."""
         stopped = os.path.exists(self.stop_path)
         self.writes_stopped |= stopped
         return stopped
@@ -106,7 +107,7 @@ class Writer:
         assert rule is not None  # checked by precheck
         if current_age is None or current_age < row.wait_days:
             return WriteDecision(outcome="report-only", reason="waiting")
-        if self.stop_requested():
+        if self.check_stop_file():
             return WriteDecision(outcome="would-file", reason="stopped")
         # Dry-run would-files count too, so a dry run shows where the cap
         # would bite once the row is automatic.

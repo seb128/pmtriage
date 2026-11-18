@@ -18,10 +18,12 @@ from pydantic import Field
 
 from . import fetch
 from .model import Model
-from .policy import UNSUBSCRIBED
 
 TEAM_MAPPING_URL = "https://static-reports.ubuntu.com/package-team-mapping.json"
 TIMEOUT_S = 60
+
+#: The mapping's key for packages no team looks after; never a team scope.
+UNSUBSCRIBED = "unsubscribed"
 
 
 #: The default opener; tests replace it so that none reads the live file.

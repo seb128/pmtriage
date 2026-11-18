@@ -189,26 +189,12 @@ class RecordingWriter:
 
     def __init__(self, inner):
         self.inner = inner
-        self.mode = inner.mode
         self.calls = []
 
-    @property
-    def writes_stopped(self):
-        return self.inner.writes_stopped
-
-    @property
-    def policy(self):
-        return self.inner.policy
-
-    @property
-    def failed_lookups(self):
-        return self.inner.failed_lookups
-
-    def stop_requested(self):
-        return self.inner.stop_requested()
-
-    def precheck(self, row, kind, source):
-        return self.inner.precheck(row, kind, source)
+    def __getattr__(self, name):
+        # Everything but file_bug is the real writer's, so the fake follows
+        # the writer's surface as it grows.
+        return getattr(self.inner, name)
 
     def file_bug(self, row, proposal, **kwargs):
         decision = self.inner.file_bug(row, proposal, **kwargs)

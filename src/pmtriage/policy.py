@@ -8,14 +8,12 @@ from __future__ import annotations
 import hashlib
 import re
 import tomllib
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import Literal, get_args
 
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
 from .model import Model
-
-if TYPE_CHECKING:
-    from .teams import TeamMapping
+from .teams import UNSUBSCRIBED, TeamMapping
 
 SCHEMA_VERSION = 1
 MIN_CAP = 10
@@ -51,10 +49,6 @@ class WriteRule(_Strict):
 
     mode: Literal["dry-run", "automatic"]
     cap: int = Field(ge=MIN_CAP)
-
-
-#: The mapping's key for packages no team looks after; never a team scope.
-UNSUBSCRIBED = "unsubscribed"
 
 
 class TeamScope(_Strict):
