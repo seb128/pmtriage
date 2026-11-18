@@ -457,3 +457,17 @@ def test_reads_series_release_dates_once():
     assert reader.series_release_dates() == {"tenacious": None, "stonking": WHEN}
     reader.series_release_dates()
     assert len(reads) == 1
+
+
+def test_a_task_without_a_status_is_a_failed_read_not_a_closed_task():
+    lp_bug = SimpleNamespace(
+        id=42,
+        title="t",
+        description="",
+        tags=[],
+        date_created=WHEN,
+        bug_tasks=[SimpleNamespace(bug_target_name="eclib (Ubuntu)", status=None)],
+    )
+    reader = LaunchpadReader(connect=lambda: full_launchpad(bugs={42: lp_bug}))
+    with pytest.raises(LookupFailedError, match="bug 42"):
+        reader.bug(42)

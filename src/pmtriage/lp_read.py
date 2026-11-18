@@ -238,6 +238,10 @@ def parse_target(target: str) -> tuple[str | None, str | None]:
 
 
 def _task(task: Any) -> BugTask:
+    """A task whose status or target cannot be read fails the read: an
+    unknown status must never pass for a closed one."""
+    if not task.status or not task.bug_target_name:
+        raise ValueError(f"bug task without a status or target: {task.bug_target_name!r}")
     target = str(task.bug_target_name)
     package, series = parse_target(target)
     return BugTask(target=target, package=package, series=series, status=str(task.status))
