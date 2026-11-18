@@ -1070,3 +1070,32 @@ sources) took 39 seconds, made 5 anonymous Launchpad reads and 0 writes.
   a "missing build" of the 0.9 binaries, not the leftover
   `libifcopenshell0.8.1`, which Launchpad lists on the five other
   architectures only.
+
+---
+
+## #15 — Blockage start meets a series opening
+
+**Date:** 2026-11-18
+
+Slice 3 of the [build plan](../.scratch/pmtriage-next/build-plan.md):
+`pmtriage run --dry-run` now reads, for each match, the -proposed source
+publications, the candidate bugs and the measure-only sources. Over the
+live excuses (3,265 sources, 5 `cruft` matches) no lookup failed, no
+candidate bug and no measure-only hit was found, and the five stayed
+would-files.
+
+- **A series opening resets the publication dates.** `brial` and `eclib`
+  both got the blockage start 2026-10-15 14:40:17.721693, to the
+  microsecond: their first -proposed uploads in `tenacious` are the copies
+  Launchpad made when the series opened, not the uploads. For any package
+  stuck in -proposed across a series opening, the blockage start is the
+  opening. It is still a stable key (the own-bug key needs no more), but
+  coverage rule 1 ("created before the blockage start") then treats a bug
+  filed in the previous series against the same stuck upload as older than
+  the blockage; it only reaches `does-not-cover` if the bug also has no
+  devel-series task and does not name the candidate version. Watch for it
+  in the unsure and covered counts; following the copy back to the
+  previous series is the fix if it matters.
+- **Would-files counted as new once.** Earlier runs recorded no blockage
+  start, so the first run of slice 3 showed every would-file as *new*; the
+  next showed them *still pending*, as expected.

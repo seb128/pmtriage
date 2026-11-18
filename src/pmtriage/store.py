@@ -18,6 +18,7 @@ import datetime
 import fcntl
 import functools
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -158,7 +159,34 @@ class RunRow:
 
 
 @dataclass(frozen=True)
+class AnswerRecord:
+    """One interpretation answer to record with its case evaluation."""
+
+    point: str
+    input: BaseModel
+    answerer_kind: str
+    answerer_version: str
+    answer: BaseModel | None
+    #: ``declined`` or ``check-failed`` when the answer is unsure, else None.
+    unsure_source: str | None
+    validation_errors: list[tuple[str, list[str | int]]] | None = None
+
+
+@dataclass(frozen=True)
+class AnswerRow:
+    id: int
+    case_evaluation_id: int
+    point: str
+    input: BaseModel
+    answerer_kind: str
+    answerer_version: str
+    answer: BaseModel | None
+    unsure_source: str | None
+
+
+@dataclass(frozen=True)
 class CaseRow:
+    id: int
     source: str
     new_version: str
     case: str
@@ -168,9 +196,12 @@ class CaseRow:
     condition: BaseModel | None
     proposal: BaseModel | None
     #: For a would-file: whether an earlier run already had a would-file for
-    #: the same key. The key is (source, case) until slice 3 adds the
-    #: blockage start.
+    #: the same (source, case, blockage start) (ticket 05).
     seen_before: bool
+    blockage_start: datetime.datetime | None
+    coverage: BaseModel | None
+    failed_lookups: list[str]
+    bug: int | None
 
 
 def _ts(value: str | None) -> datetime.datetime | None:
@@ -189,8 +220,9 @@ def _migrations_or_default(given: list[str] | None) -> list[str]:
 
 
 #: A run's case evaluations; for a would-file, whether an earlier run had a
-#: would-file for the same (source, case). Only would-file rows look back,
-#: through indexes (migration 0004).
+#: would-file for the same (source, case, blockage start). Only would-file
+#: rows look back, through indexes (migration 0004). Rows from before
+#: slice 3 have no blockage start, so they match nothing.
 CASE_EVALUATIONS_SQL = """
 SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail,
        c.condition_hash, c.proposal_hash,
@@ -199,7 +231,9 @@ SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail,
            JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id
            WHERE p2.source = p.source AND p2.run_id < p.run_id
              AND c2.case_name = c.case_name AND c2.outcome = 'would-file'
-       ) ELSE 0 END
+             AND c2.blockage_start = c.blockage_start
+       ) ELSE 0 END,
+       c.id, c.blockage_start, c.coverage_hash, c.failed_lookups, c.bug
 FROM case_evaluation c
 JOIN package_evaluation p ON p.id = c.package_evaluation_id
 WHERE p.run_id = ?
@@ -500,13 +534,24 @@ class Store:
         detail: str | None,
         condition: BaseModel | None,
         proposal: BaseModel | None,
-    ) -> None:
+        blockage_start: datetime.datetime | None = None,
+        coverage: BaseModel | None = None,
+        failed_lookups: list[str] | None = None,
+        bug: int | None = None,
+        answers: list[AnswerRecord] | None = None,
+        created_at: datetime.datetime | None = None,
+    ) -> int:
+        """Record one case evaluation and its interpretation answers, in one
+        transaction. ``created_at`` stamps the answers."""
+        if answers and created_at is None:
+            raise StoreError("answers need created_at")
         added: list[str] = []
         with self._conn:
             self._conn.execute("BEGIN")
-            self._conn.execute(
+            cur = self._conn.execute(
                 "INSERT INTO case_evaluation (package_evaluation_id, case_name, outcome, "
-                "reason, detail, condition_hash, proposal_hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "reason, detail, condition_hash, proposal_hash, blockage_start, "
+                "coverage_hash, failed_lookups, bug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     package_evaluation_id,
                     case,
@@ -515,9 +560,32 @@ class Store:
                     detail,
                     self._put(condition, added),
                     self._put(proposal, added),
+                    None if blockage_start is None else blockage_start.isoformat(),
+                    self._put(coverage, added),
+                    json.dumps(failed_lookups) if failed_lookups else None,
+                    bug,
                 ),
             )
+            case_id = _row_id(cur)
+            for a in answers or []:
+                self._conn.execute(
+                    "INSERT INTO answer (case_evaluation_id, point, input_hash, answerer_kind, "
+                    "answerer_version, answer_hash, unsure_source, validation_errors, "
+                    "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        case_id,
+                        a.point,
+                        self._put(a.input, added),
+                        a.answerer_kind,
+                        a.answerer_version,
+                        self._put(a.answer, added),
+                        a.unsure_source,
+                        None if a.validation_errors is None else json.dumps(a.validation_errors),
+                        created_at.isoformat() if created_at else None,
+                    ),
+                )
         self._new_snapshots += len(added)
+        return case_id
 
     @_translated
     def finish_run(
@@ -581,6 +649,7 @@ class Store:
         ).fetchall()
         return [
             CaseRow(
+                id=r[9],
                 source=r[0],
                 new_version=r[1],
                 case=r[2],
@@ -590,6 +659,34 @@ class Store:
                 condition=self._get(r[6]),
                 proposal=self._get(r[7]),
                 seen_before=bool(r[8]),
+                blockage_start=_ts(r[10]),
+                coverage=self._get(r[11]),
+                failed_lookups=json.loads(r[12]) if r[12] else [],
+                bug=r[13],
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def answers_for_run(self, run_id: int) -> list[AnswerRow]:
+        rows = self._conn.execute(
+            "SELECT a.id, a.case_evaluation_id, a.point, a.input_hash, a.answerer_kind, "
+            "a.answerer_version, a.answer_hash, a.unsure_source FROM answer a "
+            "JOIN case_evaluation c ON c.id = a.case_evaluation_id "
+            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "WHERE p.run_id = ? ORDER BY a.id",
+            (run_id,),
+        ).fetchall()
+        return [
+            AnswerRow(
+                id=r[0],
+                case_evaluation_id=r[1],
+                point=r[2],
+                input=self.snapshot(r[3]),
+                answerer_kind=r[4],
+                answerer_version=r[5],
+                answer=self._get(r[6]),
+                unsure_source=r[7],
             )
             for r in rows
         ]

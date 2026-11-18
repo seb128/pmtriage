@@ -43,11 +43,16 @@ class LeftoverCondition(Model):
     new_version: str
     leftovers: list[Leftover]
 
+    def architectures(self) -> list[str]:
+        return sorted({a for lo in self.leftovers for a in lo.architectures})
+
 
 class RuleResult(Model):
     case: str
     status: Literal["not-matched", "matched", "not-confirmed", "lookup-failed"]
     detail: str | None = None
+    #: Names of the lookups that failed (``binary-publications``).
+    failed_lookups: list[str] = []
     condition: LeftoverCondition | None = None
     proposal: FileBugProposal | None = None
 
@@ -109,7 +114,12 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
         except LookupFailedError as exc:
             failures.append(f"{binary}: {exc}")
     if failures:
-        return RuleResult(case=CASE, status="lookup-failed", detail="; ".join(failures))
+        return RuleResult(
+            case=CASE,
+            status="lookup-failed",
+            detail="; ".join(failures),
+            failed_lookups=["binary-publications"],
+        )
 
     leftovers: list[Leftover] = []
     unconfirmed = []

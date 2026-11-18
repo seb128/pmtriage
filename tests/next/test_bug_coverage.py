@@ -1,0 +1,90 @@
+"""The bug-coverage interpretation point and its alpha heuristic (tickets 02, 04)."""
+
+import datetime
+
+import pytest
+from pydantic import ValidationError
+
+from pmtriage.lp_read import Bug, BugTask
+from pmtriage.points import bug_coverage
+from pmtriage.points.bug_coverage import BugCoverageAnswer, BugCoverageInput, Problem
+
+UTC = datetime.timezone.utc
+START = datetime.datetime(2026, 11, 2, 11, 12, tzinfo=UTC)
+BEFORE = START - datetime.timedelta(days=200)
+AFTER = START + datetime.timedelta(days=1)
+
+
+def bug(created=BEFORE, tags=(), title="eclib breaks things", description="", tasks=None):
+    return Bug(
+        id=2100000,
+        title=title,
+        description=description,
+        tags=list(tags),
+        created=created,
+        tasks=tasks
+        if tasks is not None
+        else [BugTask(target="eclib (Ubuntu)", series=None, status="New")],
+    )
+
+
+def ask(b, case="leftover-binary"):
+    return bug_coverage.heuristic(
+        BugCoverageInput(
+            problem=Problem(
+                case=case, source="eclib", version="20260707-4", architectures=["amd64"]
+            ),
+            bug=b,
+            blockage_start=START,
+            devel_series="tenacious",
+        )
+    ).verdict
+
+
+def test_old_bug_with_no_devel_task_and_no_version_mention_does_not_cover():
+    assert ask(bug(tags=["leftover-binary"])) == "does-not-cover"
+
+
+def test_rule_one_needs_all_three_conditions():
+    devel_task = BugTask(target="eclib (Ubuntu Tenacious)", series="tenacious", status="New")
+    assert ask(bug(tasks=[devel_task])) == "unsure"
+    assert ask(bug(description="seen with 20260707-4 in proposed")) == "unsure"
+    assert ask(bug(title="eclib 20260707-4 leftover")) == "unsure"
+    assert ask(bug(created=AFTER)) == "unsure"
+
+
+def test_a_task_on_an_older_series_does_not_stop_rule_one():
+    old = BugTask(target="eclib (Ubuntu Questing)", series="questing", status="New")
+    assert ask(bug(tasks=[old])) == "does-not-cover"
+
+
+def test_bug_with_the_case_tag_covers():
+    assert ask(bug(created=AFTER, tags=["update-excuse", "leftover-binary"])) == "covers"
+
+
+def test_bug_filed_on_an_earlier_upload_of_the_same_blockage_still_covers():
+    earlier_in_blockage = START + datetime.timedelta(hours=1)
+    assert ask(bug(created=earlier_in_blockage, tags=["leftover-binary"])) == "covers"
+
+
+def test_nbs_alone_is_unsure_for_leftover_binary():
+    assert ask(bug(created=AFTER, tags=["update-excuse", "nbs"])) == "unsure"
+
+
+def test_linked_bug_without_the_case_tag_is_unsure():
+    assert ask(bug(created=AFTER, tags=["update-excuse"])) == "unsure"
+
+
+def test_another_case_tag_is_unsure():
+    assert ask(bug(created=AFTER, tags=["ftbfs"])) == "unsure"
+
+
+def test_the_heuristic_has_a_version():
+    assert bug_coverage.HEURISTIC_VERSION
+
+
+def test_answer_refuses_unknown_verdicts_and_keys():
+    with pytest.raises(ValidationError):
+        BugCoverageAnswer(verdict="maybe")
+    with pytest.raises(ValidationError):
+        BugCoverageAnswer.model_validate({"verdict": "covers", "why": "tag"})

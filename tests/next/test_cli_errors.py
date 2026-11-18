@@ -81,6 +81,8 @@ def test_a_run_without_a_snapshot_count_says_not_recorded():
         launchpad_writes=None,
         new_snapshots=None,
         cases=[],
+        failed_lookups={},
+        unsure_answers=0,
     )
     text = summary.render(s)
     assert "new snapshots not recorded" in text

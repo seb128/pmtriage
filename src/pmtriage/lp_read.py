@@ -1,20 +1,36 @@
 """Every Launchpad read pmtriage makes, through one anonymous client.
 
 Nothing here can write: the client is created with ``login_anonymously``.
-A failed read raises ``LookupFailedError``; it is never turned into "found nothing".
+A failed read raises ``LookupFailedError``; it is never turned into "found
+nothing". Every read goes through ``retrying_read``.
 """
 
 from __future__ import annotations
 
+import datetime
+import http.client
 import os
+import re
+import time
 from collections.abc import Callable
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from .model import Model
 
 APP_NAME = "pmtriage"
 SERVICE_ROOT = "production"
 TIMEOUT_S = 60
+ATTEMPTS = 3
+DELAY_S = 5.0
+
+#: Bug task statuses that count as open (ticket 04): everything except
+#: Fix Released, Won't Fix, Invalid, Expired (and Opinion, Does Not Exist).
+OPEN_STATUSES = ["New", "Incomplete", "Confirmed", "Triaged", "In Progress", "Fix Committed"]
+
+T = TypeVar("T")
+
+_TARGET_RE = re.compile(r"^(?P<pkg>\S+)\s*\((?P<context>[^)]+)\)\s*$")
+_TASK_TITLE_RE = re.compile(r'^Bug #\d+ in [^:]*: "(?P<title>.*)"$', re.DOTALL)
 
 
 class LookupFailedError(RuntimeError):
@@ -30,12 +46,103 @@ class BinaryPublication(Model):
     binary_version: str
 
 
+class SourcePublication(Model):
+    """One upload of a source to -proposed in the development series, any status."""
+
+    version: str
+    status: str
+    created: datetime.datetime
+
+
+class BugTask(Model):
+    """One task of a bug; ``series`` is set only for an Ubuntu series task."""
+
+    target: str
+    series: str | None
+    status: str
+
+
+class Bug(Model):
+    """A Launchpad bug, as the bug-coverage point reads it."""
+
+    id: int
+    title: str
+    description: str
+    tags: list[str]
+    created: datetime.datetime
+    tasks: list[BugTask]
+
+
+class BugHit(Model):
+    """One bug a search returned, without reading the bug itself."""
+
+    id: int
+    title: str
+    created: datetime.datetime
+
+
 class Reader(Protocol):
     def devel_series(self) -> str: ...
 
     def proposed_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
         """Published binaries named ``binary`` in ``<series>-proposed``."""
         ...
+
+    def proposed_source_publications(self, series: str, source: str) -> list[SourcePublication]:
+        """Every upload of ``source`` to ``<series>-proposed``, whatever its status."""
+        ...
+
+    def bug(self, bug_id: int) -> Bug: ...
+
+    def search_bugs(
+        self,
+        source: str,
+        *,
+        tags: list[str] | None = None,
+        search_text: str | None = None,
+        created_since: datetime.datetime | None = None,
+    ) -> list[BugHit]:
+        """Open bugs on ``ubuntu/+source/<source>`` matching every filter, newest first."""
+        ...
+
+
+def _transient(exc: BaseException) -> bool:
+    """Worth another attempt: a network failure, HTTP 5xx or 429. A 4xx, a
+    missing key or a bad value will not fix itself within a run."""
+    status = getattr(getattr(exc, "response", None), "status", None)
+    if isinstance(status, int):
+        return status >= 500 or status == 429
+    if isinstance(exc, (OSError, http.client.HTTPException)):
+        return True
+    # httplib2, which launchpadlib uses, raises its own network errors.
+    return type(exc).__module__.startswith("httplib2")
+
+
+def retrying_read(
+    action: Callable[[], T],
+    *,
+    what: str,
+    attempts: int = ATTEMPTS,
+    delay_s: float = DELAY_S,
+    sleep: Callable[[float], object] = time.sleep,
+) -> T:
+    """The one retry helper for Launchpad reads: call ``action`` until it
+    succeeds or fails for good, then raise ``LookupFailedError`` naming ``what``.
+    ``action`` must read everything it needs: launchpadlib collections are lazy."""
+    for attempt in range(1, attempts + 1):
+        try:
+            return action()
+        except LookupFailedError:
+            raise
+        except Exception as exc:
+            if not _transient(exc):
+                raise LookupFailedError(f"could not read {what}: {exc}") from exc
+            if attempt == attempts:
+                raise LookupFailedError(
+                    f"could not read {what} after {attempts} attempts: {exc}"
+                ) from exc
+            sleep(delay_s * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")
 
 
 def _anonymous_client(cache_dir: str) -> Any:
@@ -47,19 +154,57 @@ def _anonymous_client(cache_dir: str) -> Any:
     )
 
 
+def _link_id(link: Any) -> str:
+    return str(link).rstrip("/").rsplit("/", 1)[-1]
+
+
+def _task(task: Any) -> BugTask:
+    """``<pkg> (Ubuntu <Series>)`` is a series task; ``<pkg> (Ubuntu)``,
+    ``<pkg> (Debian)`` and an upstream ``<project>`` are not."""
+    target = str(task.bug_target_name)
+    series = None
+    m = _TARGET_RE.match(target)
+    if m:
+        context = m.group("context").split()
+        if len(context) == 2 and context[0] == "Ubuntu":
+            series = context[1].lower()
+    return BugTask(target=target, series=series, status=str(task.status))
+
+
+def _aware(value: Any) -> datetime.datetime:
+    if not isinstance(value, datetime.datetime):
+        raise ValueError(f"not a date: {value!r}")
+    return value if value.tzinfo else value.replace(tzinfo=datetime.timezone.utc)
+
+
+def _hit(task: Any) -> BugHit:
+    title = str(task.title)
+    m = _TASK_TITLE_RE.match(title)
+    return BugHit(
+        id=int(_link_id(task.bug_link)),
+        title=m.group("title") if m else title,
+        created=_aware(task.date_created),
+    )
+
+
 class LaunchpadReader:
     """The real reader: anonymous launchpadlib, created on first use.
 
-    ``connect`` returns the client; tests pass a stand-in for launchpadlib.
+    ``connect`` returns the client; tests pass a stand-in for launchpadlib,
+    and ``sleep`` a stand-in for the wait between attempts.
     """
 
     def __init__(
-        self, cache_dir: str | None = None, connect: Callable[[], Any] | None = None
+        self,
+        cache_dir: str | None = None,
+        connect: Callable[[], Any] | None = None,
+        sleep: Callable[[float], object] = time.sleep,
     ) -> None:
         cache = cache_dir or os.path.join(
             os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib"
         )
         self._connect = connect or (lambda: _anonymous_client(cache))
+        self._sleep = sleep
         self._lp: Any = None
 
     def _client(self) -> Any:
@@ -70,19 +215,22 @@ class LaunchpadReader:
                 raise LookupFailedError(f"could not connect to Launchpad: {exc}") from exc
         return self._lp
 
+    def _read(self, action: Callable[[], T], what: str) -> T:
+        return retrying_read(action, what=what, sleep=self._sleep)
+
+    def _ubuntu(self) -> Any:
+        return self._client().distributions["ubuntu"]
+
     def devel_series(self) -> str:
-        try:
-            return str(self._client().distributions["ubuntu"].current_series.name)
-        except LookupFailedError:
-            raise
-        except Exception as exc:
-            raise LookupFailedError(f"could not read the development series: {exc}") from exc
+        return self._read(
+            lambda: str(self._ubuntu().current_series.name), "the development series"
+        )
 
     def proposed_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
         marker = f"/ubuntu/{series}/"
-        try:
-            archive = self._client().distributions["ubuntu"].main_archive
-            pubs = archive.getPublishedBinaries(
+
+        def read() -> list[BinaryPublication]:
+            pubs = self._ubuntu().main_archive.getPublishedBinaries(
                 binary_name=binary, exact_match=True, pocket="Proposed", status="Published"
             )
             result = []
@@ -99,7 +247,68 @@ class LaunchpadReader:
                     )
                 )
             return result
-        except LookupFailedError:
-            raise
-        except Exception as exc:
-            raise LookupFailedError(f"could not read publications of {binary}: {exc}") from exc
+
+        return self._read(read, f"publications of {binary}")
+
+    def proposed_source_publications(self, series: str, source: str) -> list[SourcePublication]:
+        def read() -> list[SourcePublication]:
+            ubuntu = self._ubuntu()
+            pubs = ubuntu.main_archive.getPublishedSources(
+                source_name=source,
+                exact_match=True,
+                distro_series=ubuntu.getSeries(name_or_version=series),
+                pocket="Proposed",
+            )
+            return [
+                SourcePublication(
+                    version=str(p.source_package_version),
+                    status=str(p.status),
+                    created=_aware(p.date_created),
+                )
+                for p in pubs
+            ]
+
+        return self._read(read, f"source publications of {source}")
+
+    def bug(self, bug_id: int) -> Bug:
+        def read() -> Bug:
+            b = self._client().bugs[bug_id]
+            return Bug(
+                id=int(b.id),
+                title=str(b.title),
+                description=str(b.description or ""),
+                tags=[str(t) for t in b.tags],
+                created=_aware(b.date_created),
+                tasks=[_task(t) for t in b.bug_tasks],
+            )
+
+        return self._read(read, f"bug {bug_id}")
+
+    def search_bugs(
+        self,
+        source: str,
+        *,
+        tags: list[str] | None = None,
+        search_text: str | None = None,
+        created_since: datetime.datetime | None = None,
+    ) -> list[BugHit]:
+        filters: dict[str, Any] = {"status": OPEN_STATUSES, "order_by": "-datecreated"}
+        if tags:
+            filters.update(tags=tags, tags_combinator="All")
+        if search_text is not None:
+            filters["search_text"] = search_text
+        if created_since is not None:
+            filters["created_since"] = created_since
+
+        def read() -> list[BugHit]:
+            package = self._ubuntu().getSourcePackage(name=source)
+            return [_hit(t) for t in package.searchTasks(**filters)]
+
+        return self._read(read, f"bugs of {source} ({_describe(filters)})")
+
+
+def _describe(filters: dict[str, Any]) -> str:
+    shown = [f"{k}={v}" for k, v in filters.items() if k in ("tags", "search_text")]
+    if "created_since" in filters:
+        shown.append(f"since {filters['created_since'].date()}")
+    return ", ".join(shown) or "open"

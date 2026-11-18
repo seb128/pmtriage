@@ -152,6 +152,17 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   map to the case identifier `dropped-architecture` for the own-bug key
   and the case tag, so a bug filed under one variant stops the other from
   filing.
+- 2026-11-18, verified at slice 3 (read-only probe, anonymous
+  launchpadlib, `devel` API): `searchTasks` on
+  `ubuntu.getSourcePackage(name=…)` honours `tags`, `search_text`
+  (full-text; "FTBFS" on glibc returned 6 of 447 open bugs, all
+  mentioning it), `created_since` (every task returned was created after
+  the date) and `order_by="-datecreated"`, with `status` limited to the
+  open statuses. Reading a bug (title, description, tags, `date_created`,
+  tasks with `bug_target_name` and status) and the -proposed source
+  publications (all statuses, with `date_created`) also work anonymously.
+  A series task's target reads `<pkg> (Ubuntu <Series>)`; upstream and
+  Debian tasks appear on the same bug and are not series tasks.
 
 ## Answer
 

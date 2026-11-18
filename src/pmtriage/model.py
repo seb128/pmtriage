@@ -12,8 +12,8 @@ RunMode = Literal["dry-run", "interactive", "unattended"]
 #: The outcomes the writer can return for a proposal.
 WriteOutcome = Literal["would-file", "filed"]
 
-#: Case evaluation outcomes (ticket 03, GLOSSARY.md); slice 3 adds "covered".
-Outcome = Literal["not-matched", "lookup-failed", "report-only", WriteOutcome]
+#: Case evaluation outcomes (ticket 03, GLOSSARY.md).
+Outcome = Literal["not-matched", "lookup-failed", "report-only", "covered", WriteOutcome]
 
 
 class Model(BaseModel):

@@ -14,15 +14,27 @@ from typing import Any, Callable
 from pydantic import BaseModel, ValidationError
 
 from .cases.leftover_binary import LeftoverCondition
+from .dedupe import Coverage
 from .facts import PackageFacts
+from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 1),
+    "PackageFacts": (PackageFacts, 2),
     "LeftoverCondition": (LeftoverCondition, 2),
     "FileBugProposal": (FileBugProposal, 1),
+    "Coverage": (Coverage, 1),
+    "BugCoverageInput": (BugCoverageInput, 1),
+    "BugCoverageAnswer": (BugCoverageAnswer, 1),
 }
+
+
+def _package_facts_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2 adds the bugs linked on the excuse. v1 did not read them, so a v1
+    row reads as having none: the store cannot recover what the parser
+    dropped (ticket 03, accepted cost)."""
+    return {**data, "linked_bugs": []}
 
 
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
@@ -40,6 +52,7 @@ def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
 #: (class name, version) -> step from that version to the next
 UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("LeftoverCondition", 1): _leftover_condition_v1_to_v2,
+    ("PackageFacts", 1): _package_facts_v1_to_v2,
 }
 
 

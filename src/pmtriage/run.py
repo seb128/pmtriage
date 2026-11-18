@@ -4,17 +4,19 @@ from __future__ import annotations
 
 import datetime
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import excuses
+from . import dedupe, excuses
 from .cases import leftover_binary
 from .cases.leftover_binary import RuleResult
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
+from .points import bug_coverage
 from .policy import Policy
-from .store import Store
+from .store import AnswerRecord, Store
 from .writer import Writer
 
 CASES = [leftover_binary]
@@ -42,28 +44,89 @@ def pipeline_commit() -> str:
     return out.stdout.strip() if out.returncode == 0 else "unknown"
 
 
+@dataclass(frozen=True)
+class Decision:
+    outcome: Outcome
+    reason: str | None = None
+    #: The covering bug, or the first unsure candidate.
+    bug: int | None = None
+
+
+def _coverage(found: dedupe.DedupeResult) -> Decision | None:
+    """The outcome "is it already reported" imposes, if any (ticket 04)."""
+    if found.coverage.failed_lookups:
+        return Decision("lookup-failed")
+    if found.coverage.blockage_start is None:
+        return Decision("report-only", "no-blockage-start")
+    verdicts = [(a.input.bug.id, a.answer.verdict) for a in found.answers]
+    covering = [bug for bug, v in verdicts if v == "covers"]
+    if covering:
+        return Decision("covered", bug=covering[0])
+    unsure = [bug for bug, v in verdicts if v == "unsure"]
+    if unsure:
+        return Decision("report-only", "unsure", bug=unsure[0])
+    return None
+
+
 def _decide(
-    result: RuleResult, facts: PackageFacts, policy: Policy, writer: Writer
-) -> tuple[Outcome, str | None]:
-    """Return ``(outcome, reason)`` for one rule result."""
+    result: RuleResult,
+    found: dedupe.DedupeResult | None,
+    facts: PackageFacts,
+    policy: Policy,
+    writer: Writer,
+) -> Decision:
+    """The outcome of one rule result, after "is it already reported"."""
     if result.status == "not-matched":
-        return "not-matched", None
+        return Decision("not-matched")
     if result.status == "lookup-failed":
-        return "lookup-failed", None
+        return Decision("lookup-failed")
     if result.status == "not-confirmed":
-        return "report-only", "not-confirmed"
+        return Decision("report-only", "not-confirmed")
+    if found is None:
+        raise AssertionError(f"{result.case}: matched without the dedupe check")
+    held = _coverage(found)
+    if held is not None:
+        return held
     row = policy.row(result.case)
     if row is None or row.file is None:
-        return "report-only", "no-policy-row"
+        return Decision("report-only", "no-policy-row")
     if row.scope != "all":
         # Team scopes need the team mapping (slice 4); until then, never in scope.
-        return "report-only", "out-of-scope"
+        return Decision("report-only", "out-of-scope")
     if (facts.current_age or 0.0) < row.wait_days:
-        return "report-only", "waiting"
+        return Decision("report-only", "waiting")
     if result.proposal is None:
         raise AssertionError(f"{result.case}: matched without a proposal")
     decision = writer.file_bug(result.case, result.proposal, row.file)
-    return decision.outcome, decision.reason
+    return Decision(decision.outcome, decision.reason)
+
+
+def _check_reported(
+    result: RuleResult, facts: PackageFacts, reader: Reader, series: str
+) -> dedupe.DedupeResult | None:
+    if result.status != "matched" or result.condition is None:
+        return None
+    problem = bug_coverage.Problem(
+        case=result.case,
+        source=facts.source,
+        version=facts.new_version,
+        architectures=result.condition.architectures(),
+    )
+    return dedupe.check(facts, problem, reader, series=series)
+
+
+def _answer_records(found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
+    return [
+        AnswerRecord(
+            point=bug_coverage.POINT,
+            input=a.input,
+            answerer_kind="heuristic",
+            answerer_version=bug_coverage.HEURISTIC_VERSION,
+            answer=a.answer,
+            unsure_source="declined" if a.answer.verdict == "unsure" else None,
+        )
+        for a in (found.answers if found else [])
+    ]
 
 
 def run_pipeline(
@@ -101,16 +164,24 @@ def run_pipeline(
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
             result = case.evaluate(facts, reader, series=series)
-            outcome, reason = _decide(result, facts, policy, writer)
-            filed += outcome == "filed"
+            found = _check_reported(result, facts, reader, series)
+            decision = _decide(result, found, facts, policy, writer)
+            filed += decision.outcome == "filed"
             store.add_case_evaluation(
                 package_id,
                 case=result.case,
-                outcome=outcome,
-                reason=reason,
+                outcome=decision.outcome,
+                reason=decision.reason,
                 detail=result.detail,
                 condition=result.condition,
                 proposal=result.proposal,
+                blockage_start=found.coverage.blockage_start if found else None,
+                coverage=found.coverage if found else None,
+                failed_lookups=result.failed_lookups
+                + (found.coverage.failed_lookups if found else []),
+                bug=decision.bug,
+                answers=_answer_records(found),
+                created_at=now(),
             )
     store.finish_run(
         run_id,

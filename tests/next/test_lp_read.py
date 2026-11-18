@@ -72,10 +72,12 @@ def test_keeps_only_publications_of_the_requested_series():
 
 def test_a_failed_publication_read_is_a_lookup_failure_naming_the_binary():
     archive = FakeArchive(error=TimeoutError("read timed out"))
-    reader = LaunchpadReader(connect=lambda: fake_launchpad(archive))
+    sleeps = []
+    reader = LaunchpadReader(connect=lambda: fake_launchpad(archive), sleep=sleeps.append)
 
     with pytest.raises(LookupFailedError, match="libec14"):
         reader.proposed_binary_publications("tenacious", "libec14")
+    assert len(archive.calls) == 3 and sleeps == [5.0, 10.0]
 
 
 def test_reads_the_development_series():
@@ -113,3 +115,163 @@ def test_connects_once_and_reuses_the_client():
     reader.proposed_binary_publications("tenacious", "libec14")
 
     assert len(connections) == 1
+
+
+# Slice 3: source publications, bugs, bug search, retries
+
+import datetime  # noqa: E402
+
+from pmtriage.lp_read import Bug, BugHit, BugTask, retrying_read  # noqa: E402
+
+UTC = datetime.timezone.utc
+WHEN = datetime.datetime(2026, 11, 2, 11, 12, tzinfo=UTC)
+
+
+class FakeSourcePackage:
+    def __init__(self, tasks, calls):
+        self.tasks = tasks
+        self.calls = calls
+
+    def searchTasks(self, **kwargs):  # noqa: N802 - launchpadlib's name
+        self.calls.append(kwargs)
+        return list(self.tasks)
+
+
+def full_launchpad(archive=None, tasks=(), bugs=None, calls=None):
+    calls = [] if calls is None else calls
+    ubuntu = SimpleNamespace(
+        main_archive=archive or FakeArchive(),
+        current_series=SimpleNamespace(name="tenacious"),
+        getSeries=lambda name_or_version: f"series:{name_or_version}",
+        getSourcePackage=lambda name: FakeSourcePackage(tasks, calls),
+    )
+    return SimpleNamespace(distributions={"ubuntu": ubuntu}, bugs=bugs or {})
+
+
+def test_reads_every_proposed_upload_of_a_source():
+    class Archive(FakeArchive):
+        def getPublishedSources(self, **kwargs):  # noqa: N802
+            self.calls.append(kwargs)
+            return [
+                SimpleNamespace(
+                    source_package_version="1-2", status="Published", date_created=WHEN
+                )
+            ]
+
+    archive = Archive()
+    reader = LaunchpadReader(connect=lambda: full_launchpad(archive))
+    pubs = reader.proposed_source_publications("tenacious", "eclib")
+    assert [(p.version, p.status, p.created) for p in pubs] == [("1-2", "Published", WHEN)]
+    assert archive.calls == [
+        {
+            "source_name": "eclib",
+            "exact_match": True,
+            "distro_series": "series:tenacious",
+            "pocket": "Proposed",
+        }
+    ]
+
+
+def test_reads_a_bug_with_its_series_tasks():
+    lp_bug = SimpleNamespace(
+        id=2170321,
+        title="FTBFS",
+        description=None,
+        tags=["ftbfs", "update-excuse"],
+        date_created=WHEN,
+        bug_tasks=[
+            SimpleNamespace(bug_target_name="madness (Ubuntu)", status="Confirmed"),
+            SimpleNamespace(bug_target_name="madness (Ubuntu Tenacious)", status="New"),
+            SimpleNamespace(bug_target_name="madness (Debian)", status="New"),
+            SimpleNamespace(bug_target_name="madness", status="New"),
+        ],
+    )
+    reader = LaunchpadReader(connect=lambda: full_launchpad(bugs={2170321: lp_bug}))
+    assert reader.bug(2170321) == Bug(
+        id=2170321,
+        title="FTBFS",
+        description="",
+        tags=["ftbfs", "update-excuse"],
+        created=WHEN,
+        tasks=[
+            BugTask(target="madness (Ubuntu)", series=None, status="Confirmed"),
+            BugTask(target="madness (Ubuntu Tenacious)", series="tenacious", status="New"),
+            BugTask(target="madness (Debian)", series=None, status="New"),
+            BugTask(target="madness", series=None, status="New"),
+        ],
+    )
+
+
+def test_a_missing_bug_is_a_lookup_failure_and_not_retried():
+    sleeps = []
+    reader = LaunchpadReader(connect=lambda: full_launchpad(), sleep=sleeps.append)
+    with pytest.raises(LookupFailedError, match="bug 1"):
+        reader.bug(1)
+    assert sleeps == []
+
+
+def test_search_asks_for_open_bugs_newest_first_with_every_filter():
+    task = SimpleNamespace(
+        bug_link="https://api.launchpad.net/devel/bugs/2173908",
+        title='Bug #2173908 in ldc (Ubuntu): "ldc: FTBFS on riscv64"',
+        date_created=WHEN,
+    )
+    calls = []
+    reader = LaunchpadReader(connect=lambda: full_launchpad(tasks=[task], calls=calls))
+    hits = reader.search_bugs("ldc", tags=["ftbfs"], search_text="FTBFS", created_since=WHEN)
+    assert hits == [BugHit(id=2173908, title="ldc: FTBFS on riscv64", created=WHEN)]
+    assert calls == [
+        {
+            "status": [
+                "New",
+                "Incomplete",
+                "Confirmed",
+                "Triaged",
+                "In Progress",
+                "Fix Committed",
+            ],
+            "order_by": "-datecreated",
+            "tags": ["ftbfs"],
+            "tags_combinator": "All",
+            "search_text": "FTBFS",
+            "created_since": WHEN,
+        }
+    ]
+
+
+def test_a_transient_failure_is_retried_then_succeeds():
+    attempts, sleeps = [], []
+
+    def flaky():
+        attempts.append(1)
+        if len(attempts) < 3:
+            raise TimeoutError("read timed out")
+        return "ok"
+
+    assert retrying_read(flaky, what="x", sleep=sleeps.append) == "ok"
+    assert sleeps == [5.0, 10.0]
+
+
+def test_a_transient_failure_that_persists_is_a_lookup_failure():
+    def down():
+        raise ConnectionResetError("reset")
+
+    with pytest.raises(LookupFailedError, match="after 3 attempts"):
+        retrying_read(down, what="x", sleep=lambda s: None)
+
+
+def test_http_errors_retry_on_5xx_and_429_only():
+    class HTTPError(Exception):
+        def __init__(self, status):
+            self.response = SimpleNamespace(status=status)
+
+    for status, tries in ((503, 3), (429, 3), (404, 1), (401, 1)):
+        attempts = []
+
+        def fail(status=status):
+            attempts.append(1)
+            raise HTTPError(status)
+
+        with pytest.raises(LookupFailedError):
+            retrying_read(fail, what="x", sleep=lambda s: None)
+        assert len(attempts) == tries, status

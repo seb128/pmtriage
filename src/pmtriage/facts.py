@@ -29,6 +29,9 @@ class PackageFacts(Model):
     current_age: float | None
     old_binaries_left: list[OldBinariesLeft]
     old_binaries: dict[str, list[str]]
+    #: Bugs linked on the excuse (``policy_info.update-excuse``), the first
+    #: source of candidate bugs (ticket 04).
+    linked_bugs: list[int]
 
 
 def strip_html(text: str) -> str:
@@ -50,11 +53,21 @@ def _old_binaries_left(lines: list[str]) -> list[OldBinariesLeft]:
     return result
 
 
+def _linked_bugs(policy_info: dict[str, Any]) -> list[int]:
+    """Launchpad bug numbers linked on the excuse. ``rc-bugs`` is not read:
+    those are Debian bug numbers."""
+    linked = policy_info.get("update-excuse")
+    if not isinstance(linked, dict):
+        return []
+    return sorted({int(k) for k in linked if str(k).isdigit()})
+
+
 def from_excuse(entry: dict[str, Any]) -> PackageFacts:
     """Build the facts for one ``sources`` entry of ``update_excuses.yaml``."""
     lines = [strip_html(str(line)) for line in entry.get("excuses") or [] if line]
     old_version = entry.get("old-version")
-    age = (entry.get("policy_info") or {}).get("age") or {}
+    policy_info = entry.get("policy_info") or {}
+    age = policy_info.get("age") or {}
     current_age = age.get("current-age")
     return PackageFacts(
         source=str(entry["source"]),
@@ -64,7 +77,7 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
         current_age=None if current_age is None else float(current_age),
         old_binaries_left=_old_binaries_left(lines),
         old_binaries={
-            str(v): [str(b) for b in bins]
-            for v, bins in (entry.get("old-binaries") or {}).items()
+            str(v): [str(b) for b in bins] for v, bins in (entry.get("old-binaries") or {}).items()
         },
+        linked_bugs=_linked_bugs(policy_info),
     )

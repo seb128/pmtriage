@@ -6,7 +6,15 @@ from pmtriage.store import Store
 from pmtriage.writer import Writer
 
 from .conftest import FIXTURES, ROOT
-from .fakes import FakeReader, FilingWriter, RecordingWriter, live_like_reader
+from .fakes import (
+    ECLIB_START,
+    FakeReader,
+    FilingWriter,
+    RecordingWriter,
+    live_like_reader,
+    make_bug,
+    spub,
+)
 
 EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 NOW = datetime.datetime(2026, 11, 17, 20, 0, tzinfo=datetime.timezone.utc)
@@ -174,3 +182,118 @@ def test_identical_facts_are_stored_once_and_a_changed_package_adds_one(tmp_path
     # eclib's condition and proposal change (one architecture fewer); its facts do not.
     assert store.snapshot_count() == before + 2
     assert summary.load(store, second).new_snapshots == 2
+
+
+# Is it already reported (slice 3)
+
+AFTER_ECLIB = ECLIB_START + datetime.timedelta(days=3)
+
+
+def _eclib(store, run_id):
+    return next(c for c in summary.load(store, run_id).cases if c.source == "eclib")
+
+
+def test_a_match_with_no_candidate_bug_would_file_and_records_its_blockage_start(tmp_path):
+    store, run_id = _run(tmp_path, live_like_reader())
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.blockage_start) == ("would-file", ECLIB_START)
+    assert eclib.answers == []
+    text = summary.render(summary.load(store, run_id))
+    assert "blockage start 2026-10-15" in text
+    assert "candidate bugs: none" in text
+
+
+def test_a_covering_bug_makes_the_case_covered_with_that_bug_and_nothing_proposed(tmp_path):
+    bugs = [make_bug(2100001, tags=["update-excuse", "leftover-binary"], created=AFTER_ECLIB)]
+    writer = RecordingWriter(Writer(mode="dry-run"))
+    store, run_id = _run(tmp_path, live_like_reader(bugs), writer=writer)
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.bug) == ("covered", 2100001)
+    assert ("leftover-binary", "ubuntu/+source/eclib", "would-file") not in writer.calls
+    assert [(a.bug, a.verdict) for a in eclib.answers] == [(2100001, "covers")]
+    text = summary.render(summary.load(store, run_id))
+    assert "covered (LP: #2100001): eclib" in text
+    assert "LP: #2100001 [case-tag, update-excuse]: covers" in text
+
+
+def test_an_unsure_candidate_makes_the_case_report_only_with_the_bug_link(tmp_path):
+    bugs = [make_bug(2100002, tags=["update-excuse", "nbs"], created=AFTER_ECLIB)]
+    store, run_id = _run(tmp_path, live_like_reader(bugs))
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.reason, eclib.bug) == ("report-only", "unsure", 2100002)
+    result = summary.load(store, run_id)
+    assert result.unsure_answers == 1
+    text = summary.render(result)
+    assert "report-only (unsure): eclib" in text
+    assert "https://bugs.launchpad.net/bugs/2100002" in text
+    assert "Bug coverage: 1 unsure" in text
+
+
+def test_answers_are_recorded_one_per_candidate_with_the_answerer(tmp_path):
+    bugs = [
+        make_bug(1, tags=["leftover-binary"], created=AFTER_ECLIB),
+        make_bug(2, tags=["update-excuse"], created=AFTER_ECLIB),
+    ]
+    store, run_id = _run(tmp_path, live_like_reader(bugs))
+    rows = store.answers_for_run(run_id)
+    assert sorted((r.input.bug.id, r.answer.verdict, r.unsure_source) for r in rows) == [
+        (1, "covers", None),
+        (2, "unsure", "declined"),
+    ]
+    assert {(r.point, r.answerer_kind, r.answerer_version) for r in rows} == {
+        ("bug-coverage", "heuristic", "alpha-1")
+    }
+
+
+def test_a_search_that_fails_is_lookup_failed_and_never_would_file(tmp_path):
+    reader = live_like_reader()
+    reader.failing = {"tags:update-excuse"}
+    writer = RecordingWriter(Writer(mode="dry-run"))
+    store, run_id = _run(tmp_path, reader, writer=writer)
+    eclib = _eclib(store, run_id)
+    assert eclib.outcome == "lookup-failed"
+    assert writer.calls == []
+    result = summary.load(store, run_id)
+    assert result.failed_lookups == {"update-excuse-search": 2}
+    assert "Lookups failed: update-excuse-search 2" in summary.render(result)
+
+
+def test_measure_only_hits_never_change_the_outcome_and_are_listed(tmp_path):
+    bugs = [make_bug(2100003, title="eclib: leftover libec14", created=AFTER_ECLIB)]
+    store, run_id = _run(tmp_path, live_like_reader(bugs))
+    eclib = _eclib(store, run_id)
+    assert eclib.outcome == "would-file"
+    text = summary.render(summary.load(store, run_id))
+    assert "measure-only: LP: #2100003 [keyword:leftover, recent] eclib: leftover libec14" in text
+
+
+def test_a_failed_measure_only_lookup_blocks_the_write(tmp_path):
+    reader = live_like_reader()
+    reader.failing = {"recent"}
+    store, run_id = _run(tmp_path, reader)
+    assert _eclib(store, run_id).outcome == "lookup-failed"
+
+
+def test_a_failed_rule_lookup_is_counted_by_name(tmp_path):
+    reader = live_like_reader()
+    reader.failing = {"libec14"}
+    store, run_id = _run(tmp_path, reader)
+    assert summary.load(store, run_id).failed_lookups == {"binary-publications": 1}
+
+
+def test_no_upload_newer_than_release_is_report_only(tmp_path):
+    reader = live_like_reader()
+    reader.sources["eclib"] = []
+    store, run_id = _run(tmp_path, reader)
+    eclib = _eclib(store, run_id)
+    assert (eclib.outcome, eclib.reason) == ("report-only", "no-blockage-start")
+
+
+def test_a_new_blockage_start_makes_a_would_file_new_again(tmp_path):
+    store, _ = _run(tmp_path, live_like_reader())
+    reader = live_like_reader()
+    reader.sources["eclib"] = [spub("20260707-5", ECLIB_START + datetime.timedelta(days=30))]
+    reader.sources["eclib"].append(spub("20260707-4", ECLIB_START, "Deleted"))
+    _, second = _run(tmp_path, reader)
+    pending = {c.source: c.pending for c in summary.load(store, second).cases}
+    assert pending == {**pending, "eclib": "new", "brial": "still pending"}

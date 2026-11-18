@@ -23,10 +23,26 @@ LEFTOVER_CONDITION_V1 = (
     '"architectures":["amd64","amd64v3","arm64","ppc64el","s390x"]}]}'
 )
 
+# Stored by the live dry run of 2026-11-18, before linked bugs were read.
+PACKAGE_FACTS_V1 = (
+    '{"source":"ifcopenshell","old_version":"0.8.1+dfsg1-10","new_version":"0.9.0+dfsg2-1",'
+    '"reasons":["autopkgtest","cruft","missingbuild"],"current_age":2.5836574074074075,'
+    '"old_binaries_left":[{"architecture":"amd64","binaries":["libifcopenshell0.8.1"],'
+    '"from_version":"0.8.1+dfsg1-10build1"}],'
+    '"old_binaries":{"0.8.1+dfsg1-10build1":["libifcopenshell0.8.1"]}}'
+)
+
 #: One stored example per old payload version: (class name, version) -> JSON.
 OLD_EXAMPLES = {
     ("LeftoverCondition", 1): LEFTOVER_CONDITION_V1,
+    ("PackageFacts", 1): PACKAGE_FACTS_V1,
 }
+
+
+def test_package_facts_v1_reads_with_no_linked_bugs():
+    loaded = payloads.load("PackageFacts", 1, PACKAGE_FACTS_V1)
+    assert loaded.linked_bugs == []
+    assert loaded.source == "ifcopenshell"
 
 
 def _facts(source="eclib", age=15.1):
@@ -38,6 +54,7 @@ def _facts(source="eclib", age=15.1):
         current_age=age,
         old_binaries_left=[],
         old_binaries={},
+        linked_bugs=[],
     )
 
 

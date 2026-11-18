@@ -7,11 +7,25 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import Literal
 
+from .dedupe import Coverage
 from .model import Outcome, RunMode
+from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
-from .store import Store, StoreError
+from .store import AnswerRow, Store, StoreError
+
+BUG_URL = "https://bugs.launchpad.net/bugs/{}"
 
 Pending = Literal["new", "still pending"]
+
+
+@dataclass(frozen=True)
+class AnswerLine:
+    """One candidate bug and the bug-coverage answer about it."""
+
+    bug: int
+    title: str
+    found_by: list[str]
+    verdict: str
 
 
 @dataclass(frozen=True)
@@ -25,6 +39,11 @@ class CaseLine:
     proposal: FileBugProposal | None
     #: For a would-file only: ``new`` or ``still pending`` (ticket 05).
     pending: Pending | None
+    blockage_start: datetime.datetime | None
+    #: The covering bug, or the first unsure candidate.
+    bug: int | None
+    coverage: Coverage | None
+    answers: list[AnswerLine]
 
 
 @dataclass(frozen=True)
@@ -41,6 +60,10 @@ class RunSummary:
     launchpad_writes: int | None
     new_snapshots: int | None
     cases: list[CaseLine]
+    #: Failed lookups by name, counted once per case evaluation.
+    failed_lookups: dict[str, int]
+    #: Bug-coverage answers that were unsure.
+    unsure_answers: int
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -55,6 +78,8 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         if run_id is None:
             raise StoreError("no run recorded yet")
     run = store.run(run_id)
+    answers = store.answers_for_run(run_id)
+    rows = store.case_evaluations(run_id)
     cases = [
         CaseLine(
             source=c.source,
@@ -65,9 +90,16 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             detail=c.detail,
             proposal=c.proposal if isinstance(c.proposal, FileBugProposal) else None,
             pending=_pending(c.outcome, c.seen_before),
+            blockage_start=c.blockage_start,
+            bug=c.bug,
+            coverage=c.coverage if isinstance(c.coverage, Coverage) else None,
+            answers=_answer_lines(
+                c.coverage, [a for a in answers if a.case_evaluation_id == c.id]
+            ),
         )
-        for c in store.case_evaluations(run_id)
+        for c in rows
     ]
+    failed: Counter[str] = Counter(name for c in rows for name in c.failed_lookups)
     return RunSummary(
         run_id=run.id,
         mode=run.mode,
@@ -81,7 +113,35 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         launchpad_writes=run.launchpad_writes,
         new_snapshots=run.new_snapshots,
         cases=cases,
+        failed_lookups=dict(sorted(failed.items())),
+        unsure_answers=sum(
+            1
+            for a in answers
+            if isinstance(a.answer, BugCoverageAnswer) and a.answer.verdict == "unsure"
+        ),
     )
+
+
+def _answer_lines(coverage: object, answers: list[AnswerRow]) -> list[AnswerLine]:
+    found_by = (
+        {c.bug: c.found_by for c in coverage.candidates} if isinstance(coverage, Coverage) else {}
+    )
+    lines = []
+    for a in answers:
+        if not isinstance(a.input, BugCoverageInput) or not isinstance(
+            a.answer, BugCoverageAnswer
+        ):
+            continue
+        bug = a.input.bug
+        lines.append(
+            AnswerLine(
+                bug=bug.id,
+                title=bug.title,
+                found_by=found_by.get(bug.id, []),
+                verdict=a.answer.verdict,
+            )
+        )
+    return lines
 
 
 def _proposal_lines(p: FileBugProposal) -> list[str]:
@@ -101,6 +161,39 @@ def _count(value: int | None, what: str) -> str:
     return f"{what} not recorded" if value is None else f"{value} {what}"
 
 
+def _label(c: CaseLine) -> str:
+    notes = [n for n in (c.reason, c.pending) if n]
+    if c.outcome == "covered" and c.bug is not None:
+        notes.insert(0, f"LP: #{c.bug}")
+    return f"{c.outcome} ({', '.join(notes)})" if notes else c.outcome
+
+
+def _coverage_lines(c: CaseLine) -> list[str]:
+    if c.coverage is None:
+        return []
+    out = []
+    if c.blockage_start is not None:
+        out.append(f"    blockage start {c.blockage_start.isoformat(' ', 'seconds')}")
+    if c.coverage.candidates:
+        out.append("    candidate bugs:")
+        asked = {a.bug for a in c.answers}
+        for a in c.answers:
+            out.append(
+                f"      LP: #{a.bug} [{', '.join(a.found_by)}]: {a.verdict}  "
+                f"{BUG_URL.format(a.bug)}  {a.title}"
+            )
+        for cand in c.coverage.candidates:
+            if cand.bug not in asked:
+                out.append(f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: not read")
+    elif c.blockage_start is not None:
+        out.append("    candidate bugs: none")
+    for hit in c.coverage.measure_only:
+        out.append(f"    measure-only: LP: #{hit.bug} [{', '.join(hit.found_by)}] {hit.title}")
+    if c.coverage.failed_lookups:
+        out.append(f"    lookups failed: {', '.join(c.coverage.failed_lookups)}")
+    return out
+
+
 def render(s: RunSummary) -> str:
     finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
     out = [
@@ -114,6 +207,9 @@ def render(s: RunSummary) -> str:
     ]
     counts = Counter(c.outcome for c in s.cases)
     out.append("Outcomes: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    failed = ", ".join(f"{k} {v}" for k, v in s.failed_lookups.items())
+    out.append(f"Lookups failed: {failed or 'none'}")
+    out.append(f"Bug coverage: {s.unsure_answers} unsure")
     for case in sorted({c.case for c in s.cases}):
         shown = [c for c in s.cases if c.case == case and c.outcome != "not-matched"]
         header = f"{case}: {len(shown)} matched"
@@ -124,11 +220,12 @@ def render(s: RunSummary) -> str:
             )
         out += ["", header]
         for c in shown:
-            notes = [n for n in (c.reason, c.pending) if n]
-            label = f"{c.outcome} ({', '.join(notes)})" if notes else c.outcome
-            out.append(f"  {label}: {c.source} {c.new_version}")
+            out.append(f"  {_label(c)}: {c.source} {c.new_version}")
             if c.detail:
                 out.append(f"    {c.detail}")
+            if c.outcome == "report-only" and c.reason == "unsure" and c.bug is not None:
+                out.append(f"    unsure about {BUG_URL.format(c.bug)}")
+            out += _coverage_lines(c)
             if c.proposal is not None and c.outcome == "would-file":
                 out += _proposal_lines(c.proposal)
     return "\n".join(out) + "\n"

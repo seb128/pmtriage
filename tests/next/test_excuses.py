@@ -44,3 +44,22 @@ def test_source_without_cruft_has_no_leftover_lines():
     _, by = _by_source()
     assert by["kas"].old_binaries_left == []
     assert "missingbuild" in by["kas"].reasons
+
+
+def test_linked_bugs_are_the_launchpad_numbers_on_the_update_excuse_policy():
+    from pmtriage.facts import from_excuse
+
+    entry = {
+        "source": "foo",
+        "new-version": "1.0-1",
+        "policy_info": {
+            "update-excuse": {"2100002": 1730000000, "2100001": 1720000000, "verdict": "PASS"},
+            "rc-bugs": {"unique-source-bugs": ["1090000"]},
+        },
+    }
+    assert from_excuse(entry).linked_bugs == [2100001, 2100002]
+
+
+def test_fixture_sources_have_no_linked_bugs():
+    _, by = _by_source()
+    assert all(f.linked_bugs == [] for f in by.values())

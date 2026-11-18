@@ -83,5 +83,11 @@ The one bug tag that identifies a case on Launchpad, distinct for each case. A b
 **Candidate bug**:
 An existing bug that might already report a problem pmtriage is about to file, checked one at a time for coverage.
 
+**Covered**:
+A case outcome where a candidate bug was judged to report the problem already; nothing is filed and the summary names the bug.
+
+**Measure-only source**:
+A way of finding existing bugs (a keyword search, recent bugs on the package) whose hits are listed in the run summary but never stop a filing; only its failure does, as for any lookup.
+
 **Investigation layer**:
 An optional downstream service that analyses a filed bug's root cause or proposes a fix; not part of the core pipeline.

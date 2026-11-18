@@ -1,0 +1,196 @@
+"""Is it already reported (ticket 04): blockage start, candidate bugs, the
+bug-coverage answers, and the measure-only sources.
+
+Every lookup that fails is named in ``Coverage.failed_lookups``; the
+pipeline then writes nothing for the case this run. A failure is never
+read as "found nothing".
+"""
+
+from __future__ import annotations
+
+import datetime
+from collections.abc import Callable
+from dataclasses import dataclass
+
+from debian.debian_support import version_compare
+
+from . import tags
+from .facts import PackageFacts
+from .lp_read import Bug, BugHit, LookupFailedError, Reader, SourcePublication
+from .model import Model
+from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, Problem, heuristic
+
+#: Fixed free-text phrases per case for the measure-only keyword search.
+KEYWORDS: dict[str, list[str]] = {
+    "leftover-binary": ["leftover", "cruft", "NBS"],
+}
+
+#: The measure-only "recent bugs" source lists at most this many.
+RECENT_CAP = 5
+
+
+class Candidate(Model):
+    """A candidate bug and every source that found it: ``linked`` (on the
+    excuse), ``case-tag``, ``update-excuse``."""
+
+    bug: int
+    found_by: list[str]
+
+
+class MeasureHit(Model):
+    """A bug a measure-only source found; listed, never asked, never blocking.
+    ``found_by``: ``keyword:<phrase>`` or ``recent``."""
+
+    bug: int
+    title: str
+    created: datetime.datetime
+    found_by: list[str]
+
+
+class Coverage(Model):
+    """What "is it already reported" read for one matched case."""
+
+    blockage_start: datetime.datetime | None
+    candidates: list[Candidate]
+    measure_only: list[MeasureHit]
+    #: Names of the lookups that failed: ``source-publications``,
+    #: ``case-tag-search``, ``update-excuse-search``, ``bug``,
+    #: ``keyword-search``, ``recent-bugs``.
+    failed_lookups: list[str]
+
+
+@dataclass(frozen=True)
+class Asked:
+    """One bug-coverage question and the heuristic's answer."""
+
+    input: BugCoverageInput
+    answer: BugCoverageAnswer
+
+
+@dataclass(frozen=True)
+class DedupeResult:
+    coverage: Coverage
+    answers: list[Asked]
+
+
+def blockage_start(
+    pubs: list[SourcePublication], release_version: str | None
+) -> datetime.datetime | None:
+    """Upload date of the first -proposed version newer than the release
+    pocket (any upload, for a new package). A deleted upload ends a blockage:
+    only uploads after the last deletion count."""
+    newer = sorted(
+        (
+            p
+            for p in pubs
+            if release_version is None or version_compare(p.version, release_version) > 0
+        ),
+        key=lambda p: p.created,
+    )
+    deleted = [i for i, p in enumerate(newer) if p.status == "Deleted"]
+    current = newer[deleted[-1] + 1 :] if deleted else newer
+    return current[0].created if current else None
+
+
+class _Lookups:
+    def __init__(self) -> None:
+        self.failed: list[str] = []
+
+    def note(self, name: str) -> None:
+        if name not in self.failed:
+            self.failed.append(name)
+
+
+def _search(lookups: _Lookups, name: str, action: Callable[[], list[BugHit]]) -> list[BugHit]:
+    try:
+        return action()
+    except LookupFailedError:
+        lookups.note(name)
+        return []
+
+
+def _candidates(
+    facts: PackageFacts, case: str, reader: Reader, lookups: _Lookups
+) -> list[Candidate]:
+    found: dict[int, list[str]] = {}
+    for bug in facts.linked_bugs:
+        found.setdefault(bug, []).append("linked")
+    for label, tag in (("case-tag", tags.CASE_TAG[case]), ("update-excuse", tags.UPDATE_EXCUSE)):
+        hits = _search(
+            lookups, f"{label}-search", lambda: reader.search_bugs(facts.source, tags=[tag])
+        )
+        for hit in hits:
+            found.setdefault(hit.id, []).append(label)
+    return [Candidate(bug=bug, found_by=by) for bug, by in found.items()]
+
+
+def _measure_only(
+    facts: PackageFacts,
+    case: str,
+    start: datetime.datetime,
+    reader: Reader,
+    lookups: _Lookups,
+    skip: set[int],
+) -> list[MeasureHit]:
+    hits: dict[int, tuple[BugHit, list[str]]] = {}
+
+    def add(found: list[BugHit], label: str) -> None:
+        for hit in found:
+            if hit.id not in skip:
+                hits.setdefault(hit.id, (hit, []))[1].append(label)
+
+    for phrase in KEYWORDS.get(case, []):
+        found = _search(
+            lookups,
+            "keyword-search",
+            lambda: reader.search_bugs(facts.source, search_text=phrase),
+        )
+        add(found, f"keyword:{phrase}")
+    recent = _search(
+        lookups, "recent-bugs", lambda: reader.search_bugs(facts.source, created_since=start)
+    )
+    add(recent[:RECENT_CAP], "recent")
+    return [
+        MeasureHit(bug=hit.id, title=hit.title, created=hit.created, found_by=by)
+        for hit, by in hits.values()
+    ]
+
+
+def check(facts: PackageFacts, problem: Problem, reader: Reader, *, series: str) -> DedupeResult:
+    """Read everything "is it already reported" needs for one matched case,
+    and answer the bug-coverage point once per candidate."""
+    lookups = _Lookups()
+    try:
+        pubs = reader.proposed_source_publications(series, facts.source)
+    except LookupFailedError:
+        lookups.note("source-publications")
+        pubs = None
+    start = None if pubs is None else blockage_start(pubs, facts.old_version)
+    if start is None:
+        return DedupeResult(
+            coverage=Coverage(
+                blockage_start=None, candidates=[], measure_only=[], failed_lookups=lookups.failed
+            ),
+            answers=[],
+        )
+
+    candidates = _candidates(facts, problem.case, reader, lookups)
+    answers = []
+    for candidate in candidates:
+        try:
+            bug: Bug = reader.bug(candidate.bug)
+        except LookupFailedError:
+            lookups.note("bug")
+            continue
+        inp = BugCoverageInput(problem=problem, bug=bug, blockage_start=start, devel_series=series)
+        answers.append(Asked(input=inp, answer=heuristic(inp)))
+    measure = _measure_only(
+        facts, problem.case, start, reader, lookups, {c.bug for c in candidates}
+    )
+    coverage = Coverage(
+        blockage_start=start,
+        candidates=candidates,
+        measure_only=measure,
+        failed_lookups=lookups.failed,
+    )
+    return DedupeResult(coverage=coverage, answers=answers)
