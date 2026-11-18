@@ -24,7 +24,7 @@ def bug(created=BEFORE, tags=(), title="eclib breaks things", description="", ta
         created=created,
         tasks=tasks
         if tasks is not None
-        else [BugTask(target="eclib (Ubuntu)", series=None, status="New")],
+        else [BugTask(target="eclib (Ubuntu)", package="eclib", series=None, status="New")],
     )
 
 
@@ -46,7 +46,9 @@ def test_old_bug_with_no_devel_task_and_no_version_mention_does_not_cover():
 
 
 def test_rule_one_needs_all_three_conditions():
-    devel_task = BugTask(target="eclib (Ubuntu Tenacious)", series="tenacious", status="New")
+    devel_task = BugTask(
+        target="eclib (Ubuntu Tenacious)", package="eclib", series="tenacious", status="New"
+    )
     assert ask(bug(tasks=[devel_task])) == "unsure"
     assert ask(bug(description="seen with 20260707-4 in proposed")) == "unsure"
     assert ask(bug(title="eclib 20260707-4 leftover")) == "unsure"
@@ -54,7 +56,9 @@ def test_rule_one_needs_all_three_conditions():
 
 
 def test_a_task_on_an_older_series_does_not_stop_rule_one():
-    old = BugTask(target="eclib (Ubuntu Questing)", series="questing", status="New")
+    old = BugTask(
+        target="eclib (Ubuntu Questing)", package="eclib", series="questing", status="New"
+    )
     assert ask(bug(tasks=[old])) == "does-not-cover"
 
 
@@ -88,3 +92,17 @@ def test_answer_refuses_unknown_verdicts_and_keys():
         BugCoverageAnswer(verdict="maybe")
     with pytest.raises(ValidationError):
         BugCoverageAnswer.model_validate({"verdict": "covers", "why": "tag"})
+
+
+def test_a_devel_task_counts_only_if_open_and_on_this_source():
+    other = BugTask(
+        target="rust-coreutils (Ubuntu Tenacious)",
+        package="rust-coreutils",
+        series="tenacious",
+        status="New",
+    )
+    closed = BugTask(
+        target="eclib (Ubuntu Tenacious)", package="eclib", series="tenacious", status="Invalid"
+    )
+    assert ask(bug(tasks=[other])) == "does-not-cover"
+    assert ask(bug(tasks=[closed])) == "does-not-cover"

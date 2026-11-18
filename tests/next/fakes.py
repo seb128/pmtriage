@@ -44,9 +44,11 @@ def make_bug(
     status="New",
     series_tasks=(),
 ):
-    tasks = [BugTask(target=f"{source} (Ubuntu)", series=None, status=status)]
+    tasks = [BugTask(target=f"{source} (Ubuntu)", package=source, series=None, status=status)]
     tasks += [
-        BugTask(target=f"{source} (Ubuntu {s.capitalize()})", series=s, status=status)
+        BugTask(
+            target=f"{source} (Ubuntu {s.capitalize()})", package=source, series=s, status=status
+        )
         for s in series_tasks
     ]
     return Bug(
@@ -59,7 +61,7 @@ def make_bug(
     )
 
 
-OPEN = {"New", "Incomplete", "Confirmed", "Triaged", "In Progress", "Fix Committed"}
+OPEN = {"New", "Incomplete", "Opinion", "Confirmed", "Triaged", "In Progress", "Fix Committed"}
 
 
 class FakeReader:

@@ -5,8 +5,8 @@ The answer is ``covers``, ``does-not-cover`` or ``unsure``. Nothing can
 check it, so unsure comes only from the answerer. The alpha answerer is a
 heuristic, in order:
 
-1. created before the blockage start, no development-series task, and no
-   mention of the candidate version: ``does-not-cover``;
+1. created before the blockage start, no open development-series task on
+   this source, and no mention of the candidate version: ``does-not-cover``;
 2. carries the case's tag: ``covers``;
 3. anything else: ``unsure``.
 """
@@ -24,7 +24,7 @@ POINT = "bug-coverage"
 
 #: Bumped whenever the heuristic's rules change, so answers can be compared
 #: per version (ticket 10).
-HEURISTIC_VERSION = "alpha-1"
+HEURISTIC_VERSION = "alpha-2"
 
 Verdict = Literal["covers", "does-not-cover", "unsure"]
 
@@ -51,7 +51,10 @@ class BugCoverageAnswer(Model):
 
 def _older_unrelated(inp: BugCoverageInput) -> bool:
     bug = inp.bug
-    on_devel = any(t.series == inp.devel_series for t in bug.tasks)
+    on_devel = any(
+        t.package == inp.problem.source and t.series == inp.devel_series and t.is_open()
+        for t in bug.tasks
+    )
     mentions = inp.problem.version in bug.title or inp.problem.version in bug.description
     return bug.created < inp.blockage_start and not on_devel and not mentions
 

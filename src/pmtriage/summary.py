@@ -183,7 +183,12 @@ def _coverage_lines(c: CaseLine) -> list[str]:
                 f"{BUG_URL.format(a.bug)}  {a.title}"
             )
         for cand in c.coverage.candidates:
-            if cand.bug not in asked:
+            if cand.bug in c.coverage.linked_closed:
+                out.append(
+                    f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: linked, closed  "
+                    f"{BUG_URL.format(cand.bug)}"
+                )
+            elif cand.bug not in asked:
                 out.append(f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: not read")
     elif c.blockage_start is not None:
         out.append("    candidate bugs: none")

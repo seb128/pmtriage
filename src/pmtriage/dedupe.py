@@ -53,6 +53,9 @@ class Coverage(Model):
     blockage_start: datetime.datetime | None
     candidates: list[Candidate]
     measure_only: list[MeasureHit]
+    #: Linked bugs with no open task on this source: listed, not asked
+    #: (ticket 04, 2026-11-18).
+    linked_closed: list[int]
     #: Names of the lookups that failed: ``source-publications``,
     #: ``case-tag-search``, ``update-excuse-search``, ``bug``,
     #: ``keyword-search``, ``recent-bugs``.
@@ -180,18 +183,27 @@ def check(facts: PackageFacts, problem: Problem, reader: Reader, *, series: str)
     if start is None:
         return DedupeResult(
             coverage=Coverage(
-                blockage_start=None, candidates=[], measure_only=[], failed_lookups=lookups.failed
+                blockage_start=None,
+                candidates=[],
+                measure_only=[],
+                linked_closed=[],
+                failed_lookups=lookups.failed,
             ),
             answers=[],
         )
 
     candidates = _candidates(facts, problem.case, reader, lookups)
     answers = []
+    linked_closed = []
     for candidate in candidates:
         try:
             bug: Bug = reader.bug(candidate.bug)
         except LookupFailedError:
             lookups.note("bug")
+            continue
+        if not any(t.package == facts.source and t.is_open() for t in bug.tasks):
+            # Only a linked bug can get here: the searches return open tasks.
+            linked_closed.append(bug.id)
             continue
         inp = BugCoverageInput(problem=problem, bug=bug, blockage_start=start, devel_series=series)
         answers.append(Asked(input=inp, answer=heuristic(inp)))
@@ -202,6 +214,7 @@ def check(facts: PackageFacts, problem: Problem, reader: Reader, *, series: str)
         blockage_start=start,
         candidates=candidates,
         measure_only=measure,
+        linked_closed=linked_closed,
         failed_lookups=lookups.failed,
     )
     return DedupeResult(coverage=coverage, answers=answers)

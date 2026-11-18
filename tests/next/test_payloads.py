@@ -32,10 +32,30 @@ PACKAGE_FACTS_V1 = (
     '"old_binaries":{"0.8.1+dfsg1-10build1":["libifcopenshell0.8.1"]}}'
 )
 
+# The shape slice 3 (ad0ade2) wrote, before tasks carried their package.
+BUG_COVERAGE_INPUT_V1 = (
+    '{"blockage_start":"2026-10-15T14:40:17.721693Z","bug":{"created":"2026-10-20T10:00:00Z",'
+    '"description":"","id":2100001,"tags":["leftover-binary"],"tasks":['
+    '{"series":null,"status":"New","target":"eclib (Ubuntu)"},'
+    '{"series":"tenacious","status":"New","target":"eclib (Ubuntu Tenacious)"},'
+    '{"series":null,"status":"New","target":"eclib (Debian)"},'
+    '{"series":null,"status":"New","target":"eclib"}],"title":"leftover"},'
+    '"devel_series":"tenacious","problem":{"architectures":["amd64"],"case":"leftover-binary",'
+    '"source":"eclib","version":"20260707-4"}}'
+)
+
+# Stored by the live dry run of 2026-11-18 (slice 3, ad0ade2).
+COVERAGE_V1 = (
+    '{"blockage_start":"2026-11-08T13:31:12.535602Z","candidates":[],'
+    '"failed_lookups":[],"measure_only":[]}'
+)
+
 #: One stored example per old payload version: (class name, version) -> JSON.
 OLD_EXAMPLES = {
     ("LeftoverCondition", 1): LEFTOVER_CONDITION_V1,
     ("PackageFacts", 1): PACKAGE_FACTS_V1,
+    ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
+    ("Coverage", 1): COVERAGE_V1,
 }
 
 
@@ -318,3 +338,17 @@ def test_a_stored_v1_fact_with_a_non_finite_age_fails_replay_clearly():
     assert "Infinity" in payload
     with pytest.raises(payloads.PayloadError, match="PackageFacts v1"):
         payloads.load("PackageFacts", 1, payload)
+
+
+def test_bug_coverage_input_v1_reads_with_the_package_from_each_task_target():
+    loaded = payloads.load("BugCoverageInput", 1, BUG_COVERAGE_INPUT_V1)
+    assert [(t.package, t.series) for t in loaded.bug.tasks] == [
+        ("eclib", None),
+        ("eclib", "tenacious"),
+        (None, None),
+        (None, None),
+    ]
+
+
+def test_coverage_v1_reads_with_no_closed_linked_bugs():
+    assert payloads.load("Coverage", 1, COVERAGE_V1).linked_closed == []

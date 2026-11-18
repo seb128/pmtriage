@@ -24,8 +24,17 @@ ATTEMPTS = 3
 DELAY_S = 5.0
 
 #: Bug task statuses that count as open (ticket 04): everything except
-#: Fix Released, Won't Fix, Invalid, Expired (and Opinion, Does Not Exist).
-OPEN_STATUSES = ["New", "Incomplete", "Confirmed", "Triaged", "In Progress", "Fix Committed"]
+#: Fix Released, Won't Fix, Invalid, Expired (and Does Not Exist, which
+#: Launchpad does not search for).
+OPEN_STATUSES = [
+    "New",
+    "Incomplete",
+    "Opinion",
+    "Confirmed",
+    "Triaged",
+    "In Progress",
+    "Fix Committed",
+]
 
 T = TypeVar("T")
 
@@ -61,11 +70,16 @@ class SourcePublication(Model):
 
 
 class BugTask(Model):
-    """One task of a bug; ``series`` is set only for an Ubuntu series task."""
+    """One task of a bug. ``package`` is set only for an Ubuntu task,
+    ``series`` only for an Ubuntu series task."""
 
     target: str
+    package: str | None
     series: str | None
     status: str
+
+    def is_open(self) -> bool:
+        return self.status in OPEN_STATUSES
 
 
 class Bug(Model):
@@ -165,17 +179,23 @@ def _link_id(link: Any) -> str:
     return str(link).rstrip("/").rsplit("/", 1)[-1]
 
 
-def _task(task: Any) -> BugTask:
-    """``<pkg> (Ubuntu <Series>)`` is a series task; ``<pkg> (Ubuntu)``,
-    ``<pkg> (Debian)`` and an upstream ``<project>`` are not."""
-    target = str(task.bug_target_name)
-    series = None
+def parse_target(target: str) -> tuple[str | None, str | None]:
+    """``(package, series)`` of a task target: ``<pkg> (Ubuntu <Series>)``
+    is a series task, ``<pkg> (Ubuntu)`` an Ubuntu task; ``<pkg> (Debian)``
+    and an upstream ``<project>`` are neither."""
     m = _TARGET_RE.match(target)
-    if m:
-        context = m.group("context").split()
-        if len(context) == 2 and context[0] == "Ubuntu":
-            series = context[1].lower()
-    return BugTask(target=target, series=series, status=str(task.status))
+    if not m:
+        return None, None
+    context = m.group("context").split()
+    if context[0] != "Ubuntu" or len(context) > 2:
+        return None, None
+    return m.group("pkg"), context[1].lower() if len(context) == 2 else None
+
+
+def _task(task: Any) -> BugTask:
+    target = str(task.bug_target_name)
+    package, series = parse_target(target)
+    return BugTask(target=target, package=package, series=series, status=str(task.status))
 
 
 def _aware(value: Any) -> datetime.datetime:

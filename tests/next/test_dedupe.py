@@ -64,13 +64,15 @@ def test_candidates_are_linked_case_tagged_and_update_excuse_bugs_each_answered(
     assert all(a.input.blockage_start == ECLIB_START for a in result.answers)
 
 
-def test_closed_bugs_are_candidates_only_when_linked():
+def test_closed_bugs_are_found_only_when_linked():
     bugs = [
         make_bug(1, tags=["leftover-binary"], created=AFTER, status="Fix Released"),
         make_bug(2, tags=["leftover-binary"], created=AFTER, status="Invalid"),
     ]
     result = check(live_like_reader(bugs), linked=[2])
     assert [c.bug for c in result.coverage.candidates] == [2]
+    assert result.coverage.linked_closed == [2]
+    assert result.answers == []
 
 
 def test_measure_only_lists_keyword_and_recent_hits_beside_the_candidates():
@@ -129,3 +131,14 @@ def test_a_failed_publication_read_asks_nothing():
 
 def test_blockage_start_is_aware_utc():
     assert check(live_like_reader()).coverage.blockage_start.tzinfo == UTC
+
+
+def test_a_linked_bug_with_no_open_task_on_this_source_is_listed_not_asked():
+    bugs = [
+        make_bug(1, tags=["leftover-binary"], created=AFTER, status="Fix Released"),
+        make_bug(2, source="rust-coreutils", tags=["update-excuse"], created=AFTER),
+        make_bug(3, tags=["leftover-binary"], created=AFTER, status="Opinion"),
+    ]
+    result = check(live_like_reader(bugs), linked=[1, 2, 3])
+    assert result.coverage.linked_closed == [1, 2]
+    assert verdicts(result) == {3: "covers"}

@@ -241,7 +241,7 @@ def test_answers_are_recorded_one_per_candidate_with_the_answerer(tmp_path):
         (2, "unsure", "declined"),
     ]
     assert {(r.point, r.answerer_kind, r.answerer_version) for r in rows} == {
-        ("bug-coverage", "heuristic", "alpha-1")
+        ("bug-coverage", "heuristic", "alpha-2")
     }
 
 
@@ -300,3 +300,20 @@ def test_a_new_blockage_start_makes_a_would_file_new_again(tmp_path):
     _, second = _run(tmp_path, reader)
     pending = {c.source: c.pending for c in summary.load(store, second).cases}
     assert pending == {**pending, "eclib": "new", "brial": "still pending"}
+
+
+def test_a_closed_linked_bug_is_listed_and_does_not_hold_the_filing(tmp_path, monkeypatch):
+    from pmtriage import facts as facts_module
+
+    real = facts_module.from_excuse
+
+    def with_link(entry):
+        f = real(entry)
+        return f.model_copy(update={"linked_bugs": [2100009]}) if f.source == "eclib" else f
+
+    monkeypatch.setattr(facts_module, "from_excuse", with_link)
+    bugs = [make_bug(2100009, tags=["leftover-binary"], status="Fix Released")]
+    store, run_id = _run(tmp_path, live_like_reader(bugs))
+    assert _eclib(store, run_id).outcome == "would-file"
+    text = summary.render(summary.load(store, run_id))
+    assert "LP: #2100009 [linked]: linked, closed" in text

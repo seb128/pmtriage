@@ -206,10 +206,15 @@ def test_reads_a_bug_with_its_series_tasks():
         tags=["ftbfs", "update-excuse"],
         created=WHEN,
         tasks=[
-            BugTask(target="madness (Ubuntu)", series=None, status="Confirmed"),
-            BugTask(target="madness (Ubuntu Tenacious)", series="tenacious", status="New"),
-            BugTask(target="madness (Debian)", series=None, status="New"),
-            BugTask(target="madness", series=None, status="New"),
+            BugTask(target="madness (Ubuntu)", package="madness", series=None, status="Confirmed"),
+            BugTask(
+                target="madness (Ubuntu Tenacious)",
+                package="madness",
+                series="tenacious",
+                status="New",
+            ),
+            BugTask(target="madness (Debian)", package=None, series=None, status="New"),
+            BugTask(target="madness", package=None, series=None, status="New"),
         ],
     )
 
@@ -237,6 +242,7 @@ def test_search_asks_for_open_bugs_newest_first_with_every_filter():
             "status": [
                 "New",
                 "Incomplete",
+                "Opinion",
                 "Confirmed",
                 "Triaged",
                 "In Progress",

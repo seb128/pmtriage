@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 from .cases.leftover_binary import LeftoverCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
+from .lp_read import parse_target
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
 
@@ -24,8 +25,8 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "PackageFacts": (PackageFacts, 2),
     "LeftoverCondition": (LeftoverCondition, 2),
     "FileBugProposal": (FileBugProposal, 1),
-    "Coverage": (Coverage, 1),
-    "BugCoverageInput": (BugCoverageInput, 1),
+    "Coverage": (Coverage, 2),
+    "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
 }
 
@@ -49,10 +50,23 @@ def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "leftovers": leftovers}
 
 
+def _bug_coverage_input_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2 records each task's Ubuntu package, which v1's target names hold."""
+    tasks = [{**t, "package": parse_target(t["target"])[0]} for t in data["bug"]["tasks"]]
+    return {**data, "bug": {**data["bug"], "tasks": tasks}}
+
+
+def _coverage_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2 lists closed linked bugs apart; v1 asked about every linked bug."""
+    return {**data, "linked_closed": []}
+
+
 #: (class name, version) -> step from that version to the next
 UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("LeftoverCondition", 1): _leftover_condition_v1_to_v2,
     ("PackageFacts", 1): _package_facts_v1_to_v2,
+    ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
+    ("Coverage", 1): _coverage_v1_to_v2,
 }
 
 
