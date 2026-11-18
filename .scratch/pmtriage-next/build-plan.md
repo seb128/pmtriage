@@ -330,7 +330,7 @@ asserting the rows written and that the writer was never asked to write.
 
 ### Slice 2: state store and migrations
 
-Status: in progress, from 2549f5b
+Status: done, 2549f5b..8de772f
 
 **Risky**: yes (payload migrations; a mistake corrupts history).
 
