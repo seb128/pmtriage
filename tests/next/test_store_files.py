@@ -126,3 +126,14 @@ def test_a_new_store_object_syncs_the_parent_once_more(tmp_path, monkeypatch):
     store.put_file(b"two")
     store.put_file(b"three")
     assert synced.count(str(tmp_path)) == 1
+
+
+def test_a_new_nested_state_dir_is_durable_after_a_failed_then_retried_open(tmp_path, monkeypatch):
+    state = tmp_path / "a" / "b" / "state"
+    synced = _dir_fsyncs(monkeypatch, fail_once=tmp_path / "a")
+    with pytest.raises(StoreError, match="Input/output error"):
+        Store.open(str(state))
+    assert state.is_dir()
+    Store.open(str(state)).close()
+    for parent in (state.parent, tmp_path / "a", tmp_path):
+        assert str(parent) in synced

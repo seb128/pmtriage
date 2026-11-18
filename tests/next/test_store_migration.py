@@ -270,3 +270,25 @@ def test_foreign_keys_are_enforced_after_migrating(tmp_path):
     s = Store.open(str(tmp_path))
     assert s._conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     s.close()
+
+
+def test_a_failed_migration_leaves_the_file_bytes_and_journal_mode_unchanged(tmp_path):
+    Store.open(str(tmp_path), migrations=MIGRATIONS[:1]).close()
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    conn.execute("PRAGMA journal_mode=DELETE")
+    conn.close()
+    before = (tmp_path / DB_NAME).read_bytes()
+    broken = MIGRATIONS[:1] + ["CREATE TABLE half (a); SELECT * FROM nope;"]
+    with pytest.raises(StoreError, match="migration 2 failed"):
+        Store.open(str(tmp_path), migrations=broken)
+    assert _journal_mode(tmp_path) == "delete"
+    assert (tmp_path / DB_NAME).read_bytes() == before
+
+
+def test_a_successful_migration_ends_in_wal_mode(tmp_path):
+    Store.open(str(tmp_path), migrations=MIGRATIONS[:1]).close()
+    conn = sqlite3.connect(str(tmp_path / DB_NAME))
+    conn.execute("PRAGMA journal_mode=DELETE")
+    conn.close()
+    Store.open(str(tmp_path)).close()
+    assert _journal_mode(tmp_path) == "wal"

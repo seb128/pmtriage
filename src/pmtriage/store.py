@@ -57,6 +57,26 @@ def _ensure_dir(path: str) -> None:
         raise StoreError(f"cannot create {path}: {exc}") from exc
 
 
+def _ensure_state_dir(path: str) -> None:
+    """Create the state directory if needed, and make its entry durable.
+
+    Every ancestor is synced on each call, not only those created now: an
+    earlier call may have created them and then failed to sync, and a
+    retry cannot tell. A handful of syncs per open is cheap.
+    """
+    _ensure_dir(path)
+    current = os.path.abspath(path)
+    try:
+        while True:
+            parent = os.path.dirname(current)
+            _sync_dir(parent)
+            if parent == current:
+                break
+            current = parent
+    except OSError as exc:
+        raise StoreError(f"cannot make {path} durable: {exc}") from exc
+
+
 def _sync_dir(path: str) -> None:
     """Make the names in directory ``path`` durable."""
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
@@ -89,7 +109,7 @@ def run_lock(state_dir: str) -> Iterator[None]:
     """Hold the state directory's run lock for the length of a run; raise
     ``LockHeldError`` at once if another run holds it. Released when the
     block ends or the process dies."""
-    _ensure_dir(state_dir)
+    _ensure_state_dir(state_dir)
     path = os.path.join(state_dir, LOCK_NAME)
     fd = _open_lock_file(path)
     try:
@@ -200,6 +220,11 @@ def _connect(state_dir: str) -> sqlite3.Connection:
         raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
 
 
+def _use_wal(conn: sqlite3.Connection) -> None:
+    if conn.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
+        conn.execute("PRAGMA journal_mode=WAL")
+
+
 def _check_version(conn: sqlite3.Connection, known: int) -> int:
     current: int = conn.execute("PRAGMA user_version").fetchone()[0]
     if current > known:
@@ -238,7 +263,7 @@ class Store:
         database at an old version.
         """
         steps = _migrations_or_default(migrations)
-        _ensure_dir(state_dir)
+        _ensure_state_dir(state_dir)
         conn = _connect(state_dir)
         try:
             # Checked before any persistent setting changes the file.
@@ -249,8 +274,11 @@ class Store:
                 # current needs no lock, so read-only views work without it.
                 with _migration_lock(state_dir):
                     current = _check_version(conn, len(steps))
-                    store = cls._prepare(conn, state_dir)
+                    # WAL is persistent: switched on only once every step
+                    # has committed, so a failed migration changes nothing.
+                    store = cls._prepare(conn, state_dir, wal=False)
                     store._migrate(steps, current)
+                    _use_wal(conn)
             else:
                 store = cls._prepare(conn, state_dir)
         except sqlite3.Error as exc:
@@ -262,9 +290,9 @@ class Store:
         return store
 
     @classmethod
-    def _prepare(cls, conn: sqlite3.Connection, state_dir: str) -> Store:
-        if conn.execute("PRAGMA journal_mode").fetchone()[0] != "wal":
-            conn.execute("PRAGMA journal_mode=WAL")
+    def _prepare(cls, conn: sqlite3.Connection, state_dir: str, *, wal: bool = True) -> Store:
+        if wal:
+            _use_wal(conn)
         conn.execute("PRAGMA foreign_keys=ON")
         return cls(conn, state_dir)
 
