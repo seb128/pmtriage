@@ -449,7 +449,7 @@ change the outcome; a failed measure-only lookup blocks the write (04).
 
 ### Slice 4: policy table
 
-Status: done, a5c295d..32c0b0b; review fixes: 8d82b3f, d6f34df
+Status: done, a5c295d..32c0b0b; review fixes: 8d82b3f, d6f34df; second review fixes: dcdba0a
 
 **Risky**: yes (it decides whether a write happens).
 
