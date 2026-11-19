@@ -104,6 +104,13 @@ def test_an_automatic_filing_creates_the_bug_and_records_it_as_an_own_bug(tmp_pa
     )
     assert own.condition == _condition()
     assert own.filed_in_run == filing.run_id
+    assert (own.filed_at, own.last_commented, own.closed_at, own.closed_status) == (
+        NOW,
+        None,
+        None,
+        None,
+    )
+    assert (own.human_reopened, own.management_ended) == (False, False)
     intent = store.intent(own.intent_id)
     assert (intent.state, intent.bug, intent.kind) == ("done", 3000001, "file")
     assert intent.proposal == PROPOSAL

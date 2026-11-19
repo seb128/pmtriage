@@ -246,6 +246,8 @@ class OwnBugRow:
     filed_in_run: int
     intent_id: int
     filed_at: datetime.datetime
+    #: The condition the latest update comment described (slice 18).
+    last_commented: BaseModel | None
     closed_at: datetime.datetime | None
     closed_status: str | None
     human_reopened: bool
@@ -254,8 +256,8 @@ class OwnBugRow:
 
 _OWN_BUG_COLUMNS = (
     "id, source, case_name, blockage_start, bug, task_link, filed_version, condition_hash, "
-    "filed_in_run, intent_id, filed_at, closed_at, closed_status, human_reopened, "
-    "management_ended"
+    "filed_in_run, intent_id, filed_at, last_commented_hash, closed_at, closed_status, "
+    "human_reopened, management_ended"
 )
 
 
@@ -811,10 +813,11 @@ class Store:
             filed_in_run=row[8],
             intent_id=row[9],
             filed_at=datetime.datetime.fromisoformat(row[10]),
-            closed_at=_ts(row[11]),
-            closed_status=row[12],
-            human_reopened=bool(row[13]),
-            management_ended=bool(row[14]),
+            last_commented=self._get(row[11]),
+            closed_at=_ts(row[12]),
+            closed_status=row[13],
+            human_reopened=bool(row[14]),
+            management_ended=bool(row[15]),
         )
 
     @_translated

@@ -11,6 +11,8 @@ from pmtriage.proposals import FileBugProposal
 from pmtriage.store import OwnBugKey, Store
 from pmtriage.writer import STOP_FILE, Filing, Writer, WriterNotBuiltError
 
+from .fakes import no_client
+
 POLICY = """
 schema-version = 1
 
@@ -59,12 +61,8 @@ def _writer(tmp_path, mode="dry-run", text=POLICY, mapping=MAPPING):
         state_dir=str(state),
         team_mapping=mapping,
         store=Store.open(str(state)),
-        connect=_no_client,
+        connect=no_client,
     )
-
-
-def _no_client():
-    raise AssertionError("the authenticated client was constructed")
 
 
 START = datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc)

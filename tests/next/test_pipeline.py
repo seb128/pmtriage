@@ -16,6 +16,7 @@ from .fakes import (
     RecordingWriter,
     live_like_reader,
     make_bug,
+    no_client,
     spub,
 )
 
@@ -36,21 +37,18 @@ def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING, conne
         state_dir=str(state),
         team_mapping=mapping,
         store=Store.open(str(state)),
-        connect=connect or _no_client,
+        connect=connect or no_client,
         now=lambda: NOW,
     )
 
 
-def _no_client():
-    raise AssertionError("the authenticated client was constructed")
-
-
 def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
-    store = Store.open(str(tmp_path / "state"))
+    writer = writer or _writer(tmp_path, policy_path)
+    store = writer.store  # one store for the pipeline and the writer, as in the CLI
     run_id = run.run_pipeline(
         store=store,
         reader=reader,
-        writer=writer or _writer(tmp_path, policy_path),
+        writer=writer,
         excuses_path=EXCUSES,
         packages=packages,
         now=lambda: NOW,
@@ -610,6 +608,8 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     assert filed["brial"][0] == filed["eclib"][0] == "filed"
     assert {filed["brial"][1], filed["eclib"][1]} == {b.id for b in lp.bugs_created}
     assert summary.load(store, first).launchpad_writes == 2
+    # the writer's intents share the run's store: every new snapshot is counted
+    assert store.run(first).new_snapshots == store.snapshot_count()
 
     reader = live_like_reader()
     store, second = _run(tmp_path, reader, writer=writer())

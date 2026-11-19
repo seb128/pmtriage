@@ -218,6 +218,11 @@ class FilingWriter(RecordingWriter):
         return WriteDecision(outcome="filed", reason=None)
 
 
+def no_client():
+    """A writer's ``connect`` for tests that must never write."""
+    raise AssertionError("the authenticated client was constructed")
+
+
 class Crash(BaseException):
     """Stands for the process dying: nothing in pmtriage catches it."""
 
