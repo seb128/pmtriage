@@ -1173,3 +1173,13 @@ five `covered`, reason `own-bug`.
 - **The bugs stay open on purpose** when the leftover binaries are
   removed (by Sebastien or another archive admin): they are then slice
   17's first real cases for pmtriage closing its own bugs.
+- **After the cleanup, a run on stale excuses (run 28).** Sebastien
+  removed the five leftover binaries, closed eclib, bear and brial as Fix
+  Released, and closed then reopened ifcopenshell and secsipidx with a
+  comment. On the 18:07 excuses, which still listed the binaries, all
+  five were `report-only (not-confirmed)`: the rule's publication check
+  saw the binaries gone, the first time that guard against stale excuses
+  fired on real data. The read-back listed the three closed bugs as
+  closed by a human and the two reopened ones not at all. Because the
+  rule stops first, the `human-closed` outcome itself was not reached; it
+  is still tested on fakes only.
