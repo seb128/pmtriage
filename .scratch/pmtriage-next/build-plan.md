@@ -1341,6 +1341,13 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **The run's write count leaves out recovery's writes** (2026-11-19,
+  slice 7's gate, design journal #17). `run.launchpad_writes` counts
+  filed case evaluations only, so a run whose only write was recovery
+  subscribing `ubuntu-archive` reports "0 Launchpad writes". Count every
+  Launchpad write the run made (recovery's follow-ups included, and
+  later closes and comments) from the writer, with a pipeline test where
+  recovery finishes an adopted bug.
 - **No test reaches the network** (2026-11-18, slice 2). During slice 2 a
   new CLI test built the real `LaunchpadReader` and made an anonymous
   Launchpad read before the mistake was caught; a later review found
