@@ -159,7 +159,9 @@ row, matched or not (03).
 
 **Tables**: `run`, `package_evaluation`, `case_evaluation`, `answer`,
 `snapshot` (payloads by content hash), `intent` with its `intent_step`
-rows (one per follow-up write that returned), `own_bug`, `annotation`.
+rows (one per follow-up write that returned), `own_bug`, `recovery` (what
+run-start recovery did with each pending filing), `own_bug_observation`
+(each run's read-back of an own bug), `annotation`.
 
 **Case identifiers** (04): `leftover-binary`, `dropped-architecture`,
 `ftbfs`, `missing-from-ubuntu`, `mir-requirement`.
@@ -571,7 +573,7 @@ dry-run never constructs the authenticated client; the import test.
 
 ### Slice 6: recovery, and respecting what humans did
 
-Status: done, 2dd0679..2a7756b
+Status: done, 2dd0679..2a7756b; review fixes: 80153f4
 
 **Risky**: yes.
 
@@ -633,7 +635,8 @@ Status: not started
   would-file with reason `declined`.
 - The annotation writer (append-only; source `human-reviewed`; who is the
   local user name), shared later with `review`.
-- `--unattended` with a row in `automatic` now writes, under the caps.
+- `--unattended` with a `file` row in `automatic` writes under the caps
+  since slice 6; this slice adds the cap tests beside interactive.
 - Recovery in an interactive run: an intent left unfinished by slice 6's
   recovery (adopted bug, follow-up writes missing) is shown with what is
   left to do and waits for `[y/N]` like any other write.
@@ -1271,7 +1274,7 @@ None was asked as a question; object to any of them and the plan changes.
 | Old matcher labels: `unmet-build-dependency` is dropped (`Fail-Stage` covers it); `missing-library-or-header` becomes `compiler-error` | 11 | neither is in 02's label list |
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
 | Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12). Built with no URL at all: the target is `distributions["ubuntu"].getSourcePackage(name=…)` on the authenticated client |
-| `--unattended` with an `automatic` row is still refused by the CLI after slice 5 ("not enabled yet"); the `Writer` class files, and only tests drive it | 5, 6 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; slice 6 lifts the gate |
+| `--unattended` with an `automatic` row was refused by the CLI after slice 5; slice 6 lifts it for `file` rows only, and an `automatic` `close`, `update-own` or `update-other` row still stops the run ("not built yet") until its writer exists | 5, 6 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; the other kinds have neither writer nor recovery yet |
 | The own-bug row stores the task's API link (`task_link`), not a task id | 5 | Launchpad gives a bug task no id (probe 2026-11-19); the link (target and bug) identifies it |
 | Write credential path: `--credentials FILE`, else `$PMTRIAGE_LP_CREDENTIALS`, else `~/.cache/pmtriage/credentials`; loaded with `Credentials.load` and `Launchpad(…, authorization_engine=None)` | 5 | 05 says "path is configuration"; with no authorization engine a refused token fails the request instead of starting a browser login |
 | The running cap counts dry-run would-files too, so a dry run shows where the cap would bite once the row is automatic; report-only and `stopped` do not count | 4 | 05 says "counts its writes"; counting only real writes would make `cap-exceeded` unobservable until promotion |
@@ -1279,7 +1282,9 @@ None was asked as a question; object to any of them and the plan changes.
 | Recovery searches only when writes are allowed (not `--dry-run`, no stop file), with the authenticated client's `me` as `bug_reporter`, every status and duplicates included; in `--dry-run` it builds no client and lists the intent as blocked, reason `dry-run`. It does not consult the policy row: it finishes a write already decided | 6 | the reporter is only known from the write credential, which a dry run never loads (slice 5's done-when) |
 | A recovery match must also be a bug created at or after the intent (Launchpad's `created_since` filters on the task's creation) and not a bug already on record (an intent or own bug) | 6 | a task added to an older bug, or another key's bug on the same package, would otherwise count as a match |
 | Recovery's blocked reasons: `no-match`, `several-matches`, `search-failed`, `bug-read-failed`, `follow-up-failed`, `dry-run`, `stopped`; failed reads counted on the run as `recovery-search`, `recovery-bug`, and `own-bug` for the read-back | 6 | same pattern as the outcome reasons |
-| A human close is derived from the latest successful read-back, not stored as a flag, so a reopen by the human makes it an own bug again; a failed read keeps the last known state. pmtriage's task is the source's Ubuntu task (not a series task) | 6 | 03 lists only `human reopened` and `management ended` as sticky |
+| A human close is derived from the latest successful read-back, not stored as a flag, so a reopen by the human makes it an own bug again; a failed read keeps the last known state. pmtriage's task is the source's Ubuntu task (not a series task); the own-bug row's `task_link` is the task on `ubuntu/+source/<pkg>`, not the first one listed | 6 | 03 lists only `human reopened` and `management ended` as sticky |
+| Each read-back row stores `management ended` as it stood after that read, so an earlier run's summary never changes and a tag put back does not clear the flag; a failed read is listed only as "read failed" | 6 (review) | the flag on `own_bug` is current state, not history |
+| A follow-up whose step was not committed is made again on recovery; Launchpad's `Bug.subscribe` returns the existing subscription, so a repeat adds none (checked in `lib/lp/bugs/model/bug.py`, 2026-11-19) | 6 (review) | reading the subscriptions first would add a read for nothing |
 | An own bug whose case tag was removed still holds its key (`covered`, `own-bug`) and is still read back | 6 | refiling beside a bug a human kept would be a duplicate; 04 only says management ends |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 
