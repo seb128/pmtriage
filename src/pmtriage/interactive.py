@@ -9,8 +9,9 @@ from __future__ import annotations
 import sys
 from typing import Protocol
 
-from .annotations import Review, WrongPart
+from .annotations import ProposalResponse, WrongPart
 from .proposals import FileBugProposal
+from .store import IntentRow
 
 #: The keys an ``n`` offers, with what each says was wrong (ticket 10).
 #: ``e`` (excerpt) and ``l`` (label) join them with failure extraction.
@@ -39,8 +40,9 @@ class TerminalPrompter:
 
 
 def is_terminal() -> bool:
-    """Whether a person can answer: both stdin and stdout are a terminal."""
-    return sys.stdin.isatty() and sys.stdout.isatty()
+    """Whether a person can answer: stdin is a terminal. Stdout may be
+    piped (``| tee log``): ``input()`` writes its prompt there all the same."""
+    return sys.stdin.isatty()
 
 
 def render_file(proposal: FileBugProposal, *, context: str) -> str:
@@ -63,16 +65,43 @@ def file_question(proposal: FileBugProposal) -> str:
     return f"File this bug against {proposal.target} on Launchpad now{extra}? [y/N] "
 
 
+def render_recovery(
+    intent: IntentRow,
+    proposal: FileBugProposal,
+    bug: int,
+    subscribers: list[str],
+    *,
+    adopted: bool,
+) -> str:
+    """A filing recovery is about to finish: which bug, and what is left."""
+    key = intent.key
+    assert key is not None  # a filing intent has its key
+    how = "adopted: the one bug found" if adopted else "its number on record"
+    left = "; ".join(f"subscribe ~{s}" for s in subscribers)
+    return (
+        f"\nRecovery of intent {intent.id}: {key.source} {intent.filed_version}, "
+        f"{key.case}, blocked since {key.blockage_start}\n"
+        f"  LP: #{bug} ({how}), intent of {intent.created_at}\n"
+        f"  title:  {proposal.title}\n"
+        f"  left to do: {left}"
+    )
+
+
+def recovery_question(bug: int, subscribers: list[str]) -> str:
+    left = ", ".join(f"subscribe ~{s}" for s in subscribers)
+    return f"Finish bug #{bug} on Launchpad now: {left}? [y/N] "
+
+
 def confirmed(prompter: Prompter, question: str) -> bool:
     """A ``[y/N]`` answer: only ``y`` or ``yes`` is a yes."""
     return prompter.ask(question).strip().lower() in ("y", "yes")
 
 
-def review(prompter: Prompter, text: str, question: str) -> Review:
+def ask_proposal(prompter: Prompter, text: str, question: str) -> ProposalResponse:
     """Show ``text``, ask ``question``; on anything but yes, ask what was wrong."""
     prompter.show(text)
     if confirmed(prompter, question):
-        return Review(verdict="right")
+        return ProposalResponse(assessment="right")
     menu = ", ".join(label for _, label in WRONG_KEYS.values())
     while True:
         key = prompter.ask(f"What was wrong? {menu}: ").strip().lower()
@@ -83,7 +112,8 @@ def review(prompter: Prompter, text: str, question: str) -> Review:
     if part == "coverage":
         while bug is None:
             given = prompter.ask("Covering bug number: ").strip().lstrip("#")
-            if given.isdigit() and int(given) > 0:
+            # ASCII only: "²" is a digit to isdigit(), not to int().
+            if given.isascii() and given.isdigit() and int(given) > 0:
                 bug = int(given)
     note = prompter.ask("Reason (optional): ").strip() or None
-    return Review(verdict="wrong", part=part, bug=bug, note=note)
+    return ProposalResponse(assessment="wrong", part=part, bug=bug, note=note)

@@ -193,7 +193,8 @@ class AnnotationRow:
     #: Exactly one of the two is set: the record judged.
     answer_id: int | None
     case_evaluation_id: int | None
-    verdict: Literal["right", "wrong"]
+    #: Stored in the ``verdict`` column.
+    assessment: Literal["right", "wrong"]
     part: str | None
     correct_answer: BaseModel | None
     source: str
@@ -1135,7 +1136,7 @@ class Store:
         *,
         answer_id: int | None,
         case_evaluation_id: int | None,
-        verdict: str,
+        assessment: str,
         part: str | None,
         correct_answer: BaseModel | None,
         source: str,
@@ -1153,7 +1154,7 @@ class Store:
                 (
                     answer_id,
                     case_evaluation_id,
-                    verdict,
+                    assessment,
                     part,
                     self._put(correct_answer, added),
                     source,
@@ -1184,7 +1185,7 @@ class Store:
                 id=r[0],
                 answer_id=r[1],
                 case_evaluation_id=r[2],
-                verdict=r[3],
+                assessment=r[3],
                 part=r[4],
                 correct_answer=self._get(r[5]),
                 source=r[6],

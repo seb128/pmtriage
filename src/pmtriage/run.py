@@ -53,7 +53,7 @@ class Decision:
     #: A lookup the writer's decision needed and could not make (the team mapping).
     failed_lookup: str | None = None
     #: In an interactive run, the person's answer to the proposal.
-    review: annotation_writer.Review | None = None
+    response: annotation_writer.ProposalResponse | None = None
 
 
 def _coverage(found: dedupe.DedupeResult) -> Decision | None:
@@ -113,7 +113,7 @@ def _from_writer(decision: WriteDecision) -> Decision:
         decision.reason,
         bug=decision.bug,
         failed_lookup=decision.failed_lookup,
-        review=decision.review,
+        response=decision.response,
     )
 
 
@@ -159,11 +159,14 @@ def _answer_records(found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
 
 
 def _annotate(
-    store: Store, case_id: int, review: annotation_writer.Review, at: datetime.datetime
+    store: Store,
+    case_id: int,
+    response: annotation_writer.ProposalResponse,
+    at: datetime.datetime,
 ) -> None:
     who = annotation_writer.local_user()
     answers = store.answers(case_id)
-    for a in annotation_writer.from_review(review, case_id, answers, who=who, at=at):
+    for a in annotation_writer.from_response(response, case_id, answers, who=who, at=at):
         annotation_writer.record(store, a)
 
 
@@ -239,9 +242,9 @@ def run_pipeline(
                 answers=_answer_records(found),
                 created_at=now(),
             )
-            if decision.review is not None:
+            if decision.response is not None:
                 # Once the records judged exist (ticket 10).
-                _annotate(store, case_id, decision.review, now())
+                _annotate(store, case_id, decision.response, now())
     store.finish_run(
         run_id,
         finished_at=now(),

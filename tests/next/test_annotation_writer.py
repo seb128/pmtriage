@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from pmtriage import annotations
 from pmtriage.annotations import Annotation
-from pmtriage.points.bug_coverage import CoveringBug
+from pmtriage.points.bug_coverage import BugCoverageAnswer, CoveringBug
 from pmtriage.store import DB_NAME, Store
 
 AT = datetime.datetime(2026, 11, 19, 10, 0, tzinfo=datetime.timezone.utc)
@@ -54,7 +54,7 @@ def case_id(tmp_path):
 
 def _wrong(**kw):
     return {
-        "verdict": "wrong",
+        "assessment": "wrong",
         "part": "coverage",
         "correct_answer": CoveringBug(bug=2200001),
         "source": "human-reviewed",
@@ -75,14 +75,14 @@ def test_a_wrong_annotation_names_its_part_and_a_right_one_none():
     with pytest.raises(ValidationError, match="part"):
         Annotation.model_validate(_wrong(case_evaluation_id=1, part=None))
     with pytest.raises(ValidationError, match="part"):
-        Annotation.model_validate(_wrong(case_evaluation_id=1, verdict="right"))
+        Annotation.model_validate(_wrong(case_evaluation_id=1, assessment="right"))
 
 
 def test_a_recorded_annotation_reads_back_with_its_typed_correct_answer(case_id):
     store, run_id, case = case_id
     annotations.record(store, Annotation.model_validate(_wrong(case_evaluation_id=case)))
     [row] = store.annotations(run_id)
-    assert (row.case_evaluation_id, row.verdict, row.part, row.who, row.created_at) == (
+    assert (row.case_evaluation_id, row.assessment, row.part, row.who, row.created_at) == (
         case,
         "wrong",
         "coverage",
@@ -98,10 +98,10 @@ def test_a_correction_is_a_new_row_and_rows_are_never_changed(case_id, tmp_path)
     annotations.record(
         store,
         Annotation.model_validate(
-            _wrong(case_evaluation_id=case, verdict="right", part=None, correct_answer=None)
+            _wrong(case_evaluation_id=case, assessment="right", part=None, correct_answer=None)
         ),
     )
-    assert [a.verdict for a in store.annotations(run_id)] == ["wrong", "right"]
+    assert [a.assessment for a in store.annotations(run_id)] == ["wrong", "right"]
     conn = sqlite3.connect(str(tmp_path / "state" / DB_NAME))
     with pytest.raises(sqlite3.DatabaseError, match="append-only"):
         with conn:
@@ -111,3 +111,22 @@ def test_a_correction_is_a_new_row_and_rows_are_never_changed(case_id, tmp_path)
 def test_who_is_the_local_user_name(monkeypatch):
     monkeypatch.setenv("LOGNAME", "someone")
     assert annotations.local_user() == "someone"
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        # a right annotation has no correct answer
+        {"assessment": "right", "part": None},
+        # a coverage correction names its correct answer
+        {"correct_answer": None},
+        # each correct answer on the record it fits
+        {"answer_id": 1, "case_evaluation_id": None},
+        {"correct_answer": BugCoverageAnswer(verdict="covers")},
+        # case and other judge the case evaluation
+        {"part": "case", "answer_id": 1, "case_evaluation_id": None, "correct_answer": None},
+    ],
+)
+def test_an_annotation_refuses_fields_that_do_not_fit_together(fields):
+    with pytest.raises(ValidationError):
+        Annotation.model_validate({**_wrong(case_evaluation_id=1), **fields})

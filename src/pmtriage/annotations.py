@@ -23,15 +23,29 @@ from .store import AnswerRow, Store
 #: interactive ``n`` keys ``c``, ``b``, ``e``, ``l`` and ``o`` (ticket 10).
 WrongPart = Literal["case", "coverage", "excerpt", "label", "other"]
 
-Verdict = Literal["right", "wrong"]
+#: Whether the record judged was right (stored in the ``verdict`` column,
+#: named before the glossary settled the word).
+Assessment = Literal["right", "wrong"]
 
 HUMAN_REVIEWED = "human-reviewed"
 
+#: The parts judged on the case evaluation, and those judged on an answer
+#: (the failure-extraction answer, from slice 11). ``coverage`` goes on
+#: either: the answer about the covering bug, if one was asked.
+_ON_CASE: set[str] = {"case", "other"}
+_ON_ANSWER: set[str] = {"excerpt", "label"}
 
-class Review(Model):
-    """A person's answer to one proposal, before it is tied to records."""
 
-    verdict: Verdict
+def _check_part(assessment: Assessment, part: WrongPart | None) -> None:
+    if (assessment == "wrong") != (part is not None):
+        raise ValueError("a wrong assessment names the part that was wrong, a right one none")
+
+
+class ProposalResponse(Model):
+    """A person's answer to one proposal in an interactive run, before it
+    is tied to the records it judges."""
+
+    assessment: Assessment
     #: For ``wrong`` only.
     part: WrongPart | None = None
     #: For part ``coverage`` only: the bug that already reports the problem.
@@ -39,11 +53,10 @@ class Review(Model):
     note: str | None = None
 
     @model_validator(mode="after")
-    def _consistent(self) -> Review:
-        if (self.verdict == "wrong") != (self.part is not None):
-            raise ValueError("a wrong review names the part that was wrong, a right one none")
+    def _consistent(self) -> ProposalResponse:
+        _check_part(self.assessment, self.part)
         if (self.part == "coverage") != (self.bug is not None):
-            raise ValueError("a coverage review names the covering bug, and only it does")
+            raise ValueError("a coverage response names the covering bug, and only it does")
         return self
 
 
@@ -52,8 +65,9 @@ class Annotation(Model):
 
     answer_id: int | None = None
     case_evaluation_id: int | None = None
-    verdict: Verdict
+    assessment: Assessment
     part: WrongPart | None = None
+    #: Slice 11 adds the failure-extraction answer's class.
     correct_answer: BugCoverageAnswer | CoveringBug | None = None
     source: Literal["human-reviewed"]
     who: str = Field(min_length=1)
@@ -61,11 +75,25 @@ class Annotation(Model):
     note: str | None = None
 
     @model_validator(mode="after")
-    def _one_record(self) -> Annotation:
+    def _fits(self) -> Annotation:
         if (self.answer_id is None) == (self.case_evaluation_id is None):
             raise ValueError("an annotation is on exactly one record")
-        if (self.verdict == "wrong") != (self.part is not None):
-            raise ValueError("a wrong annotation names the part that was wrong, a right one none")
+        _check_part(self.assessment, self.part)
+        on_case = self.case_evaluation_id is not None
+        if self.part in _ON_CASE and not on_case:
+            raise ValueError(f"a wrong {self.part} is judged on the case evaluation")
+        if self.part in _ON_ANSWER and on_case:
+            raise ValueError(f"a wrong {self.part} is judged on its answer")
+        if self.assessment == "right" and self.correct_answer is not None:
+            raise ValueError("a right annotation has no correct answer")
+        if self.part == "coverage":
+            # A coverage answer is about one candidate; a case evaluation's
+            # coverage is the bug that covers it.
+            fits = CoveringBug if on_case else BugCoverageAnswer
+            if not isinstance(self.correct_answer, fits):
+                raise ValueError(f"a coverage correction on this record is a {fits.__name__}")
+        elif isinstance(self.correct_answer, (BugCoverageAnswer, CoveringBug)):
+            raise ValueError("a coverage answer corrects only a coverage part")
         return self
 
 
@@ -79,7 +107,7 @@ def record(store: Store, annotation: Annotation) -> int:
     return store.add_annotation(
         answer_id=annotation.answer_id,
         case_evaluation_id=annotation.case_evaluation_id,
-        verdict=annotation.verdict,
+        assessment=annotation.assessment,
         part=annotation.part,
         correct_answer=annotation.correct_answer,
         source=annotation.source,
@@ -89,8 +117,8 @@ def record(store: Store, annotation: Annotation) -> int:
     )
 
 
-def from_review(
-    review: Review,
+def from_response(
+    response: ProposalResponse,
     case_evaluation_id: int,
     answers: list[AnswerRow],
     *,
@@ -106,57 +134,41 @@ def from_review(
     ``covers``), else the case evaluation with the bug as its correct answer.
     """
 
-    def on_case(**kw: object) -> Annotation:
+    def annotation(record: dict[str, int], **kw: object) -> Annotation:
         return Annotation.model_validate(
             {
-                "case_evaluation_id": case_evaluation_id,
+                **record,
+                "assessment": response.assessment,
+                "part": response.part,
                 "source": HUMAN_REVIEWED,
                 "who": who,
                 "created_at": at,
-                "note": review.note,
+                "note": response.note,
                 **kw,
             }
         )
 
-    def on_answer(answer: AnswerRow, **kw: object) -> Annotation:
-        return Annotation.model_validate(
-            {
-                "answer_id": answer.id,
-                "source": HUMAN_REVIEWED,
-                "who": who,
-                "created_at": at,
-                "note": review.note,
-                **kw,
-            }
-        )
-
+    on_case = {"case_evaluation_id": case_evaluation_id}
     coverage = [a for a in answers if a.point == bug_coverage.POINT]
-    if review.verdict == "right":
+    if response.assessment == "right":
         let_through = [
             a
             for a in coverage
             if isinstance(a.answer, BugCoverageAnswer) and a.answer.verdict == "does-not-cover"
         ]
-        return [on_case(verdict="right"), *(on_answer(a, verdict="right") for a in let_through)]
-    if review.part in ("case", "other"):
-        return [on_case(verdict="wrong", part=review.part)]
-    if review.part == "coverage":
+        return [annotation(on_case), *(annotation({"answer_id": a.id}) for a in let_through)]
+    if response.part in _ON_CASE:
+        return [annotation(on_case)]
+    if response.part == "coverage":
+        assert response.bug is not None  # checked by ProposalResponse
         about = [
             a
             for a in coverage
-            if isinstance(a.input, bug_coverage.BugCoverageInput) and a.input.bug.id == review.bug
+            if isinstance(a.input, bug_coverage.BugCoverageInput)
+            and a.input.bug.id == response.bug
         ]
         if about:
-            return [
-                on_answer(
-                    about[0],
-                    verdict="wrong",
-                    part="coverage",
-                    correct_answer=BugCoverageAnswer(verdict="covers"),
-                )
-            ]
-        assert review.bug is not None  # checked by Review
-        return [
-            on_case(verdict="wrong", part="coverage", correct_answer=CoveringBug(bug=review.bug))
-        ]
-    raise ValueError(f"no failure-extraction answer to annotate ({review.part})")
+            covers = BugCoverageAnswer(verdict="covers")
+            return [annotation({"answer_id": about[0].id}, correct_answer=covers)]
+        return [annotation(on_case, correct_answer=CoveringBug(bug=response.bug))]
+    raise ValueError(f"no failure-extraction answer to annotate ({response.part})")

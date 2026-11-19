@@ -26,7 +26,7 @@ from typing import Any, Callable, Literal, NoReturn
 from pydantic import BaseModel
 
 from . import interactive
-from .annotations import Review
+from .annotations import ProposalResponse
 from .lp_read import (
     OPEN_STATUSES,
     SERVICE_ROOT,
@@ -138,7 +138,7 @@ class WriteDecision(Model):
     #: The bug filed, or the own bug covering the key.
     bug: int | None = None
     #: In an interactive run, the person's answer to the proposal.
-    review: Review | None = None
+    response: ProposalResponse | None = None
 
 
 def _own_task_link(bug: Any, target: str) -> str:
@@ -150,6 +150,16 @@ def _own_task_link(bug: Any, target: str) -> str:
     if len(found) != 1:
         raise LookupFailedError(f"bug {bug.id}: no single task on {target} in {links}")
     return found[0]
+
+
+def subscribe_step(name: str) -> str:
+    """The intent step a subscription is recorded as once it returns."""
+    return f"subscribe:{name}"
+
+
+def subscriptions_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
+    """The proposal's subscribers whose step is not in ``done``."""
+    return [name for name in proposal.subscribers if subscribe_step(name) not in done]
 
 
 RecoveryOutcome = Literal["adopted", "finished", "blocked"]
@@ -384,14 +394,17 @@ class Writer:
             f"{filing.key.source} {filing.version}: {filing.key.case} (policy row {row}), "
             f"blocked since {filing.key.blockage_start}"
         )
-        answer = interactive.review(
+        response = interactive.ask_proposal(
             self.prompter,
             interactive.render_file(proposal, context=context),
             interactive.file_question(proposal),
         )
-        if answer.verdict == "wrong":
-            return WriteDecision(outcome="would-file", reason="declined", review=answer)
-        return self._file(row, proposal, filing).model_copy(update={"review": answer})
+        if response.assessment == "wrong":
+            return WriteDecision(outcome="would-file", reason="declined", response=response)
+        # A yes is a person's judgement of the proposal: it stands whatever
+        # happens to the write (_file checks the stop file again).
+        decision = self._file(row, proposal, filing)
+        return decision.model_copy(update={"response": response})
 
     def _file(self, row: str, proposal: FileBugProposal, filing: Filing) -> WriteDecision:
         lp = self._client()
@@ -444,12 +457,9 @@ class Writer:
         then the own-bug row; False if one failed."""
         lp = self._client()
         try:
-            for name in proposal.subscribers:
-                step = f"subscribe:{name}"
-                if step in done:
-                    continue
+            for name in subscriptions_left(proposal, done):
                 bug.subscribe(person=lp.people[name])
-                self.store.add_intent_step(intent, step, done_at=self._now())
+                self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
             task_link = _own_task_link(bug, proposal.target)
         except Exception as exc:
             # A failed follow-up is a failed step, not a warning: the intent
@@ -494,11 +504,9 @@ class Writer:
             except LookupFailedError as exc:
                 log.warning("recovery of intent %d: %s", intent.id, exc)
                 return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
-            # Again, now that the read is done: the file may have appeared since.
-            if self.check_stop_file():
-                return result("blocked", "stopped")
-            if not self._confirm_finish(intent, number, adopted=False):
-                return result("blocked", "declined")
+            held = self._held_before_finish(intent, number, adopted=False)
+            if held is not None:
+                return result("blocked", held)
             if not self._finish(intent.id, bug, proposal, done=intent.steps):
                 return result("blocked", "follow-up-failed")
             return result("finished")
@@ -522,42 +530,36 @@ class Writer:
         # The match goes on record (the store only) even if the stop file
         # holds the follow-ups back: the next recovery finishes it.
         self.store.set_intent_bug(intent.id, bug_id)
-        if self.check_stop_file():
-            return result("blocked", "stopped", bug=bug_id, matches=[bug_id])
-        if not self._confirm_finish(intent, bug_id, adopted=True):
-            return result("blocked", "declined", bug=bug_id, matches=[bug_id])
+        held = self._held_before_finish(intent, bug_id, adopted=True)
+        if held is not None:
+            return result("blocked", held, bug=bug_id, matches=[bug_id])
         if not self._finish(intent.id, bug, proposal, done=intent.steps):
             return result("blocked", "follow-up-failed", bug=bug_id, matches=[bug_id])
         return result("adopted", bug=bug_id, matches=[bug_id])
 
-    def _confirm_finish(self, intent: IntentRow, bug: int, *, adopted: bool) -> bool:
-        """In an interactive run, show what finishing the filing still writes
-        and wait for ``[y/N]``; True without asking in any other run, or
-        when nothing is left to write on Launchpad. A no is not annotated:
-        it judges no answer and no case evaluation."""
-        if self.prompter is None:
-            return True
+    def _held_before_finish(self, intent: IntentRow, bug: int, *, adopted: bool) -> str | None:
+        """Why recovery must not finish the filing now, or None.
+
+        The stop file, checked again now that the reads are done; then, in
+        an interactive run with a follow-up left to write, the ``[y/N]``
+        prompt, and the stop file once more, since it may have appeared
+        while the prompt waited. A no is not annotated: it judges no
+        answer and no case evaluation."""
+        if self.check_stop_file():
+            return "stopped"
         proposal = intent.proposal
-        assert isinstance(proposal, FileBugProposal) and intent.key is not None
-        left = [
-            f"subscribe ~{name}"
-            for name in proposal.subscribers
-            if f"subscribe:{name}" not in intent.steps
-        ]
-        if not left:
-            return True
-        key = intent.key
-        how = "adopted: the one bug found" if adopted else "its number on record"
+        assert isinstance(proposal, FileBugProposal)
+        left = subscriptions_left(proposal, intent.steps)
+        if self.prompter is None or not left:
+            return None
         self.prompter.show(
-            f"\nRecovery of intent {intent.id}: {key.source} {intent.filed_version}, "
-            f"{key.case}, blocked since {key.blockage_start}\n"
-            f"  LP: #{bug} ({how}), intent of {intent.created_at}\n"
-            f"  title:  {proposal.title}\n"
-            f"  left to do: {'; '.join(left)}"
+            interactive.render_recovery(intent, proposal, bug, left, adopted=adopted)
         )
-        return interactive.confirmed(
-            self.prompter, f"Finish bug #{bug} on Launchpad now: {', '.join(left)}? [y/N] "
-        )
+        if not interactive.confirmed(self.prompter, interactive.recovery_question(bug, left)):
+            return "declined"
+        if self.check_stop_file():
+            return "stopped"
+        return None
 
     @staticmethod
     def _search(

@@ -15,6 +15,7 @@ from .fakes import (
     ECLIB_START,
     Crash,
     FakeWriteLaunchpad,
+    LaunchpadWriteError,
     ScriptedPrompter,
     live_like_reader,
     make_bug,
@@ -55,7 +56,7 @@ def test_y_files_once_and_records_right_on_the_case_and_each_does_not_cover(tmp_
     [answer] = store.answers_for_run(run_id)
     assert answer.answer.verdict == "does-not-cover"
     got = {
-        (a.case_evaluation_id, a.answer_id, a.verdict, a.part, a.source, a.who)
+        (a.case_evaluation_id, a.answer_id, a.assessment, a.part, a.source, a.who)
         for a in store.annotations(run_id)
     }
     assert got == {
@@ -67,7 +68,7 @@ def test_y_files_once_and_records_right_on_the_case_and_each_does_not_cover(tmp_
 
 def _annotations(store, run_id):
     return [
-        (a.case_evaluation_id, a.answer_id, a.verdict, a.part, a.correct_answer, a.note)
+        (a.case_evaluation_id, a.answer_id, a.assessment, a.part, a.correct_answer, a.note)
         for a in store.annotations(run_id)
     ]
 
@@ -102,15 +103,17 @@ def test_n_with_b_on_a_candidate_marks_its_answer_wrong_with_covers(tmp_path):
 
     assert lp.bugs_created == []
     [answer] = store.answers_for_run(run_id)
-    [(case_id, answer_id, verdict, part, correct, note)] = _annotations(store, run_id)
-    assert (case_id, answer_id, verdict, part) == (None, answer.id, "wrong", "coverage")
+    [(case_id, answer_id, assessment, part, correct, note)] = _annotations(store, run_id)
+    assert (case_id, answer_id, assessment, part) == (None, answer.id, "wrong", "coverage")
     assert note is None
     assert correct == BugCoverageAnswer(verdict="covers")
 
 
 def test_n_with_b_on_a_bug_no_search_found_stores_the_number_on_the_case(tmp_path):
     lp = FakeWriteLaunchpad()
-    writer, _ = _interactive(tmp_path, lp, ["n", "b", "nope", "2200001", "filed by hand"])
+    writer, _ = _interactive(
+        tmp_path, lp, ["n", "b", "nope", "\u00b2", "2200001", "filed by hand"]
+    )
 
     store, run_id = _run(tmp_path, live_like_reader(), packages=["eclib"], writer=writer)
 
@@ -266,3 +269,57 @@ def test_recovery_answered_n_keeps_the_intent_pending_and_writes_nothing(tmp_pat
     eclib = _case(store, run_id, "eclib")
     assert (eclib.outcome, eclib.reason) == ("report-only", "intent-pending")
     assert store.annotations(run_id) == []
+
+
+def _stop_while_asked(tmp_path, answers):
+    """A prompter whose person takes long enough for the stop file to appear."""
+
+    def stop(question):
+        (tmp_path / "state" / STOP_FILE).write_text("")
+
+    return ScriptedPrompter(answers, on_ask=stop)
+
+
+def test_a_stop_file_created_while_the_filing_prompt_waits_holds_back_a_yes(tmp_path):
+    lp = FakeWriteLaunchpad()
+    prompter = _stop_while_asked(tmp_path, ["y"])
+    writer = _writer(tmp_path, mode="interactive", connect=lambda: lp, prompter=prompter)
+
+    store, run_id = _run(tmp_path, live_like_reader(), packages=["eclib"], writer=writer)
+
+    assert lp.bugs_created == []
+    eclib = _case(store, run_id, "eclib")
+    assert (eclib.outcome, eclib.reason) == ("would-file", "stopped")
+
+
+def _numbered_pending(tmp_path, lp):
+    """An interactive filing whose subscription failed: the intent is
+    pending with its bug number and the follow-up left to do."""
+    lp._fail["subscribe"] = LaunchpadWriteError("timeout")
+    writer, _ = _interactive(tmp_path, lp, ["y"])
+    _run(tmp_path, live_like_reader(), packages=["eclib"], writer=writer)
+    lp._fail.clear()
+    [bug] = lp.bugs_created
+    return bug
+
+
+@pytest.mark.parametrize("path", ["adopted", "numbered"])
+def test_a_stop_file_created_while_the_recovery_prompt_waits_holds_back_a_yes(tmp_path, path):
+    lp = FakeWriteLaunchpad()
+    if path == "adopted":
+        _crashed_interactive_run(tmp_path, lp)
+        [bug] = lp.bugs_created
+    else:
+        bug = _numbered_pending(tmp_path, lp)
+    calls = len(lp.calls)
+    prompter = _stop_while_asked(tmp_path, ["y"])
+    writer = _writer(tmp_path, mode="interactive", connect=lambda: lp, prompter=prompter)
+
+    store, run_id = _run(tmp_path, live_like_reader(), packages=["eclib"], writer=writer)
+
+    assert bug.subscribers == []
+    assert [c for c in lp.calls[calls:] if c[0] == "subscribe"] == []
+    [r] = store.recoveries(run_id)
+    assert (r.outcome, r.reason, r.bug) == ("blocked", "stopped", bug.id)
+    [intent] = store.intents()
+    assert (intent.state, intent.bug) == ("pending", bug.id)

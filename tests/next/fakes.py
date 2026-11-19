@@ -414,16 +414,20 @@ class ScriptedPrompter:
     """Answers each question from a script, in order, and records what was
     shown and asked; a question with no scripted answer fails the test."""
 
-    def __init__(self, answers):
+    def __init__(self, answers, on_ask=None):
         self.answers = list(answers)
         self.shown = []
         self.asked = []
+        #: Runs before each answer, as a person's delay would let things happen.
+        self._on_ask = on_ask
 
     def show(self, text):
         self.shown.append(text)
 
     def ask(self, question):
         self.asked.append(question)
+        if self._on_ask is not None:
+            self._on_ask(question)
         if not self.answers:
             raise AssertionError(f"unscripted question: {question}")
         return self.answers.pop(0)

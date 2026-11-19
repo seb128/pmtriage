@@ -31,3 +31,22 @@ def test_crash_after_create_without_interactive_is_refused_before_the_lock(
     assert cli.main(_argv(tmp_path, *mode, "--crash-after-create")) == 2
     assert "--crash-after-create needs --interactive" in capsys.readouterr().err
     assert not (tmp_path / "state").exists()
+
+
+class _Stream:
+    def __init__(self, tty):
+        self._tty = tty
+
+    def isatty(self):
+        return self._tty
+
+
+@pytest.mark.parametrize(
+    ("stdin", "stdout", "expected"),
+    [(True, True, True), (True, False, True), (False, True, False)],
+)
+def test_a_terminal_is_one_on_stdin_whatever_stdout_is(monkeypatch, stdin, stdout, expected):
+    """``pmtriage run --interactive | tee log`` is a person at a terminal."""
+    monkeypatch.setattr("sys.stdin", _Stream(stdin))
+    monkeypatch.setattr("sys.stdout", _Stream(stdout))
+    assert interactive.is_terminal() is expected
