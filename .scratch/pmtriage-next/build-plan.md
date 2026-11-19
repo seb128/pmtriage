@@ -510,7 +510,7 @@ file appearing mid-run; the config hash changes when the file changes.
 
 ### Slice 5: the writer and intent rows
 
-Status: not started
+Status: done, 6864a39..b621f4d
 
 **Risky**: yes.
 
@@ -1265,11 +1265,14 @@ None was asked as a question; object to any of them and the plan changes.
 | Lock is `fcntl.flock` on a file in the state directory | 2 | 03 leaves the mechanism to Deployment; the alpha needs one |
 | `pmtriage summary` prints the run summary as plain text from the store | 1– | the format is in the map's fog (Clients); this is the minimum the tickets' "listed in the run summary" needs |
 | `--excuses FILE` and `--package NAME` | 1, 8 | development aids; a `--package` run is recorded as partial |
-| Outcome reasons: would-file `dry-run` / `cap-exceeded` / `stopped` / `declined`; report-only `no-policy-row` / `out-of-scope` / `waiting` / `human-closed` / `intent-pending` / `unsure-coverage` | 3–7 | 03 fixes the outcomes, 05 names two reasons; the rest follow the same pattern |
+| Outcome reasons: would-file `dry-run` / `cap-exceeded` / `stopped` / `declined`; report-only `no-policy-row` / `out-of-scope` / `waiting` / `human-closed` / `intent-pending` / `unsure-coverage` / `write-failed` (the create failed: whether the bug exists is unknown, the intent stays pending); filed `follow-up-failed` (a subscription or the task read failed, intent pending with its bug number); covered `own-bug`; lookup-failed `write-target` (the target read before the intent) | 3–7 | 03 fixes the outcomes, 05 names two reasons; the rest follow the same pattern |
 | A build that failed at `install-deps` is not an FTBFS match and is listed in the summary as "build-dependencies not installable"; missing from Ubuntu reads only excuse lines and dependency-wait text | 10, 12 | finding the culprit in the log is in the map's fog |
 | Old matcher labels: `unmet-build-dependency` is dropped (`Fail-Stage` covers it); `missing-library-or-header` becomes `compiler-error` | 11 | neither is in 02's label list |
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
-| Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12) |
+| Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12). Built with no URL at all: the target is `distributions["ubuntu"].getSourcePackage(name=…)` on the authenticated client |
+| `--unattended` with an `automatic` row is still refused by the CLI after slice 5 ("not enabled yet"); the `Writer` class files, and only tests drive it | 5, 6 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; slice 6 lifts the gate |
+| The own-bug row stores the task's API link (`task_link`), not a task id | 5 | Launchpad gives a bug task no id (probe 2026-11-19); the link (target and bug) identifies it |
+| Write credential path: `--credentials FILE`, else `$PMTRIAGE_LP_CREDENTIALS`, else `~/.cache/pmtriage/credentials`; loaded with `Credentials.load` and `Launchpad(…, authorization_engine=None)` | 5 | 05 says "path is configuration"; with no authorization engine a refused token fails the request instead of starting a browser login |
 | The running cap counts dry-run would-files too, so a dry run shows where the cap would bite once the row is automatic; report-only and `stopped` do not count | 4 | 05 says "counts its writes"; counting only real writes would make `cap-exceeded` unobservable until promotion |
 | Order of the writer's checks: policy row and write kind, scope, wait, stop file, cap, then run flag and mode. The first two (`Writer.precheck`) run before "is it already reported", so a match with no write due makes no bug lookups and is never `covered`; the wait runs after, so a waiting match still shows a covering bug | 4 | report-only reasons say why no write was due; the stop file wins over the cap so a stopped run does not consume it |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
@@ -1286,6 +1289,11 @@ None was asked as a question; object to any of them and the plan changes.
 | Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |
 
 ## Backlog
+
+- **A missing `--excuses` file is a traceback** (2026-11-19, slice 5).
+  `pmtriage run --excuses /no/such/file` ends in an uncaught exception
+  from the excuses parser instead of `pmtriage: …` and exit 1. Catch it
+  in `cli._locked_run` like the download failure, with a CLI test.
 
 Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
