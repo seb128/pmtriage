@@ -107,3 +107,51 @@ def test_own_bugs_are_read_back_in_a_dry_run_too(tmp_path):
     lp, _, bugs = _filed(tmp_path)
     store, run_id = _run(tmp_path, _reader(bugs, eclib_status="Invalid"), writer=_writer(tmp_path))
     assert _outcomes(store, run_id)["eclib"] == ("report-only", "human-closed", bugs["eclib"])
+
+
+NO_CASE_TAG = ["tenacious", "update-excuse", "nbs"]
+
+
+def test_a_later_tag_removal_leaves_earlier_summaries_as_they_were(tmp_path):
+    lp, _, bugs = _filed(tmp_path)
+    store, before = _run(tmp_path, _reader(bugs), writer=_unattended(tmp_path, lp))
+    shown_before = summary.render(summary.load(store, before))
+    _run(tmp_path, _reader(bugs, eclib_tags=NO_CASE_TAG), writer=_unattended(tmp_path, lp))
+    assert summary.render(summary.load(store, before)) == shown_before
+    assert "management ended" not in shown_before
+
+
+def test_management_ended_stays_listed_after_the_tag_comes_back(tmp_path):
+    lp, _, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs, eclib_tags=NO_CASE_TAG), writer=_unattended(tmp_path, lp))
+    store, run_id = _run(tmp_path, _reader(bugs), writer=_unattended(tmp_path, lp))
+    text = summary.render(summary.load(store, run_id))
+    assert (
+        f"case tag removed, management ended: eclib leftover-binary, LP: #{bugs['eclib']}" in text
+    )
+
+
+def test_a_human_close_is_listed_beside_a_removed_case_tag(tmp_path):
+    lp, _, bugs = _filed(tmp_path)
+    reader = _reader(bugs, eclib_status="Invalid", eclib_tags=NO_CASE_TAG)
+    store, run_id = _run(tmp_path, reader, writer=_unattended(tmp_path, lp))
+    text = summary.render(summary.load(store, run_id))
+    assert "case tag removed, management ended: eclib" in text
+    assert "closed by a human (Invalid): eclib" in text
+
+
+def test_a_failed_read_is_listed_only_as_a_failed_read(tmp_path):
+    lp, _, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs, eclib_tags=NO_CASE_TAG), writer=_unattended(tmp_path, lp))
+    reader = _reader(bugs)
+    reader.failing = {f"bug:{bugs['eclib']}"}
+    store, run_id = _run(tmp_path, reader, writer=_unattended(tmp_path, lp))
+    eclib = [
+        line
+        for line in summary.render(summary.load(store, run_id)).splitlines()
+        if f"LP: #{bugs['eclib']}" in line and line.startswith("  ") and "eclib leftover" in line
+    ]
+    assert eclib == [
+        f"  read failed: eclib leftover-binary, LP: #{bugs['eclib']}  "
+        f"https://bugs.launchpad.net/bugs/{bugs['eclib']}"
+    ]

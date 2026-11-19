@@ -1,5 +1,6 @@
 """The policy at the command line: errors stop the run before anything else."""
 
+import datetime
 import os
 
 import pytest
@@ -8,7 +9,7 @@ from pmtriage import cli, summary, writer
 from pmtriage.store import Store
 
 from .conftest import FIXTURES, ROOT
-from .fakes import live_like_reader
+from .fakes import Crash, FakeWriteLaunchpad, live_like_reader
 
 EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 SAMPLE_MAPPING = os.path.join(ROOT, "tests", "fixtures", "team_mapping_sample.json")
@@ -67,17 +68,48 @@ def test_unattended_with_every_row_in_dry_run_writes_nothing(tmp_path, capsys):
     assert "0 Launchpad writes" in capsys.readouterr().out
 
 
-def test_unattended_with_an_automatic_row_exits_writer_not_built(tmp_path, capsys):
-    text = POLICY.replace('mode = "dry-run"', 'mode = "automatic"', 1)
-    code, state = _main(tmp_path, text, "--unattended")
+#: An automatic close: a write kind with no writer behind it yet.
+AUTOMATIC_CLOSE = POLICY.replace('close = { mode = "dry-run"', 'close = { mode = "automatic"', 1)
+
+#: Leftover binary filing automatically.
+AUTOMATIC_FILE = POLICY.replace(
+    '# britney reason cruft\nscope = "all"\nwait  = "0h"\nfile  = { mode = "dry-run"',
+    '# britney reason cruft\nscope = "all"\nwait  = "0h"\nfile  = { mode = "automatic"',
+)
+
+
+def test_unattended_with_an_automatic_row_of_an_unbuilt_kind_exits_not_built(tmp_path, capsys):
+    code, state = _main(tmp_path, AUTOMATIC_CLOSE, "--unattended")
     assert code == 2
-    assert "unattended writes are not enabled yet" in capsys.readouterr().err
+    assert "not built yet" in capsys.readouterr().err
     assert _no_run_recorded(state)
 
 
+def test_unattended_files_and_the_next_run_recovers_a_crashed_filing(
+    tmp_path, monkeypatch, capsys
+):
+    assert AUTOMATIC_FILE != POLICY
+    lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
+    # the CLI stamps the intent with the real clock; Launchpad dates the bug later
+    lp.now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(minutes=1)
+    monkeypatch.setattr(writer, "authenticated_client", lambda path: lp)
+    with pytest.raises(Crash):
+        _main(tmp_path, AUTOMATIC_FILE, "--unattended")
+    lp._fail_after.clear()
+    [bug] = lp.bugs_created
+    capsys.readouterr()
+
+    code, _ = _main(tmp_path, AUTOMATIC_FILE, "--unattended")
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert f"adopted: {bug.title.split()[0]} leftover-binary" in out
+    assert bug.subscribers == ["~ubuntu-archive"]
+    assert len(lp.bugs_created) == 2  # the other package, filed once
+
+
 def test_a_refused_mode_does_not_read_the_team_mapping(tmp_path, capsys):
-    text = POLICY.replace('mode = "dry-run"', 'mode = "automatic"', 1)
-    code, _ = _main(tmp_path, text, "--unattended")
+    code, _ = _main(tmp_path, AUTOMATIC_CLOSE, "--unattended")
     assert code == 2
     assert "package-team-mapping" not in capsys.readouterr().err
 

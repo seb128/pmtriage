@@ -187,7 +187,7 @@ def run_pipeline(
     )
     writer.check_stop_file()  # flag the stop file even if no write is attempted
     run_failed: list[str] = []
-    for r in writer.recover(run_id):
+    for r in writer.recover():
         store.add_recovery(
             run_id, r.intent_id, outcome=r.outcome, reason=r.reason, bug=r.bug, matches=r.matches
         )

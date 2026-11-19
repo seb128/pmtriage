@@ -236,6 +236,11 @@ class _FakeTask:
         self.self_link = f"https://api.launchpad.net/devel/{target}/+bug/{bug_id}"
 
 
+def task_link(bug_id, target):
+    """A bug task's API link, as Launchpad gives it."""
+    return _FakeTask(bug_id, target).self_link
+
+
 class _FakeTarget:
     """``ubuntu/+source/<name>``: what ``getSourcePackage`` returns."""
 
@@ -263,9 +268,28 @@ class _FakeTarget:
 
 class _FakeSearchTask:
     def __init__(self, bug):
-        self.bug = bug
+        self._bug = bug
         self.date_created = bug.task_created
         self.bug_link = f"https://api.launchpad.net/devel/bugs/{bug.id}"
+
+    @property
+    def bug(self):
+        return _LazyBug(self._bug)
+
+
+class _LazyBug:
+    """launchpadlib's entry behind a link: fetched on the first attribute
+    read (as ``search-bug``), which can fail like any read."""
+
+    def __init__(self, bug):
+        self._bug = bug
+        self._fetched = False
+
+    def __getattr__(self, name):
+        if not self._fetched:
+            self._bug._lp._call("search-bug", self._bug.id)
+            self._fetched = True
+        return getattr(self._bug, name)
 
 
 class FakeWriteBug:
@@ -282,23 +306,31 @@ class FakeWriteBug:
         self.task_created = created
         self.owner = owner
         self.status = "New"
+        #: Tasks a human added, as targets, listed before and after pmtriage's own.
+        self.tasks_before = []
+        self.tasks_after = []
 
     def subscribe(self, *, person):
+        """As Launchpad's: subscribing someone already subscribed returns
+        the existing subscription and adds none."""
         self._lp._call("subscribe", person)
-        self.subscribers.append(person)
+        if person not in self.subscribers:
+            self.subscribers.append(person)
         self._lp._after("subscribe")
 
     @property
     def bug_tasks(self):
         self._lp._call("bug_tasks", self.id)
-        return [_FakeTask(self.id, self._target)]
+        targets = [*self.tasks_before, self._target, *self.tasks_after]
+        return [_FakeTask(self.id, t) for t in targets]
 
 
 class FakeWriteLaunchpad:
     """An authenticated Launchpad stand-in that records every call.
 
     ``fail`` maps a call name (``getSourcePackage``, ``createBug``,
-    ``subscribe``, ``bug_tasks``) to the exception it raises before the call
+    ``subscribe``, ``bug_tasks``, ``searchTasks``, ``search-bug``, ``bug``) to
+    the exception it raises before the call
     takes effect; ``fail_after`` (``createBug``, ``subscribe``) to one it
     raises once Launchpad has done it, as when the process dies before the
     answer is recorded;

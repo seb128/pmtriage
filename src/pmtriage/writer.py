@@ -136,6 +136,17 @@ class WriteDecision(Model):
     bug: int | None = None
 
 
+def _own_task_link(bug: Any, target: str) -> str:
+    """The link of the bug's task on ``target`` (``ubuntu/+source/<pkg>``):
+    the task pmtriage filed on, wherever a human added others."""
+    marker = f"/{target}/+bug/"
+    links = [str(t.self_link) for t in entries(bug.bug_tasks)]
+    found = [link for link in links if marker in link]
+    if len(found) != 1:
+        raise LookupFailedError(f"bug {bug.id}: no single task on {target} in {links}")
+    return found[0]
+
+
 RecoveryOutcome = Literal["adopted", "finished", "blocked"]
 
 
@@ -199,17 +210,17 @@ class Writer:
     @staticmethod
     def check_mode(mode: RunMode, policy: Policy) -> None:
         """Refuse a run mode this build must not run; cheap, so the run calls
-        it before reading anything. Unattended writing waits for recovery at
-        run start (slice 6): without it, a crash between the create and the
-        commit of its bug number could file the same bug twice."""
+        it before reading anything. Unattended runs may file (recovery at
+        run start keeps a crash from filing twice); an automatic row of a
+        write kind with no writer yet (close, update-own, update-other)
+        stops the run rather than being silently ignored."""
         if mode == "interactive":
             raise WriterNotBuiltError("--interactive is not built yet")
-        automatic = policy.automatic_rules()
-        if mode == "unattended" and automatic:
-            names = ", ".join(f"{row} {kind}" for row, kind in automatic)
+        unbuilt = [(row, kind) for row, kind in policy.automatic_rules() if kind != "file"]
+        if mode == "unattended" and unbuilt:
+            names = ", ".join(f"{row} {kind}" for row, kind in unbuilt)
             raise WriterNotBuiltError(
-                f"unattended writes are not enabled yet (recovery at run start comes "
-                f"first): automatic rows ({names})"
+                f"unattended writes of these kinds are not built yet: automatic rows ({names})"
             )
 
     def check_stop_file(self) -> bool:
@@ -391,7 +402,7 @@ class Writer:
                     continue
                 bug.subscribe(person=lp.people[name])
                 self.store.add_intent_step(intent, step, done_at=self._now())
-            task_link = str(bug.bug_tasks[0].self_link)
+            task_link = _own_task_link(bug, proposal.target)
         except Exception as exc:
             # A failed follow-up is a failed step, not a warning: the intent
             # stays pending with its bug number, for recovery to finish.
@@ -400,7 +411,7 @@ class Writer:
         self.store.finish_filing(intent, task_link=task_link, finished_at=self._now())
         return True
 
-    def recover(self, run_id: int) -> list[Recovery]:
+    def recover(self) -> list[Recovery]:
         """Look at every pending filing intent, at run start (ticket 03)."""
         return [self._recover(intent) for intent in self.store.pending_filings()]
 
@@ -435,6 +446,9 @@ class Writer:
             except LookupFailedError as exc:
                 log.warning("recovery of intent %d: %s", intent.id, exc)
                 return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
+            # Again, now that the read is done: the file may have appeared since.
+            if self.check_stop_file():
+                return result("blocked", "stopped")
             if not self._finish(intent.id, bug, proposal, done=intent.steps):
                 return result("blocked", "follow-up-failed")
             return result("finished")
@@ -447,25 +461,33 @@ class Writer:
         # Launchpad filters on the task's creation, which can follow the
         # bug's: the bug itself must be newer than the intent.
         matches = {
-            int(b.id): b
-            for b in found
-            if int(b.id) not in known and aware(b.date_created) >= intent.created_at
+            bug_id: bug
+            for bug_id, created, bug in found
+            if bug_id not in known and created >= intent.created_at
         }
         if len(matches) != 1:
             reason = "no-match" if not matches else "several-matches"
             return result("blocked", reason, matches=sorted(matches))
         [(bug_id, bug)] = matches.items()
+        # The match goes on record (the store only) even if the stop file
+        # holds the follow-ups back: the next recovery finishes it.
         self.store.set_intent_bug(intent.id, bug_id)
+        if self.check_stop_file():
+            return result("blocked", "stopped", bug=bug_id, matches=[bug_id])
         if not self._finish(intent.id, bug, proposal, done=intent.steps):
             return result("blocked", "follow-up-failed", bug=bug_id, matches=[bug_id])
         return result("adopted", bug=bug_id, matches=[bug_id])
 
     @staticmethod
-    def _search(lp: Any, key: OwnBugKey, since: datetime.datetime) -> list[Any]:
+    def _search(
+        lp: Any, key: OwnBugKey, since: datetime.datetime
+    ) -> list[tuple[int, datetime.datetime, Any]]:
         """Bugs on the source reported by pmtriage's account since ``since``,
-        whatever their status."""
+        whatever their status: ``(number, creation, bug)``. Each bug's
+        fields are read inside the retried read, since launchpadlib fetches
+        a linked bug only when it is first used."""
 
-        def read() -> list[Any]:
+        def read() -> list[tuple[int, datetime.datetime, Any]]:
             target = lp.distributions["ubuntu"].getSourcePackage(name=key.source)
             tasks = target.searchTasks(
                 bug_reporter=lp.me,
@@ -473,6 +495,10 @@ class Writer:
                 status=ALL_STATUSES,
                 omit_duplicates=False,
             )
-            return [t.bug for t in entries(tasks)]
+            found = []
+            for t in entries(tasks):
+                bug = t.bug
+                found.append((int(bug.id), aware(bug.date_created), bug))
+            return found
 
         return retrying_read(read, what=f"bugs pmtriage reported on {key.source}")

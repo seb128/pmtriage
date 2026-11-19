@@ -29,7 +29,7 @@ from typing import Any, Callable, Iterator, Literal, ParamSpec, TypeVar
 
 from pydantic import BaseModel
 
-from . import payloads
+from . import payloads, tags
 from .model import Outcome, RunMode, WriteKind
 
 P = ParamSpec("P")
@@ -258,6 +258,7 @@ class ObservationRow:
     #: The status of the task pmtriage filed on; None if it has none any more.
     task_status: str | None
     tags: list[str] | None
+    #: The sticky flag as it stood after this read, not as it stands now.
     management_ended: bool
 
 
@@ -962,16 +963,19 @@ class Store:
         read_failed: bool,
         task_status: str | None,
         tags: list[str] | None,
+        management_ended: bool,
     ) -> None:
+        """``management_ended``: the sticky flag as it stands after this read."""
         self._conn.execute(
             "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, task_status, "
-            "tags) VALUES (?, ?, ?, ?, ?)",
+            "tags, management_ended) VALUES (?, ?, ?, ?, ?, ?)",
             (
                 run_id,
                 own_bug_id,
                 int(read_failed),
                 task_status,
                 None if tags is None else json.dumps(tags),
+                int(management_ended),
             ),
         )
 
@@ -982,20 +986,25 @@ class Store:
 
     _OBSERVATION_SQL = (
         "SELECT o.run_id, o.own_bug_id, b.source, b.case_name, b.blockage_start, b.bug, "
-        "o.read_failed, o.task_status, o.tags, b.management_ended "
+        "o.read_failed, o.task_status, o.tags, o.management_ended "
         "FROM own_bug_observation o JOIN own_bug b ON b.id = o.own_bug_id "
     )
 
     def _observation_row(self, r: tuple[Any, ...]) -> ObservationRow:
+        key = OwnBugKey(r[2], r[3], datetime.datetime.fromisoformat(r[4]))
+        bug_tags = None if r[8] is None else json.loads(r[8])
+        ended = r[9]
+        if ended is None:  # a row from before migration 0011: its own tags
+            ended = bug_tags is not None and tags.CASE_TAG[key.case] not in bug_tags
         return ObservationRow(
             run_id=r[0],
             own_bug_id=r[1],
-            key=OwnBugKey(r[2], r[3], datetime.datetime.fromisoformat(r[4])),
+            key=key,
             bug=r[5],
             read_failed=bool(r[6]),
             task_status=r[7],
-            tags=None if r[8] is None else json.loads(r[8]),
-            management_ended=bool(r[9]),
+            tags=bug_tags,
+            management_ended=bool(ended),
         )
 
     @_translated

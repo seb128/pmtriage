@@ -1,7 +1,6 @@
 """Recovery and human actions as a run sees them (tickets 03, 04): what
 the case outcomes say and what the run summary lists."""
 
-
 import pytest
 
 from pmtriage import summary

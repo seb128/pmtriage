@@ -250,26 +250,31 @@ def _recovery_lines(s: RunSummary) -> list[str]:
     return out
 
 
-def _own_bug_note(o: ObservationRow) -> str | None:
-    """Why an own bug is listed; None for one that needs no attention."""
+def _own_bug_notes(o: ObservationRow) -> list[str]:
+    """Why an own bug is listed; none for one that needs no attention. A
+    failed read says only that: what it would have shown is unknown."""
     if o.read_failed:
-        return "read failed"
+        return ["read failed"]
+    notes = []
     if o.management_ended:
-        return "case tag removed, management ended"
+        notes.append("case tag removed, management ended")
     if o.task_status is None:
-        return f"no task on {o.key.source} any more"
-    if o.task_status not in OPEN_STATUSES:
-        return f"closed by a human ({o.task_status})"
-    return None
+        notes.append(f"no task on {o.key.source} any more")
+    elif o.task_status not in OPEN_STATUSES:
+        notes.append(f"closed by a human ({o.task_status})")
+    return notes
 
 
 def _own_bug_lines(s: RunSummary) -> list[str]:
-    noted = [(o, note) for o in s.own_bugs if (note := _own_bug_note(o))]
+    noted = [(o, notes) for o in s.own_bugs if (notes := _own_bug_notes(o))]
     if not noted:
         return []
     out = ["", f"Own bugs: {len(s.own_bugs)} read back, {len(noted)} to look at:"]
-    for o, note in noted:
-        out.append(f"  {note}: {o.key.source} {o.key.case}, LP: #{o.bug}  {BUG_URL.format(o.bug)}")
+    for o, notes in noted:
+        for note in notes:
+            out.append(
+                f"  {note}: {o.key.source} {o.key.case}, LP: #{o.bug}  {BUG_URL.format(o.bug)}"
+            )
     return out
 
 
