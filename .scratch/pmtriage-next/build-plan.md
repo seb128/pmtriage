@@ -614,7 +614,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f
+Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f; second review fixes: 27c0851
 
 **Risky**: yes (a `y` is a real write).
 
