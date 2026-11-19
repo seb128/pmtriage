@@ -614,7 +614,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: done, 5d5e77b..8048dca
+Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f
 
 **Risky**: yes (a `y` is a real write).
 
@@ -895,7 +895,8 @@ Status: not started
 **Risky**: no.
 
 **Tickets**: 02 (failure extraction, checks, unsure, `builder-failure`),
-03 (answer rows, unsure source, validation errors).
+03 (answer rows, unsure source, validation errors), 10 (interactive `e`
+and `l`, and `y` on the extraction answer).
 
 **What it builds**:
 
@@ -912,6 +913,12 @@ Status: not started
   `builder-failure`: nothing filed, listed in the summary.
 - The FTBFS body gains the label and excerpt per architecture; the
   summary counts unsure answers per point.
+- Interactive runs (slice 7 left these for this slice): `n` offers `e`
+  (excerpt) and `l` (label) when the proposal was built from a
+  failure-extraction answer, and the `wrong` annotation lands on that
+  answer (`interactive.WRONG_KEYS`, `annotations.from_response`, the
+  answer class added to `Annotation.correct_answer`); `y` also records
+  `right` on each extraction answer the proposal was built from.
 
 **Existing modules**:
 
@@ -932,7 +939,9 @@ architecture, or "log links only" where the answer was unsure, and a line
 **Tests**: each label on a log fixture; an excerpt altered by one
 character fails the verbatim check; a real line outside the failing stage
 fails the stage check; `builder-failure` files nothing; unsure files with
-links only; the two unsure sources are recorded apart.
+links only; the two unsure sources are recorded apart; in an interactive
+run, `e` and `l` each put the `wrong` annotation on the extraction answer
+of that architecture and `y` marks each extraction answer `right`.
 
 ---
 
@@ -1290,11 +1299,13 @@ None was asked as a question; object to any of them and the plan changes.
 | Each read-back row stores `management ended` as it stood after that read, so an earlier run's summary never changes and a tag put back does not clear the flag; a failed read is listed only as "read failed" | 6 (review) | the flag on `own_bug` is current state, not history |
 | A follow-up whose step was not committed is made again on recovery; Launchpad's `Bug.subscribe` returns the existing subscription, so a repeat adds none (checked in `lib/lp/bugs/model/bug.py`, 2026-11-19) | 6 (review) | reading the subscriptions first would add a read for nothing |
 | An own bug whose case tag was removed still holds its key (`covered`, `own-bug`) and is still read back | 6 | refiling beside a bug a human kept would be a duplicate; 04 only says management ends |
-| Interactive `n` keys `c`, `b`, `o` only until failure extraction (slice 11) adds `e` and `l`; `b N` lands on the bug-coverage answer about bug N if there is one (correct answer `covers`), else on the case evaluation with correct answer `CoveringBug(bug=N)` (no search found N, or N is a closed linked bug, which is never asked); migration 0012 adds `annotation.part` (`case`, `coverage`, `excerpt`, `label`, `other`) so `c` and `o` on one record are counted apart | 7 | 10 names the keys and records but not how two keys on one record stay apart, nor where a bug no candidate answer covers goes |
+| Interactive `n` keys `c`, `b`, `o` only until failure extraction (slice 11, now in its entry) adds `e` and `l`; `b N` lands on the bug-coverage answer about bug N if there is one (correct answer `covers`), else on the case evaluation with correct answer `CoveringBug(bug=N)` (no search found N, or N is a closed linked bug, which is never asked); migration 0012 adds `annotation.part` (`case`, `coverage`, `excerpt`, `label`, `other`) so `c` and `o` on one record are counted apart | 7 | 10 names the keys and records but not how two keys on one record stay apart, nor where a bug no candidate answer covers goes |
 | The writer returns the interactive answer with its decision; the pipeline writes the annotations right after the case evaluation and its answers are recorded | 7 | the records an annotation is on do not exist when the prompt is answered |
 | An annotation's `who` is `getpass.getuser()`: `workshop` when run in the container | 7 | 10: "the local user name" |
-| Interactive recovery prompts only when a follow-up write is left; `n` is blocked `declined`, keeps the adopted bug number on the intent, and records no annotation (it judges no answer) | 7 | 05 and 10 cover prompts on proposals, not on recovery |
-| `--interactive` needs both stdin and stdout to be a terminal; end of input at a prompt stops the run (exit 1) rather than answering no | 7 | a piped or closed input must never look like a person's answer |
+| Interactive recovery prompts only when a follow-up write is left; `n` is blocked `declined`, keeps the adopted bug number on the intent, and records no annotation (it judges no answer); the stop file is checked again after a `y`, so one created while the prompt waits holds the follow-ups back (blocked `stopped`) | 7 | 05 and 10 cover prompts on proposals, not on recovery |
+| A `y` records `right` even when the write is then held back (stop file) or fails: it judges the proposal, not the write | 7 (review) | the outcome row already says nothing was filed; dropping the annotation would lose accuracy data |
+| In code the right/wrong of an annotation is its `assessment` and an interactive answer a `ProposalResponse`; the slice-2 column keeps the name `verdict` | 7 (review) | GLOSSARY.md avoids "verdict" for an annotation and keeps "review" for `pmtriage review`; renaming the column would need a migration for nothing |
+| `--interactive` needs stdin to be a terminal; stdout may be piped (`\| tee log`). End of input at a prompt stops the run (exit 1) rather than answering no | 7 (review) | a piped or closed input must never look like a person's answer; `input()` writes its prompt to a piped stdout all the same |
 | `--crash-after-create` stops with `os._exit(70)` after a flushed message, between the create and the commit of its bug number | 7 | "as a real crash would": no cleanup, no further commit |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 
