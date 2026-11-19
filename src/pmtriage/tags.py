@@ -1,7 +1,9 @@
 """Every bug tag pmtriage sets, in one table (build plan, decision 7).
 
-Case tags are working names until Sebastien checks them against Ubuntu's
-official tag list before the first real filing (slice 7).
+``leftover-binary`` and ``nbs`` were confirmed by Sebastien on 2026-11-19
+(slice 7's gate); neither is on Ubuntu's official tag list, which
+Launchpad does not require. The other case tags are working names until
+each case's first interactive run.
 """
 
 UPDATE_EXCUSE = "update-excuse"

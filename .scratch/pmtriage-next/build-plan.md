@@ -217,6 +217,8 @@ two settle places where tickets disagreed; they are copied to tickets 01,
    beside the first two. Slice 7 has a gate: Sebastien confirms or changes
    the names against Ubuntu's official tag list before his first real
    filing.
+   (2026-11-19: `leftover-binary` and `nbs` confirmed at that gate; each
+   other case's tag is confirmed at its first interactive run.)
 8. **First opted-in team: Debcrafters** (Sebastien, 2026-11-12, named as
    `~canonical-debcrafters`). The policy scope uses the team's key in
    `package-team-mapping.json`, `debcrafters-packages` (1,330 packages in
@@ -663,6 +665,8 @@ workshop exec dev -- python3 -m pytest tests/next -k "interactive or annotation"
 Then **Sebastien's gate, outside any coding session**:
 
 1. Confirm or change the case tag names in the tag table (decision 7).
+   Done 2026-11-19: `leftover-binary` kept, `nbs` kept beside it; the
+   other cases' names deferred to each case's first interactive run.
 2. Create the Launchpad token in the container (`AGENTS.md`).
 3. **First filing, with a crash on purpose**, to test recovery on a bug
    that should exist anyway (no test bug, nobody to confuse):
@@ -1315,7 +1319,7 @@ None was asked as a question; object to any of them and the plan changes.
 |---|---|---|
 | `search_text` and creation-date filters on bug-task search | 04 | 3 (verified 2026-11-18, comment on 04) |
 | No read pmtriage needs requires authentication | 05 | 3 (verified 2026-11-18 for slice 3's reads, comment on 05) |
-| Case tag names against the official tag list | 04 | 7 (Sebastien's gate) |
+| Case tag names against the official tag list | 04 | 7 (Sebastien's gate): `leftover-binary` and `nbs` confirmed 2026-11-19 (comment on 04); each other case's at its first interactive run (slices 9, 10, 12, 13) |
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
 | Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |

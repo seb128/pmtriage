@@ -193,6 +193,14 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
     released 2026-10-15 13:06, and tenacious copied -proposed over at
     14:40 the same day, so the copied uploads count as made in
     development.
+- 2026-11-19, verified at slice 7's gate (case tag names against the
+  official list): Ubuntu's 73 official bug tags, read anonymously,
+  include `update-excuse` and `ftbfs`, not `nbs`, `leftover-binary`,
+  `dropped-architecture`, `missing-from-ubuntu` or `mir-requirement`.
+  Launchpad accepts unofficial tags and searches them the same way, so
+  nothing here depends on it. Sebastien confirmed `leftover-binary` as
+  its case tag and kept `nbs` beside it; the other cases' names are
+  confirmed at each case's first interactive run.
 
 ## Answer
 
