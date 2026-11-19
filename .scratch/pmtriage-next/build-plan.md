@@ -573,7 +573,7 @@ dry-run never constructs the authenticated client; the import test.
 
 ### Slice 6: recovery, and respecting what humans did
 
-Status: done, 2dd0679..2a7756b; review fixes: 80153f4
+Status: done, 2dd0679..2a7756b; review fixes: 80153f4; second review fix: 63e5bc6
 
 **Risky**: yes.
 
