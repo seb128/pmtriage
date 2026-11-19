@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict
 #: How a run writes: ``--dry-run`` (the default), ``--interactive`` or ``--unattended``.
 RunMode = Literal["dry-run", "interactive", "unattended"]
 
+#: The four kinds of Launchpad write, split by whose bug is touched (ticket 05).
+WriteKind = Literal["file", "close", "update-own", "update-other"]
+
 #: The outcomes of a write the policy allows (the writer can also answer
 #: report-only or lookup-failed, see ``writer.DecisionOutcome``).
 WriteOutcome = Literal["would-file", "filed"]

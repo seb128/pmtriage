@@ -196,13 +196,13 @@ class RecordingWriter:
         # the writer's surface as it grows.
         return getattr(self.inner, name)
 
-    def file_bug(self, row, proposal, **kwargs):
-        decision = self._decide(row, proposal, **kwargs)
+    def file_bug(self, row, proposal, filing, **kwargs):
+        decision = self._decide(row, proposal, filing, **kwargs)
         self.calls.append((row, proposal.target, decision.outcome))
         return decision
 
-    def _decide(self, row, proposal, **kwargs):
-        return self.inner.file_bug(row, proposal, **kwargs)
+    def _decide(self, row, proposal, filing, **kwargs):
+        return self.inner.file_bug(row, proposal, filing, **kwargs)
 
 
 class FilingWriter(RecordingWriter):
@@ -212,7 +212,87 @@ class FilingWriter(RecordingWriter):
     def precheck(self, row, kind, source):
         return None
 
-    def _decide(self, row, proposal, **kwargs):
+    def _decide(self, row, proposal, filing, **kwargs):
         from pmtriage.writer import WriteDecision
 
         return WriteDecision(outcome="filed", reason=None)
+
+
+class Crash(BaseException):
+    """Stands for the process dying: nothing in pmtriage catches it."""
+
+
+class LaunchpadWriteError(Exception):
+    """What a failing Launchpad call raises in the fake."""
+
+
+class _FakeTask:
+    def __init__(self, bug_id, target):
+        self.self_link = f"https://api.launchpad.net/devel/{target}/+bug/{bug_id}"
+
+
+class FakeWriteBug:
+    def __init__(self, lp, bug_id, target, title, description, tags):
+        self._lp = lp
+        self.id = bug_id
+        self.title = title
+        self.description = description
+        self.tags = list(tags)
+        self._target = target
+        self.subscribers = []
+
+    def subscribe(self, *, person):
+        self._lp._call("subscribe", person)
+        self.subscribers.append(person)
+
+    @property
+    def bug_tasks(self):
+        self._lp._call("bug_tasks", self.id)
+        return [_FakeTask(self.id, self._target)]
+
+
+class FakeWriteLaunchpad:
+    """An authenticated Launchpad stand-in that records every call.
+
+    ``fail`` maps a call name (``getSourcePackage``, ``createBug``,
+    ``subscribe``, ``bug_tasks``) to the exception it raises;
+    ``on_call(name, arg)`` runs before each call, so a test can look at the
+    store at that moment.
+    """
+
+    def __init__(self, fail=None, on_call=None, first_bug=3000001):
+        self.calls = []
+        self.bugs_created = []
+        self._fail = dict(fail or {})
+        self._on_call = on_call
+        self._next_bug = first_bug
+        lp = self
+
+        class _Ubuntu:
+            def getSourcePackage(self, *, name):
+                lp._call("getSourcePackage", name)
+                return f"ubuntu/+source/{name}"
+
+        class _People:
+            def __getitem__(self, name):
+                lp._call("people", name)
+                return f"~{name}"
+
+        class _Bugs:
+            def createBug(self, *, target, title, description, tags):
+                lp._call("createBug", target)
+                bug = FakeWriteBug(lp, lp._next_bug, target, title, description, tags)
+                lp._next_bug += 1
+                lp.bugs_created.append(bug)
+                return bug
+
+        self.distributions = {"ubuntu": _Ubuntu()}
+        self.people = _People()
+        self.bugs = _Bugs()
+
+    def _call(self, name, arg):
+        if self._on_call is not None:
+            self._on_call(name, arg)
+        self.calls.append((name, arg))
+        if name in self._fail:
+            raise self._fail[name]

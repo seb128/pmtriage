@@ -1,12 +1,15 @@
 """The writer's decision (ticket 05), with no write behind it yet."""
 
+import datetime
 import os
 
 import pytest
 
 from pmtriage import policy, teams
+from pmtriage.cases.leftover_binary import LeftoverCondition
 from pmtriage.proposals import FileBugProposal
-from pmtriage.writer import STOP_FILE, Writer, WriterNotBuiltError
+from pmtriage.store import OwnBugKey, Store
+from pmtriage.writer import STOP_FILE, Filing, Writer, WriterNotBuiltError
 
 POLICY = """
 schema-version = 1
@@ -50,7 +53,31 @@ def _policy(tmp_path, text=POLICY):
 def _writer(tmp_path, mode="dry-run", text=POLICY, mapping=MAPPING):
     state = tmp_path / "state"
     state.mkdir(exist_ok=True)
-    return Writer(mode, _policy(tmp_path, text), state_dir=str(state), team_mapping=mapping)
+    return Writer(
+        mode,
+        _policy(tmp_path, text),
+        state_dir=str(state),
+        team_mapping=mapping,
+        store=Store.open(str(state)),
+        connect=_no_client,
+    )
+
+
+def _no_client():
+    raise AssertionError("the authenticated client was constructed")
+
+
+START = datetime.datetime(2026, 10, 1, tzinfo=datetime.timezone.utc)
+
+
+def _filing(source):
+    # Never stored: no decision here reaches a real write.
+    return Filing(
+        run_id=0,
+        key=OwnBugKey(source=source, case="leftover-binary", blockage_start=START),
+        version="1.0-1",
+        condition=LeftoverCondition(new_version="1.0-1", leftovers=[]),
+    )
 
 
 def _proposal(source="hello"):
@@ -60,7 +87,7 @@ def _proposal(source="hello"):
 
 
 def _file(writer, row="leftover-binary", source="hello", age=5.0):
-    d = writer.file_bug(row, _proposal(source), source=source, current_age=age)
+    d = writer.file_bug(row, _proposal(source), _filing(source), current_age=age)
     return (d.outcome, d.reason)
 
 
@@ -108,7 +135,7 @@ def test_scope_by_team(tmp_path, source, expected):
 
 def test_a_failed_team_mapping_read_makes_team_scoped_cases_lookup_failed(tmp_path):
     w = _writer(tmp_path, mapping=None)
-    d = w.file_bug("ftbfs", _proposal(), source="hello", current_age=5.0)
+    d = w.file_bug("ftbfs", _proposal(), _filing("hello"), current_age=5.0)
     assert (d.outcome, d.failed_lookup) == ("lookup-failed", "team-mapping")
     assert _file(w) == ("would-file", "dry-run")  # scope "all" is unaffected
 
@@ -144,10 +171,9 @@ def test_unattended_with_every_row_in_dry_run_writes_nothing(tmp_path):
     assert _file(w) == ("would-file", "dry-run")
 
 
-def test_unattended_with_an_automatic_row_is_refused(tmp_path):
-    text = AUTOMATIC
-    with pytest.raises(WriterNotBuiltError, match="writer not built yet"):
-        _writer(tmp_path, mode="unattended", text=text)
+def test_unattended_with_an_automatic_row_is_refused_until_recovery_exists(tmp_path):
+    with pytest.raises(WriterNotBuiltError, match="not enabled yet"):
+        Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC))
 
 
 def test_dry_run_flag_overrides_an_automatic_row(tmp_path):
@@ -163,12 +189,12 @@ def test_interactive_is_not_built_yet(tmp_path):
 def test_the_writer_takes_only_a_proposal_object(tmp_path):
     with pytest.raises(TypeError):
         _writer(tmp_path).file_bug(
-            "leftover-binary", {"target": "x"}, source="hello", current_age=5.0
+            "leftover-binary", {"target": "x"}, _filing("hello"), current_age=5.0
         )
 
 
 def test_check_mode_refuses_before_any_mapping_is_read(tmp_path):
-    with pytest.raises(WriterNotBuiltError, match="writer not built yet"):
+    with pytest.raises(WriterNotBuiltError, match="not enabled yet"):
         Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC))
     with pytest.raises(WriterNotBuiltError):
         Writer.check_mode("interactive", _policy(tmp_path))

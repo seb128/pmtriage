@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from pmtriage import cli
+from pmtriage import cli, summary, writer
 from pmtriage.store import Store
 
 from .conftest import FIXTURES, ROOT
@@ -71,7 +71,7 @@ def test_unattended_with_an_automatic_row_exits_writer_not_built(tmp_path, capsy
     text = POLICY.replace('mode = "dry-run"', 'mode = "automatic"', 1)
     code, state = _main(tmp_path, text, "--unattended")
     assert code == 2
-    assert "writer not built yet" in capsys.readouterr().err
+    assert "unattended writes are not enabled yet" in capsys.readouterr().err
     assert _no_run_recorded(state)
 
 
@@ -80,3 +80,15 @@ def test_a_refused_mode_does_not_read_the_team_mapping(tmp_path, capsys):
     code, _ = _main(tmp_path, text, "--unattended")
     assert code == 2
     assert "package-team-mapping" not in capsys.readouterr().err
+
+
+def test_a_dry_run_never_looks_for_the_write_credential(tmp_path, monkeypatch):
+    def no_login(*args, **kwargs):
+        raise AssertionError("the write credential was loaded")
+
+    monkeypatch.setattr(writer, "authenticated_client", no_login)
+    code, state = _main(tmp_path, POLICY, "--credentials", str(tmp_path / "nowhere"))
+    assert code == 0
+    store = Store.open(state)
+    outcomes = {c.outcome for c in summary.load(store, store.latest_run_id()).cases}
+    assert "would-file" in outcomes and "filed" not in outcomes

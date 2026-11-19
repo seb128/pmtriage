@@ -9,7 +9,7 @@ import sys
 from . import excuses, fetch, policy, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
-from .writer import Writer, WriterNotBuiltError
+from .writer import Writer, WriterError, WriterNotBuiltError
 
 DEFAULT_POLICY = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "policy.toml"
@@ -31,6 +31,11 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--excuses", help="read this excuses file instead of downloading")
     run_p.add_argument("--team-mapping", help="read this team mapping instead of downloading")
     run_p.add_argument("--package", action="append", help="evaluate only this source")
+    run_p.add_argument(
+        "--credentials",
+        help="Launchpad write credentials, read only when a real write is due "
+        "(default: $PMTRIAGE_LP_CREDENTIALS or ~/.cache/pmtriage/credentials)",
+    )
 
     sum_p = sub.add_parser("summary", help="print a run's summary from the store")
     sum_p.add_argument("--run", type=int, help="run id (default: the latest)")
@@ -79,8 +84,15 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     except WriterNotBuiltError as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
         return 2
-    writer = Writer(args.mode, pol, state_dir=state_dir, team_mapping=mapping)
     store = Store.open(state_dir)
+    writer = Writer(
+        args.mode,
+        pol,
+        state_dir=state_dir,
+        team_mapping=mapping,
+        store=store,
+        credentials=args.credentials,
+    )
     excuses_path = args.excuses
     if excuses_path is None:
         excuses_path = os.path.join(state_dir, "update_excuses.yaml")
@@ -98,7 +110,7 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
             excuses_path=excuses_path,
             packages=args.package,
         )
-    except run.RunError as exc:
+    except (run.RunError, WriterError) as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
         return 1
     print(summary.render(summary.load(store, run_id)), end="")

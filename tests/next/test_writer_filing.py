@@ -1,0 +1,214 @@
+"""The writer's ``file`` write and its intent row (tickets 03, 05)."""
+
+import datetime
+
+import pytest
+
+from pmtriage import policy
+from pmtriage.cases.leftover_binary import LeftoverCondition
+from pmtriage.proposals import FileBugProposal
+from pmtriage.store import OwnBugKey, Store
+from pmtriage.writer import Filing, Writer
+
+from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError
+
+AUTOMATIC = """
+schema-version = 1
+
+[cases.leftover-binary]
+scope = "all"
+wait  = "0h"
+file  = { mode = "automatic", cap = 10 }
+"""
+
+START = datetime.datetime(2026, 10, 1, 8, 0, tzinfo=datetime.timezone.utc)
+NOW = datetime.datetime(2026, 11, 19, 9, 0, tzinfo=datetime.timezone.utc)
+KEY = OwnBugKey(source="hello", case="leftover-binary", blockage_start=START)
+
+
+def _condition():
+    return LeftoverCondition.model_validate(
+        {
+            "new_version": "2.0-1",
+            "leftovers": [
+                {
+                    "binary": "libhello1",
+                    "source_version": "1.0-1",
+                    "binary_version": "1.0-1",
+                    "architectures": ["amd64"],
+                }
+            ],
+        }
+    )
+
+
+PROPOSAL = FileBugProposal(
+    target="ubuntu/+source/hello",
+    title="hello 2.0-1: remove leftover binary libhello1 from -proposed",
+    body="body",
+    tags=["tenacious", "update-excuse", "nbs", "leftover-binary"],
+    subscribers=["ubuntu-archive"],
+)
+
+
+def _setup(tmp_path, lp, mode="unattended", text=AUTOMATIC):
+    state = tmp_path / "state"
+    state.mkdir(exist_ok=True)
+    path = tmp_path / "policy.toml"
+    path.write_text(text)
+    store = Store.open(str(state))
+    run_id = store.start_run(
+        started_at=NOW,
+        mode=mode,
+        excuses_generated=NOW,
+        devel_series="tenacious",
+        pipeline_commit="test",
+        config_hash="x",
+        partial=False,
+    )
+    connects = []
+
+    def connect():
+        connects.append(1)
+        return lp
+
+    writer = Writer(
+        mode,
+        policy.load(str(path)),
+        state_dir=str(state),
+        team_mapping=None,
+        store=store,
+        connect=connect,
+        now=lambda: NOW,
+    )
+    filing = Filing(run_id=run_id, key=KEY, version="2.0-1", condition=_condition())
+    return writer, store, filing, connects
+
+
+def test_an_automatic_filing_creates_the_bug_and_records_it_as_an_own_bug(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, filing, _ = _setup(tmp_path, lp)
+
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    assert (decision.outcome, decision.reason, decision.bug) == ("filed", None, 3000001)
+    [bug] = lp.bugs_created
+    assert (bug.title, bug.description, bug.tags) == (PROPOSAL.title, "body", PROPOSAL.tags)
+    assert bug.subscribers == ["~ubuntu-archive"]
+    own = store.open_own_bug(KEY)
+    assert own is not None
+    assert (own.bug, own.task_link, own.filed_version) == (
+        3000001,
+        "https://api.launchpad.net/devel/ubuntu/+source/hello/+bug/3000001",
+        "2.0-1",
+    )
+    assert own.condition == _condition()
+    assert own.filed_in_run == filing.run_id
+    intent = store.intent(own.intent_id)
+    assert (intent.state, intent.bug, intent.kind) == ("done", 3000001, "file")
+    assert intent.proposal == PROPOSAL
+    assert intent.steps == ["subscribe:ubuntu-archive"]
+
+
+def _intents(state_dir):
+    """Every intent as another connection sees it: only committed rows."""
+    other = Store.open(state_dir)
+    try:
+        return other.intents()
+    finally:
+        other.close()
+
+
+def test_the_intent_is_committed_before_the_create_and_the_bug_number_before_the_subscription(
+    tmp_path,
+):
+    seen = {}
+
+    def on_call(name, arg):
+        seen.setdefault(
+            name, [(i.state, i.bug, i.steps) for i in _intents(str(tmp_path / "state"))]
+        )
+
+    lp = FakeWriteLaunchpad(on_call=on_call)
+    writer, _, filing, _ = _setup(tmp_path, lp)
+    writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    assert seen["getSourcePackage"] == []  # a read: no intent needed yet
+    assert seen["createBug"] == [("pending", None, [])]
+    assert seen["subscribe"] == [("pending", 3000001, [])]
+    assert seen["bug_tasks"] == [("pending", 3000001, ["subscribe:ubuntu-archive"])]
+
+
+@pytest.mark.parametrize(
+    "crash_at, expected",
+    [
+        ("getSourcePackage", []),  # nothing written: no intent
+        ("createBug", [("pending", None, [])]),  # unknown whether the bug exists
+        ("subscribe", [("pending", 3000001, [])]),
+        ("bug_tasks", [("pending", 3000001, ["subscribe:ubuntu-archive"])]),
+    ],
+)
+def test_a_crash_at_each_step_leaves_what_was_done_on_record(tmp_path, crash_at, expected):
+    lp = FakeWriteLaunchpad(fail={crash_at: Crash()})
+    writer, store, filing, _ = _setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+    state = str(tmp_path / "state")
+    assert [(i.state, i.bug, i.steps) for i in _intents(state)] == expected
+    assert store.open_own_bug(KEY) is None
+
+
+def test_a_failed_subscription_is_a_failed_step_and_leaves_the_intent_unfinished(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"subscribe": LaunchpadWriteError("503")})
+    writer, store, filing, _ = _setup(tmp_path, lp)
+
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "filed",
+        "follow-up-failed",
+        3000001,
+    )
+    [intent] = store.intents()
+    assert (intent.state, intent.bug, intent.steps) == ("pending", 3000001, [])
+    assert store.open_own_bug(KEY) is None
+
+
+def test_a_failed_create_files_nothing_and_leaves_the_intent_pending(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"createBug": LaunchpadWriteError("timeout")})
+    writer, store, filing, _ = _setup(tmp_path, lp)
+
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("report-only", "write-failed")
+    assert [(i.state, i.bug) for i in store.intents()] == [("pending", None)]
+
+
+def test_an_open_own_bug_for_the_key_files_nothing(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, filing, _ = _setup(tmp_path, lp)
+    writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    again = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    assert (again.outcome, again.reason, again.bug) == ("covered", "own-bug", 3000001)
+    assert len(lp.bugs_created) == 1
+    assert len(store.intents()) == 1
+
+
+def test_dry_run_never_constructs_the_authenticated_client(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, _, filing, connects = _setup(tmp_path, lp, mode="dry-run")
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+    assert (decision.outcome, decision.reason) == ("would-file", "dry-run")
+    assert connects == []
+    assert lp.calls == []
+
+
+def test_a_dry_run_row_in_an_unattended_run_never_constructs_the_client(tmp_path):
+    lp = FakeWriteLaunchpad()
+    text = AUTOMATIC.replace('"automatic"', '"dry-run"')
+    writer, _, filing, connects = _setup(tmp_path, lp, text=text)
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+    assert (decision.outcome, decision.reason) == ("would-file", "dry-run")
+    assert connects == []

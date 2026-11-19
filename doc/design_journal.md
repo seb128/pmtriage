@@ -1109,3 +1109,27 @@ would-files.
 - **Would-files counted as new once.** Earlier runs recorded no blockage
   start, so the first run of slice 3 showed every would-file as *new*; the
   next showed them *still pending*, as expected.
+
+---
+
+## #16 — The writer, before its first write
+
+**Date:** 2026-11-19
+
+Slice 5 of the [build plan](../.scratch/pmtriage-next/build-plan.md):
+the `file` write behind an intent row, tested against a fake Launchpad
+only. `pmtriage run --dry-run` over the live excuses (2,851 sources)
+behaved as after slice 4: 5 leftover-binary would-files, all still
+pending, 0 writes, and no credential was looked for.
+
+- **A bug task has no id.** The own-bug record was to hold "bug number
+  and task id"; Launchpad's API gives a task only its link
+  (`…/devel/hplip/+bug/2000000`: target and bug). The record keeps that
+  link.
+- **The ordering choices that keep crashes cheap.** The authenticated
+  client is created, and the filing target read, before the intent is
+  committed: a missing credential or a failed read leaves nothing
+  pending. Only the create and what follows it are inside the intent.
+- **`--excuses` with a missing file is a traceback**, found while
+  checking the dry run with `--credentials /nonexistent` (a host path
+  given to the container). Not this slice's code; put on the backlog.

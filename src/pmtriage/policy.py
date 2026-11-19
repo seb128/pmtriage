@@ -12,7 +12,7 @@ from typing import Literal, get_args
 
 from pydantic import ConfigDict, Field, ValidationError, field_validator
 
-from .model import Model
+from .model import Model, WriteKind
 from .teams import UNSUBSCRIBED, TeamMapping
 
 SCHEMA_VERSION = 1
@@ -28,8 +28,6 @@ ROW_CASES = {
     "missing-from-ubuntu": "missing-from-ubuntu",
     "mir-requirement": "mir-requirement",
 }
-
-WriteKind = Literal["file", "close", "update-own", "update-other"]
 
 _WAIT_RE = re.compile(r"^(\d+)([hd])$")
 

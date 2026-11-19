@@ -15,8 +15,8 @@ from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
 from .points import bug_coverage
-from .store import AnswerRecord, Store
-from .writer import WriteDecision, Writer
+from .store import AnswerRecord, OwnBugKey, Store
+from .writer import Filing, WriteDecision, Writer
 
 CASES = [leftover_binary]
 
@@ -69,11 +69,28 @@ def _coverage(found: dedupe.DedupeResult) -> Decision | None:
     return None
 
 
+def _own_bug(
+    result: RuleResult, found: dedupe.DedupeResult, facts: PackageFacts, store: Store
+) -> tuple[OwnBugKey | None, Decision | None]:
+    """The own-bug key, and ``covered`` if pmtriage's record holds an open
+    bug for it: matched exactly, outside the coverage point (ticket 04)."""
+    start = found.coverage.blockage_start
+    if start is None:
+        return None, None
+    key = OwnBugKey(source=facts.source, case=result.case, blockage_start=start)
+    own = store.open_own_bug(key)
+    if own is None:
+        return key, None
+    return key, Decision("covered", "own-bug", bug=own.bug)
+
+
 def _decide(
     result: RuleResult,
     found: dedupe.DedupeResult | None,
     facts: PackageFacts,
     writer: Writer,
+    store: Store,
+    run_id: int,
 ) -> Decision:
     """The outcome of one rule result, after "is it already reported"."""
     if result.status == "not-matched":
@@ -84,20 +101,24 @@ def _decide(
         return Decision("report-only", "not-confirmed")
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")
+    key, own = _own_bug(result, found, facts, store)
+    if own is not None:
+        return own
     held = _coverage(found)
     if held is not None:
         return held
-    if result.proposal is None:
+    if result.proposal is None or result.condition is None or key is None:
         raise AssertionError(f"{result.case}: matched without a proposal")
+    filing = Filing(run_id=run_id, key=key, version=facts.new_version, condition=result.condition)
     return _from_writer(
-        writer.file_bug(
-            result.row, result.proposal, source=facts.source, current_age=facts.current_age
-        )
+        writer.file_bug(result.row, result.proposal, filing, current_age=facts.current_age)
     )
 
 
 def _from_writer(decision: WriteDecision) -> Decision:
-    return Decision(decision.outcome, decision.reason, failed_lookup=decision.failed_lookup)
+    return Decision(
+        decision.outcome, decision.reason, bug=decision.bug, failed_lookup=decision.failed_lookup
+    )
 
 
 def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
@@ -181,7 +202,7 @@ def run_pipeline(
             found = None
             if decision is None:
                 found = _check_reported(result, facts, reader, series)
-                decision = _decide(result, found, facts, writer)
+                decision = _decide(result, found, facts, writer, store, run_id)
             filed += decision.outcome == "filed"
             store.add_case_evaluation(
                 package_id,

@@ -85,7 +85,11 @@ A person judging a sample of earlier interpretation answers and case evaluations
 _Avoid_: Audit, labelling
 
 **Own bug**:
-A bug pmtriage filed and keeps a record of; the only kind of bug it may close.
+A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key (source, case, blockage start), at most one open per key.
+
+**Intent**:
+The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row. A pending intent is what recovery looks at.
+_Avoid_: Journal, transaction
 
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
@@ -100,7 +104,7 @@ The one bug tag that identifies a case on Launchpad, distinct for each case. A b
 An existing bug that might already report a problem pmtriage is about to file, checked one at a time for coverage.
 
 **Covered**:
-A case outcome where a candidate bug was judged to report the problem already; nothing is filed and the summary names the bug.
+A case outcome where a candidate bug was judged to report the problem already, or where an own bug holds the key (reason `own-bug`, matched from the record, outside the coverage point); nothing is filed and the summary names the bug.
 
 **Measure-only source**:
 A way of finding existing bugs (a keyword search, recent bugs on the package) whose hits are listed in the run summary but never stop a filing; only its failure does, as for any lookup.

@@ -124,6 +124,12 @@ What does pmtriage remember, and where? Covers: how an item is identified (sourc
   read-only views (WAL creates `-wal` and `-shm` on open); read-only
   backup copies are read with the `sqlite3` tool, not `pmtriage`. Both
   are written at the top of `src/pmtriage/store.py`.
+- 2026-11-19, from slice 5 (anonymous probe of a bug's tasks): Launchpad
+  gives a bug task no id; its API link (`…/devel/<target>/+bug/<n>`)
+  identifies it. The own-bug record's "task id" is stored as `task_link`,
+  read from the created bug. The filing intent also carries the filed
+  version and condition, so that recovery can write the own-bug row from
+  the intent alone.
 
 ## Answer
 

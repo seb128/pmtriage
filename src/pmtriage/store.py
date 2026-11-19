@@ -25,12 +25,12 @@ import sqlite3
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Iterator, ParamSpec, TypeVar
+from typing import Any, Callable, Iterator, Literal, ParamSpec, TypeVar
 
 from pydantic import BaseModel
 
 from . import payloads
-from .model import Outcome, RunMode
+from .model import Outcome, RunMode, WriteKind
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -205,6 +205,58 @@ class CaseRow:
     coverage: BaseModel | None
     failed_lookups: list[str]
     bug: int | None
+
+
+@dataclass(frozen=True)
+class OwnBugKey:
+    """At most one open pmtriage bug per key (ticket 04)."""
+
+    source: str
+    case: str
+    blockage_start: datetime.datetime
+
+
+@dataclass(frozen=True)
+class IntentRow:
+    id: int
+    run_id: int
+    kind: WriteKind
+    state: Literal["pending", "done"]
+    #: The own-bug key; None for a write to a bug pmtriage did not file.
+    key: OwnBugKey | None
+    proposal: BaseModel
+    filed_version: str | None
+    condition: BaseModel | None
+    created_at: datetime.datetime
+    bug: int | None
+    #: The follow-up writes that returned, in order.
+    steps: list[str]
+    finished_at: datetime.datetime | None
+
+
+@dataclass(frozen=True)
+class OwnBugRow:
+    id: int
+    key: OwnBugKey
+    bug: int
+    #: The API link of the task pmtriage filed on (Launchpad gives tasks no id).
+    task_link: str
+    filed_version: str
+    condition: BaseModel
+    filed_in_run: int
+    intent_id: int
+    filed_at: datetime.datetime
+    closed_at: datetime.datetime | None
+    closed_status: str | None
+    human_reopened: bool
+    management_ended: bool
+
+
+_OWN_BUG_COLUMNS = (
+    "id, source, case_name, blockage_start, bug, task_link, filed_version, condition_hash, "
+    "filed_in_run, intent_id, filed_at, closed_at, closed_status, human_reopened, "
+    "management_ended"
+)
 
 
 def _ts(value: str | None) -> datetime.datetime | None:
@@ -615,6 +667,172 @@ class Store:
                 run_id,
             ),
         )
+
+    # Intents and own bugs (ticket 03): each call commits before it returns,
+    # so a crash between two Launchpad calls leaves what was done on record.
+
+    @_translated
+    def add_filing_intent(
+        self,
+        run_id: int,
+        key: OwnBugKey,
+        *,
+        proposal: BaseModel,
+        filed_version: str,
+        condition: BaseModel,
+        created_at: datetime.datetime,
+    ) -> int:
+        """Commit a ``pending`` filing intent, before the bug is created."""
+        added: list[str] = []
+        with self._conn:
+            self._conn.execute("BEGIN")
+            cur = self._conn.execute(
+                "INSERT INTO intent (run_id, kind, state, source, case_name, blockage_start, "
+                "proposal_hash, filed_version, condition_hash, created_at) "
+                "VALUES (?, 'file', 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    key.source,
+                    key.case,
+                    key.blockage_start.isoformat(),
+                    self._put(proposal, added),
+                    filed_version,
+                    self._put(condition, added),
+                    created_at.isoformat(),
+                ),
+            )
+        self._new_snapshots += len(added)
+        return _row_id(cur)
+
+    @_translated
+    def set_intent_bug(self, intent_id: int, bug: int) -> None:
+        """Commit the bug number, as soon as the create returned."""
+        cur = self._conn.execute(
+            "UPDATE intent SET bug = ? WHERE id = ? AND state = 'pending' AND bug IS NULL",
+            (bug, intent_id),
+        )
+        if cur.rowcount != 1:
+            raise StoreError(f"intent {intent_id} is not a pending intent without a bug")
+
+    @_translated
+    def add_intent_step(self, intent_id: int, step: str, *, done_at: datetime.datetime) -> None:
+        """Commit one follow-up write that returned."""
+        self._conn.execute(
+            "INSERT INTO intent_step (intent_id, step, done_at) VALUES (?, ?, ?)",
+            (intent_id, step, done_at.isoformat()),
+        )
+
+    @_translated
+    def finish_filing(
+        self, intent_id: int, *, task_link: str, finished_at: datetime.datetime
+    ) -> int:
+        """Write the own-bug row from the intent and mark the intent ``done``,
+        in one transaction; return the own-bug row's id."""
+        with self._conn:
+            self._conn.execute("BEGIN")
+            row = self._conn.execute(
+                "SELECT run_id, source, case_name, blockage_start, filed_version, "
+                "condition_hash, bug FROM intent "
+                "WHERE id = ? AND kind = 'file' AND state = 'pending' AND bug IS NOT NULL",
+                (intent_id,),
+            ).fetchone()
+            if row is None:
+                raise StoreError(f"intent {intent_id} is not a pending filing with a bug")
+            cur = self._conn.execute(
+                "INSERT INTO own_bug (source, case_name, blockage_start, bug, task_link, "
+                "filed_version, condition_hash, filed_in_run, intent_id, filed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    row[1],
+                    row[2],
+                    row[3],
+                    row[6],
+                    task_link,
+                    row[4],
+                    row[5],
+                    row[0],
+                    intent_id,
+                    finished_at.isoformat(),
+                ),
+            )
+            self._conn.execute(
+                "UPDATE intent SET state = 'done', finished_at = ? WHERE id = ?",
+                (finished_at.isoformat(), intent_id),
+            )
+        return _row_id(cur)
+
+    @_translated
+    def intent(self, intent_id: int) -> IntentRow:
+        row = self._conn.execute(
+            "SELECT id, run_id, kind, state, source, case_name, blockage_start, "
+            "proposal_hash, filed_version, condition_hash, created_at, bug, finished_at "
+            "FROM intent WHERE id = ?",
+            (intent_id,),
+        ).fetchone()
+        if row is None:
+            raise StoreError(f"no intent {intent_id}")
+        steps = [
+            r[0]
+            for r in self._conn.execute(
+                "SELECT step FROM intent_step WHERE intent_id = ? ORDER BY rowid", (intent_id,)
+            )
+        ]
+        return IntentRow(
+            id=row[0],
+            run_id=row[1],
+            kind=row[2],
+            state=row[3],
+            key=None
+            if row[4] is None
+            else OwnBugKey(row[4], row[5], datetime.datetime.fromisoformat(row[6])),
+            proposal=self.snapshot(row[7]),
+            filed_version=row[8],
+            condition=self._get(row[9]),
+            created_at=datetime.datetime.fromisoformat(row[10]),
+            bug=row[11],
+            steps=steps,
+            finished_at=_ts(row[12]),
+        )
+
+    @_translated
+    def intents(self) -> list[IntentRow]:
+        """Every intent, oldest first."""
+        ids = [r[0] for r in self._conn.execute("SELECT id FROM intent ORDER BY id")]
+        return [self.intent(i) for i in ids]
+
+    def _own_bug_row(self, row: tuple[Any, ...]) -> OwnBugRow:
+        return OwnBugRow(
+            id=row[0],
+            key=OwnBugKey(row[1], row[2], datetime.datetime.fromisoformat(row[3])),
+            bug=row[4],
+            task_link=row[5],
+            filed_version=row[6],
+            condition=self.snapshot(row[7]),
+            filed_in_run=row[8],
+            intent_id=row[9],
+            filed_at=datetime.datetime.fromisoformat(row[10]),
+            closed_at=_ts(row[11]),
+            closed_status=row[12],
+            human_reopened=bool(row[13]),
+            management_ended=bool(row[14]),
+        )
+
+    @_translated
+    def open_own_bug(self, key: OwnBugKey) -> OwnBugRow | None:
+        """The own bug pmtriage has not closed for ``key``, if any."""
+        row = self._conn.execute(
+            f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE source = ? AND case_name = ? "
+            "AND blockage_start = ? AND closed_at IS NULL",
+            (key.source, key.case, key.blockage_start.isoformat()),
+        ).fetchone()
+        return None if row is None else self._own_bug_row(row)
+
+    @_translated
+    def own_bug(self, bug: int) -> OwnBugRow | None:
+        row = self._conn.execute(
+            f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE bug = ?", (bug,)
+        ).fetchone()
+        return None if row is None else self._own_bug_row(row)
 
     # Reads
 

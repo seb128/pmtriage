@@ -11,6 +11,7 @@ from .conftest import FIXTURES, ROOT
 from .fakes import (
     ECLIB_START,
     FakeReader,
+    FakeWriteLaunchpad,
     FilingWriter,
     RecordingWriter,
     live_like_reader,
@@ -26,10 +27,22 @@ POLICY = os.path.join(ROOT, "policy.toml")
 MAPPING = teams.load(os.path.join(ROOT, "tests", "fixtures", "team_mapping_sample.json"))
 
 
-def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING):
+def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING, connect=None):
     state = tmp_path / "state"
     state.mkdir(exist_ok=True)
-    return Writer(mode, policy.load(policy_path), state_dir=str(state), team_mapping=mapping)
+    return Writer(
+        mode,
+        policy.load(policy_path),
+        state_dir=str(state),
+        team_mapping=mapping,
+        store=Store.open(str(state)),
+        connect=connect or _no_client,
+        now=lambda: NOW,
+    )
+
+
+def _no_client():
+    raise AssertionError("the authenticated client was constructed")
 
 
 def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
@@ -573,3 +586,40 @@ def test_a_run_recorded_before_run_level_lookups_counts_its_case_rows_once(tmp_p
     conn.close()
     result = summary.load(Store.open(str(tmp_path / "state")), run_id)
     assert result.failed_lookups == {"team-mapping": 1}
+
+
+def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
+    automatic = tmp_path / "automatic.toml"
+    automatic.write_text(
+        open(POLICY)
+        .read()
+        .replace(
+            "[cases.leftover-binary]                  # britney reason cruft\n"
+            'scope = "all"\nwait  = "0h"\nfile  = { mode = "dry-run"',
+            '[cases.leftover-binary]\nscope = "all"\nwait  = "0h"\nfile  = { mode = "automatic"',
+        )
+    )
+    lp = FakeWriteLaunchpad()
+
+    def writer():
+        return _writer(tmp_path, str(automatic), mode="unattended", connect=lambda: lp)
+
+    store, first = _run(tmp_path, live_like_reader(), writer=writer())
+    filed = {c.source: (c.outcome, c.bug) for c in summary.load(store, first).cases}
+    assert sorted(b.title.split()[0] for b in lp.bugs_created) == ["brial", "eclib"]
+    assert filed["brial"][0] == filed["eclib"][0] == "filed"
+    assert {filed["brial"][1], filed["eclib"][1]} == {b.id for b in lp.bugs_created}
+    assert summary.load(store, first).launchpad_writes == 2
+
+    store, second = _run(tmp_path, live_like_reader(), writer=writer())
+    again = {
+        (c.source, c.outcome, c.reason, c.bug)
+        for c in summary.load(store, second).cases
+        if c.source in ("brial", "eclib")
+    }
+    assert again == {
+        ("brial", "covered", "own-bug", filed["brial"][1]),
+        ("eclib", "covered", "own-bug", filed["eclib"][1]),
+    }
+    assert len(lp.bugs_created) == 2
+    assert summary.load(store, second).launchpad_writes == 0
