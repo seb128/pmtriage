@@ -611,7 +611,12 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     assert {filed["brial"][1], filed["eclib"][1]} == {b.id for b in lp.bugs_created}
     assert summary.load(store, first).launchpad_writes == 2
 
-    store, second = _run(tmp_path, live_like_reader(), writer=writer())
+    reader = live_like_reader()
+    store, second = _run(tmp_path, reader, writer=writer())
+    # matched exactly from the record, outside the coverage point: no
+    # candidate search, no bug read, no answer
+    assert [c for c in reader.calls if c[0] in ("search", "bug")] == []
+    assert store.answers_for_run(second) == []
     again = {
         (c.source, c.outcome, c.reason, c.bug)
         for c in summary.load(store, second).cases
@@ -623,3 +628,6 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     }
     assert len(lp.bugs_created) == 2
     assert summary.load(store, second).launchpad_writes == 0
+    rows = {c.source: c for c in store.case_evaluations(second)}
+    assert rows["brial"].blockage_start is not None
+    assert rows["brial"].coverage.candidates == []

@@ -213,32 +213,62 @@ def _measure_only(
     ]
 
 
-def check(facts: PackageFacts, problem: Problem, reader: Reader, *, series: str) -> DedupeResult:
-    """Read everything "is it already reported" needs for one matched case,
-    and answer the bug-coverage point once per candidate."""
-    lookups = _Lookups()
-    start = None
+@dataclass(frozen=True)
+class Blockage:
+    """The blockage start, read before anything else: with the case and the
+    source it is the own-bug key, looked up before any candidate bug."""
+
+    start: datetime.datetime | None
+    #: ``source-publications`` if that read failed.
+    failed_lookups: list[str]
+
+
+def read_blockage_start(facts: PackageFacts, reader: Reader, *, series: str) -> Blockage:
     try:
         pubs = reader.proposed_source_publications(facts.source)
         released = reader.series_release_dates()
     except LookupFailedError:
-        lookups.note("source-publications")
-    else:
-        try:
-            start = blockage_start(pubs, facts.old_version, devel_series=series, released=released)
-        except KeyError:  # a series Launchpad did not list
-            lookups.note("source-publications")
-    if start is None:
-        return DedupeResult(
-            coverage=Coverage(
-                blockage_start=None,
-                candidates=[],
-                measure_only=[],
-                linked_closed=[],
-                failed_lookups=lookups.failed,
-            ),
-            answers=[],
-        )
+        return Blockage(start=None, failed_lookups=["source-publications"])
+    try:
+        start = blockage_start(pubs, facts.old_version, devel_series=series, released=released)
+    except KeyError:  # a series Launchpad did not list
+        return Blockage(start=None, failed_lookups=["source-publications"])
+    return Blockage(start=start, failed_lookups=[])
+
+
+def blockage_only(blockage: Blockage) -> DedupeResult:
+    """A result that read the blockage start and no bug: when it is unknown,
+    or when an own bug holds the key."""
+    return DedupeResult(
+        coverage=Coverage(
+            blockage_start=blockage.start,
+            candidates=[],
+            measure_only=[],
+            linked_closed=[],
+            failed_lookups=list(blockage.failed_lookups),
+        ),
+        answers=[],
+    )
+
+
+def check(
+    facts: PackageFacts,
+    problem: Problem,
+    reader: Reader,
+    *,
+    series: str,
+    blockage: Blockage | None = None,
+) -> DedupeResult:
+    """Read everything "is it already reported" needs for one matched case,
+    and answer the bug-coverage point once per candidate. ``blockage`` is
+    the blockage start already read, if any."""
+    if blockage is None:
+        blockage = read_blockage_start(facts, reader, series=series)
+    if blockage.start is None:
+        return blockage_only(blockage)
+    start = blockage.start
+    lookups = _Lookups()
+    lookups.failed.extend(blockage.failed_lookups)
 
     candidates = _candidates(facts, problem.case, reader, lookups)
     answers = []
