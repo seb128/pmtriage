@@ -158,7 +158,8 @@ the excuses: gather facts, then for each case: rule → interpretation points
 row, matched or not (03).
 
 **Tables**: `run`, `package_evaluation`, `case_evaluation`, `answer`,
-`snapshot` (payloads by content hash), `intent`, `own_bug`, `annotation`.
+`snapshot` (payloads by content hash), `intent` with its `intent_step`
+rows (one per follow-up write that returned), `own_bug`, `annotation`.
 
 **Case identifiers** (04): `leftover-binary`, `dropped-architecture`,
 `ftbfs`, `missing-from-ubuntu`, `mir-requirement`.
@@ -168,7 +169,7 @@ row, matched or not (03).
 ```
 pmtriage run [--dry-run | --interactive | --unattended]
              [--policy FILE] [--state-dir DIR] [--excuses FILE] [--team-mapping FILE]
-             [--package NAME ...]
+             [--package NAME ...] [--credentials FILE]
 pmtriage summary [--run ID]
 pmtriage review [--bucket B] [--count N]
 pmtriage report accuracy | promotion [--runs N]
@@ -510,7 +511,7 @@ file appearing mid-run; the config hash changes when the file changes.
 
 ### Slice 5: the writer and intent rows
 
-Status: done, 6864a39..b621f4d
+Status: done, 6864a39..b621f4d; review fixes: a746e2f, d3af4a3, c8d9042
 
 **Risky**: yes.
 
