@@ -1133,3 +1133,43 @@ pending, 0 writes, and no credential was looked for.
 - **`--excuses` with a missing file is a traceback**, found while
   checking the dry run with `--credentials /nonexistent` (a host path
   given to the container). Not this slice's code; put on the backlog.
+
+---
+
+## #17 — First real filings, and a crash on purpose
+
+**Date:** 2026-11-19
+
+Slice 7's gate, run by Sebastien with a test user's production token:
+`--interactive --crash-after-create --package eclib`, a `y`, then two
+interactive runs. Five leftover-binary bugs, all complete (four tags,
+`ubuntu-archive` subscribed): eclib
+[LP: #2175102](https://bugs.launchpad.net/bugs/2175102) through the crash
+and recovery, ifcopenshell #2175105, bear #2175107, secsipidx #2175108
+and brial #2175109 filed normally. The third run offered nothing: all
+five `covered`, reason `own-bug`.
+
+- **Recovery worked as designed.** After the crash the bug existed with
+  its tags (set by the create) but without the subscription, and the
+  intent was pending with no number. The next run's search found exactly
+  that bug, showed what was left, and finished it on a `y`.
+- **Recovery's match rests on two clocks.** A bug is adopted only if
+  Launchpad dated it at or after the intent, and the intent is dated by
+  the VM's clock. Here the bug was 53 ms later. A VM clock ahead of
+  Launchpad's by more than the create's round trip would make recovery
+  find no match and leave the key blocked: safe, but a manual fix each
+  time. Allowing a small margin, or dating the intent by Launchpad's
+  answer, would remove that dependency; not changed yet.
+- **The run said nothing about the bug it had just filed.** Neither the
+  prompt nor the summary showed the new bug's number; the bugs had to be
+  looked up on Launchpad. Fixed the same evening (f685efa).
+- **"0 Launchpad writes" after recovery's subscription.** The run's
+  write count counts filed cases only, so a run whose only write was
+  recovery's reports none.
+- **Five candidates, zero existing bugs.** No candidate search found
+  anything for any of the five; the only hit was a measure-only recent
+  bug on brial, unrelated. The coverage point has not yet met a real
+  covering bug.
+- **The bugs stay open on purpose** when the leftover binaries are
+  removed (by Sebastien or another archive admin): they are then slice
+  17's first real cases for pmtriage closing its own bugs.

@@ -688,6 +688,12 @@ Then **Sebastien's gate, outside any coding session**:
 5. A third run offers nothing: each bug shows as `covered` by
    pmtriage's own bug.
 
+Gate passed 2026-11-19 with a test user's production token: eclib
+LP: #2175102 through the crash and recovery, then ifcopenshell, bear,
+secsipidx and brial (#2175105, #2175107, #2175108, #2175109); the third
+run offered nothing. Design journal #17. The bugs are left open for
+slice 17.
+
 If step 4 finds zero or two bugs, the key stays blocked and listed: stop,
 fix the bug by hand on Launchpad, and bring the result to a coding
 session.
