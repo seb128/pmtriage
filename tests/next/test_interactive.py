@@ -323,3 +323,17 @@ def test_a_stop_file_created_while_the_recovery_prompt_waits_holds_back_a_yes(tm
     assert (r.outcome, r.reason, r.bug) == ("blocked", "stopped", bug.id)
     [intent] = store.intents()
     assert (intent.state, intent.bug) == ("pending", bug.id)
+
+
+def test_a_yes_shows_the_new_bug_at_once_and_the_summary_names_it(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, prompter = _interactive(tmp_path, lp, ["y"])
+
+    store, run_id = _run(tmp_path, live_like_reader(), packages=["eclib"], writer=writer)
+
+    [bug] = lp.bugs_created
+    url = f"https://bugs.launchpad.net/bugs/{bug.id}"
+    assert prompter.shown[-1] == f"filed LP: #{bug.id}  {url}"
+    text = summary.render(summary.load(store, run_id))
+    assert f"filed (LP: #{bug.id}): eclib 20260707-4" in text
+    assert f"    {url}" in text

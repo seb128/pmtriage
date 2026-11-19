@@ -58,6 +58,15 @@ def render_file(proposal: FileBugProposal, *, context: str) -> str:
     )
 
 
+def bug_url(bug: int) -> str:
+    return f"https://bugs.launchpad.net/bugs/{bug}"
+
+
+def filed_line(bug: int) -> str:
+    """Said right after a yes created the bug."""
+    return f"filed LP: #{bug}  {bug_url(bug)}"
+
+
 def file_question(proposal: FileBugProposal) -> str:
     """Say exactly what a yes does, on Launchpad, as the token's owner."""
     subs = ", ".join(f"~{s}" for s in proposal.subscribers)

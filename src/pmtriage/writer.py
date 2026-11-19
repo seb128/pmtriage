@@ -404,6 +404,8 @@ class Writer:
         # A yes is a person's judgement of the proposal: it stands whatever
         # happens to the write (_file checks the stop file again).
         decision = self._file(row, proposal, filing)
+        if decision.outcome == "filed" and decision.bug is not None:
+            self.prompter.show(interactive.filed_line(decision.bug))
         return decision.model_copy(update={"response": response})
 
     def _file(self, row: str, proposal: FileBugProposal, filing: Filing) -> WriteDecision:

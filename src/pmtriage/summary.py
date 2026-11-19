@@ -188,7 +188,7 @@ def _count(value: int | None, what: str) -> str:
 
 def _label(c: CaseLine) -> str:
     notes = [n for n in (c.reason, c.pending) if n]
-    if c.outcome == "covered" and c.bug is not None:
+    if c.outcome in ("covered", "filed") and c.bug is not None:
         notes.insert(0, f"LP: #{c.bug}")
     return f"{c.outcome} ({', '.join(notes)})" if notes else c.outcome
 
@@ -315,6 +315,8 @@ def render(s: RunSummary) -> str:
             out.append(f"  {_label(c)}: {c.source} {c.new_version}")
             if c.detail:
                 out.append(f"    {c.detail}")
+            if c.outcome == "filed" and c.bug is not None:
+                out.append(f"    {BUG_URL.format(c.bug)}")
             if c.outcome == "report-only" and c.reason == "unsure-coverage" and c.bug is not None:
                 out.append(f"    unsure about {BUG_URL.format(c.bug)}")
             out += _coverage_lines(c)
