@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from . import dedupe, excuses
+from . import dedupe, excuses, own_bugs
 from .cases import leftover_binary
 from .cases.leftover_binary import RuleResult
 from .facts import PackageFacts
@@ -85,12 +85,16 @@ def _decide(
         return Decision("report-only", "not-confirmed")
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")
-    if found.own_bug is not None:
-        return Decision("covered", "own-bug", bug=found.own_bug)
+    start = found.coverage.blockage_start
+    if found.key_held:
+        assert start is not None  # the key needs it
+        hold = writer.key_hold(OwnBugKey(facts.source, result.case, start))
+        if hold is None:
+            raise AssertionError(f"{result.case}: the key was held, and is no longer")
+        return _from_writer(hold)
     held = _coverage(found)
     if held is not None:
         return held
-    start = found.coverage.blockage_start
     if result.proposal is None or result.condition is None or start is None:
         raise AssertionError(f"{result.case}: matched without a proposal")
     key = OwnBugKey(source=facts.source, case=result.case, blockage_start=start)
@@ -116,7 +120,7 @@ def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decisi
 
 
 def _check_reported(
-    result: RuleResult, facts: PackageFacts, reader: Reader, series: str, store: Store
+    result: RuleResult, facts: PackageFacts, reader: Reader, series: str, writer: Writer
 ) -> dedupe.DedupeResult | None:
     if result.status != "matched" or result.condition is None:
         return None
@@ -127,11 +131,10 @@ def _check_reported(
         architectures=result.condition.architectures(),
     )
 
-    def find_own_bug(start: datetime.datetime) -> int | None:
-        own = store.open_own_bug(OwnBugKey(facts.source, result.case, start))
-        return None if own is None else own.bug
+    def key_held(start: datetime.datetime) -> bool:
+        return writer.key_hold(OwnBugKey(facts.source, result.case, start)) is not None
 
-    return dedupe.check(facts, problem, reader, series=series, find_own_bug=find_own_bug)
+    return dedupe.check(facts, problem, reader, series=series, key_held=key_held)
 
 
 def _answer_records(found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
@@ -183,6 +186,15 @@ def run_pipeline(
         failed_lookups=writer.failed_lookups,
     )
     writer.check_stop_file()  # flag the stop file even if no write is attempted
+    run_failed: list[str] = []
+    for r in writer.recover(run_id):
+        store.add_recovery(
+            run_id, r.intent_id, outcome=r.outcome, reason=r.reason, bug=r.bug, matches=r.matches
+        )
+        if r.failed_lookup:
+            run_failed.append(r.failed_lookup)
+    # After recovery, so that an adopted bug is read back too.
+    run_failed += own_bugs.observe(store, reader, run_id)
     filed = 0
     for facts in selected:
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
@@ -191,7 +203,7 @@ def run_pipeline(
             decision = _precheck(result, facts, writer)
             found = None
             if decision is None:
-                found = _check_reported(result, facts, reader, series, store)
+                found = _check_reported(result, facts, reader, series, writer)
                 decision = _decide(result, found, facts, writer, run_id)
             filed += decision.outcome == "filed"
             store.add_case_evaluation(
@@ -217,5 +229,6 @@ def run_pipeline(
         packages_evaluated=len(selected),
         launchpad_writes=filed,
         writes_stopped=writer.writes_stopped or writer.check_stop_file(),
+        failed_lookups=run_failed,
     )
     return run_id

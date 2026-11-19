@@ -24,11 +24,19 @@ from typing import Any, Callable, Literal
 
 from pydantic import BaseModel
 
-from .lp_read import OPEN_STATUSES, SERVICE_ROOT, TIMEOUT_S
+from .lp_read import (
+    OPEN_STATUSES,
+    SERVICE_ROOT,
+    TIMEOUT_S,
+    LookupFailedError,
+    aware,
+    entries,
+    retrying_read,
+)
 from .model import Model, RunMode, WriteKind, WriteOutcome
 from .policy import Policy
 from .proposals import CloseBugProposal, FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
-from .store import OwnBugKey, Store
+from .store import IntentRow, OwnBugKey, Store
 from .teams import TeamMapping
 
 log = logging.getLogger(__name__)
@@ -41,6 +49,16 @@ TEAM_MAPPING_LOOKUP = "team-mapping"
 
 #: The name a failed read of the filing target is counted under.
 WRITE_TARGET_LOOKUP = "write-target"
+
+#: The name a failed recovery search is counted under.
+RECOVERY_SEARCH_LOOKUP = "recovery-search"
+
+#: The name a failed read of an intent's bug is counted under.
+RECOVERY_BUG_LOOKUP = "recovery-bug"
+
+#: Every bug task status, for the recovery search: the bug may have been
+#: closed or marked a duplicate since it was filed.
+ALL_STATUSES = [*OPEN_STATUSES, "Fix Released", "Won't Fix", "Invalid", "Expired"]
 
 #: Where the write credential is read from, unless configured otherwise.
 CREDENTIALS_ENV = "PMTRIAGE_LP_CREDENTIALS"
@@ -116,6 +134,29 @@ class WriteDecision(Model):
     failed_lookup: str | None = None
     #: The bug filed, or the own bug covering the key.
     bug: int | None = None
+
+
+RecoveryOutcome = Literal["adopted", "finished", "blocked"]
+
+
+@dataclass(frozen=True)
+class Recovery:
+    """What recovery did with one pending filing intent (ticket 03).
+
+    ``adopted``: the one matching bug is now the intent's, follow-ups done;
+    ``finished``: the intent had its bug number, its follow-ups are done;
+    ``blocked``: the key stays blocked, ``reason`` says why.
+    """
+
+    intent_id: int
+    key: OwnBugKey
+    outcome: RecoveryOutcome
+    reason: str | None
+    bug: int | None
+    #: The bugs the search found; None when no search was made.
+    matches: list[int] | None
+    #: The read that failed, counted on the run.
+    failed_lookup: str | None = None
 
 
 def _utcnow() -> datetime.datetime:
@@ -194,6 +235,25 @@ class Writer:
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
 
+    def key_hold(self, key: OwnBugKey) -> WriteDecision | None:
+        """What pmtriage's own record says about filing for ``key``: a
+        pending filing intent blocks it (ticket 03), an own bug holds it,
+        and one a human closed suppresses refiling (ticket 04)."""
+        intent = self.store.pending_filing(key)
+        if intent is not None:
+            return WriteDecision(outcome="report-only", reason="intent-pending", bug=intent.bug)
+        own = self.store.open_own_bug(key)
+        if own is None:
+            return None
+        # A closed status pmtriage did not set is a human close: no
+        # refiling for the key (a new blockage start is a new key). From
+        # the latest read that succeeded, so a failed read changes nothing.
+        seen = self.store.last_read(own.id)
+        if seen is not None and seen.task_status is not None:
+            if seen.task_status not in OPEN_STATUSES:
+                return WriteDecision(outcome="report-only", reason="human-closed", bug=own.bug)
+        return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
+
     def _decide(
         self,
         row_name: str,
@@ -208,9 +268,9 @@ class Writer:
         held = self.precheck(row_name, kind, key.source)
         if held is not None:
             return held
-        own = self.store.open_own_bug(key)
-        if own is not None:
-            return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
+        held = self.key_hold(key)
+        if held is not None:
+            return held
         row = self.policy.cases[row_name]
         rule = row.rule(kind)
         assert rule is not None  # checked by precheck
@@ -314,15 +374,105 @@ class Writer:
             return WriteDecision(outcome="report-only", reason="write-failed")
         bug_id = int(bug.id)
         self.store.set_intent_bug(intent, bug_id)
+        if not self._finish(intent, bug, proposal, done=[]):
+            return WriteDecision(outcome="filed", reason="follow-up-failed", bug=bug_id)
+        return WriteDecision(outcome="filed", reason=None, bug=bug_id)
+
+    def _finish(
+        self, intent: int, bug: Any, proposal: FileBugProposal, *, done: list[str]
+    ) -> bool:
+        """The follow-up writes not in ``done``, each committed as it returns,
+        then the own-bug row; False if one failed."""
+        lp = self._client()
         try:
             for name in proposal.subscribers:
+                step = f"subscribe:{name}"
+                if step in done:
+                    continue
                 bug.subscribe(person=lp.people[name])
-                self.store.add_intent_step(intent, f"subscribe:{name}", done_at=self._now())
+                self.store.add_intent_step(intent, step, done_at=self._now())
             task_link = str(bug.bug_tasks[0].self_link)
         except Exception as exc:
             # A failed follow-up is a failed step, not a warning: the intent
             # stays pending with its bug number, for recovery to finish.
-            log.warning("bug %d: a follow-up write failed: %s", bug_id, exc)
-            return WriteDecision(outcome="filed", reason="follow-up-failed", bug=bug_id)
+            log.warning("bug %s: a follow-up write failed: %s", bug.id, exc)
+            return False
         self.store.finish_filing(intent, task_link=task_link, finished_at=self._now())
-        return WriteDecision(outcome="filed", reason=None, bug=bug_id)
+        return True
+
+    def recover(self, run_id: int) -> list[Recovery]:
+        """Look at every pending filing intent, at run start (ticket 03)."""
+        return [self._recover(intent) for intent in self.store.pending_filings()]
+
+    def _recover(self, intent: IntentRow) -> Recovery:
+        key = intent.key
+        proposal = intent.proposal
+        if key is None or not isinstance(proposal, FileBugProposal):
+            raise AssertionError(f"intent {intent.id}: a filing without its key or proposal")
+
+        def result(outcome: RecoveryOutcome, reason: str | None = None, **kw: Any) -> Recovery:
+            return Recovery(
+                intent_id=intent.id,
+                key=key,
+                outcome=outcome,
+                reason=reason,
+                bug=kw.get("bug", intent.bug),
+                matches=kw.get("matches"),
+                failed_lookup=kw.get("failed_lookup"),
+            )
+
+        # Finishing a filing is a write: never in a dry run, and never
+        # past the stop file. The key stays blocked meanwhile.
+        if self.mode == "dry-run":
+            return result("blocked", "dry-run")
+        if self.check_stop_file():
+            return result("blocked", "stopped")
+        lp = self._client()
+        if intent.bug is not None:
+            number = intent.bug
+            try:
+                bug = retrying_read(lambda: lp.bugs[number], what=f"bug {number}")
+            except LookupFailedError as exc:
+                log.warning("recovery of intent %d: %s", intent.id, exc)
+                return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
+            if not self._finish(intent.id, bug, proposal, done=intent.steps):
+                return result("blocked", "follow-up-failed")
+            return result("finished")
+        try:
+            found = self._search(lp, key, intent.created_at)
+        except LookupFailedError as exc:
+            log.warning("recovery of intent %d: %s", intent.id, exc)
+            return result("blocked", "search-failed", failed_lookup=RECOVERY_SEARCH_LOOKUP)
+        known = self.store.known_bugs()
+        # Launchpad filters on the task's creation, which can follow the
+        # bug's: the bug itself must be newer than the intent.
+        matches = {
+            int(b.id): b
+            for b in found
+            if int(b.id) not in known and aware(b.date_created) >= intent.created_at
+        }
+        if len(matches) != 1:
+            reason = "no-match" if not matches else "several-matches"
+            return result("blocked", reason, matches=sorted(matches))
+        [(bug_id, bug)] = matches.items()
+        self.store.set_intent_bug(intent.id, bug_id)
+        if not self._finish(intent.id, bug, proposal, done=intent.steps):
+            return result("blocked", "follow-up-failed", bug=bug_id, matches=[bug_id])
+        return result("adopted", bug=bug_id, matches=[bug_id])
+
+    @staticmethod
+    def _search(lp: Any, key: OwnBugKey, since: datetime.datetime) -> list[Any]:
+        """Bugs on the source reported by pmtriage's account since ``since``,
+        whatever their status."""
+
+        def read() -> list[Any]:
+            target = lp.distributions["ubuntu"].getSourcePackage(name=key.source)
+            tasks = target.searchTasks(
+                bug_reporter=lp.me,
+                created_since=since,
+                status=ALL_STATUSES,
+                omit_duplicates=False,
+            )
+            return [t.bug for t in entries(tasks)]
+
+        return retrying_read(read, what=f"bugs pmtriage reported on {key.source}")

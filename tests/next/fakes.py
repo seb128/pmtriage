@@ -236,8 +236,40 @@ class _FakeTask:
         self.self_link = f"https://api.launchpad.net/devel/{target}/+bug/{bug_id}"
 
 
+class _FakeTarget:
+    """``ubuntu/+source/<name>``: what ``getSourcePackage`` returns."""
+
+    def __init__(self, lp, name):
+        self._lp = lp
+        self.name = name
+
+    def __str__(self):
+        return f"ubuntu/+source/{self.name}"
+
+    def searchTasks(self, *, bug_reporter, created_since, status, omit_duplicates):
+        """Launchpad's filters: reporter, the task's creation, the statuses."""
+        lp = self._lp
+        lp._call("searchTasks", self.name)
+        assert omit_duplicates is False
+        return [
+            _FakeSearchTask(b)
+            for b in lp.all_bugs
+            if str(b._target) == str(self)
+            and b.owner == bug_reporter
+            and b.task_created >= created_since
+            and b.status in status
+        ]
+
+
+class _FakeSearchTask:
+    def __init__(self, bug):
+        self.bug = bug
+        self.date_created = bug.task_created
+        self.bug_link = f"https://api.launchpad.net/devel/bugs/{bug.id}"
+
+
 class FakeWriteBug:
-    def __init__(self, lp, bug_id, target, title, description, tags):
+    def __init__(self, lp, bug_id, target, title, description, tags, *, created, owner):
         self._lp = lp
         self.id = bug_id
         self.title = title
@@ -245,6 +277,11 @@ class FakeWriteBug:
         self.tags = list(tags)
         self._target = target
         self.subscribers = []
+        self.date_created = created
+        #: Launchpad filters on the task's creation, which can follow the bug's.
+        self.task_created = created
+        self.owner = owner
+        self.status = "New"
 
     def subscribe(self, *, person):
         self._lp._call("subscribe", person)
@@ -266,12 +303,22 @@ class FakeWriteLaunchpad:
     raises once Launchpad has done it, as when the process dies before the
     answer is recorded;
     ``on_call(name, arg)`` runs before each call, so a test can look at the
-    store at that moment.
+    store at that moment. ``me`` is the account the client is logged in as;
+    a bug it creates is dated ``now``. ``add_bug`` puts an existing bug on
+    Launchpad, for ``searchTasks`` (fails as ``searchTasks``) and
+    ``bugs[n]`` (``bug``) to find.
     """
+
+    ME = "~pmtriage-bot"
+    NOW = datetime.datetime(2026, 11, 19, 9, 0, 30, tzinfo=UTC)
 
     def __init__(self, fail=None, on_call=None, first_bug=3000001, fail_after=None):
         self.calls = []
         self.bugs_created = []
+        #: Every bug on the fake Launchpad: created, or added by a test.
+        self.all_bugs = []
+        self.me = self.ME
+        self.now = self.NOW
         self._fail = dict(fail or {})
         self._fail_after = dict(fail_after or {})
         self._on_call = on_call
@@ -281,7 +328,7 @@ class FakeWriteLaunchpad:
         class _Ubuntu:
             def getSourcePackage(self, *, name):
                 lp._call("getSourcePackage", name)
-                return f"ubuntu/+source/{name}"
+                return _FakeTarget(lp, name)
 
         class _People:
             def __getitem__(self, name):
@@ -290,16 +337,34 @@ class FakeWriteLaunchpad:
 
         class _Bugs:
             def createBug(self, *, target, title, description, tags):
-                lp._call("createBug", target)
-                bug = FakeWriteBug(lp, lp._next_bug, target, title, description, tags)
-                lp._next_bug += 1
+                lp._call("createBug", str(target))
+                bug = lp._new_bug(target, title, description, tags, lp.now, lp.me)
                 lp.bugs_created.append(bug)
                 lp._after("createBug")
                 return bug
 
+            def __getitem__(self, bug_id):
+                lp._call("bug", bug_id)
+                return next(b for b in lp.all_bugs if b.id == bug_id)
+
         self.distributions = {"ubuntu": _Ubuntu()}
         self.people = _People()
         self.bugs = _Bugs()
+
+    def _new_bug(self, target, title, description, tags, created, owner):
+        bug = FakeWriteBug(
+            self, self._next_bug, target, title, description, tags, created=created, owner=owner
+        )
+        self._next_bug += 1
+        self.all_bugs.append(bug)
+        return bug
+
+    def add_bug(self, source, *, created, owner=ME, title="a bug", task_created=None):
+        """A bug already on Launchpad, not created through ``createBug``."""
+        bug = self._new_bug(_FakeTarget(self, source), title, "", [], created, owner)
+        if task_created is not None:
+            bug.task_created = task_created
+        return bug
 
     def _call(self, name, arg):
         if self._on_call is not None:

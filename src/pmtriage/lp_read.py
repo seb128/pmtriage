@@ -261,7 +261,7 @@ def _task(task: Any) -> BugTask:
     return BugTask(target=target, package=package, series=series, status=str(task.status))
 
 
-def _aware(value: Any) -> datetime.datetime:
+def aware(value: Any) -> datetime.datetime:
     """A Launchpad date in UTC, with the standard UTC tzinfo (launchpadlib's
     own tzinfo class would change the stored text and its hash)."""
     if not isinstance(value, datetime.datetime):
@@ -283,7 +283,7 @@ def _ended(pub: Any) -> datetime.datetime | None:
         return None
     for value in (pub.date_superseded, pub.date_removed, pub.scheduled_deletion_date):
         if value is not None:
-            return _aware(value)
+            return aware(value)
     return None
 
 
@@ -293,7 +293,7 @@ def _hit(task: Any) -> BugHit:
     return BugHit(
         id=int(_link_id(task.bug_link)),
         title=m.group("title") if m else title,
-        created=_aware(task.date_created),
+        created=aware(task.date_created),
     )
 
 
@@ -375,7 +375,7 @@ class LaunchpadReader:
                     series=_link_id(p.distro_series_link),
                     version=str(p.source_package_version),
                     status=str(p.status),
-                    created=_aware(p.date_created),
+                    created=aware(p.date_created),
                     ended=_ended(p),
                 )
                 for p in entries(pubs)
@@ -389,7 +389,7 @@ class LaunchpadReader:
 
             def read() -> dict[str, datetime.datetime | None]:
                 return {
-                    str(s.name): None if s.datereleased is None else _aware(s.datereleased)
+                    str(s.name): None if s.datereleased is None else aware(s.datereleased)
                     for s in entries(self._ubuntu().series)
                 }
 
@@ -404,7 +404,7 @@ class LaunchpadReader:
                 title=str(b.title),
                 description=str(b.description or ""),
                 tags=[str(t) for t in b.tags],
-                created=_aware(b.date_created),
+                created=aware(b.date_created),
                 tasks=[_task(t) for t in entries(b.bug_tasks)],
             )
 

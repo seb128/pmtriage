@@ -29,13 +29,11 @@ def facts(linked=()):
 
 
 def check(reader, linked=()):
-    return dedupe.check(
-        facts(linked), PROBLEM, reader, series="tenacious", find_own_bug=no_own_bug
-    )
+    return dedupe.check(facts(linked), PROBLEM, reader, series="tenacious", key_held=key_not_held)
 
 
-def no_own_bug(start):
-    return None
+def key_not_held(start):
+    return False
 
 
 def verdicts(result):
@@ -170,28 +168,28 @@ def test_a_failed_series_read_is_a_failed_lookup():
     assert result.coverage.blockage_start is None
 
 
-def test_an_own_bug_for_the_blockage_start_is_matched_before_any_candidate_lookup():
+def test_a_key_held_for_the_blockage_start_is_matched_before_any_candidate_lookup():
     reader = live_like_reader(bugs=[make_bug(7, tags=["leftover-binary"], created=AFTER)])
     asked = []
 
-    def find_own_bug(start):
+    def key_held(start):
         asked.append(start)
-        return 3000001
+        return True
 
     result = dedupe.check(
-        facts(linked=[7]), PROBLEM, reader, series="tenacious", find_own_bug=find_own_bug
+        facts(linked=[7]), PROBLEM, reader, series="tenacious", key_held=key_held
     )
     assert asked == [ECLIB_START]  # looked up by the blockage start
-    assert result.own_bug == 3000001
+    assert result.key_held
     assert result.coverage.blockage_start == ECLIB_START
     assert (result.coverage.candidates, result.answers) == ([], [])
     assert [c for c in reader.calls if c[0] in ("search", "bug")] == []
 
 
-def test_without_an_own_bug_the_candidates_are_asked_as_before():
+def test_without_a_held_key_the_candidates_are_asked_as_before():
     reader = live_like_reader(bugs=[make_bug(7, tags=["leftover-binary"], created=AFTER)])
     result = dedupe.check(
-        facts(linked=[7]), PROBLEM, reader, series="tenacious", find_own_bug=no_own_bug
+        facts(linked=[7]), PROBLEM, reader, series="tenacious", key_held=key_not_held
     )
-    assert result.own_bug is None
+    assert not result.key_held
     assert verdicts(result) == {7: "covers"}

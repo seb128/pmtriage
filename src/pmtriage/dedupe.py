@@ -75,8 +75,9 @@ class Asked:
 class DedupeResult:
     coverage: Coverage
     answers: list[Asked]
-    #: The open own bug holding the key; nothing else was looked up then.
-    own_bug: int | None = None
+    #: pmtriage's record holds the key (an own bug, or a pending filing);
+    #: nothing else was looked up then.
+    key_held: bool = False
 
 
 def _counts(
@@ -243,15 +244,16 @@ def check(
     reader: Reader,
     *,
     series: str,
-    find_own_bug: Callable[[datetime.datetime], int | None],
+    key_held: Callable[[datetime.datetime], bool],
 ) -> DedupeResult:
     """Read everything "is it already reported" needs for one matched case,
     and answer the bug-coverage point once per candidate.
 
-    In order: the blockage start; then ``find_own_bug``, pmtriage's record of
-    the open bug it filed for that blockage start, matched exactly and
-    outside the coverage point (ticket 04), so a key it holds makes no
-    candidate lookup and asks nothing; then the candidates.
+    In order: the blockage start; then ``key_held``, whether pmtriage's own
+    record holds the key for that blockage start (an own bug, or a pending
+    filing intent), matched exactly and outside the coverage point (ticket
+    04), so a key it holds makes no candidate lookup and asks nothing; then
+    the candidates.
     """
     try:
         start = _read_blockage_start(facts, reader, series=series)
@@ -259,9 +261,8 @@ def check(
         return DedupeResult(coverage=_no_candidates(None, ["source-publications"]), answers=[])
     if start is None:
         return DedupeResult(coverage=_no_candidates(None, []), answers=[])
-    own = find_own_bug(start)
-    if own is not None:
-        return DedupeResult(coverage=_no_candidates(start, []), answers=[], own_bug=own)
+    if key_held(start):
+        return DedupeResult(coverage=_no_candidates(start, []), answers=[], key_held=True)
     lookups = _Lookups()
 
     candidates = _candidates(facts, problem.case, reader, lookups)

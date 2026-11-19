@@ -4,15 +4,16 @@ from __future__ import annotations
 
 import datetime
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Literal
 
 from .dedupe import Coverage
+from .lp_read import OPEN_STATUSES
 from .model import Outcome, RunMode
 from .points import bug_coverage
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
-from .store import AnswerRow, Store, StoreError
+from .store import AnswerRow, ObservationRow, RecoveryRow, Store, StoreError
 from .writer import TEAM_MAPPING_LOOKUP
 
 BUG_URL = "https://bugs.launchpad.net/bugs/{}"
@@ -73,6 +74,10 @@ class RunSummary:
     unsure_answers: int
     #: The STOP-WRITES file was seen during the run; None if not recorded.
     writes_stopped: bool | None = None
+    #: What recovery did with each pending filing intent at run start.
+    recoveries: list[RecoveryRow] = field(default_factory=list)
+    #: What the run read back about each own bug pmtriage has not closed.
+    own_bugs: list[ObservationRow] = field(default_factory=list)
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -133,6 +138,8 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         cases=cases,
         failed_lookups=dict(sorted(failed.items())),
         writes_stopped=run.writes_stopped,
+        recoveries=store.recoveries(run_id),
+        own_bugs=store.observations(run_id),
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
@@ -227,6 +234,45 @@ def _coverage_lines(c: CaseLine) -> list[str]:
     return out
 
 
+def _recovery_lines(s: RunSummary) -> list[str]:
+    if not s.recoveries:
+        return []
+    out = ["", "Recovery of pending filings:"]
+    for r in s.recoveries:
+        label = r.outcome if r.reason is None else f"{r.outcome} ({r.reason})"
+        bug = f", LP: #{r.bug}" if r.bug is not None else ""
+        out.append(
+            f"  {label}: {r.key.source} {r.key.case}, blockage start "
+            f"{r.key.blockage_start.isoformat(' ', 'seconds')}, intent {r.intent_id}{bug}"
+        )
+        if r.matches and r.reason == "several-matches":
+            out.append("    found: " + ", ".join(BUG_URL.format(b) for b in r.matches))
+    return out
+
+
+def _own_bug_note(o: ObservationRow) -> str | None:
+    """Why an own bug is listed; None for one that needs no attention."""
+    if o.read_failed:
+        return "read failed"
+    if o.management_ended:
+        return "case tag removed, management ended"
+    if o.task_status is None:
+        return f"no task on {o.key.source} any more"
+    if o.task_status not in OPEN_STATUSES:
+        return f"closed by a human ({o.task_status})"
+    return None
+
+
+def _own_bug_lines(s: RunSummary) -> list[str]:
+    noted = [(o, note) for o in s.own_bugs if (note := _own_bug_note(o))]
+    if not noted:
+        return []
+    out = ["", f"Own bugs: {len(s.own_bugs)} read back, {len(noted)} to look at:"]
+    for o, note in noted:
+        out.append(f"  {note}: {o.key.source} {o.key.case}, LP: #{o.bug}  {BUG_URL.format(o.bug)}")
+    return out
+
+
 def render(s: RunSummary) -> str:
     finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
     out = []
@@ -246,6 +292,8 @@ def render(s: RunSummary) -> str:
     failed = ", ".join(f"{k} {v}" for k, v in s.failed_lookups.items())
     out.append(f"Lookups failed: {failed or 'none'}")
     out.append(f"Bug coverage: {s.unsure_answers} unsure")
+    out += _recovery_lines(s)
+    out += _own_bug_lines(s)
     for case in sorted({c.case for c in s.cases}):
         shown = [c for c in s.cases if c.case == case and c.outcome != "not-matched"]
         header = f"{case}: {len(shown)} matched"

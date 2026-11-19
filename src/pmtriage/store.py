@@ -235,6 +235,33 @@ class IntentRow:
 
 
 @dataclass(frozen=True)
+class RecoveryRow:
+    """What recovery did with one pending filing intent in one run."""
+
+    intent_id: int
+    key: OwnBugKey
+    outcome: Literal["adopted", "finished", "blocked"]
+    reason: str | None
+    bug: int | None
+    matches: list[int] | None
+
+
+@dataclass(frozen=True)
+class ObservationRow:
+    """What one run read back about one own bug."""
+
+    run_id: int
+    own_bug_id: int
+    key: OwnBugKey
+    bug: int
+    read_failed: bool
+    #: The status of the task pmtriage filed on; None if it has none any more.
+    task_status: str | None
+    tags: list[str] | None
+    management_ended: bool
+
+
+@dataclass(frozen=True)
 class OwnBugRow:
     id: int
     key: OwnBugKey
@@ -656,16 +683,24 @@ class Store:
         packages_evaluated: int,
         launchpad_writes: int,
         writes_stopped: bool = False,
+        failed_lookups: list[str] | None = None,
     ) -> None:
+        """``failed_lookups``: run-level reads made after the run started
+        (recovery, own bugs), added to those given to ``start_run``."""
+        row = self._conn.execute(
+            "SELECT failed_lookups FROM run WHERE id = ?", (run_id,)
+        ).fetchone()
+        failed = (json.loads(row[0]) if row and row[0] else []) + list(failed_lookups or [])
         self._conn.execute(
             "UPDATE run SET finished_at = ?, packages_evaluated = ?, launchpad_writes = ?, "
-            "new_snapshots = ?, writes_stopped = ? WHERE id = ?",
+            "new_snapshots = ?, writes_stopped = ?, failed_lookups = ? WHERE id = ?",
             (
                 finished_at.isoformat(),
                 packages_evaluated,
                 launchpad_writes,
                 self._new_snapshots,
                 int(writes_stopped),
+                json.dumps(failed) if failed else None,
                 run_id,
             ),
         )
@@ -797,6 +832,79 @@ class Store:
         )
 
     @_translated
+    def pending_filings(self) -> list[IntentRow]:
+        """Every filing intent not ``done``, oldest first: what recovery looks at."""
+        ids = [
+            r[0]
+            for r in self._conn.execute(
+                "SELECT id FROM intent WHERE kind = 'file' AND state = 'pending' ORDER BY id"
+            )
+        ]
+        return [self.intent(i) for i in ids]
+
+    @_translated
+    def pending_filing(self, key: OwnBugKey) -> IntentRow | None:
+        """The filing intent not ``done`` for ``key``, if any: it blocks the key."""
+        row = self._conn.execute(
+            "SELECT id FROM intent WHERE kind = 'file' AND state = 'pending' "
+            "AND source = ? AND case_name = ? AND blockage_start = ? ORDER BY id LIMIT 1",
+            (key.source, key.case, key.blockage_start.isoformat()),
+        ).fetchone()
+        return None if row is None else self.intent(row[0])
+
+    @_translated
+    def known_bugs(self) -> set[int]:
+        """Every bug number on record as pmtriage's: own bugs and intents."""
+        rows = self._conn.execute(
+            "SELECT bug FROM intent WHERE bug IS NOT NULL UNION SELECT bug FROM own_bug"
+        )
+        return {r[0] for r in rows}
+
+    @_translated
+    def add_recovery(
+        self,
+        run_id: int,
+        intent_id: int,
+        *,
+        outcome: str,
+        reason: str | None,
+        bug: int | None,
+        matches: list[int] | None,
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO recovery (run_id, intent_id, outcome, reason, bug, matches) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                run_id,
+                intent_id,
+                outcome,
+                reason,
+                bug,
+                None if matches is None else json.dumps(matches),
+            ),
+        )
+
+    @_translated
+    def recoveries(self, run_id: int) -> list[RecoveryRow]:
+        rows = self._conn.execute(
+            "SELECT r.intent_id, i.source, i.case_name, i.blockage_start, r.outcome, "
+            "r.reason, r.bug, r.matches FROM recovery r JOIN intent i ON i.id = r.intent_id "
+            "WHERE r.run_id = ? ORDER BY r.id",
+            (run_id,),
+        ).fetchall()
+        return [
+            RecoveryRow(
+                intent_id=r[0],
+                key=OwnBugKey(r[1], r[2], datetime.datetime.fromisoformat(r[3])),
+                outcome=r[4],
+                reason=r[5],
+                bug=r[6],
+                matches=None if r[7] is None else json.loads(r[7]),
+            )
+            for r in rows
+        ]
+
+    @_translated
     def intents(self) -> list[IntentRow]:
         """Every intent, oldest first."""
         ids = [r[0] for r in self._conn.execute("SELECT id FROM intent ORDER BY id")]
@@ -836,6 +944,76 @@ class Store:
             f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE bug = ?", (bug,)
         ).fetchone()
         return None if row is None else self._own_bug_row(row)
+
+    @_translated
+    def own_bugs_not_closed(self) -> list[OwnBugRow]:
+        """Every own bug pmtriage has not closed, oldest first."""
+        rows = self._conn.execute(
+            f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE closed_at IS NULL ORDER BY id"
+        ).fetchall()
+        return [self._own_bug_row(r) for r in rows]
+
+    @_translated
+    def add_observation(
+        self,
+        run_id: int,
+        own_bug_id: int,
+        *,
+        read_failed: bool,
+        task_status: str | None,
+        tags: list[str] | None,
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, task_status, "
+            "tags) VALUES (?, ?, ?, ?, ?)",
+            (
+                run_id,
+                own_bug_id,
+                int(read_failed),
+                task_status,
+                None if tags is None else json.dumps(tags),
+            ),
+        )
+
+    @_translated
+    def end_management(self, own_bug_id: int) -> None:
+        """Set the sticky ``management ended`` flag (a human removed the case tag)."""
+        self._conn.execute("UPDATE own_bug SET management_ended = 1 WHERE id = ?", (own_bug_id,))
+
+    _OBSERVATION_SQL = (
+        "SELECT o.run_id, o.own_bug_id, b.source, b.case_name, b.blockage_start, b.bug, "
+        "o.read_failed, o.task_status, o.tags, b.management_ended "
+        "FROM own_bug_observation o JOIN own_bug b ON b.id = o.own_bug_id "
+    )
+
+    def _observation_row(self, r: tuple[Any, ...]) -> ObservationRow:
+        return ObservationRow(
+            run_id=r[0],
+            own_bug_id=r[1],
+            key=OwnBugKey(r[2], r[3], datetime.datetime.fromisoformat(r[4])),
+            bug=r[5],
+            read_failed=bool(r[6]),
+            task_status=r[7],
+            tags=None if r[8] is None else json.loads(r[8]),
+            management_ended=bool(r[9]),
+        )
+
+    @_translated
+    def observations(self, run_id: int) -> list[ObservationRow]:
+        rows = self._conn.execute(
+            self._OBSERVATION_SQL + "WHERE o.run_id = ? ORDER BY o.own_bug_id", (run_id,)
+        ).fetchall()
+        return [self._observation_row(r) for r in rows]
+
+    @_translated
+    def last_read(self, own_bug_id: int) -> ObservationRow | None:
+        """The latest observation of the bug whose read succeeded, if any."""
+        row = self._conn.execute(
+            self._OBSERVATION_SQL + "WHERE o.own_bug_id = ? AND o.read_failed = 0 "
+            "ORDER BY o.run_id DESC LIMIT 1",
+            (own_bug_id,),
+        ).fetchone()
+        return None if row is None else self._observation_row(row)
 
     # Reads
 

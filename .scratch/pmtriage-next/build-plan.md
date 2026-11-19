@@ -571,7 +571,7 @@ dry-run never constructs the authenticated client; the import test.
 
 ### Slice 6: recovery, and respecting what humans did
 
-Status: not started
+Status: in progress, from 2dd0679
 
 **Risky**: yes.
 
@@ -1276,6 +1276,11 @@ None was asked as a question; object to any of them and the plan changes.
 | Write credential path: `--credentials FILE`, else `$PMTRIAGE_LP_CREDENTIALS`, else `~/.cache/pmtriage/credentials`; loaded with `Credentials.load` and `Launchpad(…, authorization_engine=None)` | 5 | 05 says "path is configuration"; with no authorization engine a refused token fails the request instead of starting a browser login |
 | The running cap counts dry-run would-files too, so a dry run shows where the cap would bite once the row is automatic; report-only and `stopped` do not count | 4 | 05 says "counts its writes"; counting only real writes would make `cap-exceeded` unobservable until promotion |
 | Order of the writer's checks: policy row and write kind, scope, wait, stop file, cap, then run flag and mode. The first two (`Writer.precheck`) run before "is it already reported", so a match with no write due makes no bug lookups and is never `covered`; the wait runs after, so a waiting match still shows a covering bug | 4 | report-only reasons say why no write was due; the stop file wins over the cap so a stopped run does not consume it |
+| Recovery searches only when writes are allowed (not `--dry-run`, no stop file), with the authenticated client's `me` as `bug_reporter`, every status and duplicates included; in `--dry-run` it builds no client and lists the intent as blocked, reason `dry-run`. It does not consult the policy row: it finishes a write already decided | 6 | the reporter is only known from the write credential, which a dry run never loads (slice 5's done-when) |
+| A recovery match must also be a bug created at or after the intent (Launchpad's `created_since` filters on the task's creation) and not a bug already on record (an intent or own bug) | 6 | a task added to an older bug, or another key's bug on the same package, would otherwise count as a match |
+| Recovery's blocked reasons: `no-match`, `several-matches`, `search-failed`, `bug-read-failed`, `follow-up-failed`, `dry-run`, `stopped`; failed reads counted on the run as `recovery-search`, `recovery-bug`, and `own-bug` for the read-back | 6 | same pattern as the outcome reasons |
+| A human close is derived from the latest successful read-back, not stored as a flag, so a reopen by the human makes it an own bug again; a failed read keeps the last known state. pmtriage's task is the source's Ubuntu task (not a series task) | 6 | 03 lists only `human reopened` and `management ended` as sticky |
+| An own bug whose case tag was removed still holds its key (`covered`, `own-bug`) and is still read back | 6 | refiling beside a bug a human kept would be a duplicate; 04 only says management ends |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 
 ## Items the tickets left "to verify at implementation"

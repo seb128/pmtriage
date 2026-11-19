@@ -614,8 +614,12 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     reader = live_like_reader()
     store, second = _run(tmp_path, reader, writer=writer())
     # matched exactly from the record, outside the coverage point: no
-    # candidate search, no bug read, no answer
-    assert [c for c in reader.calls if c[0] in ("search", "bug")] == []
+    # candidate search, no answer, and the only bugs read are the own bugs
+    # read back at run start
+    assert [c for c in reader.calls if c[0] == "search"] == []
+    assert sorted(c for c in reader.calls if c[0] == "bug") == sorted(
+        ("bug", b.id) for b in lp.bugs_created
+    )
     assert store.answers_for_run(second) == []
     again = {
         (c.source, c.outcome, c.reason, c.bug)

@@ -91,6 +91,15 @@ A bug pmtriage filed and keeps a record of; the only kind of bug it may close. R
 The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row. A pending intent is what recovery looks at.
 _Avoid_: Journal, transaction
 
+**Recovery**:
+The step at run start that looks at every pending filing intent: one with no bug number is matched against the bugs pmtriage's account reported on the package since the intent, and adopted only if exactly one matches; otherwise its key stays blocked (report-only, reason `intent-pending`) and the run summary lists it.
+
+**Human close**:
+An own bug whose task a person closed: its status, read back each run, is closed and pmtriage did not set it. Nothing is refiled for its key (report-only, reason `human-closed`) until the blockage start changes; a reopen ends it.
+
+**Management ended**:
+The sticky flag set on an own bug once a person removes its case tag; listed in the run summary, and the bug still holds its key.
+
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
 
