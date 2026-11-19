@@ -6,7 +6,7 @@ import argparse
 import os
 import sys
 
-from . import excuses, fetch, policy, run, summary, teams
+from . import excuses, fetch, interactive, policy, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError, WriterNotBuiltError
@@ -32,6 +32,12 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--team-mapping", help="read this team mapping instead of downloading")
     run_p.add_argument("--package", action="append", help="evaluate only this source")
     run_p.add_argument(
+        "--crash-after-create",
+        action="store_true",
+        help="fault injection, with --interactive only: stop the process right after "
+        "Launchpad returns the first new bug, before its number is recorded",
+    )
+    run_p.add_argument(
         "--credentials",
         help="Launchpad write credentials, read only when a real write is due "
         "(default: $PMTRIAGE_LP_CREDENTIALS or ~/.cache/pmtriage/credentials)",
@@ -43,8 +49,22 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _refused(args: argparse.Namespace) -> str | None:
+    """A run flag combination refused before any work, even the lock."""
+    if args.crash_after_create and args.mode != "interactive":
+        # So an unattended run can never crash itself on purpose.
+        return "--crash-after-create needs --interactive"
+    if args.mode == "interactive" and not interactive.is_terminal():
+        return "--interactive needs a terminal: every write waits for [y/N]"
+    return None
+
+
 def _run(args: argparse.Namespace) -> int:
-    # The lock comes first: a run skipped because another holds it reports
+    refused = _refused(args)
+    if refused is not None:
+        print(f"pmtriage: {refused}", file=sys.stderr)
+        return 2
+    # The lock comes next: a run skipped because another holds it reports
     # that, whatever else is wrong with its arguments.
     state_dir = args.state_dir or default_state_dir()
     try:
@@ -92,6 +112,8 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         team_mapping=mapping,
         store=store,
         credentials=args.credentials,
+        prompter=interactive.TerminalPrompter() if args.mode == "interactive" else None,
+        crash_after_create=args.crash_after_create,
     )
     excuses_path = args.excuses
     if excuses_path is None:
@@ -112,6 +134,11 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         )
     except (run.RunError, WriterError) as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+    except EOFError:
+        # Input closed at a prompt: no answer is guessed; what was written
+        # is on record, the rest is evaluated again next run.
+        print("\npmtriage: input closed at a prompt, run stopped", file=sys.stderr)
         return 1
     print(summary.render(summary.load(store, run_id)), end="")
     return 0

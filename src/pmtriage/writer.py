@@ -18,12 +18,15 @@ from __future__ import annotations
 import datetime
 import logging
 import os
+import sys
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, NoReturn
 
 from pydantic import BaseModel
 
+from . import interactive
+from .annotations import Review
 from .lp_read import (
     OPEN_STATUSES,
     SERVICE_ROOT,
@@ -134,6 +137,8 @@ class WriteDecision(Model):
     failed_lookup: str | None = None
     #: The bug filed, or the own bug covering the key.
     bug: int | None = None
+    #: In an interactive run, the person's answer to the proposal.
+    review: Review | None = None
 
 
 def _own_task_link(bug: Any, target: str) -> str:
@@ -174,6 +179,20 @@ def _utcnow() -> datetime.datetime:
     return datetime.datetime.now(datetime.timezone.utc)
 
 
+#: The exit status of a crash on purpose (``--crash-after-create``).
+CRASH_EXIT = 70
+
+
+def _die() -> NoReturn:
+    """Stop the process as a crash would: no cleanup, no further commit."""
+    print(
+        "pmtriage: --crash-after-create: stopping right after the bug was created",
+        file=sys.stderr,
+        flush=True,
+    )
+    os._exit(CRASH_EXIT)
+
+
 class Writer:
     def __init__(
         self,
@@ -186,10 +205,20 @@ class Writer:
         connect: Callable[[], Any] | None = None,
         credentials: str | None = None,
         now: Callable[[], datetime.datetime] = _utcnow,
+        prompter: interactive.Prompter | None = None,
+        crash_after_create: bool = False,
+        crash: Callable[[], NoReturn] = _die,
     ) -> None:
-        if mode == "interactive":
-            raise WriterNotBuiltError("--interactive is not built yet")
+        if mode == "interactive" and prompter is None:
+            raise ValueError("an interactive writer needs a prompter")
+        if crash_after_create and mode != "interactive":
+            # So an unattended run can never crash itself on purpose.
+            raise ValueError("--crash-after-create needs --interactive")
         self.mode = mode
+        self.prompter = prompter
+        #: Fault injection for recovery, at most once per run (build plan, slice 7).
+        self._crash_pending = crash_after_create
+        self._crash = crash
         self.policy = policy
         self.team_mapping = team_mapping
         self.store = store
@@ -213,9 +242,8 @@ class Writer:
         it before reading anything. Unattended runs may file (recovery at
         run start keeps a crash from filing twice); an automatic row of a
         write kind with no writer yet (close, update-own, update-other)
-        stops the run rather than being silently ignored."""
-        if mode == "interactive":
-            raise WriterNotBuiltError("--interactive is not built yet")
+        stops the run rather than being silently ignored. An interactive
+        run never writes such a kind: no case proposes one yet."""
         unbuilt = [(row, kind) for row, kind in policy.automatic_rules() if kind != "file"]
         if mode == "unattended" and unbuilt:
             names = ", ".join(f"{row} {kind}" for row, kind in unbuilt)
@@ -289,6 +317,10 @@ class Writer:
             return WriteDecision(outcome="report-only", reason="waiting")
         if self.check_stop_file():
             return WriteDecision(outcome="would-file", reason="stopped")
+        # A person decides each write: neither the row's mode nor its cap
+        # applies (ticket 05).
+        if self.mode == "interactive":
+            return None
         # Dry-run would-files count too, so a dry run shows where the cap
         # would bite once the row is automatic.
         if self.counts[(row_name, kind)] >= rule.cap:
@@ -346,7 +378,20 @@ class Writer:
         decision = self._decide(row, "file", filing.key, current_age)
         if decision is not None:
             return decision
-        return self._file(row, proposal, filing)
+        if self.prompter is None:
+            return self._file(row, proposal, filing)
+        context = (
+            f"{filing.key.source} {filing.version}: {filing.key.case} (policy row {row}), "
+            f"blocked since {filing.key.blockage_start}"
+        )
+        answer = interactive.review(
+            self.prompter,
+            interactive.render_file(proposal, context=context),
+            interactive.file_question(proposal),
+        )
+        if answer.verdict == "wrong":
+            return WriteDecision(outcome="would-file", reason="declined", review=answer)
+        return self._file(row, proposal, filing).model_copy(update={"review": answer})
 
     def _file(self, row: str, proposal: FileBugProposal, filing: Filing) -> WriteDecision:
         lp = self._client()
@@ -383,6 +428,9 @@ class Writer:
             # bug number blocks the key until recovery looks (slice 6).
             log.warning("filing on %s failed: %s", proposal.target, exc)
             return WriteDecision(outcome="report-only", reason="write-failed")
+        if self._crash_pending:
+            self._crash_pending = False
+            self._crash()
         bug_id = int(bug.id)
         self.store.set_intent_bug(intent, bug_id)
         if not self._finish(intent, bug, proposal, done=[]):
@@ -449,6 +497,8 @@ class Writer:
             # Again, now that the read is done: the file may have appeared since.
             if self.check_stop_file():
                 return result("blocked", "stopped")
+            if not self._confirm_finish(intent, number, adopted=False):
+                return result("blocked", "declined")
             if not self._finish(intent.id, bug, proposal, done=intent.steps):
                 return result("blocked", "follow-up-failed")
             return result("finished")
@@ -474,9 +524,40 @@ class Writer:
         self.store.set_intent_bug(intent.id, bug_id)
         if self.check_stop_file():
             return result("blocked", "stopped", bug=bug_id, matches=[bug_id])
+        if not self._confirm_finish(intent, bug_id, adopted=True):
+            return result("blocked", "declined", bug=bug_id, matches=[bug_id])
         if not self._finish(intent.id, bug, proposal, done=intent.steps):
             return result("blocked", "follow-up-failed", bug=bug_id, matches=[bug_id])
         return result("adopted", bug=bug_id, matches=[bug_id])
+
+    def _confirm_finish(self, intent: IntentRow, bug: int, *, adopted: bool) -> bool:
+        """In an interactive run, show what finishing the filing still writes
+        and wait for ``[y/N]``; True without asking in any other run, or
+        when nothing is left to write on Launchpad. A no is not annotated:
+        it judges no answer and no case evaluation."""
+        if self.prompter is None:
+            return True
+        proposal = intent.proposal
+        assert isinstance(proposal, FileBugProposal) and intent.key is not None
+        left = [
+            f"subscribe ~{name}"
+            for name in proposal.subscribers
+            if f"subscribe:{name}" not in intent.steps
+        ]
+        if not left:
+            return True
+        key = intent.key
+        how = "adopted: the one bug found" if adopted else "its number on record"
+        self.prompter.show(
+            f"\nRecovery of intent {intent.id}: {key.source} {intent.filed_version}, "
+            f"{key.case}, blocked since {key.blockage_start}\n"
+            f"  LP: #{bug} ({how}), intent of {intent.created_at}\n"
+            f"  title:  {proposal.title}\n"
+            f"  left to do: {'; '.join(left)}"
+        )
+        return interactive.confirmed(
+            self.prompter, f"Finish bug #{bug} on Launchpad now: {', '.join(left)}? [y/N] "
+        )
 
     @staticmethod
     def _search(

@@ -188,6 +188,21 @@ class AnswerRow:
 
 
 @dataclass(frozen=True)
+class AnnotationRow:
+    id: int
+    #: Exactly one of the two is set: the record judged.
+    answer_id: int | None
+    case_evaluation_id: int | None
+    verdict: Literal["right", "wrong"]
+    part: str | None
+    correct_answer: BaseModel | None
+    source: str
+    who: str
+    created_at: datetime.datetime
+    note: str | None
+
+
+@dataclass(frozen=True)
 class CaseRow:
     id: int
     source: str
@@ -1082,13 +1097,21 @@ class Store:
 
     @_translated
     def answers_for_run(self, run_id: int) -> list[AnswerRow]:
+        return self._answers("p.run_id = ?", run_id)
+
+    @_translated
+    def answers(self, case_evaluation_id: int) -> list[AnswerRow]:
+        """The interpretation answers recorded with one case evaluation."""
+        return self._answers("c.id = ?", case_evaluation_id)
+
+    def _answers(self, where: str, value: int) -> list[AnswerRow]:
         rows = self._conn.execute(
             "SELECT a.id, a.case_evaluation_id, a.point, a.input_hash, a.answerer_kind, "
             "a.answerer_version, a.answer_hash, a.unsure_source FROM answer a "
             "JOIN case_evaluation c ON c.id = a.case_evaluation_id "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
-            "WHERE p.run_id = ? ORDER BY a.id",
-            (run_id,),
+            f"WHERE {where} ORDER BY a.id",
+            (value,),
         ).fetchall()
         return [
             AnswerRow(
@@ -1100,6 +1123,74 @@ class Store:
                 answerer_version=r[5],
                 answer=self._get(r[6]),
                 unsure_source=r[7],
+            )
+            for r in rows
+        ]
+
+    # Annotations (tickets 03, 10): append-only, written by annotations.record.
+
+    @_translated
+    def add_annotation(
+        self,
+        *,
+        answer_id: int | None,
+        case_evaluation_id: int | None,
+        verdict: str,
+        part: str | None,
+        correct_answer: BaseModel | None,
+        source: str,
+        who: str,
+        created_at: datetime.datetime,
+        note: str | None,
+    ) -> int:
+        added: list[str] = []
+        with self._conn:
+            self._conn.execute("BEGIN")
+            cur = self._conn.execute(
+                "INSERT INTO annotation (answer_id, case_evaluation_id, verdict, part, "
+                "correct_answer_hash, source, who, created_at, note) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    answer_id,
+                    case_evaluation_id,
+                    verdict,
+                    part,
+                    self._put(correct_answer, added),
+                    source,
+                    who,
+                    created_at.isoformat(),
+                    note,
+                ),
+            )
+        self._new_snapshots += len(added)
+        return _row_id(cur)
+
+    @_translated
+    def annotations(self, run_id: int) -> list[AnnotationRow]:
+        """Every annotation on a record of ``run_id``: its case evaluations
+        and their answers, oldest first."""
+        rows = self._conn.execute(
+            "SELECT n.id, n.answer_id, n.case_evaluation_id, n.verdict, n.part, "
+            "n.correct_answer_hash, n.source, n.who, n.created_at, n.note FROM annotation n "
+            "LEFT JOIN answer a ON a.id = n.answer_id "
+            "JOIN case_evaluation c "
+            "ON c.id = coalesce(n.case_evaluation_id, a.case_evaluation_id) "
+            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "WHERE p.run_id = ? ORDER BY n.id",
+            (run_id,),
+        ).fetchall()
+        return [
+            AnnotationRow(
+                id=r[0],
+                answer_id=r[1],
+                case_evaluation_id=r[2],
+                verdict=r[3],
+                part=r[4],
+                correct_answer=self._get(r[5]),
+                source=r[6],
+                who=r[7],
+                created_at=datetime.datetime.fromisoformat(r[8]),
+                note=r[9],
             )
             for r in rows
         ]

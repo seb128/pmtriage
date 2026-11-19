@@ -190,11 +190,6 @@ def test_dry_run_flag_overrides_an_automatic_row(tmp_path):
     assert _file(_writer(tmp_path, text=text)) == ("would-file", "dry-run")
 
 
-def test_interactive_is_not_built_yet(tmp_path):
-    with pytest.raises(WriterNotBuiltError):
-        _writer(tmp_path, mode="interactive")
-
-
 def test_the_writer_takes_only_a_proposal_object(tmp_path):
     with pytest.raises(TypeError):
         _writer(tmp_path).file_bug(
@@ -205,8 +200,7 @@ def test_the_writer_takes_only_a_proposal_object(tmp_path):
 def test_check_mode_refuses_before_any_mapping_is_read(tmp_path):
     with pytest.raises(WriterNotBuiltError, match="not built yet"):
         Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC_CLOSE))
-    with pytest.raises(WriterNotBuiltError):
-        Writer.check_mode("interactive", _policy(tmp_path))
+    Writer.check_mode("interactive", _policy(tmp_path, AUTOMATIC_CLOSE))
     Writer.check_mode("dry-run", _policy(tmp_path, AUTOMATIC))
 
 

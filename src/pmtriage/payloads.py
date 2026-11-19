@@ -17,7 +17,7 @@ from .cases.leftover_binary import LeftoverCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import parse_target
-from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
+from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
 from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
@@ -28,6 +28,7 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
+    "CoveringBug": (CoveringBug, 1),
 }
 
 

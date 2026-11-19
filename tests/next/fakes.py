@@ -408,3 +408,22 @@ class FakeWriteLaunchpad:
     def _after(self, name):
         if name in self._fail_after:
             raise self._fail_after[name]
+
+
+class ScriptedPrompter:
+    """Answers each question from a script, in order, and records what was
+    shown and asked; a question with no scripted answer fails the test."""
+
+    def __init__(self, answers):
+        self.answers = list(answers)
+        self.shown = []
+        self.asked = []
+
+    def show(self, text):
+        self.shown.append(text)
+
+    def ask(self, question):
+        self.asked.append(question)
+        if not self.answers:
+            raise AssertionError(f"unscripted question: {question}")
+        return self.answers.pop(0)

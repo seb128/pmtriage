@@ -1,5 +1,6 @@
 """The writer's ``file`` write and its intent row (tickets 03, 05)."""
 
+import dataclasses
 import datetime
 
 import pytest
@@ -10,7 +11,7 @@ from pmtriage.proposals import FileBugProposal
 from pmtriage.store import OwnBugKey, Store
 from pmtriage.writer import STOP_FILE, Filing, Writer
 
-from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError
+from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, ScriptedPrompter
 
 AUTOMATIC = """
 schema-version = 1
@@ -51,7 +52,7 @@ PROPOSAL = FileBugProposal(
 )
 
 
-def _setup(tmp_path, lp, mode="unattended", text=AUTOMATIC):
+def _setup(tmp_path, lp, mode="unattended", text=AUTOMATIC, **kwargs):
     state = tmp_path / "state"
     state.mkdir(exist_ok=True)
     path = tmp_path / "policy.toml"
@@ -80,6 +81,7 @@ def _setup(tmp_path, lp, mode="unattended", text=AUTOMATIC):
         store=store,
         connect=connect,
         now=lambda: NOW,
+        **kwargs,
     )
     filing = Filing(run_id=run_id, key=KEY, version="2.0-1", condition=_condition())
     return writer, store, filing, connects
@@ -271,3 +273,47 @@ def test_failed_target_reads_do_not_use_up_the_cap(tmp_path):
     assert outcomes == ["lookup-failed"] * 10
     decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
     assert decision.outcome == "filed"
+
+
+def _filings(filing, n):
+    """``n`` filings for distinct keys: one blockage start each."""
+    return [
+        dataclasses.replace(
+            filing,
+            key=OwnBugKey(KEY.source, KEY.case, START + datetime.timedelta(days=i)),
+        )
+        for i in range(n)
+    ]
+
+
+def test_an_unattended_run_files_up_to_the_cap_then_holds_back(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, _, filing, _ = _setup(tmp_path, lp)
+    outcomes = [
+        writer.file_bug("leftover-binary", PROPOSAL, f, current_age=5.0)
+        for f in _filings(filing, 11)
+    ]
+    assert [(d.outcome, d.reason) for d in outcomes] == [("filed", None)] * 10 + [
+        ("would-file", "cap-exceeded")
+    ]
+    assert len(lp.bugs_created) == 10
+
+
+@pytest.mark.parametrize("mode", ["automatic", "dry-run"])
+def test_an_interactive_run_asks_past_the_cap_whatever_the_row_mode(tmp_path, mode):
+    lp = FakeWriteLaunchpad()
+    prompter = ScriptedPrompter(["y"] * 11)
+    writer, _, filing, _ = _setup(
+        tmp_path,
+        lp,
+        mode="interactive",
+        text=AUTOMATIC.replace('"automatic"', f'"{mode}"'),
+        prompter=prompter,
+    )
+    outcomes = [
+        writer.file_bug("leftover-binary", PROPOSAL, f, current_age=5.0).outcome
+        for f in _filings(filing, 11)
+    ]
+    assert outcomes == ["filed"] * 11
+    assert len(lp.bugs_created) == 11
+    assert prompter.answers == []

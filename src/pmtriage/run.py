@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from . import annotations as annotation_writer
 from . import dedupe, excuses, own_bugs
 from .cases import leftover_binary
 from .cases.leftover_binary import RuleResult
@@ -51,6 +52,8 @@ class Decision:
     bug: int | None = None
     #: A lookup the writer's decision needed and could not make (the team mapping).
     failed_lookup: str | None = None
+    #: In an interactive run, the person's answer to the proposal.
+    review: annotation_writer.Review | None = None
 
 
 def _coverage(found: dedupe.DedupeResult) -> Decision | None:
@@ -106,7 +109,11 @@ def _decide(
 
 def _from_writer(decision: WriteDecision) -> Decision:
     return Decision(
-        decision.outcome, decision.reason, bug=decision.bug, failed_lookup=decision.failed_lookup
+        decision.outcome,
+        decision.reason,
+        bug=decision.bug,
+        failed_lookup=decision.failed_lookup,
+        review=decision.review,
     )
 
 
@@ -149,6 +156,15 @@ def _answer_records(found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
         )
         for a in (found.answers if found else [])
     ]
+
+
+def _annotate(
+    store: Store, case_id: int, review: annotation_writer.Review, at: datetime.datetime
+) -> None:
+    who = annotation_writer.local_user()
+    answers = store.answers(case_id)
+    for a in annotation_writer.from_review(review, case_id, answers, who=who, at=at):
+        annotation_writer.record(store, a)
 
 
 def run_pipeline(
@@ -206,7 +222,7 @@ def run_pipeline(
                 found = _check_reported(result, facts, reader, series, writer)
                 decision = _decide(result, found, facts, writer, run_id)
             filed += decision.outcome == "filed"
-            store.add_case_evaluation(
+            case_id = store.add_case_evaluation(
                 package_id,
                 case=result.case,
                 outcome=decision.outcome,
@@ -223,6 +239,9 @@ def run_pipeline(
                 answers=_answer_records(found),
                 created_at=now(),
             )
+            if decision.review is not None:
+                # Once the records judged exist (ticket 10).
+                _annotate(store, case_id, decision.review, now())
     store.finish_run(
         run_id,
         finished_at=now(),

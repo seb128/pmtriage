@@ -28,7 +28,7 @@ POLICY = os.path.join(ROOT, "policy.toml")
 MAPPING = teams.load(os.path.join(ROOT, "tests", "fixtures", "team_mapping_sample.json"))
 
 
-def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING, connect=None):
+def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING, connect=None, **kwargs):
     state = tmp_path / "state"
     state.mkdir(exist_ok=True)
     return Writer(
@@ -39,6 +39,7 @@ def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING, conne
         store=Store.open(str(state)),
         connect=connect or no_client,
         now=lambda: NOW,
+        **kwargs,
     )
 
 

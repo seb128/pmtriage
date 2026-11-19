@@ -59,6 +59,7 @@ def test_annotation_columns(db):
         "who",
         "created_at",
         "note",
+        "part",
     ]
 
 

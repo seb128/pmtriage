@@ -17,6 +17,8 @@ import datetime
 import re
 from typing import Literal
 
+from pydantic import Field
+
 from .. import tags
 from ..lp_read import Bug
 from ..model import Model
@@ -48,6 +50,13 @@ class BugCoverageInput(Model):
 
 class BugCoverageAnswer(Model):
     verdict: Verdict
+
+
+class CoveringBug(Model):
+    """A person's correct coverage answer for a whole case evaluation: the
+    bug that already reports the problem (ticket 10, interactive ``b``)."""
+
+    bug: int = Field(gt=0)
 
 
 def mentions_version(text: str, version: str) -> bool:
