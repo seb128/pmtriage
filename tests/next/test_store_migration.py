@@ -299,3 +299,44 @@ def test_a_successful_migration_ends_in_wal_mode(tmp_path):
     conn.close()
     Store.open(str(tmp_path)).close()
     assert _journal_mode(tmp_path) == "wal"
+
+
+def test_migration_0011_carries_a_removed_case_tag_forward_through_older_reads(tmp_path):
+    """Read-backs recorded before 0011 get the sticky flag from their own
+    history: removed in one run, put back in the next, still ended."""
+    from .test_own_bug import _file
+    from .test_writer_filing import KEY, NOW
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:10])
+    runs = [
+        old.start_run(
+            started_at=NOW,
+            mode="dry-run",
+            excuses_generated=NOW,
+            devel_series="tenacious",
+            pipeline_commit="test",
+            config_hash="x",
+            partial=False,
+        )
+        for _ in range(4)
+    ]
+    own_id = _file(old, runs[0], KEY, 1)
+    present = '["tenacious", "update-excuse", "nbs", "leftover-binary"]'
+    removed = '["tenacious", "update-excuse", "nbs"]'
+    for run_id, failed, tags in [
+        (runs[0], 0, present),
+        (runs[1], 0, removed),
+        (runs[2], 0, present),  # put back
+        (runs[3], 1, None),  # a failed read
+    ]:
+        old._conn.execute(
+            "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, task_status, tags) "
+            "VALUES (?, ?, ?, ?, ?)",
+            (run_id, own_id, failed, None if failed else "New", tags),
+        )
+    old.close()
+
+    store = Store.open(state)
+    ended = [store.observations(r)[0].management_ended for r in runs]
+    assert ended == [False, True, True, True]

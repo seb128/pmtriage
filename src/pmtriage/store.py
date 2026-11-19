@@ -29,7 +29,7 @@ from typing import Any, Callable, Iterator, Literal, ParamSpec, TypeVar
 
 from pydantic import BaseModel
 
-from . import payloads, tags
+from . import payloads
 from .model import Outcome, RunMode, WriteKind
 
 P = ParamSpec("P")
@@ -991,20 +991,15 @@ class Store:
     )
 
     def _observation_row(self, r: tuple[Any, ...]) -> ObservationRow:
-        key = OwnBugKey(r[2], r[3], datetime.datetime.fromisoformat(r[4]))
-        bug_tags = None if r[8] is None else json.loads(r[8])
-        ended = r[9]
-        if ended is None:  # a row from before migration 0011: its own tags
-            ended = bug_tags is not None and tags.CASE_TAG[key.case] not in bug_tags
         return ObservationRow(
             run_id=r[0],
             own_bug_id=r[1],
-            key=key,
+            key=OwnBugKey(r[2], r[3], datetime.datetime.fromisoformat(r[4])),
             bug=r[5],
             read_failed=bool(r[6]),
             task_status=r[7],
-            tags=bug_tags,
-            management_ended=bool(ended),
+            tags=None if r[8] is None else json.loads(r[8]),
+            management_ended=bool(r[9]),
         )
 
     @_translated
