@@ -511,7 +511,7 @@ file appearing mid-run; the config hash changes when the file changes.
 
 ### Slice 5: the writer and intent rows
 
-Status: done, 6864a39..b621f4d; review fixes: a746e2f, d3af4a3, c8d9042
+Status: done, 6864a39..b621f4d; review fixes: a746e2f, d3af4a3, c8d9042; second review fix: dfd9485
 
 **Risky**: yes.
 
