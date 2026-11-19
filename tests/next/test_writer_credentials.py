@@ -97,3 +97,22 @@ def test_the_import_check_catches_a_planted_write_login(tmp_path, code):
     path = tmp_path / "planted.py"
     path.write_text(code)
     assert _write_login_uses(path)
+
+
+VALID = (
+    "[1]\nconsumer_key = pmtriage\nconsumer_secret = \n"
+    "access_token = token\naccess_secret = secret\n"
+)
+
+
+def test_a_client_that_cannot_connect_is_an_error_not_a_traceback(tmp_path, monkeypatch):
+    import launchpadlib.launchpad
+
+    def refused(*args, **kwargs):
+        raise OSError("connection refused")  # stands for any failure of the service root read
+
+    monkeypatch.setattr(launchpadlib.launchpad.Launchpad, "__init__", refused)
+    path = tmp_path / "credentials"
+    path.write_text(VALID)
+    with pytest.raises(WriterError, match="cannot connect to Launchpad"):
+        authenticated_client(str(path))

@@ -68,7 +68,7 @@ def default_credentials_path() -> str:
     )
 
 
-def authenticated_client(path: str, cache_dir: str | None = None) -> Any:
+def authenticated_client(path: str) -> Any:
     """The authenticated Launchpad client, from the credentials file at
     ``path``. Never opens a browser: with no authorization engine, a token
     Launchpad refuses fails the request instead of starting a new login."""
@@ -83,19 +83,21 @@ def authenticated_client(path: str, cache_dir: str | None = None) -> Any:
         raise WriterError(f"cannot read the Launchpad credentials {path}: {exc}") from exc
     except Exception as exc:  # configparser and launchpadlib errors alike
         raise WriterError(f"invalid Launchpad credentials {path}: {exc}") from exc
-    cache = cache_dir or os.path.join(
-        os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib"
-    )
-    os.makedirs(cache, exist_ok=True)
-    return Launchpad(
-        credentials,
-        None,
-        None,
-        service_root=SERVICE_ROOT,
-        cache=cache,
-        timeout=TIMEOUT_S,
-        version="devel",
-    )
+    cache = os.path.join(os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib")
+    try:
+        os.makedirs(cache, exist_ok=True)
+        # Reads the service root: the first request the token is used for.
+        return Launchpad(
+            credentials,
+            None,
+            None,
+            service_root=SERVICE_ROOT,
+            cache=cache,
+            timeout=TIMEOUT_S,
+            version="devel",
+        )
+    except Exception as exc:  # network, refused token, cache directory alike
+        raise WriterError(f"cannot connect to Launchpad with {path}: {exc}") from exc
 
 
 @dataclass(frozen=True)
@@ -220,9 +222,11 @@ class Writer:
         # would bite once the row is automatic.
         if self.counts[(row_name, kind)] >= rule.cap:
             return WriteDecision(outcome="would-file", reason="cap-exceeded")
-        self.counts[(row_name, kind)] += 1
         if self.mode == "dry-run" or rule.mode == "dry-run":
+            self.counts[(row_name, kind)] += 1
             return WriteDecision(outcome="would-file", reason="dry-run")
+        # A real write counts once it is attempted (``_file``): a read that
+        # fails before it uses up nothing.
         return None
 
     def _client(self) -> Any:
@@ -271,9 +275,9 @@ class Writer:
         decision = self._decide(row, "file", filing.key, current_age)
         if decision is not None:
             return decision
-        return self._file(proposal, filing)
+        return self._file(row, proposal, filing)
 
-    def _file(self, proposal: FileBugProposal, filing: Filing) -> WriteDecision:
+    def _file(self, row: str, proposal: FileBugProposal, filing: Filing) -> WriteDecision:
         lp = self._client()
         package = proposal.target.removeprefix(_TARGET_PREFIX)
         try:
@@ -283,6 +287,11 @@ class Writer:
             return WriteDecision(
                 outcome="lookup-failed", reason=None, failed_lookup=WRITE_TARGET_LOOKUP
             )
+        # Again, now that the read is done: the file may have appeared since.
+        # Not between the create and its follow-ups, which are one write.
+        if self.check_stop_file():
+            return WriteDecision(outcome="would-file", reason="stopped")
+        self.counts[(row, "file")] += 1
         intent = self.store.add_filing_intent(
             filing.run_id,
             filing.key,

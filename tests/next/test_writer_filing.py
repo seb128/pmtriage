@@ -8,7 +8,7 @@ from pmtriage import policy
 from pmtriage.cases.leftover_binary import LeftoverCondition
 from pmtriage.proposals import FileBugProposal
 from pmtriage.store import OwnBugKey, Store
-from pmtriage.writer import Filing, Writer
+from pmtriage.writer import STOP_FILE, Filing, Writer
 
 from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError
 
@@ -212,3 +212,55 @@ def test_a_dry_run_row_in_an_unattended_run_never_constructs_the_client(tmp_path
     decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
     assert (decision.outcome, decision.reason) == ("would-file", "dry-run")
     assert connects == []
+
+
+@pytest.mark.parametrize(
+    "crash_after, expected",
+    [
+        # the bug exists on Launchpad, its number is not on record: recovery
+        # (slice 6) finds it by searching
+        ("createBug", [("pending", None, [])]),
+        ("subscribe", [("pending", 3000001, [])]),
+    ],
+)
+def test_a_crash_after_launchpad_acted_leaves_the_step_unrecorded(tmp_path, crash_after, expected):
+    lp = FakeWriteLaunchpad(fail_after={crash_after: Crash()})
+    writer, store, filing, _ = _setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+    assert len(lp.bugs_created) == 1
+    assert [(i.state, i.bug, i.steps) for i in _intents(str(tmp_path / "state"))] == expected
+    assert store.open_own_bug(KEY) is None
+
+
+def test_the_stop_file_appearing_during_the_target_read_stops_the_create(tmp_path):
+    def on_call(name, arg):
+        if name == "getSourcePackage":
+            open(tmp_path / "state" / STOP_FILE, "w").close()
+
+    lp = FakeWriteLaunchpad(on_call=on_call)
+    writer, store, filing, _ = _setup(tmp_path, lp)
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+    assert (decision.outcome, decision.reason) == ("would-file", "stopped")
+    assert lp.bugs_created == []
+    assert store.intents() == []
+    assert writer.writes_stopped
+
+
+def test_failed_target_reads_do_not_use_up_the_cap(tmp_path):
+    failures = []
+
+    def on_call(name, arg):
+        if name == "getSourcePackage" and len(failures) < 10:
+            failures.append(arg)
+            raise LaunchpadWriteError("503")
+
+    lp = FakeWriteLaunchpad(on_call=on_call)
+    writer, _, filing, _ = _setup(tmp_path, lp)
+    outcomes = [
+        writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0).outcome
+        for _ in range(10)
+    ]
+    assert outcomes == ["lookup-failed"] * 10
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+    assert decision.outcome == "filed"

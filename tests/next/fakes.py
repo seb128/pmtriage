@@ -244,6 +244,7 @@ class FakeWriteBug:
     def subscribe(self, *, person):
         self._lp._call("subscribe", person)
         self.subscribers.append(person)
+        self._lp._after("subscribe")
 
     @property
     def bug_tasks(self):
@@ -255,15 +256,19 @@ class FakeWriteLaunchpad:
     """An authenticated Launchpad stand-in that records every call.
 
     ``fail`` maps a call name (``getSourcePackage``, ``createBug``,
-    ``subscribe``, ``bug_tasks``) to the exception it raises;
+    ``subscribe``, ``bug_tasks``) to the exception it raises before the call
+    takes effect; ``fail_after`` (``createBug``, ``subscribe``) to one it
+    raises once Launchpad has done it, as when the process dies before the
+    answer is recorded;
     ``on_call(name, arg)`` runs before each call, so a test can look at the
     store at that moment.
     """
 
-    def __init__(self, fail=None, on_call=None, first_bug=3000001):
+    def __init__(self, fail=None, on_call=None, first_bug=3000001, fail_after=None):
         self.calls = []
         self.bugs_created = []
         self._fail = dict(fail or {})
+        self._fail_after = dict(fail_after or {})
         self._on_call = on_call
         self._next_bug = first_bug
         lp = self
@@ -284,6 +289,7 @@ class FakeWriteLaunchpad:
                 bug = FakeWriteBug(lp, lp._next_bug, target, title, description, tags)
                 lp._next_bug += 1
                 lp.bugs_created.append(bug)
+                lp._after("createBug")
                 return bug
 
         self.distributions = {"ubuntu": _Ubuntu()}
@@ -296,3 +302,7 @@ class FakeWriteLaunchpad:
         self.calls.append((name, arg))
         if name in self._fail:
             raise self._fail[name]
+
+    def _after(self, name):
+        if name in self._fail_after:
+            raise self._fail_after[name]
