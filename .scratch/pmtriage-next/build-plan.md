@@ -571,7 +571,7 @@ dry-run never constructs the authenticated client; the import test.
 
 ### Slice 6: recovery, and respecting what humans did
 
-Status: in progress, from 2dd0679
+Status: done, 2dd0679..2a7756b
 
 **Risky**: yes.
 
