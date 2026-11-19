@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import datetime
 import getpass
-from typing import Literal
+from typing import Final, Literal
 
 from pydantic import Field, model_validator
 
@@ -23,11 +23,11 @@ from .store import AnswerRow, Store
 #: interactive ``n`` keys ``c``, ``b``, ``e``, ``l`` and ``o`` (ticket 10).
 WrongPart = Literal["case", "coverage", "excerpt", "label", "other"]
 
-#: Whether the record judged was right (stored in the ``verdict`` column,
-#: named before the glossary settled the word).
+#: Whether the record judged was right (GLOSSARY.md, *Annotation*); stored
+#: in the ``verdict`` column, named before the glossary settled the word.
 Assessment = Literal["right", "wrong"]
 
-HUMAN_REVIEWED = "human-reviewed"
+HUMAN_REVIEWED: Final = "human-reviewed"
 
 #: The parts judged on the case evaluation, and those judged on an answer
 #: (the failure-extraction answer, from slice 11). ``coverage`` goes on
@@ -134,21 +134,24 @@ def from_response(
     ``covers``), else the case evaluation with the bug as its correct answer.
     """
 
-    def annotation(record: dict[str, int], **kw: object) -> Annotation:
-        return Annotation.model_validate(
-            {
-                **record,
-                "assessment": response.assessment,
-                "part": response.part,
-                "source": HUMAN_REVIEWED,
-                "who": who,
-                "created_at": at,
-                "note": response.note,
-                **kw,
-            }
+    def annotation(
+        *,
+        case_evaluation_id: int | None = None,
+        answer_id: int | None = None,
+        correct_answer: BugCoverageAnswer | CoveringBug | None = None,
+    ) -> Annotation:
+        return Annotation(
+            case_evaluation_id=case_evaluation_id,
+            answer_id=answer_id,
+            assessment=response.assessment,
+            part=response.part,
+            correct_answer=correct_answer,
+            source=HUMAN_REVIEWED,
+            who=who,
+            created_at=at,
+            note=response.note,
         )
 
-    on_case = {"case_evaluation_id": case_evaluation_id}
     coverage = [a for a in answers if a.point == bug_coverage.POINT]
     if response.assessment == "right":
         let_through = [
@@ -156,9 +159,12 @@ def from_response(
             for a in coverage
             if isinstance(a.answer, BugCoverageAnswer) and a.answer.verdict == "does-not-cover"
         ]
-        return [annotation(on_case), *(annotation({"answer_id": a.id}) for a in let_through)]
+        return [
+            annotation(case_evaluation_id=case_evaluation_id),
+            *(annotation(answer_id=a.id) for a in let_through),
+        ]
     if response.part in _ON_CASE:
-        return [annotation(on_case)]
+        return [annotation(case_evaluation_id=case_evaluation_id)]
     if response.part == "coverage":
         assert response.bug is not None  # checked by ProposalResponse
         about = [
@@ -169,6 +175,7 @@ def from_response(
         ]
         if about:
             covers = BugCoverageAnswer(verdict="covers")
-            return [annotation({"answer_id": about[0].id}, correct_answer=covers)]
-        return [annotation(on_case, correct_answer=CoveringBug(bug=response.bug))]
+            return [annotation(answer_id=about[0].id, correct_answer=covers)]
+        covering = CoveringBug(bug=response.bug)
+        return [annotation(case_evaluation_id=case_evaluation_id, correct_answer=covering)]
     raise ValueError(f"no failure-extraction answer to annotate ({response.part})")

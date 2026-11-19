@@ -31,7 +31,7 @@ A place in the pipeline whose answer is an interpretation, not a fact; it has a 
 _Avoid_: Judgement point, typed step
 
 **Annotation**:
-A judgement recorded after the fact on whether an interpretation answer was right, with its source (a human review, or later evidence such as a fix); never changes the answer it is about.
+A judgement recorded after the fact on whether an interpretation answer or a case evaluation was right, with its source (a human review, or later evidence such as a fix); its **assessment** is right or wrong, and a wrong one names the part that was wrong and may give the correct answer. Never changes the answer it is about.
 _Avoid_: Label (a label is the fixed category in a failure-extraction answer), score, verdict
 
 **Label**:
@@ -77,7 +77,7 @@ A case outcome where a read that a write depends on failed; nothing is written f
 A policy mode in which a case does everything except the Launchpad write and records what it would have written.
 
 **Interactive run**:
-A run started by a person in which every write the policy table names is shown and waits for their yes or no; each answer is recorded as an annotation.
+A run started by a person in which every write the policy table names is shown and waits for their yes or no; each response is recorded as annotations on the records the proposal was built from.
 _Avoid_: Approval flow, human gate
 
 **Review**:
