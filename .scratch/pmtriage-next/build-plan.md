@@ -614,7 +614,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: not started
+Status: done, 5d5e77b..8048dca
 
 **Risky**: yes (a `y` is a real write).
 
@@ -668,15 +668,19 @@ Then **Sebastien's gate, outside any coding session**:
    that should exist anyway (no test bug, nobody to confuse):
    `workshop run dev pmtriage run --interactive --crash-after-create`,
    answer `y` on the first leftover-binary proposal (`eclib` if still
-   there). The bug is created and the run stops. On Launchpad it exists
-   without its tags and subscription; `pmtriage summary` shows the intent
-   `pending` with no bug number.
+   there). The bug is created and the run stops (exit 70). On Launchpad
+   it exists with its tags (they are set by the create) but without the
+   `ubuntu-archive` subscription; the run was cut before its summary, and
+   the intent is `pending` with no bug number.
 4. `workshop run dev pmtriage run --interactive`: recovery finds exactly
    that bug among those your account reported since the intent time,
-   adopts it, and offers the missing tags and `ubuntu-archive`
-   subscription; `y` finishes it. On Launchpad: one bug, complete. The
-   summary shows it `filed` with its number. The same run then offers the
-   other leftover-binary proposals normally.
+   adopts it, and offers the missing `ubuntu-archive` subscription; `y`
+   finishes it. On Launchpad: one bug, complete. The summary lists the
+   recovery as `adopted` with the bug number, and the package's case as
+   `covered` (`own-bug`) by it. The same run then offers the other
+   leftover-binary proposals normally.
+   (Gate wording corrected 2026-11-19 at slice 7: tags were already set
+   by the create, and the adopted bug shows as covered, not filed.)
 5. A third run offers nothing: each bug shows as `covered` by
    pmtriage's own bug.
 
@@ -1286,6 +1290,12 @@ None was asked as a question; object to any of them and the plan changes.
 | Each read-back row stores `management ended` as it stood after that read, so an earlier run's summary never changes and a tag put back does not clear the flag; a failed read is listed only as "read failed" | 6 (review) | the flag on `own_bug` is current state, not history |
 | A follow-up whose step was not committed is made again on recovery; Launchpad's `Bug.subscribe` returns the existing subscription, so a repeat adds none (checked in `lib/lp/bugs/model/bug.py`, 2026-11-19) | 6 (review) | reading the subscriptions first would add a read for nothing |
 | An own bug whose case tag was removed still holds its key (`covered`, `own-bug`) and is still read back | 6 | refiling beside a bug a human kept would be a duplicate; 04 only says management ends |
+| Interactive `n` keys `c`, `b`, `o` only until failure extraction (slice 11) adds `e` and `l`; `b N` lands on the bug-coverage answer about bug N if there is one (correct answer `covers`), else on the case evaluation with correct answer `CoveringBug(bug=N)` (no search found N, or N is a closed linked bug, which is never asked); migration 0012 adds `annotation.part` (`case`, `coverage`, `excerpt`, `label`, `other`) so `c` and `o` on one record are counted apart | 7 | 10 names the keys and records but not how two keys on one record stay apart, nor where a bug no candidate answer covers goes |
+| The writer returns the interactive answer with its decision; the pipeline writes the annotations right after the case evaluation and its answers are recorded | 7 | the records an annotation is on do not exist when the prompt is answered |
+| An annotation's `who` is `getpass.getuser()`: `workshop` when run in the container | 7 | 10: "the local user name" |
+| Interactive recovery prompts only when a follow-up write is left; `n` is blocked `declined`, keeps the adopted bug number on the intent, and records no annotation (it judges no answer) | 7 | 05 and 10 cover prompts on proposals, not on recovery |
+| `--interactive` needs both stdin and stdout to be a terminal; end of input at a prompt stops the run (exit 1) rather than answering no | 7 | a piped or closed input must never look like a person's answer |
+| `--crash-after-create` stops with `os._exit(70)` after a flushed message, between the create and the commit of its bug number | 7 | "as a real crash would": no cleanup, no further commit |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 
 ## Items the tickets left "to verify at implementation"
