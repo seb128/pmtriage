@@ -146,23 +146,16 @@ def test_source_and_binary_versions_are_kept_apart():
 
 def test_each_failed_publication_read_is_counted():
     from pmtriage.cases import leftover_binary
-    from pmtriage.facts import OldBinariesLeft, PackageFacts
+    from pmtriage.facts import OldBinariesLeft
 
-    from .fakes import FakeReader
+    from .fakes import FakeReader, package_facts
 
-    facts = PackageFacts(
-        source="eclib",
-        old_version="1",
-        new_version="2",
+    facts = package_facts(
         reasons=["cruft"],
         current_age=1.0,
         old_binaries_left=[
             OldBinariesLeft(architecture="amd64", binaries=["a", "b", "c"], from_version="1")
         ],
-        old_binaries={},
-        missing_builds=[],
-        missing_build_on=[],
-        linked_bugs=[],
     )
     result = leftover_binary.evaluate(facts, FakeReader(failing={"a", "c"}), series="tenacious")
     assert result.failed_lookups == ["binary-publications", "binary-publications"]

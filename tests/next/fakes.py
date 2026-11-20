@@ -2,6 +2,7 @@
 
 import datetime
 
+from pmtriage.facts import PackageFacts
 from pmtriage.lp_read import (
     BinaryPublication,
     Bug,
@@ -12,6 +13,23 @@ from pmtriage.lp_read import (
 )
 
 UTC = datetime.timezone.utc
+
+
+def package_facts(source="eclib", **fields):
+    """PackageFacts with empty excuse facts: a test names only the fields it
+    is about, so a new field is added here, not at every test."""
+    defaults = {
+        "old_version": "1",
+        "new_version": "2",
+        "reasons": [],
+        "current_age": None,
+        "old_binaries_left": [],
+        "old_binaries": {},
+        "linked_bugs": [],
+        "missing_builds": [],
+        "missing_build_on": [],
+    }
+    return PackageFacts(source=source, **{**defaults, **fields})
 
 
 def pub(arch, source, version, binary_version=None, pocket="Proposed"):

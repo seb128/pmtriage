@@ -105,7 +105,6 @@ def test_stale_binaries_no_longer_published_are_not_confirmed():
     assert result.proposal is None
 
 
-
 def test_a_binary_published_from_the_candidate_is_never_stale():
     # The candidate's Architecture: all binary of the same name, which
     # Launchpad publishes on every architecture, is not one to remove.
@@ -132,7 +131,6 @@ def test_a_binary_published_only_from_the_candidate_or_newer_is_not_confirmed():
 
     assert result.status == "not-confirmed"
     assert "liferea on s390x" in result.detail
-
 
 
 def test_every_version_group_on_an_architecture_names_stale_binaries():

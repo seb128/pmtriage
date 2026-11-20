@@ -17,7 +17,7 @@ AT = datetime.datetime(2026, 11, 19, 10, 0, tzinfo=datetime.timezone.utc)
 
 @pytest.fixture
 def case_id(tmp_path):
-    from pmtriage.facts import PackageFacts
+    from .fakes import package_facts
 
     store = Store.open(str(tmp_path / "state"))
     run_id = store.start_run(
@@ -29,18 +29,7 @@ def case_id(tmp_path):
         config_hash="x",
         partial=False,
     )
-    facts = PackageFacts(
-        source="eclib",
-        old_version="1",
-        new_version="2",
-        reasons=["cruft"],
-        current_age=3.0,
-        old_binaries_left=[],
-        old_binaries={},
-        missing_builds=[],
-        missing_build_on=[],
-        linked_bugs=[],
-    )
+    facts = package_facts(reasons=["cruft"], current_age=3.0)
     package = store.add_package_evaluation(run_id, "eclib", "2", facts)
     case = store.add_case_evaluation(
         package,

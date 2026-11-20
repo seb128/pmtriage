@@ -152,10 +152,7 @@ def test_case_still_within_its_wait_is_report_only(tmp_path):
         'file = { mode = "dry-run", cap = 10 }\n'
     )
     store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path))
-    outcomes = {
-        c.source: (c.outcome, c.reason)
-        for c in leftovers(store, run_id)
-    }
+    outcomes = {c.source: (c.outcome, c.reason) for c in leftovers(store, run_id)}
     assert outcomes["brial"] == ("report-only", "waiting")  # 9.6 days old
     assert outcomes["eclib"] == ("would-file", "dry-run")  # 15.1 days old
 
@@ -206,10 +203,7 @@ def test_a_would_file_after_a_run_where_it_was_report_only_is_new(tmp_path):
     path.write_text("schema-version = 1\n[cases]\n")
     store, _ = _run(tmp_path, live_like_reader(), policy_path=str(path))
     _, second = _run(tmp_path, live_like_reader())
-    pending = {
-        c.source: c.pending
-        for c in leftovers(store, second)
-    }
+    pending = {c.source: c.pending for c in leftovers(store, second)}
     assert pending["eclib"] == "new"
     assert pending["kas"] is None
 
@@ -342,10 +336,7 @@ def test_a_new_blockage_start_makes_a_would_file_new_again(tmp_path):
         spub("20260707-5", NOW - datetime.timedelta(days=1)),
     ]
     _, second = _run(tmp_path, reader)
-    pending = {
-        c.source: c.pending
-        for c in leftovers(store, second)
-    }
+    pending = {c.source: c.pending for c in leftovers(store, second)}
     assert pending == {**pending, "eclib": "new", "brial": "still pending"}
 
 
@@ -415,20 +406,9 @@ def test_an_unsure_answer_with_no_answer_stored_is_counted_and_shown(tmp_path):
 
 
 def _facts_like():
-    from pmtriage.facts import PackageFacts
+    from .fakes import package_facts
 
-    return PackageFacts(
-        source="x",
-        old_version=None,
-        new_version="1",
-        reasons=[],
-        current_age=None,
-        old_binaries_left=[],
-        old_binaries={},
-        missing_builds=[],
-        missing_build_on=[],
-        linked_bugs=[],
-    )
+    return package_facts("x", old_version=None, new_version="1")
 
 
 def test_bug_coverage_unsure_count_ignores_other_points(tmp_path):
@@ -472,10 +452,7 @@ file = { mode = "dry-run", cap = 10 }
 def test_the_no_cruft_fixture_makes_leftover_binary_report_only(tmp_path):
     path = os.path.join(FIXTURES, "policy_no_cruft.toml")
     store, run_id = _run(tmp_path, live_like_reader(), policy_path=path)
-    outcomes = {
-        c.source: (c.outcome, c.reason)
-        for c in leftovers(store, run_id)
-    }
+    outcomes = {c.source: (c.outcome, c.reason) for c in leftovers(store, run_id)}
     assert outcomes["eclib"] == ("report-only", "no-policy-row")
     assert outcomes["brial"] == ("report-only", "no-policy-row")
 
@@ -484,10 +461,7 @@ def test_a_team_scoped_case_outside_the_teams_is_report_only(tmp_path):
     path = tmp_path / "team.toml"
     path.write_text(TEAM_POLICY)
     store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path))
-    outcomes = {
-        c.source: (c.outcome, c.reason)
-        for c in leftovers(store, run_id)
-    }
+    outcomes = {c.source: (c.outcome, c.reason) for c in leftovers(store, run_id)}
     assert outcomes["eclib"] == ("report-only", "out-of-scope")
 
 
@@ -633,10 +607,7 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
         return _writer(tmp_path, str(automatic), mode="unattended", connect=lambda: lp)
 
     store, first = _run(tmp_path, live_like_reader(), writer=writer())
-    filed = {
-        c.source: (c.outcome, c.bug)
-        for c in leftovers(store, first)
-    }
+    filed = {c.source: (c.outcome, c.bug) for c in leftovers(store, first)}
     assert sorted(b.title.split()[0] for b in lp.bugs_created) == ["brial", "eclib"]
     assert filed["brial"][0] == filed["eclib"][0] == "filed"
     assert {filed["brial"][1], filed["eclib"][1]} == {b.id for b in lp.bugs_created}

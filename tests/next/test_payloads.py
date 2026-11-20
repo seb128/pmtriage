@@ -16,6 +16,8 @@ from pmtriage.facts import PackageFacts
 from pmtriage.model import Model
 from pmtriage.store import DB_NAME, Store, StoreError
 
+from .fakes import package_facts
+
 # Stored by the live dry run of 2026-11-18, before the field was split.
 LEFTOVER_CONDITION_V1 = (
     '{"new_version":"0.9.0+dfsg2-1","leftovers":[{"binary":"libifcopenshell0.8.1",'
@@ -102,17 +104,12 @@ def test_package_facts_before_v4_read_as_missing_build_lines_not_recorded(versio
 
 
 def _facts(source="eclib", age=15.1):
-    return PackageFacts(
-        source=source,
+    return package_facts(
+        source,
         old_version="20250122-1",
         new_version="20250627-1",
         reasons=["cruft"],
         current_age=age,
-        old_binaries_left=[],
-        old_binaries={},
-        missing_builds=[],
-        missing_build_on=[],
-        linked_bugs=[],
     )
 
 

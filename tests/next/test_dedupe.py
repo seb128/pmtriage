@@ -4,10 +4,9 @@ measure-only sources and the lookup-failure rule, against a fake Launchpad."""
 import datetime
 
 from pmtriage import dedupe
-from pmtriage.facts import PackageFacts
 from pmtriage.points.bug_coverage import Problem
 
-from .fakes import ECLIB_START, UTC, live_like_reader, make_bug
+from .fakes import ECLIB_START, UTC, live_like_reader, make_bug, package_facts
 
 PROBLEM = Problem(
     case="leftover-binary", source="eclib", version="20260707-4", architectures=["amd64"]
@@ -16,16 +15,11 @@ AFTER = ECLIB_START + datetime.timedelta(days=3)
 
 
 def facts(linked=()):
-    return PackageFacts(
-        source="eclib",
+    return package_facts(
         old_version="20250122-2",
         new_version="20260707-4",
         reasons=["cruft"],
         current_age=15.1,
-        old_binaries_left=[],
-        old_binaries={},
-        missing_builds=[],
-        missing_build_on=[],
         linked_bugs=list(linked),
     )
 
