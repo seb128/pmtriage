@@ -2,6 +2,7 @@ import datetime
 import os
 
 from pmtriage import excuses
+from pmtriage.facts import from_excuse
 
 from .conftest import FIXTURES
 
@@ -63,3 +64,32 @@ def test_linked_bugs_are_the_launchpad_numbers_on_the_update_excuse_policy():
 def test_fixture_sources_have_no_linked_bugs():
     _, by = _by_source()
     assert all(f.linked_bugs == [] for f in by.values())
+
+
+def _lines_entry(*lines):
+    return {
+        "source": "foo",
+        "old-version": "1.0",
+        "new-version": "2.0",
+        "reason": ["cruft", "missingbuild"],
+        "excuses": list(lines),
+    }
+
+
+def test_a_line_with_several_old_versions_gives_one_record_per_version():
+    # britney joins the versions left on one architecture with "; ".
+    facts = from_excuse(
+        _lines_entry(
+            'missing build on s390x: foo, libfoo1 (from <a href="x">1.0</a>); '
+            'libfoo0 (from <a href="y">0.9</a>)',
+            "old binaries left on amd64: libfoo0 (from 0.9); libfoo1 (from 1.0)",
+        )
+    )
+    assert [(m.architecture, m.binaries, m.from_version) for m in facts.missing_build_on] == [
+        ("s390x", ["foo", "libfoo1"], "1.0"),
+        ("s390x", ["libfoo0"], "0.9"),
+    ]
+    assert [(o.architecture, o.binaries, o.from_version) for o in facts.old_binaries_left] == [
+        ("amd64", ["libfoo0"], "0.9"),
+        ("amd64", ["libfoo1"], "1.0"),
+    ]

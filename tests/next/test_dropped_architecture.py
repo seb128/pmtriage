@@ -134,6 +134,34 @@ def test_a_binary_published_only_from_the_candidate_or_newer_is_not_confirmed():
     assert "liferea on s390x" in result.detail
 
 
+
+def test_every_version_group_on_an_architecture_names_stale_binaries():
+    older = "1.14-1"
+    facts = from_excuse(
+        {
+            "source": "liferea",
+            "old-version": OLD,
+            "new-version": NEW,
+            "reason": ["missingbuild"],
+            "excuses": [
+                f"missing build on s390x: liferea (from {OLD}); liferea-data (from {older})"
+            ],
+            "missing-builds": {"on-architectures": ["s390x"]},
+        }
+    )
+    reader = virtual_reader()
+    reader.publications["liferea-data"] = [pub("s390x", "liferea", older, pocket="Release")]
+    result = evaluate(facts, reader)
+
+    assert result.status == "matched"
+    [dropped] = result.condition.dropped
+    assert [(b.binary, b.version) for b in dropped.binaries] == [
+        ("liferea", OLD),
+        ("liferea-data", older),
+    ]
+    assert "package: liferea liferea-data\n" in result.proposal.body
+
+
 QRTR_OLD, QRTR_NEW = "1.1-2ubuntu2", "1.2-1ubuntu1"
 QRTR_DROPPED = ["ppc64el", "riscv64", "s390x"]
 

@@ -9,9 +9,9 @@ from .builds import BuildFacts, BuildsReadFailed
 from .model import Model
 
 _TAG_RE = re.compile(r"<[^>]+>")
-_BINARIES_LINE_RE = re.compile(
-    r"^(old binaries left|missing build) on (\S+): (.+) \(from (\S+)\)$"
-)
+_BINARIES_LINE_RE = re.compile(r"^(old binaries left|missing build) on (\S+): (.+)$")
+#: One version's group in such a line; britney joins them with "; ".
+_GROUP_RE = re.compile(r"^(.+) \(from (\S+)\)$")
 
 
 class OldBinariesLeft(Model):
@@ -60,12 +60,18 @@ def strip_html(text: str) -> str:
 
 
 def _binaries_lines(lines: list[str], kind: str) -> list[tuple[str, list[str], str]]:
-    """(architecture, binaries, from version) of each line of ``kind``."""
+    """(architecture, binaries, from version) of each version group of the
+    lines of ``kind``: a line lists one group per old version left there,
+    as ``foo, bar (from 1.0); baz (from 0.9)``."""
     result = []
     for line in lines:
         m = _BINARIES_LINE_RE.match(line)
-        if m and m.group(1) == kind:
-            result.append((m.group(2), [b.strip() for b in m.group(3).split(",")], m.group(4)))
+        if not m or m.group(1) != kind:
+            continue
+        for group in m.group(3).split("; "):
+            g = _GROUP_RE.match(group.strip())
+            if g:
+                result.append((m.group(2), [b.strip() for b in g.group(1).split(",")], g.group(2)))
     return result
 
 

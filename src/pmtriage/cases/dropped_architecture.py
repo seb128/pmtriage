@@ -182,7 +182,12 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
     if not found:
         return RuleResult(case=CASE, status="not-matched")
 
-    names = {line.architecture: line.binaries for line in facts.missing_build_on or []}
+    # Every version group left on an architecture names binaries there.
+    names: dict[str, list[str]] = {}
+    for line in facts.missing_build_on or []:
+        for binary in line.binaries:
+            if binary not in names.setdefault(line.architecture, []):
+                names[line.architecture].append(binary)
     publications: dict[str, list[BinaryPublication]] = {}
     failures = []
     for name in dict.fromkeys(n for a in found for n in names.get(a, [])):
