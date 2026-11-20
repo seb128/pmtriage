@@ -86,3 +86,19 @@ def test_emoslib_real_output_has_only_soft_dependents():
 def test_an_output_that_is_no_answer_is_a_lookup_failure(output):
     with pytest.raises(LookupFailedError, match="reverse-depends"):
         revdeps.query("x", "stonking", run=runner(output))
+
+
+def shell(script):
+    """The real runner, on a stand-in command."""
+    return lambda cmd: revdeps.run_command(["sh", "-c", script])
+
+
+def test_a_failed_command_is_a_lookup_failure_even_with_a_partial_answer():
+    script = "printf 'Reverse-Depends\\n===\\n* foo\\n'; echo 'connection reset' >&2; exit 1"
+    with pytest.raises(LookupFailedError, match="connection reset"):
+        revdeps.query("x", "stonking", run=shell(script))
+
+
+def test_the_real_runner_reads_a_successful_answer():
+    result = revdeps.query("x", "stonking", run=shell(f"echo '{NONE}'"))
+    assert result.hard == [] and result.soft == []

@@ -33,14 +33,18 @@ class ReverseDependencies(Model):
     soft: list[str]
 
 
-def _run(cmd: list[str]) -> str:
+def run_command(cmd: list[str]) -> str:
     """The command's output; its stderr when stdout is empty, because
     ``reverse-depends`` reports conditions such as "Package not published
-    in specified release" there. Empty when it could not run."""
+    in specified release" there. A command that could not run, or exited
+    non-zero, gives its stderr only: a partial answer on stdout is no
+    answer ("No reverse dependencies found" exits 0)."""
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT_S)
-    except (subprocess.TimeoutExpired, OSError):
-        return ""
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        return f"failed to run: {exc}"
+    if result.returncode != 0:
+        return f"exit status {result.returncode}: {result.stderr.strip()}"
     return result.stdout.strip() or result.stderr.strip()
 
 
@@ -70,7 +74,7 @@ def query(
     *,
     architecture: str | None = None,
     build: bool = False,
-    run: Callable[[list[str]], str] = _run,
+    run: Callable[[list[str]], str] = run_command,
 ) -> ReverseDependencies:
     """Who depends on the binaries of ``source`` in ``series`` (its release
     pocket): at run time on ``architecture``, or with ``build`` at build
