@@ -404,6 +404,7 @@ def _facts_like():
         current_age=None,
         old_binaries_left=[],
         old_binaries={},
+        missing_builds=[],
         linked_bugs=[],
     )
 

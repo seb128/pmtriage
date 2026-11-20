@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from .builds import BuildFacts, BuildsReadFailed
 from .model import Model
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -32,6 +33,12 @@ class PackageFacts(Model):
     #: Bugs linked on the excuse (``policy_info.update-excuse``), the first
     #: source of candidate bugs (ticket 04).
     linked_bugs: list[int]
+    #: The architectures in the excuse's ``missing-builds`` key; None when
+    #: not recorded (a payload from before it was read).
+    missing_builds: list[str] | None
+    #: The build facts read from Launchpad; None when not read (no build
+    #: reason, or a payload from before they were read).
+    builds: BuildFacts | BuildsReadFailed | None = None
 
 
 def strip_html(text: str) -> str:
@@ -69,6 +76,7 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
     policy_info = entry.get("policy_info") or {}
     age = policy_info.get("age") or {}
     current_age = age.get("current-age")
+    missing = entry.get("missing-builds") or {}
     return PackageFacts(
         source=str(entry["source"]),
         old_version=None if old_version in (None, "-") else str(old_version),
@@ -80,4 +88,5 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
             str(v): [str(b) for b in bins] for v, bins in (entry.get("old-binaries") or {}).items()
         },
         linked_bugs=_linked_bugs(policy_info),
+        missing_builds=[str(a) for a in missing.get("on-architectures") or []],
     )

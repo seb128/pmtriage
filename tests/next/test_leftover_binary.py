@@ -160,6 +160,7 @@ def test_each_failed_publication_read_is_counted():
             OldBinariesLeft(architecture="amd64", binaries=["a", "b", "c"], from_version="1")
         ],
         old_binaries={},
+        missing_builds=[],
         linked_bugs=[],
     )
     result = leftover_binary.evaluate(facts, FakeReader(failing={"a", "c"}), series="tenacious")

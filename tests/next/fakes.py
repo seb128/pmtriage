@@ -66,14 +66,21 @@ OPEN = {"New", "Incomplete", "Opinion", "Confirmed", "Triaged", "In Progress", "
 
 class FakeReader:
     """Answers from dicts: binary publications ``{binary: [...]}``, source
-    publications ``{source: [...]}``, and bugs, searched by their first task's
-    package. Any lookup whose name is in ``failing`` raises
-    ``LookupFailedError``: a binary name, ``"source:<src>"``, ``"bug:<id>"``,
+    publications ``{source: [...]}``, build records ``{(source, version):
+    [...]}`` in the reader's order (newest series first), and bugs, searched
+    by their first task's package. Any lookup whose name is in ``failing``
+    raises ``LookupFailedError``: a binary name, ``"source:<src>"``,
+    ``"builds:<src>/<version>"``, ``"bug:<id>"``,
     ``"search:<src>"`` for every search, or ``"tags:<tag>"``,
     ``"text:<phrase>"`` and ``"recent"`` for one kind of search."""
 
-    def __init__(self, publications=None, failing=(), series="tenacious", sources=None, bugs=()):
+    def __init__(
+        self, publications=None, failing=(), series="tenacious", sources=None, bugs=(), builds=None
+    ):
         self.publications = publications or {}
+        self.builds = builds or {}
+        #: The real reader's request count; a fake sends none.
+        self.http_requests = 0
         self.sources = sources or {}
         self.bugs = {b.id: b for b in bugs}
         self.failing = set(failing)
@@ -103,6 +110,11 @@ class FakeReader:
         self.calls.append(("source", source))
         self._fail(f"source:{source}")
         return list(self.sources.get(source, []))
+
+    def source_builds(self, source, version, architectures=None):
+        self.calls.append(("builds", source, version, architectures))
+        self._fail(f"builds:{source}/{version}")
+        return list(self.builds.get((source, version), []))
 
     def series_release_dates(self):
         self._fail("series")
@@ -431,3 +443,18 @@ class ScriptedPrompter:
         if not self.answers:
             raise AssertionError(f"unscripted question: {question}")
         return self.answers.pop(0)
+
+
+def build(arch, state, series="tenacious", log=True, dependencies=None, version="1.0-1"):
+    """One build record; ``log`` gives it a build log URL."""
+    from pmtriage.builds import BuildRecord
+
+    return BuildRecord(
+        architecture=arch,
+        series=series,
+        state=state,
+        build_log_url=f"https://launchpad.net/{series}/{arch}/{version}/buildlog.txt.gz"
+        if log
+        else None,
+        dependencies=dependencies,
+    )

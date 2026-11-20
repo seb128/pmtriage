@@ -5,9 +5,11 @@ from __future__ import annotations
 import datetime
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, get_args
 
+from . import builds
 from .dedupe import Coverage
+from .facts import PackageFacts
 from .lp_read import OPEN_STATUSES
 from .model import Outcome, RunMode
 from .points import bug_coverage
@@ -55,6 +57,17 @@ class CaseLine:
 
 
 @dataclass(frozen=True)
+class BuildLine:
+    """A source in a build group, with the state of each missing architecture."""
+
+    source: str
+    new_version: str
+    architectures: list[tuple[str, str]]
+    #: Shown instead of the architectures: why there are none.
+    note: str | None = None
+
+
+@dataclass(frozen=True)
 class RunSummary:
     run_id: int
     mode: RunMode
@@ -78,6 +91,12 @@ class RunSummary:
     recoveries: list[RecoveryRow] = field(default_factory=list)
     #: What the run read back about each own bug pmtriage has not closed.
     own_bugs: list[ObservationRow] = field(default_factory=list)
+    #: Sources with missing builds by build group, in the groups' order.
+    build_groups: dict[str, list[BuildLine]] = field(default_factory=dict)
+    #: The sources a ``--package`` run asked for; None for a full run.
+    packages_requested: list[str] | None = None
+    #: Of those, the ones the excuses did not list.
+    not_in_proposed: list[str] = field(default_factory=list)
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -120,6 +139,12 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
     in_cases = [name for c in rows for name in c.failed_lookups]
     failed: Counter[str] = Counter(n for n in in_cases if n not in RUN_LOOKUPS)
     failed.update(run.failed_lookups)
+    packages = store.package_evaluations(run_id)
+    all_facts = [p.facts for p in packages if isinstance(p.facts, PackageFacts)]
+    failed.update(
+        f.builds.failed_lookup for f in all_facts if isinstance(f.builds, builds.BuildsReadFailed)
+    )
+    evaluated = {p.source for p in packages}
     for name in RUN_LOOKUPS:
         if name in in_cases and not failed[name]:
             failed[name] = 1
@@ -140,10 +165,35 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         writes_stopped=run.writes_stopped,
         recoveries=store.recoveries(run_id),
         own_bugs=store.observations(run_id),
+        build_groups=_build_groups(all_facts),
+        packages_requested=run.packages,
+        not_in_proposed=[p for p in run.packages or [] if p not in evaluated],
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
     )
+
+
+def _build_groups(all_facts: list[PackageFacts]) -> dict[str, list[BuildLine]]:
+    grouped: dict[str, list[BuildLine]] = {}
+    for facts in all_facts:
+        group = builds.group(facts)
+        if group is None:
+            continue
+        found = facts.builds
+        if isinstance(found, builds.BuildFacts):
+            arches = [(a.architecture, str(a.state)) for a in found.missing]
+            line = BuildLine(
+                facts.source, facts.new_version, arches, note=None if arches else "no build record"
+            )
+        else:
+            assert isinstance(found, builds.BuildsReadFailed)
+            line = BuildLine(
+                facts.source, facts.new_version, [], note=f"read failed ({found.failed_lookup})"
+            )
+        grouped.setdefault(group, []).append(line)
+    order = list(get_args(builds.Group))
+    return dict(sorted(grouped.items(), key=lambda item: order.index(item[0])))
 
 
 def _answer_lines(coverage: object, answers: list[AnswerRow]) -> list[AnswerLine]:
@@ -278,6 +328,19 @@ def _own_bug_lines(s: RunSummary) -> list[str]:
     return out
 
 
+def _build_lines(s: RunSummary) -> list[str]:
+    if not s.build_groups:
+        return []
+    total = sum(len(lines) for lines in s.build_groups.values())
+    out = ["", f"Build states of {total} sources with missing builds:"]
+    for group, lines in s.build_groups.items():
+        out.append(f"  {group}: {len(lines)}")
+        for line in lines:
+            states = ", ".join(f"{arch} {state}" for arch, state in line.architectures)
+            out.append(f"    {line.source} {line.new_version}: {line.note or states}")
+    return out
+
+
 def render(s: RunSummary) -> str:
     finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
     out = []
@@ -289,6 +352,12 @@ def render(s: RunSummary) -> str:
         f"Excuses generated {s.excuses_generated.isoformat(' ', 'seconds')}, "
         f"series {s.devel_series}",
         _count(s.packages_evaluated, "packages evaluated"),
+        *(
+            [f"Packages requested: {' '.join(s.packages_requested)}"]
+            if s.packages_requested
+            else []
+        ),
+        *([f"not in proposed: {' '.join(s.not_in_proposed)}"] if s.not_in_proposed else []),
         _count(s.launchpad_writes, "Launchpad writes"),
         _count(s.new_snapshots, "new snapshots"),
     ]
@@ -299,6 +368,7 @@ def render(s: RunSummary) -> str:
     out.append(f"Bug coverage: {s.unsure_answers} unsure")
     out += _recovery_lines(s)
     out += _own_bug_lines(s)
+    out += _build_lines(s)
     for case in sorted({c.case for c in s.cases}):
         shown = [c for c in s.cases if c.case == case and c.outcome != "not-matched"]
         header = f"{case}: {len(shown)} matched"

@@ -1,6 +1,7 @@
 """Table migrations (ticket 03): ``PRAGMA user_version`` and numbered
 forward-only steps, each in a transaction; a newer database is refused."""
 
+import datetime
 import sqlite3
 
 import pytest
@@ -309,18 +310,7 @@ def test_migration_0011_carries_a_removed_case_tag_forward_through_older_reads(t
 
     state = str(tmp_path)
     old = Store.open(state, migrations=MIGRATIONS[:10])
-    runs = [
-        old.start_run(
-            started_at=NOW,
-            mode="dry-run",
-            excuses_generated=NOW,
-            devel_series="tenacious",
-            pipeline_commit="test",
-            config_hash="x",
-            partial=False,
-        )
-        for _ in range(4)
-    ]
+    runs = [_old_run(old, NOW) for _ in range(4)]
     own_id = _file(old, runs[0], KEY, 1)
     present = '["tenacious", "update-excuse", "nbs", "leftover-binary"]'
     removed = '["tenacious", "update-excuse", "nbs"]'
@@ -340,3 +330,33 @@ def test_migration_0011_carries_a_removed_case_tag_forward_through_older_reads(t
     store = Store.open(state)
     ended = [store.observations(r)[0].management_ended for r in runs]
     assert ended == [False, True, True, True]
+
+
+def _old_run(store, when):
+    """A run row as any schema since 0001 holds it: the current
+    ``start_run`` writes columns that older schemas lack."""
+    cur = store._conn.execute(
+        "INSERT INTO run (started_at, mode, excuses_generated, devel_series, "
+        "pipeline_commit, config_hash, partial) VALUES (?, 'dry-run', ?, 'tenacious', "
+        "'test', 'x', 0)",
+        (when.isoformat(), when.isoformat()),
+    )
+    return cur.lastrowid
+
+
+def test_migration_0013_reads_an_earlier_run_as_a_full_run(tmp_path):
+    from .test_writer_filing import NOW
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:12])
+    run_id = _old_run(old, NOW)
+    old.close()
+    store = Store.open(state)
+    assert store.run(run_id).packages is None
+
+
+def test_migration_0013_refuses_an_empty_package_list(tmp_path):
+    store = Store.open(str(tmp_path))
+    run_id = _old_run(store, datetime.datetime(2026, 11, 20, tzinfo=datetime.timezone.utc))
+    with pytest.raises(sqlite3.IntegrityError):
+        store._conn.execute("UPDATE run SET packages = '[]' WHERE id = ?", (run_id,))

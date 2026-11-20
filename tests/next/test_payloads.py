@@ -32,6 +32,15 @@ PACKAGE_FACTS_V1 = (
     '"old_binaries":{"0.8.1+dfsg1-10build1":["libifcopenshell0.8.1"]}}'
 )
 
+# The shape slices 3 to 7 wrote, before build facts were read (slice 8).
+PACKAGE_FACTS_V2 = (
+    '{"source":"eclib","old_version":"20250122-2","new_version":"20260707-4",'
+    '"reasons":["cruft","missingbuild"],"current_age":40.2,'
+    '"old_binaries_left":[{"architecture":"riscv64","binaries":["libec14"],'
+    '"from_version":"20250627-1"}],'
+    '"old_binaries":{"20250627-1":["libec14"]},"linked_bugs":[2175102]}'
+)
+
 # The shape slice 3 (ad0ade2) wrote, before tasks carried their package.
 BUG_COVERAGE_INPUT_V1 = (
     '{"blockage_start":"2026-10-15T14:40:17.721693Z","bug":{"created":"2026-10-20T10:00:00Z",'
@@ -54,6 +63,7 @@ COVERAGE_V1 = (
 OLD_EXAMPLES = {
     ("LeftoverCondition", 1): LEFTOVER_CONDITION_V1,
     ("PackageFacts", 1): PACKAGE_FACTS_V1,
+    ("PackageFacts", 2): PACKAGE_FACTS_V2,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
 }
@@ -65,6 +75,15 @@ def test_package_facts_v1_reads_with_no_linked_bugs():
     assert loaded.source == "ifcopenshell"
 
 
+@pytest.mark.parametrize("version", [1, 2])
+def test_package_facts_before_v3_read_as_build_facts_not_recorded(version):
+    # Not recorded, never "nothing missing" or "no builds": an old run has
+    # no build group in its summary.
+    loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
+    assert loaded.missing_builds is None
+    assert loaded.builds is None
+
+
 def _facts(source="eclib", age=15.1):
     return PackageFacts(
         source=source,
@@ -74,6 +93,7 @@ def _facts(source="eclib", age=15.1):
         current_age=age,
         old_binaries_left=[],
         old_binaries={},
+        missing_builds=[],
         linked_bugs=[],
     )
 

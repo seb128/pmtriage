@@ -159,6 +159,18 @@ class RunRow:
     writes_stopped: bool | None
     #: Run-level lookups that failed (the team mapping).
     failed_lookups: list[str]
+    #: The sources a ``--package`` run asked for; None for a full run.
+    packages: list[str] | None = None
+
+
+@dataclass(frozen=True)
+class PackageRow:
+    """One package evaluation read back, with its facts."""
+
+    id: int
+    source: str
+    new_version: str
+    facts: BaseModel
 
 
 @dataclass(frozen=True)
@@ -592,12 +604,13 @@ class Store:
         config_hash: str,
         partial: bool,
         failed_lookups: list[str] | None = None,
+        packages: list[str] | None = None,
     ) -> int:
         self._new_snapshots = 0
         cur = self._conn.execute(
             "INSERT INTO run (started_at, mode, excuses_generated, devel_series, "
-            "pipeline_commit, config_hash, partial, failed_lookups) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "pipeline_commit, config_hash, partial, failed_lookups, packages) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 started_at.isoformat(),
                 mode,
@@ -607,6 +620,7 @@ class Store:
                 config_hash,
                 int(partial),
                 json.dumps(failed_lookups) if failed_lookups else None,
+                json.dumps(packages) if packages else None,
             ),
         )
         return _row_id(cur)
@@ -1048,7 +1062,7 @@ class Store:
         row = self._conn.execute(
             "SELECT id, started_at, finished_at, mode, excuses_generated, devel_series, "
             "pipeline_commit, config_hash, partial, packages_evaluated, launchpad_writes, "
-            "new_snapshots, writes_stopped, failed_lookups FROM run WHERE id = ?",
+            "new_snapshots, writes_stopped, failed_lookups, packages FROM run WHERE id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -1068,7 +1082,20 @@ class Store:
             new_snapshots=row[11],
             writes_stopped=None if row[12] is None else bool(row[12]),
             failed_lookups=json.loads(row[13]) if row[13] else [],
+            packages=json.loads(row[14]) if row[14] else None,
         )
+
+    @_translated
+    def package_evaluations(self, run_id: int) -> list[PackageRow]:
+        rows = self._conn.execute(
+            "SELECT id, source, new_version, facts_hash FROM package_evaluation "
+            "WHERE run_id = ? ORDER BY id",
+            (run_id,),
+        ).fetchall()
+        return [
+            PackageRow(id=r[0], source=r[1], new_version=r[2], facts=self.snapshot(r[3]))
+            for r in rows
+        ]
 
     @_translated
     def case_evaluations(self, run_id: int) -> list[CaseRow]:

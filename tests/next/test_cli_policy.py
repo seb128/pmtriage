@@ -124,3 +124,16 @@ def test_a_dry_run_never_looks_for_the_write_credential(tmp_path, monkeypatch):
     store = Store.open(state)
     outcomes = {c.outcome for c in summary.load(store, store.latest_run_id()).cases}
     assert "would-file" in outcomes and "filed" not in outcomes
+
+
+def test_a_run_reports_its_launchpad_requests_and_duration(tmp_path, capsys, monkeypatch):
+    # Slice 8's measurement: the cost of a full run, on stderr.
+    def reader():
+        r = live_like_reader()
+        r.http_requests = 42
+        return r
+
+    monkeypatch.setattr(cli, "LaunchpadReader", reader)
+    code, _ = _main(tmp_path, POLICY)
+    assert code == 0
+    assert "pmtriage: 42 Launchpad HTTP requests in " in capsys.readouterr().err

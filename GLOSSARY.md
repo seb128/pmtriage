@@ -19,6 +19,13 @@ _Avoid_: Cruft, plain NBS
 **NBS**:
 A binary in the release pocket that its source no longer builds; cleared by archive admins after migration and never a pmtriage case.
 
+**Build reason**:
+An excuse reason that makes pmtriage read a source's build records: `missingbuild`, `no-binaries` or `cruft`.
+
+**Builder fault**:
+A build that failed for a reason outside the package, known from Launchpad alone: a `Chroot problem`, or a "Failed to build" with no build log. A fact, report-only; a retry is the remedy.
+_Avoid_: Infrastructure flake
+
 **Fact**:
 A value read from an authoritative source, such as a build state or the version in the release pocket; it is wrong only if the source or the code reading it is wrong.
 

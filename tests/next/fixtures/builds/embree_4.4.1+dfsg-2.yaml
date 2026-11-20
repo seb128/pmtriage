@@ -1,0 +1,55 @@
+package: embree
+candidate-version: 4.4.1+dfsg-2
+current-version: 4.4.0+dfsg-1
+candidate-builds:
+- arch: amd64
+  state: Successfully built
+  buildlog_url: https://launchpad.net/ubuntu/+source/embree/4.4.1+dfsg-2/+build/33012148/+files/buildlog_ubuntu-stonking-amd64.embree_4.4.1+dfsg-2_BUILDING.txt.gz
+  datebuilt: '2026-06-26 01:41:56.792544+00:00'
+  title: amd64 build of embree 4.4.1+dfsg-2 in ubuntu stonking PROPOSED
+- arch: amd64v3
+  state: Failed to build
+  buildlog_url: https://launchpad.net/ubuntu/+source/embree/4.4.1+dfsg-2/+build/33012149/+files/buildlog_ubuntu-stonking-amd64v3.embree_4.4.1+dfsg-2_BUILDING.txt.gz
+  datebuilt: '2026-08-27 23:20:01.916168+00:00'
+  title: amd64v3 build of embree 4.4.1+dfsg-2 in ubuntu stonking PROPOSED
+- arch: arm64
+  state: Successfully built
+  buildlog_url: https://launchpad.net/ubuntu/+source/embree/4.4.1+dfsg-2/+build/33012150/+files/buildlog_ubuntu-stonking-arm64.embree_4.4.1+dfsg-2_BUILDING.txt.gz
+  datebuilt: '2026-06-26 00:14:44.341497+00:00'
+  title: arm64 build of embree 4.4.1+dfsg-2 in ubuntu stonking PROPOSED
+release-builds:
+- arch: amd64
+  state: Successfully built
+  buildlog_url: https://launchpad.net/ubuntu/+source/embree/4.4.0+dfsg-1/+build/31494292/+files/buildlog_ubuntu-resolute-amd64.embree_4.4.0+dfsg-1_BUILDING.txt.gz
+  datebuilt: '2025-11-16 01:09:57.760922+00:00'
+  title: amd64 build of embree 4.4.0+dfsg-1 in ubuntu resolute PROPOSED
+- arch: amd64v3
+  state: Failed to build
+  buildlog_url: https://launchpad.net/ubuntu/+source/embree/4.4.0+dfsg-1/+build/31494293/+files/buildlog_ubuntu-resolute-amd64v3.embree_4.4.0+dfsg-1_BUILDING.txt.gz
+  datebuilt: '2026-03-18 12:12:04.252401+00:00'
+  title: amd64v3 build of embree 4.4.0+dfsg-1 in ubuntu resolute PROPOSED
+- arch: arm64
+  state: Successfully built
+  buildlog_url: https://launchpad.net/ubuntu/+source/embree/4.4.0+dfsg-1/+build/31494294/+files/buildlog_ubuntu-resolute-arm64.embree_4.4.0+dfsg-1_BUILDING.txt.gz
+  datebuilt: '2025-11-16 21:08:46.944161+00:00'
+  title: arm64 build of embree 4.4.0+dfsg-1 in ubuntu resolute PROPOSED
+classification:
+  sub-verdict: ftbfs-not-regression
+  failed:
+  - amd64v3
+  regressions: []
+  pre-existing-failures:
+  - amd64v3
+  failed-to-upload: []
+  chroot-problem: []
+  building: []
+  built:
+  - amd64
+  - arm64
+  dependency-wait: []
+  dependency-wait-deps: []
+  superseded: []
+  missing-arches:
+  - amd64v3
+  buildlog-urls: {}
+generated-at: '2026-09-09T07:07:44+00:00'

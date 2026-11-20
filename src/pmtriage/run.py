@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import annotations as annotation_writer
-from . import dedupe, excuses, own_bugs
+from . import builds, dedupe, excuses, own_bugs
 from .cases import leftover_binary
 from .cases.leftover_binary import RuleResult
 from .facts import PackageFacts
@@ -203,6 +203,7 @@ def run_pipeline(
         config_hash=writer.policy.config_hash,
         partial=bool(packages),
         failed_lookups=writer.failed_lookups,
+        packages=packages or None,
     )
     writer.check_stop_file()  # flag the stop file even if no write is attempted
     run_failed: list[str] = []
@@ -215,7 +216,9 @@ def run_pipeline(
     # After recovery, so that an adopted bug is read back too.
     run_failed += own_bugs.observe(store, reader, run_id)
     filed = 0
-    for facts in selected:
+    for excuse_facts in selected:
+        found_builds = builds.gather(excuse_facts, reader)
+        facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
             result = case.evaluate(facts, reader, series=series)

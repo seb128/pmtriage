@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable
 from typing import Any, Protocol, TypeVar
 
+from .builds import BuildRecord
 from .model import Model
 
 APP_NAME = "pmtriage"
@@ -137,6 +138,14 @@ class Reader(Protocol):
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         """Every publication of ``source`` in -proposed, in every series,
         whatever its status."""
+        ...
+
+    def source_builds(
+        self, source: str, version: str, architectures: list[str] | None = None
+    ) -> list[BuildRecord]:
+        """The build records of ``source`` ``version`` across every publication
+        of it, newest series first. With ``architectures``, publications are
+        read only until each of them has a record."""
         ...
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
@@ -316,6 +325,10 @@ class LaunchpadReader:
         self._connect = connect or (lambda: _anonymous_client(cache))
         self._sleep = sleep
         self._lp: Any = None
+        #: HTTP requests the client made, counted at its transport.
+        self.http_requests = 0
+        self._distribution: Any = None
+        self._archive: Any = None
         self._released: dict[str, datetime.datetime | None] | None = None
 
     def _client(self) -> Any:
@@ -325,7 +338,22 @@ class LaunchpadReader:
             self._lp = retrying_read(
                 self._connect, what="Launchpad (could not connect)", sleep=self._sleep
             )
+            self._count_requests(self._lp)
         return self._lp
+
+    def _count_requests(self, lp: Any) -> None:
+        """Wrap the client's HTTP transport to count what it sends. A client
+        without one (a test stand-in) is left alone."""
+        connection = getattr(getattr(lp, "_browser", None), "_connection", None)
+        if connection is None:
+            return
+        send = connection.request
+
+        def counted(*args: Any, **kwargs: Any) -> Any:
+            self.http_requests += 1
+            return send(*args, **kwargs)
+
+        connection.request = counted
 
     def _read(self, action: Callable[[], T], what: str) -> T:
         # The client is created outside the read's own retries, so a failed
@@ -334,7 +362,18 @@ class LaunchpadReader:
         return retrying_read(action, what=what, sleep=self._sleep)
 
     def _ubuntu(self) -> Any:
-        return self._client().distributions["ubuntu"]
+        """The ``ubuntu`` distribution object, kept once fetched: each
+        fetch is a request."""
+        if self._distribution is None:
+            self._distribution = self._client().distributions["ubuntu"]
+        return self._distribution
+
+    def _main_archive(self) -> Any:
+        """The primary archive object, kept once fetched (slice 8: at the
+        scale of all of -proposed, a request saved per read counts)."""
+        if self._archive is None:
+            self._archive = self._ubuntu().main_archive
+        return self._archive
 
     def devel_series(self) -> str:
         return self._read(
@@ -345,7 +384,7 @@ class LaunchpadReader:
         marker = f"/ubuntu/{series}/"
 
         def read() -> list[BinaryPublication]:
-            pubs = self._ubuntu().main_archive.getPublishedBinaries(
+            pubs = self._main_archive().getPublishedBinaries(
                 binary_name=binary, exact_match=True, pocket="Proposed", status="Published"
             )
             result = []
@@ -367,7 +406,7 @@ class LaunchpadReader:
 
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         def read() -> list[SourcePublication]:
-            pubs = self._ubuntu().main_archive.getPublishedSources(
+            pubs = self._main_archive().getPublishedSources(
                 source_name=source, exact_match=True, pocket="Proposed"
             )
             return [
@@ -382,6 +421,49 @@ class LaunchpadReader:
             ]
 
         return self._read(read, f"source publications of {source}")
+
+    def source_builds(
+        self, source: str, version: str, architectures: list[str] | None = None
+    ) -> list[BuildRecord]:
+        """Every publication of the version, in any series, pocket or status,
+        read newest series first; each build once. With ``architectures``,
+        reading stops once each of them has a record. Any failed read fails
+        the whole: nothing partial is returned."""
+        rank = _series_rank(self.series_release_dates())
+
+        def read() -> list[BuildRecord]:
+            pubs = entries(
+                self._main_archive().getPublishedSources(
+                    source_name=source, version=version, exact_match=True
+                )
+            )
+            pubs.sort(key=lambda p: rank(_link_id(p.distro_series_link)))
+            seen: set[str] = set()
+            records: list[BuildRecord] = []
+            for p in pubs:
+                if architectures is not None and set(architectures) <= {
+                    r.architecture for r in records
+                }:
+                    break
+                series = _link_id(p.distro_series_link)
+                found = []
+                for b in entries(p.getBuilds()):
+                    if str(b.self_link) in seen:
+                        continue
+                    seen.add(str(b.self_link))
+                    found.append(
+                        BuildRecord(
+                            architecture=str(b.arch_tag),
+                            series=series,
+                            state=str(b.buildstate),
+                            build_log_url=str(b.build_log_url) if b.build_log_url else None,
+                            dependencies=str(b.dependencies) if b.dependencies else None,
+                        )
+                    )
+                records += sorted(found, key=lambda r: r.architecture)
+            return records
+
+        return self._read(read, f"builds of {source} {version}")
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
         """Read once per reader: release dates do not change within a run."""
@@ -432,6 +514,23 @@ class LaunchpadReader:
             return [_hit(t) for t in entries(package.searchTasks(**filters), limit)]
 
         return self._read(read, f"bugs of {source} ({_describe(filters)})")
+
+
+def _series_rank(
+    released: dict[str, datetime.datetime | None],
+) -> Callable[[str], tuple[int, float, str]]:
+    """Newest series first: those in development, then released ones by
+    release date, newest first; a series Launchpad did not list comes last."""
+
+    def rank(name: str) -> tuple[int, float, str]:
+        if name not in released:
+            return (2, 0.0, name)
+        date = released[name]
+        if date is None:
+            return (0, 0.0, name)
+        return (1, -date.timestamp(), name)
+
+    return rank
 
 
 def _describe(filters: dict[str, Any]) -> str:

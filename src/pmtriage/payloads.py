@@ -22,7 +22,7 @@ from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 2),
+    "PackageFacts": (PackageFacts, 3),
     "LeftoverCondition": (LeftoverCondition, 2),
     "FileBugProposal": (FileBugProposal, 1),
     "Coverage": (Coverage, 2),
@@ -37,6 +37,13 @@ def _package_facts_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     row reads as having none: the store cannot recover what the parser
     dropped (ticket 03, accepted cost)."""
     return {**data, "linked_bugs": []}
+
+
+def _package_facts_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
+    """v3 adds the excuse's missing architectures and the build facts.
+    Neither was read before: both read as not recorded (None), never as
+    "nothing missing" or "no builds"."""
+    return {**data, "missing_builds": None, "builds": None}
 
 
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
@@ -66,6 +73,7 @@ def _coverage_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
 UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("LeftoverCondition", 1): _leftover_condition_v1_to_v2,
     ("PackageFacts", 1): _package_facts_v1_to_v2,
+    ("PackageFacts", 2): _package_facts_v2_to_v3,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
     ("Coverage", 1): _coverage_v1_to_v2,
 }

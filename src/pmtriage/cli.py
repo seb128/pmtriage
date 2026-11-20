@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import time
 
 from . import excuses, fetch, interactive, policy, run, summary, teams
 from .lp_read import LaunchpadReader
@@ -124,10 +125,12 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         except fetch.FetchError as exc:
             print(f"pmtriage: {exc}", file=sys.stderr)
             return 1
+    reader = LaunchpadReader()
+    started = time.monotonic()
     try:
         run_id = run.run_pipeline(
             store=store,
-            reader=LaunchpadReader(),
+            reader=reader,
             writer=writer,
             excuses_path=excuses_path,
             packages=args.package,
@@ -140,6 +143,11 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         # is on record, the rest is evaluated again next run.
         print("\npmtriage: input closed at a prompt, run stopped", file=sys.stderr)
         return 1
+    elapsed = time.monotonic() - started
+    print(
+        f"pmtriage: {reader.http_requests} Launchpad HTTP requests in {elapsed:.0f} s",
+        file=sys.stderr,
+    )
     print(summary.render(summary.load(store, run_id)), end="")
     return 0
 
