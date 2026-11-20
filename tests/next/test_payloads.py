@@ -59,11 +59,22 @@ COVERAGE_V1 = (
     '"failed_lookups":[],"measure_only":[]}'
 )
 
+# Stored by the full dry run of 2026-11-20 (slice 8, run 30).
+PACKAGE_FACTS_V3 = (
+    '{"builds":{"candidate":[{"architecture":"amd64","build_log_url":null,'
+    '"dependencies":null,"series":"tenacious","state":"Failed to build"}],'
+    '"missing":[{"architecture":"amd64","state":"builder-fault"}],"release":null},'
+    '"current_age":10.04840277777778,"linked_bugs":[],"missing_builds":[],'
+    '"new_version":"6.0.2-2","old_binaries":{},"old_binaries_left":[],"old_version":null,'
+    '"reasons":["autopkgtest","no-binaries"],"source":"node-queue"}'
+)
+
 #: One stored example per old payload version: (class name, version) -> JSON.
 OLD_EXAMPLES = {
     ("LeftoverCondition", 1): LEFTOVER_CONDITION_V1,
     ("PackageFacts", 1): PACKAGE_FACTS_V1,
     ("PackageFacts", 2): PACKAGE_FACTS_V2,
+    ("PackageFacts", 3): PACKAGE_FACTS_V3,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
 }
@@ -82,6 +93,12 @@ def test_package_facts_before_v3_read_as_build_facts_not_recorded(version):
     loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
     assert loaded.missing_builds is None
     assert loaded.builds is None
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_package_facts_before_v4_read_as_missing_build_lines_not_recorded(version):
+    loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
+    assert loaded.missing_build_on is None
 
 
 def _facts(source="eclib", age=15.1):

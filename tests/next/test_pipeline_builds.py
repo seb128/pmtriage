@@ -101,7 +101,7 @@ def test_a_run_that_did_not_finish_does_not_call_unreached_sources_absent(tmp_pa
     store = Store.open(str(tmp_path / "state"))
     result = summary.load(store)
     assert result.finished_at is None
-    assert [c.source for c in result.cases] == ["eclib"]
+    assert {c.source for c in result.cases} == {"eclib"}
     assert result.not_in_proposed == []
     assert result.not_reached == ["kas", "no-such-source"]
     text = summary.render(result)

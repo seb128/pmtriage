@@ -14,9 +14,10 @@ from pmtriage.lp_read import (
 UTC = datetime.timezone.utc
 
 
-def pub(arch, source, version, binary_version=None):
+def pub(arch, source, version, binary_version=None, pocket="Proposed"):
     return BinaryPublication(
         architecture=arch,
+        pocket=pocket,
         source=source,
         source_version=version,
         binary_version=binary_version or version,
@@ -70,14 +71,25 @@ class FakeReader:
     [...]}`` in the reader's order (newest series first), and bugs, searched
     by their first task's package. Any lookup whose name is in ``failing``
     raises ``LookupFailedError``: a binary name, ``"source:<src>"``,
-    ``"builds:<src>/<version>"``, ``"bug:<id>"``,
+    ``"builds:<src>/<version>"``, ``"dsc:<src>/<version>"``, ``"revdeps:<src>"``,
+    ``"bug:<id>"``,
     ``"search:<src>"`` for every search, or ``"tags:<tag>"``,
     ``"text:<phrase>"`` and ``"recent"`` for one kind of search."""
 
     def __init__(
-        self, publications=None, failing=(), series="tenacious", sources=None, bugs=(), builds=None
+        self,
+        publications=None,
+        failing=(),
+        series="tenacious",
+        sources=None,
+        bugs=(),
+        builds=None,
+        architecture_fields=None,
+        reverse_dependencies=None,
     ):
         self.publications = publications or {}
+        self.reverse = reverse_dependencies or {}
+        self.architecture_fields = architecture_fields or {}
         self.builds = builds or {}
         #: The real reader's request count; a fake sends none.
         self.http_requests = 0
@@ -104,6 +116,11 @@ class FakeReader:
     def proposed_binary_publications(self, series, binary):
         self.calls.append((series, binary))
         self._fail(binary)
+        return [p for p in self.publications.get(binary, []) if p.pocket == "Proposed"]
+
+    def series_binary_publications(self, series, binary):
+        self.calls.append(("series-binaries", series, binary))
+        self._fail(binary)
         return list(self.publications.get(binary, []))
 
     def proposed_source_publications(self, source):
@@ -115,6 +132,32 @@ class FakeReader:
         self.calls.append(("builds", source, version, architectures))
         self._fail(f"builds:{source}/{version}")
         return list(self.builds.get((source, version), []))
+
+    def architecture_field(self, source, version):
+        self.calls.append(("dsc", source, version))
+        self._fail(f"dsc:{source}/{version}")
+        # "any" unless a test says otherwise: nothing was narrowed.
+        return self.architecture_fields.get((source, version), "any")
+
+    def reverse_dependencies(self, source, series, *, architecture=None, build=False):
+        """``{(source, architecture or "build"): ReverseDependencies}``; any
+        other query has none."""
+        from pmtriage.revdeps import ReverseDependencies
+
+        self.calls.append(("revdeps", source, "build" if build else architecture))
+        self._fail(f"revdeps:{source}")
+        key = (source, "build" if build else architecture)
+        command = (
+            f"reverse-depends -r {series} "
+            + ("-b" if build else f"-a {architecture}")
+            + f" src:{source}"
+        )
+        return self.reverse.get(
+            key,
+            ReverseDependencies(
+                command=command, output="No reverse dependencies found", hard=[], soft=[]
+            ),
+        )
 
     def series_release_dates(self):
         self._fail("series")

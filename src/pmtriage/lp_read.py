@@ -15,11 +15,18 @@ import re
 import socket
 import ssl
 import time
+import urllib.request
 from collections.abc import Callable
-from typing import Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
+from debian.deb822 import Dsc
+
+from . import fetch
 from .builds import BuildRecord
 from .model import Model
+
+if TYPE_CHECKING:
+    from .revdeps import ReverseDependencies
 
 APP_NAME = "pmtriage"
 SERVICE_ROOT = "production"
@@ -73,9 +80,11 @@ def entries(collection: Any, limit: int | None = None) -> list[Any]:
 
 
 class BinaryPublication(Model):
-    """One published binary package in -proposed on one architecture."""
+    """One published binary package on one architecture, in one pocket
+    (``Release``, ``Proposed``, ...)."""
 
     architecture: str
+    pocket: str
     source: str
     source_version: str
     binary_version: str
@@ -135,6 +144,10 @@ class Reader(Protocol):
         """Published binaries named ``binary`` in ``<series>-proposed``."""
         ...
 
+    def series_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
+        """Published binaries named ``binary`` in every pocket of ``series``."""
+        ...
+
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         """Every publication of ``source`` in -proposed, in every series,
         whatever its status."""
@@ -146,6 +159,18 @@ class Reader(Protocol):
         """The build records of ``source`` ``version`` across every publication
         of it, newest series first. With ``architectures``, publications are
         read only until each of them has a record."""
+        ...
+
+    def architecture_field(self, source: str, version: str) -> str:
+        """The Architecture field of the ``.dsc`` of ``source`` ``version``."""
+        ...
+
+    def reverse_dependencies(
+        self, source: str, series: str, *, architecture: str | None = None, build: bool = False
+    ) -> ReverseDependencies:
+        """Who depends on ``source``'s binaries in ``series``, from
+        ``reverse-depends`` (not Launchpad): at run time on ``architecture``,
+        or with ``build`` at build time."""
         ...
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
@@ -306,6 +331,16 @@ def _hit(task: Any) -> BugHit:
     )
 
 
+#: Seconds to wait for a source file (a ``.dsc``) from the librarian.
+DOWNLOAD_TIMEOUT_S = 60
+
+
+def _download(url: str) -> bytes:
+    with urllib.request.urlopen(url, timeout=DOWNLOAD_TIMEOUT_S) as response:
+        data: bytes = response.read()
+    return data
+
+
 class LaunchpadReader:
     """The real reader: anonymous launchpadlib, created on first use.
 
@@ -318,12 +353,14 @@ class LaunchpadReader:
         cache_dir: str | None = None,
         connect: Callable[[], Any] | None = None,
         sleep: Callable[[float], object] = time.sleep,
+        download: Callable[[str], bytes] | None = None,
     ) -> None:
         cache = cache_dir or os.path.join(
             os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib"
         )
         self._connect = connect or (lambda: _anonymous_client(cache))
         self._sleep = sleep
+        self._download = download or _download
         self._lp: Any = None
         #: HTTP requests the client made after connecting, counted at its
         #: transport. Connecting (the service root and WADL on a cold cache,
@@ -384,12 +421,22 @@ class LaunchpadReader:
         )
 
     def proposed_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
+        return self._binary_publications(series, binary, pocket="Proposed")
+
+    def series_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
+        return self._binary_publications(series, binary, pocket=None)
+
+    def _binary_publications(
+        self, series: str, binary: str, *, pocket: str | None
+    ) -> list[BinaryPublication]:
         marker = f"/ubuntu/{series}/"
+        filters: dict[str, Any] = {"binary_name": binary, "exact_match": True}
+        if pocket is not None:
+            filters["pocket"] = pocket
+        filters["status"] = "Published"
 
         def read() -> list[BinaryPublication]:
-            pubs = self._main_archive().getPublishedBinaries(
-                binary_name=binary, exact_match=True, pocket="Proposed", status="Published"
-            )
+            pubs = self._main_archive().getPublishedBinaries(**filters)
             result = []
             for p in entries(pubs):
                 link = str(p.distro_arch_series_link)
@@ -398,6 +445,7 @@ class LaunchpadReader:
                 result.append(
                     BinaryPublication(
                         architecture=link.rstrip("/").rsplit("/", 1)[-1],
+                        pocket=str(p.pocket),
                         source=str(p.source_package_name),
                         source_version=str(p.source_package_version),
                         binary_version=str(p.binary_package_version),
@@ -405,7 +453,8 @@ class LaunchpadReader:
                 )
             return result
 
-        return self._read(read, f"publications of {binary}")
+        where = f"{series}-proposed" if pocket == "Proposed" else series
+        return self._read(read, f"publications of {binary} in {where}")
 
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         def read() -> list[SourcePublication]:
@@ -467,6 +516,39 @@ class LaunchpadReader:
             return records
 
         return self._read(read, f"builds of {source} {version}")
+
+    def architecture_field(self, source: str, version: str) -> str:
+        """Read from the ``.dsc`` of any publication of the version: every
+        publication of one version shares its source files."""
+
+        def read() -> str:
+            pubs = entries(
+                self._main_archive().getPublishedSources(
+                    source_name=source, version=version, exact_match=True
+                ),
+                limit=1,
+            )
+            if not pubs:
+                raise LookupFailedError(f"no publication of {source} {version}")
+            urls = [str(u) for u in pubs[0].sourceFileUrls() if str(u).endswith(".dsc")]
+            if len(urls) != 1:
+                raise LookupFailedError(f"{len(urls)} .dsc files for {source} {version}")
+            dsc = fetch.retrying(lambda: self._download(urls[0]), what=urls[0], sleep=self._sleep)
+            field = Dsc(dsc).get("Architecture")
+            if not field:
+                raise LookupFailedError(f"no Architecture field in {urls[0]}")
+            return str(field)
+
+        # A failed download is a FetchError, which the read turns into a
+        # LookupFailedError without retrying it again.
+        return self._read(read, f"the Architecture field of {source} {version}")
+
+    def reverse_dependencies(
+        self, source: str, series: str, *, architecture: str | None = None, build: bool = False
+    ) -> ReverseDependencies:
+        from . import revdeps
+
+        return revdeps.query(source, series, architecture=architecture, build=build)
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
         """Read once per reader: release dates do not change within a run."""

@@ -171,7 +171,7 @@ def test_a_rule_result_refuses_a_policy_row_for_another_case():
     import pytest
     from pydantic import ValidationError
 
-    from pmtriage.cases.leftover_binary import RuleResult
+    from pmtriage.cases import RuleResult
 
     ok = RuleResult(
         case="dropped-architecture", policy_row="dropped-architecture-virtual", status="matched"

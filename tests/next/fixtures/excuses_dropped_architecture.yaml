@@ -1,0 +1,36 @@
+# Written for slice 9, after qrtr in the excuses of 2026-11-20: three
+# architectures missing. ppc64el and riscv64 have no build record (the
+# Architecture field was narrowed), s390x waits on architecture-is-* (made
+# up, so that one package carries both variants).
+generated-date: 2026-11-20 08:00:00.000000
+sources:
+- source: qrtr
+  item-name: qrtr
+  old-version: 1.1-2ubuntu2
+  new-version: 1.2-1ubuntu1
+  component: main
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for qrtr (1.1-2ubuntu2 to 1.2-1ubuntu1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/qrtr/1.2-1ubuntu1/+latestbuild/ppc64el" target="_blank">ppc64el</a>: qrtr-tools (from <a href="https://launchpad.net/ubuntu/+source/qrtr/1.1-2ubuntu2/+latestbuild/ppc64el" target="_blank">1.1-2ubuntu2</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/qrtr/1.2-1ubuntu1/+latestbuild/riscv64" target="_blank">riscv64</a>: qrtr-tools (from <a href="https://launchpad.net/ubuntu/+source/qrtr/1.1-2ubuntu2/+latestbuild/riscv64" target="_blank">1.1-2ubuntu2</a>)'
+  - 'missing build on <a href="https://launchpad.net/ubuntu/+source/qrtr/1.2-1ubuntu1/+latestbuild/s390x" target="_blank">s390x</a>: qrtr-tools (from <a href="https://launchpad.net/ubuntu/+source/qrtr/1.1-2ubuntu2/+latestbuild/s390x" target="_blank">1.1-2ubuntu2</a>)'
+  - 'Additional info:'
+  - 9 days old
+  missing-builds:
+    on-architectures:
+    - ppc64el
+    - riscv64
+    - s390x
+    on-unimportant-architectures: []
+  old-binaries:
+    1.1-2ubuntu2:
+    - qrtr-tools
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 9.1
+      verdict: PASS

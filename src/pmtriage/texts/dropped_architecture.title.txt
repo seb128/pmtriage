@@ -1,0 +1,4 @@
+# source: liferea
+# version: 2.0.3+ds-1
+# architectures: s390x
+$source $version: remove NBS binaries on $architectures

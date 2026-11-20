@@ -9,11 +9,22 @@ from .builds import BuildFacts, BuildsReadFailed
 from .model import Model
 
 _TAG_RE = re.compile(r"<[^>]+>")
-_OLD_BINARIES_LEFT_RE = re.compile(r"^old binaries left on (\S+): (.+) \(from (\S+)\)$")
+_BINARIES_LINE_RE = re.compile(
+    r"^(old binaries left|missing build) on (\S+): (.+) \(from (\S+)\)$"
+)
 
 
 class OldBinariesLeft(Model):
     """One "old binaries left on" excuse line (britney reason ``cruft``)."""
+
+    architecture: str
+    binaries: list[str]
+    from_version: str
+
+
+class MissingBuild(Model):
+    """One "missing build on" excuse line (britney reason ``missingbuild``):
+    the binaries of an older version that are all the architecture has."""
 
     architecture: str
     binaries: list[str]
@@ -36,6 +47,9 @@ class PackageFacts(Model):
     #: The architectures in the excuse's ``missing-builds`` key; None when
     #: not recorded (a payload from before it was read).
     missing_builds: list[str] | None
+    #: The "missing build on" lines; None when not recorded (a payload from
+    #: before they were read).
+    missing_build_on: list[MissingBuild] | None = None
     #: The build facts read from Launchpad; None when not read (no build
     #: reason, or a payload from before they were read).
     builds: BuildFacts | BuildsReadFailed | None = None
@@ -45,18 +59,13 @@ def strip_html(text: str) -> str:
     return _TAG_RE.sub("", text).strip()
 
 
-def _old_binaries_left(lines: list[str]) -> list[OldBinariesLeft]:
+def _binaries_lines(lines: list[str], kind: str) -> list[tuple[str, list[str], str]]:
+    """(architecture, binaries, from version) of each line of ``kind``."""
     result = []
     for line in lines:
-        m = _OLD_BINARIES_LEFT_RE.match(line)
-        if m:
-            result.append(
-                OldBinariesLeft(
-                    architecture=m.group(1),
-                    binaries=[b.strip() for b in m.group(2).split(",")],
-                    from_version=m.group(3),
-                )
-            )
+        m = _BINARIES_LINE_RE.match(line)
+        if m and m.group(1) == kind:
+            result.append((m.group(2), [b.strip() for b in m.group(3).split(",")], m.group(4)))
     return result
 
 
@@ -83,7 +92,14 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
         new_version=str(entry["new-version"]),
         reasons=[str(r) for r in entry.get("reason") or []],
         current_age=None if current_age is None else float(current_age),
-        old_binaries_left=_old_binaries_left(lines),
+        old_binaries_left=[
+            OldBinariesLeft(architecture=a, binaries=b, from_version=v)
+            for a, b, v in _binaries_lines(lines, "old binaries left")
+        ],
+        missing_build_on=[
+            MissingBuild(architecture=a, binaries=b, from_version=v)
+            for a, b, v in _binaries_lines(lines, "missing build")
+        ],
         old_binaries={
             str(v): [str(b) for b in bins] for v, bins in (entry.get("old-binaries") or {}).items()
         },

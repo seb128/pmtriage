@@ -10,8 +10,7 @@ from typing import Callable
 
 from . import annotations as annotation_writer
 from . import builds, dedupe, excuses, own_bugs
-from .cases import leftover_binary
-from .cases.leftover_binary import RuleResult
+from .cases import RuleResult, dropped_architecture, leftover_binary
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
@@ -19,7 +18,7 @@ from .points import bug_coverage
 from .store import AnswerRecord, OwnBugKey, Store
 from .writer import Filing, WriteDecision, Writer
 
-CASES = [leftover_binary]
+CASES = [leftover_binary, dropped_architecture]
 
 
 class RunError(RuntimeError):

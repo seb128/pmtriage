@@ -24,6 +24,9 @@ from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, Problem, h
 #: a case with no entry fails loudly rather than search nothing.
 KEYWORDS: dict[str, list[str]] = {
     "leftover-binary": ["leftover", "cruft", "NBS"],
+    # "architecture" and "remove" matched dozens of unrelated bugs per
+    # package in the first live run (2026-11-20).
+    "dropped-architecture": ["NBS"],
 }
 
 #: The measure-only "recent bugs" source lists at most this many.

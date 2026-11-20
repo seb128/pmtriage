@@ -1,0 +1,34 @@
+# source: liferea
+# version: 2.0.3+ds-1
+# series: tenacious
+# architectures: s390x
+# stale:   s390x: liferea 1.16.14+ds-1 in tenacious
+# evidence:   s390x: dependency wait on architecture-is-little-endian
+# binaries: liferea
+# others:   amd64: Successfully built
+# reverse_depends:   $ reverse-depends -r tenacious -b src:liferea\n  No reverse dependencies found
+# note: \nNote: these packages have a hard Depends or Build-Depends on the binaries\nand need updating or removing first: liferea-plugins\n
+# excuse_lines:   missing build on s390x: liferea (from 1.16.14+ds-1)
+$source $version in $series-proposed cannot migrate: it no longer builds on
+$architectures, and the NBS binaries that earlier versions built there are
+still published:
+
+$stale
+
+Why $source no longer builds there:
+
+$evidence
+
+Please remove these NBS binaries so that proposed-migration can advance the
+package: $binaries
+
+The other architectures of $version:
+
+$others
+
+Reverse dependencies:
+
+$reverse_depends
+$note
+proposed-migration excuse lines:
+$excuse_lines

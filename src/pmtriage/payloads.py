@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from pydantic import BaseModel, ValidationError
 
+from .cases.dropped_architecture import DroppedArchitectureCondition
 from .cases.leftover_binary import LeftoverCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
@@ -22,8 +23,9 @@ from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 3),
+    "PackageFacts": (PackageFacts, 4),
     "LeftoverCondition": (LeftoverCondition, 2),
+    "DroppedArchitectureCondition": (DroppedArchitectureCondition, 1),
     "FileBugProposal": (FileBugProposal, 1),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
@@ -44,6 +46,12 @@ def _package_facts_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
     Neither was read before: both read as not recorded (None), never as
     "nothing missing" or "no builds"."""
     return {**data, "missing_builds": None, "builds": None}
+
+
+def _package_facts_v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
+    """v4 adds the "missing build on" lines; v3 did not read them, so they
+    read as not recorded (None), never as "no line"."""
+    return {**data, "missing_build_on": None}
 
 
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
@@ -74,6 +82,7 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("LeftoverCondition", 1): _leftover_condition_v1_to_v2,
     ("PackageFacts", 1): _package_facts_v1_to_v2,
     ("PackageFacts", 2): _package_facts_v2_to_v3,
+    ("PackageFacts", 3): _package_facts_v3_to_v4,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
     ("Coverage", 1): _coverage_v1_to_v2,
 }

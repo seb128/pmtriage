@@ -23,9 +23,12 @@ from pmtriage.lp_read import (
 ARCH_LINK = "https://api.launchpad.net/devel/ubuntu/{series}/{arch}"
 
 
-def lp_pub(series, arch, source="eclib", version="20250627-1", binary_version=None):
+def lp_pub(
+    series, arch, source="eclib", version="20250627-1", binary_version=None, pocket="Proposed"
+):
     return SimpleNamespace(
         distro_arch_series_link=ARCH_LINK.format(series=series, arch=arch),
+        pocket=pocket,
         source_package_name=source,
         source_package_version=version,
         binary_package_version=binary_version or version,
@@ -68,6 +71,7 @@ def test_keeps_only_publications_of_the_requested_series():
     assert pubs == [
         BinaryPublication(
             architecture=arch,
+            pocket="Proposed",
             source="eclib",
             source_version="20250627-1",
             binary_version="20250627-1",
@@ -81,6 +85,27 @@ def test_keeps_only_publications_of_the_requested_series():
             "pocket": "Proposed",
             "status": "Published",
         }
+    ]
+
+
+def test_a_series_read_spans_every_pocket_and_keeps_each_pocket():
+    archive = FakeArchive(
+        [
+            lp_pub("tenacious", "s390x", pocket="Release"),
+            lp_pub("stonking", "s390x", pocket="Updates"),
+            lp_pub("tenacious", "s390x", version="20260101-1", pocket="Proposed"),
+        ]
+    )
+    reader = LaunchpadReader(connect=lambda: fake_launchpad(archive))
+
+    pubs = reader.series_binary_publications("tenacious", "libec14")
+
+    assert [(p.pocket, p.source_version) for p in pubs] == [
+        ("Release", "20250627-1"),
+        ("Proposed", "20260101-1"),
+    ]
+    assert archive.calls == [
+        {"binary_name": "libec14", "exact_match": True, "status": "Published"}
     ]
 
 
