@@ -129,6 +129,9 @@ class Filing:
     key: OwnBugKey
     version: str
     condition: BaseModel
+    #: The architectures whose failure-extraction answer the proposal
+    #: quotes: an interactive ``n`` can say their excerpt or label was wrong.
+    extracted: tuple[str, ...] = ()
 
 
 class WriteDecision(Model):
@@ -441,6 +444,7 @@ class Writer:
             self.prompter,
             interactive.render_file(proposal, context=context),
             interactive.file_question(proposal),
+            extracted=filing.extracted,
         )
         if response.assessment == "wrong":
             return WriteDecision(outcome="would-file", reason="declined", response=response)

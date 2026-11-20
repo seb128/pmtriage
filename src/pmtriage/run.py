@@ -14,7 +14,7 @@ from .cases import RuleResult, dropped_architecture, ftbfs, leftover_binary
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
-from .points import bug_coverage
+from .points import bug_coverage, failure_extraction
 from .store import AnswerRecord, OwnBugKey, Store
 from .writer import Filing, WriteDecision, Writer
 
@@ -85,6 +85,9 @@ def _decide(
         return Decision("lookup-failed")
     if result.status == "not-confirmed":
         return Decision("report-only", "not-confirmed")
+    if result.status == "builder-failure":
+        # Ticket 02: nothing is filed; the summary lists it.
+        return Decision("report-only", "builder-failure")
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")
     start = found.coverage.blockage_start
@@ -100,7 +103,20 @@ def _decide(
     if result.proposal is None or result.condition is None or start is None:
         raise AssertionError(f"{result.case}: matched without a proposal")
     key = OwnBugKey(source=facts.source, case=result.case, blockage_start=start)
-    filing = Filing(run_id=run_id, key=key, version=facts.new_version, condition=result.condition)
+    quoted = tuple(
+        sorted(
+            e.input.architecture
+            for e in result.extractions
+            if failure_extraction.in_proposal(e.answer, e.unsure_source)
+        )
+    )
+    filing = Filing(
+        run_id=run_id,
+        key=key,
+        version=facts.new_version,
+        condition=result.condition,
+        extracted=quoted,
+    )
     return _from_writer(
         writer.file_bug(result.row, result.proposal, filing, current_age=facts.current_age)
     )
@@ -143,8 +159,20 @@ def _check_reported(
     return dedupe.check(facts, problem, reader, series=series, key_held=key_held)
 
 
-def _answer_records(found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
-    return [
+def _answer_records(result: RuleResult, found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
+    extractions = [
+        AnswerRecord(
+            point=failure_extraction.POINT,
+            input=e.input,
+            answerer_kind="heuristic",
+            answerer_version=failure_extraction.HEURISTIC_VERSION,
+            answer=e.answer,
+            unsure_source=e.unsure_source,
+            validation_errors=e.errors,
+        )
+        for e in result.extractions
+    ]
+    return extractions + [
         AnswerRecord(
             point=bug_coverage.POINT,
             input=a.input,
@@ -220,7 +248,7 @@ def run_pipeline(
         facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
-            result = case.evaluate(facts, reader, series=series)
+            result = case.evaluate(facts, reader, series=series, read_log=store.read_file)
             decision = _precheck(result, facts, writer)
             found = None
             if decision is None:
@@ -241,7 +269,7 @@ def run_pipeline(
                 + (found.coverage.failed_lookups if found else [])
                 + ([decision.failed_lookup] if decision.failed_lookup else []),
                 bug=decision.bug,
-                answers=_answer_records(found),
+                answers=_answer_records(result, found),
                 created_at=now(),
             )
             if decision.response is not None:

@@ -1,6 +1,7 @@
 """Bug text for an FTBFS: the values for ``ftbfs.title.txt`` and
-``ftbfs.body.txt``. This slice's body has log links only, as an unsure
-failure extraction would (build plan, slice 10)."""
+``ftbfs.body.txt``. Under each log link, a found failure-extraction answer
+gives its label and quotes its lines; an unsure one leaves the link only
+(ticket 02)."""
 
 from __future__ import annotations
 
@@ -12,7 +13,8 @@ from ..lp_read import Upload
 from . import render
 
 if TYPE_CHECKING:
-    from ..cases.ftbfs import FtbfsCondition
+    from ..cases.ftbfs import FailedArchitecture, FtbfsCondition
+    from ..points.failure_extraction import Extraction
 
 
 def title(facts: PackageFacts, condition: FtbfsCondition, every_architecture: bool) -> str:
@@ -58,12 +60,23 @@ def _regression(facts: PackageFacts, condition: FtbfsCondition) -> str:
     )
 
 
+def _log(failed: FailedArchitecture, extraction: Extraction | None) -> str:
+    lines = [f"  {failed.architecture}: {failed.build_log_url}"]
+    answer = extraction.effective if extraction else None
+    if answer is not None and answer.outcome == "found":
+        lines.append(f"    {answer.label}:")
+        lines += [f"    > {line}" for line in answer.excerpt]
+    return "\n".join(lines)
+
+
 def body(
     facts: PackageFacts,
     series: str,
     condition: FtbfsCondition,
     already_failing: list[str],
     upload: Upload,
+    extractions: dict[str, Extraction | None],
+    builder_failures: list[str],
 ) -> str:
     architectures = ", ".join(condition.architectures())
     if condition.kind == "regression":
@@ -75,13 +88,18 @@ def body(
         if already_failing
         else ""
     )
+    if builder_failures:
+        context += (
+            f"\nFailed on {', '.join(builder_failures)} too, for a builder reason; "
+            "a retry may fix it.\n"
+        )
     return render(
         "ftbfs.body",
         source=facts.source,
         version=facts.new_version,
         series=series,
         failure=failure,
-        logs="\n".join(f"  {f.architecture}: {f.build_log_url}" for f in condition.failed),
+        logs="\n".join(_log(f, extractions.get(f.architecture)) for f in condition.failed),
         context=context,
         upload=_upload(upload),
     )

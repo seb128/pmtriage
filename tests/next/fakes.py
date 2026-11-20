@@ -552,16 +552,51 @@ class ScriptedPrompter:
         return self.answers.pop(0)
 
 
-def build(arch, state, series="tenacious", log=True, dependencies=None, version="1.0-1"):
-    """One build record; ``log`` gives it a build log URL."""
+def build(
+    arch, state, series="tenacious", log=True, dependencies=None, version="1.0-1", source=None
+):
+    """One build record; ``log`` gives it a build log URL, named after
+    ``source`` too when given, so that sources sharing a version do not
+    share their logs."""
     from pmtriage.builds import BuildRecord
 
+    where = f"{source}/{version}" if source else version
     return BuildRecord(
         architecture=arch,
         series=series,
         state=state,
-        build_log_url=f"https://launchpad.net/{series}/{arch}/{version}/buildlog.txt.gz"
+        build_log_url=f"https://launchpad.net/{series}/{arch}/{where}/buildlog.txt.gz"
         if log
         else None,
         dependencies=dependencies,
     )
+
+
+def _stage_header(name):
+    rule = "+" + "-" * 78 + "+"
+    return [rule, f"| {name:<44} Mon, 02 Nov 2026 11:49:32 +0000 |", rule]
+
+
+def sbuild_log(build_lines, *, after_build=("E: Build failure (dpkg-buildpackage died)",)):
+    """An sbuild log shaped as Launchpad's: stage headers, the ``Build``
+    stage holding ``build_lines``, then Cleanup and Summary."""
+    lines = [
+        *_stage_header("Install package build dependencies"),
+        "",
+        "Setting up libfoo-dev (1.0-1) ...",
+        "",
+        *_stage_header("Build"),
+        "",
+        *build_lines,
+        "",
+        *_stage_header("Cleanup"),
+        "",
+        "Purging /<<BUILDDIR>>",
+        *after_build,
+        "",
+        *_stage_header("Summary"),
+        "",
+        "Fail-Stage: build",
+        "",
+    ]
+    return "\n".join(lines) + "\n"

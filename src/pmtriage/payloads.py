@@ -20,6 +20,7 @@ from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import parse_target
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
+from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
 from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
@@ -33,6 +34,8 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
     "CoveringBug": (CoveringBug, 1),
+    "FailureExtractionInput": (FailureExtractionInput, 1),
+    "FailureExtractionAnswer": (FailureExtractionAnswer, 1),
 }
 
 

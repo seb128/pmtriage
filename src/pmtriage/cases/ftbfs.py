@@ -7,13 +7,18 @@
 
 A failure at ``install-deps`` is not this case (ticket 02), nor one already
 present with the release version, a builder fault, or a pending build.
+
+Each failing architecture's log goes to the failure-extraction point
+(slice 11): a found answer puts its label and lines in the body, an unsure
+one leaves the log link only, and ``builder-failure`` takes the
+architecture out of the filing; with none left, nothing is filed.
 """
 
 from __future__ import annotations
 
 from typing import Literal
 
-from .. import tags
+from .. import buildlog, tags
 from ..builds import (
     BUILDING_STATES,
     SUCCESS_STATE,
@@ -25,9 +30,11 @@ from ..builds import (
 from ..facts import PackageFacts
 from ..lp_read import LookupFailedError, Reader, Upload
 from ..model import Model
+from ..points import failure_extraction
+from ..points.failure_extraction import BUILDER_FAILURE, Extraction, FailureExtractionInput
 from ..proposals import FileBugProposal
 from ..texts import ftbfs as text
-from . import Condition, RuleResult
+from . import Condition, ReadLog, RuleResult
 
 CASE = "ftbfs"
 REASONS = frozenset({"missingbuild", "no-binaries"})
@@ -65,7 +72,29 @@ def _log_urls(builds: BuildFacts) -> dict[str, str]:
     return {r.architecture: r.build_log_url for r in _counting(builds) if r.build_log_url}
 
 
-def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
+def _extract(
+    facts: PackageFacts, failed: FailedArchitecture, read_log: ReadLog
+) -> Extraction | None:
+    """The failure-extraction answer for one architecture; None without a
+    stored log (a payload from before the logs were kept)."""
+    if failed.log is None:
+        return None
+    log = buildlog.text(read_log(failed.log)).decode("utf-8", "replace")
+    inp = FailureExtractionInput(
+        source=facts.source,
+        version=facts.new_version,
+        architecture=failed.architecture,
+        log=failed.log,
+        stage=failure_extraction.failing_stage(log),
+    )
+    return failure_extraction.extract(inp, log)
+
+
+def _is_builders(extraction: Extraction | None) -> bool:
+    return extraction is not None and extraction.effective.label == BUILDER_FAILURE
+
+
+def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog) -> RuleResult:
     if not REASONS & set(facts.reasons):
         return RuleResult(case=CASE, status="not-matched")
     builds = facts.builds
@@ -86,6 +115,17 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
     ]
     if not failed:
         return RuleResult(case=CASE, status="not-matched")
+    found = {f.architecture: _extract(facts, f, read_log) for f in failed}
+    extractions = [e for e in found.values() if e is not None]
+    builders = sorted(a for a, e in found.items() if _is_builders(e))
+    failed = [f for f in failed if f.architecture not in builders]
+    if not failed:
+        return RuleResult(
+            case=CASE,
+            status="builder-failure",
+            detail=f"builder failure on {', '.join(builders)}: a retry may fix it",
+            extractions=extractions,
+        )
     kind: Literal["regression", "new-package"] = "regression"
     if facts.old_version is None:
         # Built somewhere, a new package migrates without the failing
@@ -99,7 +139,11 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
         upload = reader.upload(facts.source, facts.new_version)
     except LookupFailedError as exc:
         return RuleResult(
-            case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=["upload"]
+            case=CASE,
+            status="lookup-failed",
+            detail=str(exc),
+            failed_lookups=["upload"],
+            extractions=extractions,
         )
     already = failing_in_release(builds)
     every = set(condition.architectures()) | set(already) >= {
@@ -109,7 +153,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
     proposal = FileBugProposal(
         target=f"ubuntu/+source/{facts.source}",
         title=text.title(facts, condition, every),
-        body=text.body(facts, series, condition, already, upload),
+        body=text.body(facts, series, condition, already, upload, found, builders),
         tags=tags.for_case(CASE, series),
         subscribers=subscribers,
         assignee=assignee,
@@ -117,10 +161,22 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
     return RuleResult(
         case=CASE,
         status="matched",
-        detail=f"{kind}: {', '.join(condition.architectures())}; {_who(assignee, subscribers)}",
+        detail=f"{kind}: {', '.join(condition.architectures())}; {_who(assignee, subscribers)}; "
+        + _extracted(condition, found),
         condition=condition,
         proposal=proposal,
+        extractions=extractions,
     )
+
+
+def _extracted(condition: FtbfsCondition, found: dict[str, Extraction | None]) -> str:
+    """What failure extraction gave each architecture filed for."""
+    said = []
+    for a in condition.architectures():
+        extraction = found.get(a)
+        label = extraction.effective.label if extraction else None
+        said.append(f"{a} {label or 'log links only'}")
+    return ", ".join(said)
 
 
 def _assignment(upload: Upload) -> tuple[str | None, list[str]]:

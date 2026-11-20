@@ -1,6 +1,6 @@
-"""FTBFS through the pipeline (slice 10): the team scope, the 24h wait on
-``current-age``, the assignment in the summary, and the own-bug key over
-versions."""
+"""FTBFS through the pipeline (slices 10, 11): the team scope, the 24h wait
+on ``current-age``, the assignment in the summary, the own-bug key over
+versions, and the failure-extraction answers."""
 
 import datetime
 import os
@@ -9,7 +9,7 @@ from pmtriage import run, summary, teams
 from pmtriage.lp_read import Upload
 
 from .conftest import FIXTURES
-from .fakes import FakeReader, build, spub
+from .fakes import FakeReader, build, sbuild_log, spub
 from .test_pipeline import NOW, _writer
 
 EXCUSES = os.path.join(FIXTURES, "excuses_ftbfs.yaml")
@@ -25,17 +25,31 @@ MAPPING = teams.TeamMapping(
 )
 
 
-def _reader():
+TESTSUITE = "make[1]: *** [debian/rules:12: override_dh_auto_test] Error 1"
+KILLED = "E: Build killed with signal TERM after 150 minutes of inactivity"
+
+
+def _failed(source):
+    return build("amd64", "Failed to build", version=NEW, source=source)
+
+
+def _logs(lines):
+    """Build logs by URL: the line each source's amd64 build stage holds."""
+    return {_failed(s).build_log_url: sbuild_log([line]).encode() for s, line in lines.items()}
+
+
+def _reader(logs=None):
     return FakeReader(
         sources={s: [spub(NEW, UPLOADED)] for s in SOURCES},
         builds={
-            **{(s, NEW): [build("amd64", "Failed to build", version=NEW)] for s in SOURCES},
+            **{(s, NEW): [_failed(s)] for s in SOURCES},
             **{(s, OLD): [build("amd64", "Successfully built", version=OLD)] for s in SOURCES},
         },
         uploads={
             ("fontpens", NEW): Upload(kind="sync", author="jbicha", sponsor=None),
             ("edge", NEW): Upload(kind="upload", author="peb", sponsor="nadzeya"),
         },
+        logs=logs,
     )
 
 
@@ -134,3 +148,25 @@ def test_a_newer_version_in_the_same_blockage_files_nothing_new(tmp_path):
         if c.case == "ftbfs" and c.source == "fontpens"
     ]
     assert (fontpens.outcome, fontpens.reason, fontpens.bug) == ("covered", "own-bug", 3000123)
+
+
+def test_each_extraction_answer_is_recorded_and_counted_in_the_summary(tmp_path):
+    lines = {"fontpens": TESTSUITE, "edge": "no signature here", "othertool": KILLED}
+    store, run_id = _run(tmp_path, _reader(logs=_logs(lines)))
+    answers = [a for a in store.answers_for_run(run_id) if a.point == "failure-extraction"]
+    got = {a.input.source: (a.answer.label, a.unsure_source) for a in answers}
+    assert got == {
+        "fontpens": ("testsuite-failure", None),
+        "edge": (None, "declined"),
+        "othertool": ("builder-failure", None),
+        # The fake's default log has no build stage.
+        "young": (None, "declined"),
+        "loner": (None, "declined"),
+    }
+    assert {a.answerer_version for a in answers} == {"alpha-1"}
+    assert _outcomes(store, run_id)["othertool"] == ("report-only", "builder-failure")
+    text = summary.render(summary.load(store, run_id))
+    assert "failure extraction: 5 answers, 3 unsure (declined 3, check failed 0)" in text
+    assert "    testsuite-failure:\n" in text
+    assert f"    > {TESTSUITE}" in text
+    assert "amd64 log links only" in text  # edge, would-file without an excerpt

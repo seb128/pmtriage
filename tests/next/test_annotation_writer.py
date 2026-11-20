@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from pmtriage import annotations
 from pmtriage.annotations import Annotation
 from pmtriage.points.bug_coverage import BugCoverageAnswer, CoveringBug
+from pmtriage.points.failure_extraction import FailureExtractionAnswer
 from pmtriage.store import DB_NAME, Store
 
 AT = datetime.datetime(2026, 11, 19, 10, 0, tzinfo=datetime.timezone.utc)
@@ -41,6 +42,14 @@ def case_id(tmp_path):
         proposal=None,
     )
     return store, run_id, case
+
+
+FOUND = FailureExtractionAnswer(outcome="found", label="compiler-error", excerpt=["a.c: error: x"])
+
+
+def test_a_wrong_label_on_an_extraction_answer_can_carry_the_correct_answer():
+    a = Annotation.model_validate(_wrong(answer_id=1, part="label", correct_answer=FOUND))
+    assert a.correct_answer == FOUND
 
 
 def _wrong(**kw):
@@ -116,6 +125,11 @@ def test_who_is_the_local_user_name(monkeypatch):
         {"correct_answer": BugCoverageAnswer(verdict="covers")},
         # case and other judge the case evaluation
         {"part": "case", "answer_id": 1, "case_evaluation_id": None, "correct_answer": None},
+        # excerpt and label judge the extraction answer, not the case
+        {"part": "excerpt", "correct_answer": None},
+        # an extraction answer corrects only an excerpt or a label
+        {"part": "other", "correct_answer": FOUND},
+        {"answer_id": 1, "case_evaluation_id": None, "correct_answer": FOUND},
     ],
 )
 def test_an_annotation_refuses_fields_that_do_not_fit_together(fields):

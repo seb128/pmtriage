@@ -1,19 +1,25 @@
 """One rule per case: facts in, match and proposal out.
 
-Every case module has ``CASE`` and ``evaluate(facts, reader, *, series)``
-returning a ``RuleResult``; adding a case to ``run.CASES`` is the only
-change the pipeline needs.
+Every case module has ``CASE`` and ``evaluate(facts, reader, *, series,
+read_log)`` returning a ``RuleResult``; ``read_log`` gives a build log kept
+in the store by its SHA-256 name. Adding a case to ``run.CASES`` is the
+only change the pipeline needs.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import model_validator
 
 from .. import policy
 from ..model import Model
+from ..points.failure_extraction import Extraction
 from ..proposals import FileBugProposal
+
+#: A build log kept in the store, by its SHA-256 name.
+ReadLog = Callable[[str], bytes]
 
 
 class Condition(Model):
@@ -29,12 +35,16 @@ class RuleResult(Model):
     #: The policy row the writer consults, when it differs from the case:
     #: each dropped-architecture variant has its own row (decision 1).
     policy_row: str | None = None
-    status: Literal["not-matched", "matched", "not-confirmed", "lookup-failed"]
+    #: ``builder-failure``: every failure the case would file for is the
+    #: builder's, by failure extraction (report-only, ticket 02).
+    status: Literal["not-matched", "matched", "not-confirmed", "lookup-failed", "builder-failure"]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).
     failed_lookups: list[str] = []
     condition: Condition | None = None
     proposal: FileBugProposal | None = None
+    #: The failure-extraction answers the result was built from.
+    extractions: list[Extraction] = []
 
     @model_validator(mode="after")
     def _row_is_for_the_case(self) -> RuleResult:

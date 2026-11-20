@@ -14,12 +14,15 @@ from .proposals import FileBugProposal
 from .store import IntentRow
 
 #: The keys an ``n`` offers, with what each says was wrong (ticket 10).
-#: ``e`` (excerpt) and ``l`` (label) join them with failure extraction.
 WRONG_KEYS: dict[str, tuple[WrongPart, str]] = {
     "c": ("case", "[c]ase doesn't apply"),
     "b": ("coverage", "[b]ug already covers it"),
+    "e": ("excerpt", "[e]xcerpt"),
+    "l": ("label", "[l]abel"),
     "o": ("other", "[o]ther"),
 }
+#: Offered only when the proposal quotes a failure-extraction answer.
+_EXTRACTION_KEYS = {"e", "l"}
 
 
 class Prompter(Protocol):
@@ -109,17 +112,28 @@ def confirmed(prompter: Prompter, question: str) -> bool:
     return prompter.ask(question).strip().lower() in ("y", "yes")
 
 
-def ask_proposal(prompter: Prompter, text: str, question: str) -> ProposalResponse:
-    """Show ``text``, ask ``question``; on anything but yes, ask what was wrong."""
+def ask_proposal(
+    prompter: Prompter, text: str, question: str, *, extracted: tuple[str, ...] = ()
+) -> ProposalResponse:
+    """Show ``text``, ask ``question``; on anything but yes, ask what was
+    wrong. ``extracted`` names the architectures whose failure-extraction
+    answer the proposal quotes: only then are ``e`` and ``l`` offered."""
     prompter.show(text)
     if confirmed(prompter, question):
         return ProposalResponse(assessment="right")
-    menu = ", ".join(label for _, label in WRONG_KEYS.values())
+    keys = {k: v for k, v in WRONG_KEYS.items() if extracted or k not in _EXTRACTION_KEYS}
+    menu = ", ".join(label for _, label in keys.values())
     while True:
         key = prompter.ask(f"What was wrong? {menu}: ").strip().lower()
-        if key in WRONG_KEYS:
+        if key in keys:
             break
-    part = WRONG_KEYS[key][0]
+    part = keys[key][0]
+    architecture = None
+    if key in _EXTRACTION_KEYS:
+        architecture = extracted[0] if len(extracted) == 1 else None
+        while architecture is None:
+            given = prompter.ask(f"Which architecture? {', '.join(extracted)}: ").strip()
+            architecture = given if given in extracted else None
     bug = None
     if part == "coverage":
         while bug is None:
@@ -128,4 +142,6 @@ def ask_proposal(prompter: Prompter, text: str, question: str) -> ProposalRespon
             if given.isascii() and given.isdigit() and int(given) > 0:
                 bug = int(given)
     note = prompter.ask("Reason (optional): ").strip() or None
-    return ProposalResponse(assessment="wrong", part=part, bug=bug, note=note)
+    return ProposalResponse(
+        assessment="wrong", part=part, bug=bug, architecture=architecture, note=note
+    )

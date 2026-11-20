@@ -197,6 +197,8 @@ class AnswerRow:
     answerer_version: str
     answer: BaseModel | None
     unsure_source: str | None
+    #: For a failed check: the errors as (type, loc) pairs.
+    validation_errors: list[tuple[str, list[str | int]]] | None = None
 
 
 @dataclass(frozen=True)
@@ -1135,7 +1137,8 @@ class Store:
     def _answers(self, where: str, value: int) -> list[AnswerRow]:
         rows = self._conn.execute(
             "SELECT a.id, a.case_evaluation_id, a.point, a.input_hash, a.answerer_kind, "
-            "a.answerer_version, a.answer_hash, a.unsure_source FROM answer a "
+            "a.answerer_version, a.answer_hash, a.unsure_source, a.validation_errors "
+            "FROM answer a "
             "JOIN case_evaluation c ON c.id = a.case_evaluation_id "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
             f"WHERE {where} ORDER BY a.id",
@@ -1151,6 +1154,9 @@ class Store:
                 answerer_version=r[5],
                 answer=self._get(r[6]),
                 unsure_source=r[7],
+                validation_errors=(
+                    None if r[8] is None else [(t, loc) for t, loc in json.loads(r[8])]
+                ),
             )
             for r in rows
         ]

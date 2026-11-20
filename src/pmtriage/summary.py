@@ -12,7 +12,7 @@ from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import OPEN_STATUSES
 from .model import Outcome, RunMode
-from .points import bug_coverage
+from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal
 from .store import AnswerRow, ObservationRow, RecoveryRow, Store, StoreError
@@ -85,6 +85,9 @@ class RunSummary:
     failed_lookups: dict[str, int]
     #: Bug-coverage answers that were unsure.
     unsure_answers: int
+    #: Failure-extraction answers: how many, and the unsure ones by source.
+    extraction_answers: int = 0
+    extraction_unsure: dict[str, int] = field(default_factory=dict)
     #: The STOP-WRITES file was seen during the run; None if not recorded.
     writes_stopped: bool | None = None
     #: What recovery did with each pending filing intent at run start.
@@ -116,6 +119,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             raise StoreError("no run recorded yet")
     run = store.run(run_id)
     answers = store.answers_for_run(run_id)
+    extractions = [a for a in answers if a.point == failure_extraction.POINT]
     rows = store.case_evaluations(run_id)
     cases = [
         CaseLine(
@@ -177,6 +181,8 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
+        extraction_answers=len(extractions),
+        extraction_unsure=dict(Counter(a.unsure_source for a in extractions if a.unsure_source)),
     )
 
 
@@ -380,6 +386,11 @@ def render(s: RunSummary) -> str:
     failed = ", ".join(f"{k} {v}" for k, v in s.failed_lookups.items())
     out.append(f"Lookups failed: {failed or 'none'}")
     out.append(f"Bug coverage: {s.unsure_answers} unsure")
+    unsure = s.extraction_unsure
+    out.append(
+        f"failure extraction: {s.extraction_answers} answers, {sum(unsure.values())} unsure "
+        f"(declined {unsure.get('declined', 0)}, check failed {unsure.get('check-failed', 0)})"
+    )
     out += _recovery_lines(s)
     out += _own_bug_lines(s)
     out += _build_lines(s)

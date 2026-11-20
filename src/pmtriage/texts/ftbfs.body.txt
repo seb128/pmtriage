@@ -2,8 +2,8 @@
 # version: 0.4.0-1
 # series: tenacious
 # failure: Regressing architectures (built with 0.3.0-1build1, fail now): amd64.
-# logs:   amd64: https://launchpad.net/ubuntu/+source/fontpens/0.4.0-1/+build/33905326/+files/buildlog_ubuntu-tenacious-amd64.fontpens_0.4.0-1_BUILDING.txt.gz
-# context: \nAlready failing with the release version: riscv64.\n
+# logs:   amd64: https://launchpad.net/ubuntu/+source/fontpens/0.4.0-1/+build/33905326/+files/buildlog_ubuntu-tenacious-amd64.fontpens_0.4.0-1_BUILDING.txt.gz\n    testsuite-failure:\n    > make[1]: *** [debian/rules:12: override_dh_auto_test] Error 1\n  arm64: https://launchpad.net/ubuntu/+source/fontpens/0.4.0-1/+build/33905327/+files/buildlog_ubuntu-tenacious-arm64.fontpens_0.4.0-1_BUILDING.txt.gz
+# context: \nAlready failing with the release version: riscv64.\n\nFailed on s390x too, for a builder reason; a retry may fix it.\n
 # upload: Synced from Debian by jbicha.
 $source $version fails to build from source in $series-proposed.
 

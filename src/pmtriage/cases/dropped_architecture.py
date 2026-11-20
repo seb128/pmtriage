@@ -32,7 +32,7 @@ from ..model import Model
 from ..proposals import FileBugProposal
 from ..revdeps import ReverseDependencies
 from ..texts import dropped_architecture as text
-from . import Condition, RuleResult
+from . import Condition, ReadLog, RuleResult
 
 CASE = "dropped-architecture"
 REASON = "missingbuild"
@@ -143,7 +143,10 @@ def _hard(facts: PackageFacts, reverse: list[ReverseDependencies]) -> list[str]:
     return sorted({name for r in reverse for name in r.hard} - own)
 
 
-def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
+def evaluate(
+    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
+) -> RuleResult:
+    """``read_log`` is unused: this case reads no build log."""
     # Old binaries left without a build: no-binaries (a new source) has none.
     if REASON not in facts.reasons:
         return RuleResult(case=CASE, status="not-matched")

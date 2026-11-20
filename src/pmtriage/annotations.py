@@ -15,8 +15,9 @@ from typing import Final, Literal
 from pydantic import Field, model_validator
 
 from .model import Model
-from .points import bug_coverage
+from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, CoveringBug
+from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
 from .store import AnswerRow, Store
 
 #: Which part of a proposal a ``wrong`` annotation says was wrong: the
@@ -30,8 +31,8 @@ Assessment = Literal["right", "wrong"]
 HUMAN_REVIEWED: Final = "human-reviewed"
 
 #: The parts judged on the case evaluation, and those judged on an answer
-#: (the failure-extraction answer, from slice 11). ``coverage`` goes on
-#: either: the answer about the covering bug, if one was asked.
+#: (the failure-extraction answer). ``coverage`` goes on either: the answer
+#: about the covering bug, if one was asked.
 _ON_CASE: set[str] = {"case", "other"}
 _ON_ANSWER: set[str] = {"excerpt", "label"}
 
@@ -50,6 +51,8 @@ class ProposalResponse(Model):
     part: WrongPart | None = None
     #: For part ``coverage`` only: the bug that already reports the problem.
     bug: int | None = Field(default=None, gt=0)
+    #: For parts ``excerpt`` and ``label`` only: whose extraction answer.
+    architecture: str | None = None
     note: str | None = None
 
     @model_validator(mode="after")
@@ -57,6 +60,10 @@ class ProposalResponse(Model):
         _check_part(self.assessment, self.part)
         if (self.part == "coverage") != (self.bug is not None):
             raise ValueError("a coverage response names the covering bug, and only it does")
+        if (self.part in _ON_ANSWER) != (self.architecture is not None):
+            raise ValueError(
+                "an excerpt or label response names its architecture, and only it does"
+            )
         return self
 
 
@@ -67,8 +74,7 @@ class Annotation(Model):
     case_evaluation_id: int | None = None
     assessment: Assessment
     part: WrongPart | None = None
-    #: Slice 11 adds the failure-extraction answer's class.
-    correct_answer: BugCoverageAnswer | CoveringBug | None = None
+    correct_answer: BugCoverageAnswer | CoveringBug | FailureExtractionAnswer | None = None
     source: Literal["human-reviewed"]
     who: str = Field(min_length=1)
     created_at: datetime.datetime
@@ -94,6 +100,10 @@ class Annotation(Model):
                 raise ValueError(f"a coverage correction on this record is a {fits.__name__}")
         elif isinstance(self.correct_answer, (BugCoverageAnswer, CoveringBug)):
             raise ValueError("a coverage answer corrects only a coverage part")
+        elif isinstance(self.correct_answer, FailureExtractionAnswer) and (
+            self.part not in _ON_ANSWER
+        ):
+            raise ValueError("an extraction answer corrects only an excerpt or label part")
         return self
 
 
@@ -127,11 +137,13 @@ def from_response(
 ) -> list[Annotation]:
     """The annotations an interactive answer stands for (ticket 10).
 
-    ``right``: on the case evaluation and on every ``does-not-cover`` answer
-    that let the proposal through. ``wrong``: on the record its part names:
-    the case evaluation for ``case`` and ``other``; for ``coverage``, the
-    answer about the covering bug if there is one (its correct answer
-    ``covers``), else the case evaluation with the bug as its correct answer.
+    ``right``: on the case evaluation, on every ``does-not-cover`` answer
+    that let the proposal through, and on every failure-extraction answer
+    the proposal quotes. ``wrong``: on the record its part names: the case
+    evaluation for ``case`` and ``other``; for ``coverage``, the answer
+    about the covering bug if there is one (its correct answer ``covers``),
+    else the case evaluation with the bug as its correct answer; for
+    ``excerpt`` and ``label``, the extraction answer of its architecture.
     """
 
     def annotation(
@@ -153,6 +165,13 @@ def from_response(
         )
 
     coverage = [a for a in answers if a.point == bug_coverage.POINT]
+    quoted = [
+        a
+        for a in answers
+        if a.point == failure_extraction.POINT
+        and isinstance(a.answer, FailureExtractionAnswer)
+        and failure_extraction.in_proposal(a.answer, a.unsure_source)
+    ]
     if response.assessment == "right":
         let_through = [
             a
@@ -162,7 +181,18 @@ def from_response(
         return [
             annotation(case_evaluation_id=case_evaluation_id),
             *(annotation(answer_id=a.id) for a in let_through),
+            *(annotation(answer_id=a.id) for a in quoted),
         ]
+    if response.part in _ON_ANSWER:
+        about = [
+            a
+            for a in quoted
+            if isinstance(a.input, FailureExtractionInput)
+            and a.input.architecture == response.architecture
+        ]
+        if not about:
+            raise ValueError(f"no extraction answer quoted for {response.architecture}")
+        return [annotation(answer_id=about[0].id)]
     if response.part in _ON_CASE:
         return [annotation(case_evaluation_id=case_evaluation_id)]
     if response.part == "coverage":
@@ -178,4 +208,4 @@ def from_response(
             return [annotation(answer_id=about[0].id, correct_answer=covers)]
         covering = CoveringBug(bug=response.bug)
         return [annotation(case_evaluation_id=case_evaluation_id, correct_answer=covering)]
-    raise ValueError(f"no failure-extraction answer to annotate ({response.part})")
+    raise AssertionError(f"unknown part {response.part}")

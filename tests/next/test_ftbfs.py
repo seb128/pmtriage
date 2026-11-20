@@ -1,4 +1,6 @@
-"""Case ``ftbfs`` (slice 10; tickets 01, 02, 04)."""
+"""Case ``ftbfs`` (slices 10, 11; tickets 01, 02, 04)."""
+
+import hashlib
 
 import pytest
 
@@ -7,7 +9,7 @@ from pmtriage.cases import ftbfs
 from pmtriage.facts import from_excuse
 from pmtriage.lp_read import Upload
 
-from .fakes import FakeReader, build, keep_log
+from .fakes import FakeReader, build, sbuild_log
 
 OLD, NEW = "0.3.0-1build1", "0.4.0-1"
 INSTALL_DEPS = b"The following packages have unmet dependencies:\nFail-Stage: install-deps\n"
@@ -40,10 +42,18 @@ def release(arch, state):
 
 
 def evaluate(facts, reader):
-    """Gather the build facts as the pipeline does, then run the rule."""
-    found = builds.gather(facts, reader, save_log=keep_log)
+    """Gather the build facts as the pipeline does, keeping the logs as the
+    store would, then run the rule."""
+    kept = {}
+
+    def save_log(data):
+        digest = hashlib.sha256(data).hexdigest()
+        kept[digest] = data
+        return digest
+
+    found = builds.gather(facts, reader, save_log=save_log)
     facts = facts.model_copy(update={"builds": found})
-    return ftbfs.evaluate(facts, reader, series="tenacious")
+    return ftbfs.evaluate(facts, reader, series="tenacious", read_log=kept.__getitem__)
 
 
 def test_a_failure_where_the_release_version_built_is_a_regression():
@@ -303,3 +313,63 @@ def test_the_body_says_what_launchpad_records_for_the_release_version_on_each_ar
     ) in body
     # The logs follow the architectures' order, not the excuse's.
     assert "Build logs:\n  amd64: " in body
+
+
+TESTSUITE = "make[1]: *** [debian/rules:12: override_dh_auto_test] Error 1"
+KILLED = "E: Build killed with signal TERM after 150 minutes of inactivity"
+
+
+def _log(*lines):
+    return sbuild_log(["dh_auto_build", *lines]).encode()
+
+
+def two_failing(amd64, arm64):
+    """A regression on amd64 and arm64, whose logs hold these lines."""
+    return FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Failed to build"),
+            ],
+            ("fontpens", OLD): [
+                release("amd64", "Successfully built"),
+                release("arm64", "Successfully built"),
+            ],
+        },
+        logs={log_url("amd64"): _log(*amd64), log_url("arm64"): _log(*arm64)},
+    )
+
+
+def test_the_body_quotes_the_failure_and_its_label_under_each_log():
+    reader = two_failing(amd64=[f"  {TESTSUITE}"], arm64=["nothing the heuristic knows"])
+    result = evaluate(excuse(missing=("amd64", "arm64")), reader)
+    assert (
+        "Build logs:\n"
+        f"  amd64: {log_url('amd64')}\n"
+        "    testsuite-failure:\n"
+        f"    >   {TESTSUITE}\n"
+        f"  arm64: {log_url('arm64')}\n"
+    ) in result.proposal.body
+    assert result.detail.endswith("; amd64 testsuite-failure, arm64 log links only")
+    answers = {e.input.architecture: e.answer.label for e in result.extractions}
+    assert answers == {"amd64": "testsuite-failure", "arm64": None}
+
+
+def test_a_builder_failure_everywhere_files_nothing():
+    reader = two_failing(amd64=[KILLED], arm64=[KILLED])
+    result = evaluate(excuse(missing=("amd64", "arm64")), reader)
+    assert (result.status, result.proposal) == ("builder-failure", None)
+    assert result.detail == "builder failure on amd64, arm64: a retry may fix it"
+    assert len(result.extractions) == 2
+
+
+def test_a_builder_failure_on_one_architecture_files_for_the_others():
+    reader = two_failing(amd64=[TESTSUITE], arm64=[KILLED])
+    result = evaluate(excuse(missing=("amd64", "arm64")), reader)
+    assert result.status == "matched"
+    assert result.condition.architectures() == ["amd64"]
+    assert result.proposal.title == "fontpens 0.4.0-1 FTBFS on amd64"
+    assert "arm64: " not in result.proposal.body
+    assert "Failed on arm64 too, for a builder reason; a retry may fix it." in (
+        result.proposal.body
+    )
