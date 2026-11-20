@@ -1396,3 +1396,14 @@ an item when it lands, naming the commit in its slice's Status line.
   Unix sockets through), plus a test proving it fires. Same spirit as
   the state-directory isolation already there. Must not disturb SQLite,
   `fcntl` locks or the multiprocessing migration test.
+- **`--verbose`: a progress counter** (2026-11-20, Sebastien, during
+  slice 10's run 33, 41 minutes with nothing printed between the
+  excuses download and the summary). With `pmtriage run --verbose`, a
+  line on stderr every 100 packages evaluated: count, total, elapsed
+  time and the time left, estimated from the average time per package
+  so far (`pmtriage: 1200/3112 packages, 14 min, about 22 min left`).
+  Plain lines, never `\r`. Off by default, so a run as a service keeps
+  its journal clean (Sebastien: explicit is better than detecting a
+  terminal). `--verbose` is the flag for what a person running the tool
+  wants to see; developer diagnostics, if ever wanted, get their own
+  (`--debug`). Test the line's figures with an injected clock.
