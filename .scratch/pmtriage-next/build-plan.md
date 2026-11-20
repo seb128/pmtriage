@@ -831,7 +831,7 @@ evaluation and one own-bug key.
 
 ### Slice 10: FTBFS
 
-Status: done, 6441ead..(this commit); 4d2a1ef the case. Live run 2026-11-20 (run 33): 309 ftbfs matches, 4 would-file in `debcrafters-packages`, 305 out-of-scope; 5,121 Launchpad requests in 2,473 s (design journal #20)
+Status: done, 6441ead..2af163b. Live run 2026-11-20 (run 33): 309 ftbfs matches, 4 would-file in `debcrafters-packages`, 305 out-of-scope; 5,121 Launchpad requests in 2,473 s (design journal #20)
 
 **Risky**: yes (assignment and subscriptions are new writes, on bugs that
 reach uploaders).
