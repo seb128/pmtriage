@@ -1268,3 +1268,44 @@ Slice 9's done-when run (run 32): a dry run over the excuses of
   `cruft` for them. The Launchpad confirmation is what kept a second
   bug from being proposed: the excuse lags behind archive-admin
   removals.
+
+## #20 — FTBFS on live data
+
+**Date:** 2026-11-20
+
+Slice 10's done-when run (run 33): a dry run over the excuses of
+2026-11-20 06:02, 3,115 sources, at commit 4d2a1ef.
+
+- **Cost: 5,121 Launchpad HTTP requests in 2,473 s** (about 41
+  minutes, against 28 for run 32). The difference is mostly the build
+  logs: every `failed` architecture's log is now downloaded (1,143
+  stored), outside launchpadlib, so not in the request count. The run
+  prints nothing between the excuses download and the summary; at
+  this length Sebastien asked whether there is a progress counter.
+  There is none.
+- **309 FTBFS matches, 4 in scope.** Every match outside
+  `debcrafters-packages` is `out-of-scope`: 296 are in no team at all
+  (the mapping lists 5,400 packages, mostly main), 6 `ubuntu-openstack`,
+  2 `foundations-bugs`, 1 `kubuntu-bugs`. The four would-files
+  (`autopkgtest`, `c2esp`, `libraw`, `dput-ng`) are all past the 24h
+  wait; none was `waiting`, so that path is checked on fixtures only.
+  Hand check of the scope: `autopkgtest` is in `debcrafters-packages`
+  and `canonical-ubuntu-qa`, would-file; `unattended-upgrades` is only
+  in `foundations-bugs`, out-of-scope; `mdanalysis` is in no team,
+  out-of-scope. No match was only in `unsubscribed` (it holds 2
+  packages); the fixture covers that.
+- **Assignment shapes.** Most out-of-scope matches would be assigned
+  to `jbicha`, the uploader of a run of no-change rebuilds
+  (`mdanalysis` 2.10.0-4build1, `prody` …build1, `pygrib` …build2).
+  `unattended-upgrades` shows a sponsored upload (assign `zgrigoryan`,
+  subscribe `juliank`). A no-change rebuild that fails is assigned to
+  whoever ran the rebuild; that seems right for a rebuild they chose
+  to upload, but it is worth Sebastien's look before scopes widen.
+- **249 sources are "build-dependencies not installable"**, a group
+  this slice added. Many perl rebuilds (`libdatetime-perl`
+  …build1 and others) fail at `install-deps` everywhere except
+  riscv64, still pending, so they land in "not yet classified" (a
+  mix of states), as slice 8's grouping says. That group (482) also
+  holds every FTBFS match: a matched source still gets a build group,
+  unlike a cruft-only one. Folding matched FTBFS sources out of
+  "not yet classified" would make that group mean what it says.

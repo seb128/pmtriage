@@ -152,6 +152,16 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   Launchpad's `amd64v3`, which Launchpad builds wherever it builds
   `amd64`, so the rule reads `amd64v3` as `amd64` in the field.
 
+- 2026-11-20, decided at slice 10 (Sebastien), from a read-only probe of
+  15 failing sources' earliest publications: besides direct uploads
+  (signer = Changed-By, 4), sponsored uploads (signer ≠ Changed-By, 1:
+  `util-linux`) and automatic syncs (copied by `~katie` for
+  `~ubuntu-archive-robot`, 7), there are **manual syncs** (copied from
+  Debian by a developer, no signer, 4: `~jbicha`,
+  `~costamagnagianfranco`). A manual sync is the developer's, as a direct
+  upload is: they are assigned. A copy that names a sponsored person
+  assigns that person and subscribes the developer who copied it.
+
 ## Answer
 
 Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of

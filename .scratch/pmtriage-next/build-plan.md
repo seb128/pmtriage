@@ -831,7 +831,7 @@ evaluation and one own-bug key.
 
 ### Slice 10: FTBFS
 
-Status: started at 6441ead
+Status: done, 6441ead..(this commit); 4d2a1ef the case. Live run 2026-11-20 (run 33): 309 ftbfs matches, 4 would-file in `debcrafters-packages`, 305 out-of-scope; 5,121 Launchpad requests in 2,473 s (design journal #20)
 
 **Risky**: yes (assignment and subscriptions are new writes, on bugs that
 reach uploaders).
@@ -1334,6 +1334,11 @@ None was asked as a question; object to any of them and the plan changes.
 | The stale binaries are named by the excuse's "missing build on <arch>" lines (a new fact, `PackageFacts` v4) and confirmed with their pockets by Launchpad binary publications in every pocket of the series; a named binary not published on that architecture, or an architecture with no such line, is `not-confirmed`. rmadison is not used | 9 | one anonymous Launchpad read per binary instead of a second service; an admin removal between britney's run and ours shows up instead of being filed |
 | Reverse dependencies: one runtime query per dropped architecture (`-a`) and one build query, through the `Reader` (`reverse-depends` is not Launchpad, but every outside read goes through it, so `evaluate` keeps its signature). Output that is not an answer, "Unknown package" and "not published" included, is `lookup-failed`. The note names hard reverse dependencies other than the source itself and its own binaries; the outputs stay verbatim in the body | 9 | liferea build-depends on its own `liferea-data` (live, 2026-11-20); a self-reference is removed with the binaries |
 | The measure-only keyword search for dropped architecture is `NBS` only | 9 | "architecture" and "remove" listed dozens of unrelated bugs per package in the first live run |
+| FTBFS matches only a failure whose log says `Fail-Stage: build`. A regression is such a failure where the release version's record is not "Failed to build", no record included (britney's "missing build" line says the old binaries are there); a new package (no release version) matches only when no architecture is built or pending. Any other stage, or a log without the line, stays "not yet classified" | 10 | ticket 02: only the `build` stage is the package's own; the probe's two logs without the line were builds retried since the run (comment on 02) |
+| The log of every `failed` architecture is downloaded, whatever the source's team, since the summary group needs its stage; stored as downloaded (gzip, about a tenth of the text) under its hash; never cached by URL, because a retry replaces the log at the same URL. A failed download is the build facts' `build-log` lookup, no partial records | 10 | probe 2026-11-20: 1,225 such logs, 6–950 KB compressed |
+| Upload facts come from the earliest publication of the version (a later one is a series-opening copy): signer present is an upload, the author being Changed-By and the signer a sponsor when different; no signer is a copy, by `~katie` the auto-sync, else a manual sync by its creator, for the sponsored person if the copy names one. A manual sync is assigned like an upload | 10 | Sebastien, 2026-11-20 (comment on 01) |
+| The assignment is the last follow-up, after the subscriptions and the task read, recorded as step `assign:<name>`; a refusal (HTTP 401 or 403) subscribes the same person, recorded as `subscribe:<name>`; any other failure is a failed step for recovery. Interactive prompts name the assignee and the fallback | 10 | ticket 01's fallback; the real refusal is learned at the first real FTBFS filing |
+| The FTBFS title names the architectures only when some architecture with a candidate record is neither regressing nor already failing | 10 | the old skill's action template |
 
 ## Items the tickets left "to verify at implementation"
 
@@ -1343,7 +1348,7 @@ None was asked as a question; object to any of them and the plan changes.
 | No read pmtriage needs requires authentication | 05 | 3 (verified 2026-11-18 for slice 3's reads, comment on 05) |
 | Case tag names against the official tag list | 04 | 7 (Sebastien's gate): `leftover-binary` and `nbs` confirmed 2026-11-19 (comment on 04); each other case's at its first interactive run (slices 9, 10, 12, 13) |
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 (verified 2026-11-20: four live examples, comment on 01) |
-| `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
+| `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 (verified 2026-11-20 on 79 logs, comment on 02) |
 | Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |
 
 ## Backlog

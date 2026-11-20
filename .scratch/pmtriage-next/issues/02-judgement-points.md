@@ -98,6 +98,21 @@ Where does the pipeline need an interpretation that facts cannot settle (for exa
   extraction starts tool-less on a pre-cut failing stage or with grep over
   the full log is decided in stage 2 on the eval set.
 
+- 2026-11-20, verified at slice 10 (read-only probe, anonymous
+  downloads): **`Fail-Stage` is present and `install-deps` matches the
+  dependency failures.** Slice 9's full run (excuses of 2026-11-20) had
+  1,225 failed architectures with a log over 584 sources; one log was
+  read for each of 80 sources picked at random (one download timed out).
+  Of the 79 read: 41 `Fail-Stage: build`, 36 `Fail-Stage: install-deps`,
+  2 with no `Fail-Stage` line. All 36 `install-deps` logs carry apt's
+  unmet-dependency text, and none of the 41 `build` logs does. The two
+  without the line (`libsub-prototype-perl` 0.03-2build6 amd64,
+  `libgeo-ip-perl` 1.51-4build6 amd64v3) were builds retried since the
+  run: the log at the URL was the new one, ending `Status: successful`.
+  The rule therefore files only on `Fail-Stage: build`; any other stage,
+  or none, stays unclassified in the run summary. Nothing contradicts the
+  ticket.
+
 ## Answer
 
 Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.

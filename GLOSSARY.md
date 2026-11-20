@@ -16,6 +16,16 @@ _Avoid_: Arch-restriction NBS
 A case where -proposed still holds a binary from an earlier upload that the newest upload no longer builds, blocking migration until an archive admin deletes it.
 _Avoid_: Cruft, plain NBS
 
+**FTBFS**:
+A case where the candidate fails to build in its own source: at sbuild's `build` stage on an architecture where the release version did not fail, or, for a new package, on every architecture it tried with none built or pending.
+_Avoid_: Build failure (which includes builder faults and uninstallable build-dependencies)
+
+**Fail stage**:
+The sbuild stage a build failed in, read from the log's `Fail-Stage:` line. A fact: `install-deps` means the build-dependencies could not be installed, not an FTBFS.
+
+**Manual sync**:
+A version copied from Debian by a developer rather than by the auto-sync; for assignment it counts as that developer's upload.
+
 **NBS**:
 A binary in the release pocket that its source no longer builds; cleared by archive admins after migration and never a pmtriage case.
 
