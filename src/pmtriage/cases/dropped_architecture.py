@@ -25,7 +25,7 @@ from debian._arch_table import DpkgArchTable
 from debian.debian_support import version_compare
 
 from .. import tags
-from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts
+from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed
 from ..facts import PackageFacts
 from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
@@ -35,6 +35,7 @@ from ..texts import dropped_architecture as text
 from . import Condition, RuleResult
 
 CASE = "dropped-architecture"
+REASON = "missingbuild"
 Variant = Literal["virtual", "narrowed"]
 ROWS: dict[Variant, str] = {
     "virtual": "dropped-architecture-virtual",
@@ -135,9 +136,17 @@ def _hard(facts: PackageFacts, reverse: list[ReverseDependencies]) -> list[str]:
 
 
 def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
-    builds = facts.builds
-    if not isinstance(builds, BuildFacts):
+    # Old binaries left without a build: no-binaries (a new source) has none.
+    if REASON not in facts.reasons:
         return RuleResult(case=CASE, status="not-matched")
+    builds = facts.builds
+    if isinstance(builds, BuildsReadFailed):
+        # Counted once, on the package's build facts.
+        return RuleResult(
+            case=CASE, status="lookup-failed", detail=f"{builds.failed_lookup} not read"
+        )
+    if builds is None:
+        raise AssertionError(f"{facts.source}: missingbuild without build facts")
     found: dict[str, tuple[Variant, str]] = {}
     for m in builds.missing:
         if m.state == "dependency-wait":

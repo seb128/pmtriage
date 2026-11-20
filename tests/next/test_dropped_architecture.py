@@ -2,6 +2,7 @@
 
 import os
 
+import pytest
 import yaml
 
 from pmtriage import builds
@@ -320,3 +321,21 @@ def test_the_source_depending_on_its_own_binaries_adds_no_note():
 
     assert "* liferea  (for liferea-data)" in body  # the output stays verbatim
     assert "Note:" not in body
+
+
+def test_a_failed_build_read_is_lookup_failed_never_not_matched():
+    # The read is counted once, on the package's build facts.
+    result = evaluate(excuse(), virtual_reader(failing=[f"builds:liferea/{NEW}"]))
+    assert result.status == "lookup-failed"
+    assert result.failed_lookups == []
+    assert "candidate-builds" in result.detail
+
+
+@pytest.mark.parametrize("reasons", [["autopkgtest"], ["no-binaries"], ["cruft"]])
+def test_only_missingbuild_can_match_and_nothing_else_is_read(reasons):
+    # no-binaries is a source new to the release pocket: no old binaries to remove.
+    facts = excuse().model_copy(update={"reasons": reasons})
+    reader = virtual_reader()
+    assert evaluate(facts, reader).status == "not-matched"
+    # Build records are the pipeline's read, before any case.
+    assert [c for c in reader.calls if c[0] != "builds"] == []
