@@ -1309,3 +1309,40 @@ Slice 10's done-when run (run 33): a dry run over the excuses of
   holds every FTBFS match: a matched source still gets a build group,
   unlike a cruft-only one. Folding matched FTBFS sources out of
   "not yet classified" would make that group mean what it says.
+
+## #21 — Slice 10's review: what run 33 said wrongly
+
+**Date:** 2026-11-20
+
+Two outside reviews of slice 10 (6441ead..ff7d5bd) found the FTBFS bug
+text claiming more than the facts held, and the writer able to skip an
+assignment. Fixed before any real FTBFS filing exists.
+
+- **"Already failing with the release version" could never fire as
+  meant.** #18 had said why: where the release version failed, there
+  are no old binaries, so britney lists no missing build there, and
+  slice 10 read the release builds of the missing architectures only.
+  A package failing everywhere, riscv64 included where the release
+  version failed too, got a title naming every architecture but
+  riscv64, and no context line. The release builds are now read on
+  every architecture where the candidate failed with a log; only the
+  missing ones can still be matched. **Impact on run 33:** its titles
+  and context lines may be wrong; its matches are not, since they rest
+  on the architectures britney lists.
+- **"Built with X" was said wherever the release version was not
+  recorded as failing**, a missing record or a dependency wait
+  included. The body now says what Launchpad records per architecture.
+- **A corrupt gzip log crashed the run** (`zlib.error` is not an
+  `OSError`); it is now a failed `build-log` read.
+- **An assignee who is also a subscriber** made recovery take the
+  planned subscription for the refusal fallback and skip the
+  assignment. The fallback now has its own step, `assign-fallback`.
+- **Targeted dry run after the fixes** (runs 34 and 35, excuses of
+  2026-11-20 16:02): the four in-scope proposals of run 33
+  (`autopkgtest`, `c2esp`, `libraw`, `dput-ng`) render unchanged in
+  substance: every regressing architecture had a successful release
+  build, none has a release failure outside `missing-builds`. The new
+  wording and context are covered by fixtures only. `c2esp`'s riscv64
+  log timed out three times in run 34 (a `build-log` lookup failure, as
+  designed) and read fine in run 35. The four-package runs took 575 s
+  and 301 s, most of it the reads of pmtriage's own bugs and the logs.

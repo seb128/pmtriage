@@ -246,3 +246,60 @@ def test_the_body_links_the_logs_and_names_the_architectures_already_failing():
         "\n"
         "Synced from Debian by jbicha.\n"
     )
+
+
+def test_a_release_failure_britney_does_not_list_is_context_not_a_regression():
+    # Journal #18: where the release version failed there are no old
+    # binaries, so britney lists no missing build there.
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Failed to build"),
+                candidate("riscv64", "Failed to build"),
+            ],
+            ("fontpens", OLD): [
+                release("amd64", "Successfully built"),
+                release("arm64", "Successfully built"),
+                release("riscv64", "Failed to build"),
+            ],
+        }
+    )
+    result = evaluate(excuse(missing=("amd64", "arm64")), reader)
+    assert result.condition.architectures() == ["amd64", "arm64"]
+    assert result.proposal.title == "fontpens 0.4.0-1 FTBFS"
+    body = result.proposal.body
+    assert "Already failing with the release version: riscv64." in body
+    assert "riscv64:" not in body
+    asked = [c[3] for c in reader.calls if c[:3] == ("builds", "fontpens", OLD)]
+    assert asked == [["amd64", "arm64", "riscv64"]]
+
+
+def test_the_body_says_what_launchpad_records_for_the_release_version_on_each_architecture():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Failed to build"),
+                candidate("ppc64el", "Failed to build"),
+                candidate("riscv64", "Failed to build"),
+            ],
+            ("fontpens", OLD): [
+                release("amd64", "Successfully built"),
+                release("arm64", "Successfully built"),
+                # Newest series first: tenacious's record is the one that counts.
+                build("riscv64", "Dependency wait", version=OLD),
+                release("riscv64", "Successfully built"),
+            ],
+        }
+    )
+    facts = excuse(missing=("riscv64", "ppc64el", "arm64", "amd64"))
+    body = evaluate(facts, reader).proposal.body
+    assert (
+        "Failing now where the release version 0.3.0-1build1 is not recorded as failing:\n"
+        "  amd64, arm64: built with 0.3.0-1build1\n"
+        "  ppc64el: no build record of 0.3.0-1build1 found\n"
+        "  riscv64: Launchpad records the build of 0.3.0-1build1 as Dependency wait\n"
+    ) in body
+    # The logs follow the architectures' order, not the excuse's (G4).
+    assert "Build logs:\n  amd64: " in body

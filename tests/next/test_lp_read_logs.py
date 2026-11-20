@@ -38,6 +38,27 @@ def test_a_log_cut_short_is_downloaded_again():
     assert gzip.decompress(data) == LOG
 
 
+def test_a_corrupt_log_is_a_lookup_failure_without_another_download():
+    data = bytearray(gzip.compress(bytes(range(256)) * 50))
+    for i in range(10, len(data) - 8, 7):
+        data[i] ^= 0x55
+    downloaded = []
+
+    def download(url):
+        downloaded.append(url)
+        return bytes(data)
+
+    with pytest.raises(LookupFailedError, match="fontpens_0.4.0-1"):
+        log_reader(download).build_log(LOG_URL)
+    assert downloaded == [LOG_URL]
+
+
+def test_an_empty_log_is_downloaded_again():
+    answers = [b"", gzip.compress(LOG)]
+    data = log_reader(lambda url: answers.pop(0)).build_log(LOG_URL)
+    assert gzip.decompress(data) == LOG
+
+
 def test_a_missing_log_is_a_lookup_failure():
     def download(url):
         raise urllib.error.HTTPError(url, 404, "not found", {}, None)
@@ -100,6 +121,11 @@ def _at(day):
         (
             spph(_at(2), changed_by="debian-fonts", creator="jbicha", sponsor="newcomer"),
             ("sync", "newcomer", "jbicha"),
+        ),
+        # A sync naming its own copier as the person sponsored: no sponsor.
+        (
+            spph(_at(2), changed_by="debian-fonts", creator="jbicha", sponsor="jbicha"),
+            ("sync", "jbicha", None),
         ),
     ],
 )

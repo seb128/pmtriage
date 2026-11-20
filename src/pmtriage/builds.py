@@ -214,11 +214,16 @@ def _gather(facts: PackageFacts, reader: Reader, save_log: Callable[[bytes], str
     candidate = _read(reader, "candidate-builds", facts.source, facts.new_version)
     chosen = _selected(candidate)
     arches = _missing_architectures(facts, chosen)
-    failed = [a for a in arches if a in chosen and _failed_with_log(chosen[a])]
     release = None
-    if failed and facts.old_version is not None:
-        # The read stops once each has a record, bringing what else it met
-        # on the way; only the records the question is about are kept.
+    if facts.old_version is not None and any(
+        a in chosen and _failed_with_log(chosen[a]) for a in arches
+    ):
+        # Asked on every architecture that failed, not only the missing
+        # ones: where the release version failed too, britney lists no
+        # missing build (journal #18), and the FTBFS bug names it as
+        # context. The read stops once each has a record, bringing what
+        # else it met on the way; only the records asked about are kept.
+        failed = [a for a in sorted(chosen) if _failed_with_log(chosen[a])]
         read = _read(reader, "release-builds", facts.source, facts.old_version, failed)
         release = [r for r in read if r.architecture in failed]
     in_release = _selected(release or [])
@@ -232,6 +237,24 @@ def _gather(facts: PackageFacts, reader: Reader, save_log: Callable[[bytes], str
         for a in arches
     ]
     return BuildFacts(candidate=candidate, release=release, missing=missing)
+
+
+def release_states(builds: BuildFacts) -> dict[str, str]:
+    """The release version's build state on each architecture read, the
+    newest series' record winning."""
+    return {a: r.state for a, r in _selected(builds.release or []).items()}
+
+
+def failing_in_release(builds: BuildFacts) -> list[str]:
+    """Every architecture, missing or not, where the candidate failed with
+    a log and the release version failed too."""
+    candidate = _selected(builds.candidate)
+    release = _selected(builds.release or [])
+    return [
+        a
+        for a in sorted(candidate)
+        if _failed_with_log(candidate[a]) and a in release and release[a].state == FAILED_STATE
+    ]
 
 
 def _failed_with_log(record: BuildRecord) -> bool:

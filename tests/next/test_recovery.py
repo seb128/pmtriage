@@ -285,13 +285,13 @@ def test_the_stop_file_holds_recovery_back(tmp_path):
     assert next_writer.writes_stopped
 
 
-def _failed_assignment(tmp_path):
+def _failed_assignment(tmp_path, proposal=None):
     """An FTBFS filing whose assignment failed: pending with its bug number."""
     from .test_writer_filing import ASSIGNING, SPONSORED, _ftbfs_filing
 
     lp = FakeWriteLaunchpad(fail={"assign": LaunchpadWriteError("503")})
     writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
-    writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+    writer.file_bug("ftbfs", proposal or SPONSORED, _ftbfs_filing(filing), current_age=5.0)
     lp._fail.clear()
     return lp, writer, store
 
@@ -306,6 +306,21 @@ def test_recovery_finishes_an_assignment_left_undone(tmp_path):
     assert (bug.assignee, bug.subscribers) == ("~peb", ["~nadzeya"])
     [intent] = store.intents()
     assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "assign:peb"])
+
+
+def test_recovery_assigns_someone_whose_planned_subscription_was_made(tmp_path):
+    # The subscription step of the assignee is not the assignment's fallback.
+    from .test_writer_filing import SELF_SPONSORED
+
+    lp, writer, store = _failed_assignment(tmp_path, SELF_SPONSORED)
+    [bug] = lp.bugs_created
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert recovery.outcome == "finished"
+    assert (bug.assignee, bug.subscribers) == ("~peb", ["~peb"])
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", ["subscribe:peb", "assign:peb"])
 
 
 def test_an_interactive_recovery_asks_about_the_assignment_left(tmp_path):
@@ -328,5 +343,10 @@ def test_an_interactive_recovery_asks_about_the_assignment_left(tmp_path):
 
     assert recovery.outcome == "finished"
     [bug] = lp.bugs_created
-    assert prompter.asked == [f"Finish bug #{bug.id} on Launchpad now: assign ~peb? [y/N] "]
-    assert "left to do: assign ~peb" in prompter.shown[-1]
+    assert prompter.asked == [
+        f"Finish bug #{bug.id} on Launchpad now: assign ~peb "
+        "(or subscribe them if Launchpad refuses)? [y/N] "
+    ]
+    assert "left to do: assign ~peb (or subscribe them if Launchpad refuses)" in (
+        prompter.shown[-1]
+    )

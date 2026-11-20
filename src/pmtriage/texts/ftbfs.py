@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..builds import SUCCESS_STATE, BuildFacts, release_states
 from ..facts import PackageFacts
 from ..lp_read import Upload
 from . import render
@@ -29,6 +30,34 @@ def _upload(upload: Upload) -> str:
     return f"Uploaded by {upload.author}{sponsor}."
 
 
+def _evidence(old: str, state: str | None) -> str:
+    if state == SUCCESS_STATE:
+        return f"built with {old}"
+    if state is None:
+        return f"no build record of {old} found"
+    return f"Launchpad records the build of {old} as {state}"
+
+
+def _regression(facts: PackageFacts, condition: FtbfsCondition) -> str:
+    """Only what Launchpad records for the release version is said: a
+    regression is a failure where it is not recorded as failing."""
+    old = facts.old_version
+    assert old is not None and isinstance(facts.builds, BuildFacts)
+    states = release_states(facts.builds)
+    by_evidence: dict[str, list[str]] = {}
+    for a in condition.architectures():
+        by_evidence.setdefault(_evidence(old, states.get(a)), []).append(a)
+    if list(by_evidence) == [f"built with {old}"]:
+        return f"Regressing architectures (built with {old}, fail now): " + (
+            ", ".join(condition.architectures()) + "."
+        )
+    lines = [f"  {', '.join(arches)}: {said}" for said, arches in by_evidence.items()]
+    return (
+        f"Failing now where the release version {old} is not recorded as failing:\n"
+        + "\n".join(lines)
+    )
+
+
 def body(
     facts: PackageFacts,
     series: str,
@@ -38,10 +67,7 @@ def body(
 ) -> str:
     architectures = ", ".join(condition.architectures())
     if condition.kind == "regression":
-        failure = (
-            f"Regressing architectures (built with {facts.old_version}, fail now): "
-            f"{architectures}."
-        )
+        failure = _regression(facts, condition)
     else:
         failure = f"A new package, built on no architecture; failing on: {architectures}."
     context = (

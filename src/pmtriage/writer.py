@@ -163,16 +163,27 @@ def assign_step(name: str) -> str:
     return f"assign:{name}"
 
 
+def assign_fallback_step(name: str) -> str:
+    """The intent step of subscribing ``name`` because Launchpad refused
+    the assignment: never the same as a planned subscription's."""
+    return f"assign-fallback:{name}"
+
+
+#: What an assignment becomes if Launchpad refuses it, as a person reads it.
+ASSIGN_FALLBACK = "(or subscribe them if Launchpad refuses)"
+
+
 def subscriptions_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
-    """The proposal's subscribers whose step is not in ``done``."""
-    return [name for name in proposal.subscribers if subscribe_step(name) not in done]
+    """The proposal's subscribers, once each, whose step is not in ``done``."""
+    names = dict.fromkeys(proposal.subscribers)
+    return [name for name in names if subscribe_step(name) not in done]
 
 
 def assignment_left(proposal: FileBugProposal, done: list[str]) -> str | None:
     """The proposal's assignee, unless assigned or, Launchpad having
     refused, subscribed instead."""
     name = proposal.assignee
-    if name is None or {assign_step(name), subscribe_step(name)} & set(done):
+    if name is None or {assign_step(name), assign_fallback_step(name)} & set(done):
         return None
     return name
 
@@ -181,7 +192,9 @@ def follow_ups_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
     """The follow-up writes not in ``done``, as a person reads them."""
     left = [f"subscribe ~{name}" for name in subscriptions_left(proposal, done)]
     assignee = assignment_left(proposal, done)
-    return left + ([f"assign ~{assignee}"] if assignee is not None else [])
+    if assignee is not None:
+        left.append(f"assign ~{assignee} {ASSIGN_FALLBACK}")
+    return left
 
 
 #: HTTP statuses Launchpad answers a write the account may not make with.
@@ -520,7 +533,7 @@ class Writer:
                 "bug %s: assigning %s refused (%s); subscribing instead", bug.id, name, exc
             )
             bug.subscribe(person=person)
-            self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
+            self.store.add_intent_step(intent, assign_fallback_step(name), done_at=self._now())
             return
         self.store.add_intent_step(intent, assign_step(name), done_at=self._now())
 

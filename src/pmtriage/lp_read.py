@@ -363,7 +363,7 @@ def _upload(pub: Any) -> Upload:
     if creator is None or creator == AUTO_SYNC_CREATOR:
         return Upload(kind="auto-sync", author=None, sponsor=None)
     sponsored = _person(pub.sponsor_link)
-    if sponsored is not None:
+    if sponsored is not None and sponsored != creator:
         return Upload(kind="sync", author=sponsored, sponsor=creator)
     return Upload(kind="sync", author=creator, sponsor=None)
 

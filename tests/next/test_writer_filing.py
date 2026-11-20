@@ -361,7 +361,49 @@ def test_an_assignment_launchpad_refuses_subscribes_the_same_person(tmp_path):
     [bug] = lp.bugs_created
     assert (bug.assignee, bug.subscribers) == (None, ["~nadzeya", "~peb"])
     [intent] = store.intents()
-    assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "subscribe:peb"])
+    assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "assign-fallback:peb"])
+
+
+# The assignee may also be a planned subscriber: the two steps are kept apart.
+SELF_SPONSORED = SPONSORED.model_copy(update={"subscribers": ["peb"]})
+
+
+def test_an_assignee_also_subscribed_is_subscribed_then_assigned(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+
+    decision = writer.file_bug("ftbfs", SELF_SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("filed", None)
+    [bug] = lp.bugs_created
+    assert (bug.assignee, bug.subscribers) == ("~peb", ["~peb"])
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", ["subscribe:peb", "assign:peb"])
+
+
+def test_a_refused_assignment_of_someone_already_subscribed_finishes_the_filing(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"assign": RefusedError()})
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+
+    decision = writer.file_bug("ftbfs", SELF_SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("filed", None)
+    [bug] = lp.bugs_created
+    assert (bug.assignee, bug.subscribers) == (None, ["~peb"])
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", ["subscribe:peb", "assign-fallback:peb"])
+
+
+def test_a_subscriber_named_twice_is_subscribed_once(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+    twice = SPONSORED.model_copy(update={"subscribers": ["nadzeya", "nadzeya"]})
+
+    decision = writer.file_bug("ftbfs", twice, _ftbfs_filing(filing), current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("filed", None)
+    [intent] = store.intents()
+    assert intent.steps == ["subscribe:nadzeya", "assign:peb"]
 
 
 def test_an_assignment_that_fails_otherwise_is_a_failed_step(tmp_path):

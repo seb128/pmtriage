@@ -14,7 +14,14 @@ from __future__ import annotations
 from typing import Literal
 
 from .. import tags
-from ..builds import BUILDING_STATES, SUCCESS_STATE, BuildFacts, BuildRecord, BuildsReadFailed
+from ..builds import (
+    BUILDING_STATES,
+    SUCCESS_STATE,
+    BuildFacts,
+    BuildRecord,
+    BuildsReadFailed,
+    failing_in_release,
+)
 from ..facts import PackageFacts
 from ..lp_read import LookupFailedError, Reader, Upload
 from ..model import Model
@@ -74,7 +81,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
         FailedArchitecture(
             architecture=m.architecture, build_log_url=urls[m.architecture], log=m.log
         )
-        for m in builds.missing
+        for m in sorted(builds.missing, key=lambda m: m.architecture)
         if m.state == "failed" and m.fail_stage == BUILD_STAGE
     ]
     if not failed:
@@ -94,7 +101,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
         return RuleResult(
             case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=["upload"]
         )
-    already = sorted(m.architecture for m in builds.missing if m.state == "failing-in-release")
+    already = failing_in_release(builds)
     every = set(condition.architectures()) | set(already) >= {
         r.architecture for r in _counting(builds)
     }
