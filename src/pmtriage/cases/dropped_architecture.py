@@ -115,12 +115,20 @@ def _candidate_record_dependencies(builds: BuildFacts, architecture: str) -> str
 
 
 def _stale(
-    source: str, architecture: str, name: str, pubs: list[BinaryPublication]
+    facts: PackageFacts, architecture: str, name: str, pubs: list[BinaryPublication]
 ) -> list[StaleBinary]:
-    """The published versions of binary ``name`` of ``source`` on ``architecture``."""
+    """The published versions of binary ``name`` on ``architecture`` from
+    a version of the source older than the candidate: one from the
+    candidate or newer (an ``Architecture: all`` binary, which Launchpad
+    publishes on every architecture, or an upload since britney ran) is
+    never one to remove."""
     pockets: dict[str, set[str]] = {}
     for p in pubs:
-        if p.source == source and p.architecture == architecture:
+        if (
+            p.source == facts.source
+            and p.architecture == architecture
+            and version_compare(p.source_version, facts.new_version) < 0
+        ):
             pockets.setdefault(p.binary_version, set()).add(p.pocket)
     return [
         StaleBinary(binary=name, version=v, pockets=sorted(pockets[v]))
@@ -198,7 +206,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str) -> RuleResult:
             binaries=[
                 b
                 for name in names.get(architecture, [])
-                for b in _stale(facts.source, architecture, name, publications[name])
+                for b in _stale(facts, architecture, name, publications[name])
             ],
         )
         for architecture, (variant, evidence) in sorted(found.items())

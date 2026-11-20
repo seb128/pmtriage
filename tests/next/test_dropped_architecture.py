@@ -105,6 +105,35 @@ def test_stale_binaries_no_longer_published_are_not_confirmed():
     assert result.proposal is None
 
 
+
+def test_a_binary_published_from_the_candidate_is_never_stale():
+    # The candidate's Architecture: all binary of the same name, which
+    # Launchpad publishes on every architecture, is not one to remove.
+    reader = virtual_reader()
+    reader.publications = {
+        "liferea": [
+            pub("s390x", "liferea", OLD, pocket="Release"),
+            pub("s390x", "liferea", NEW, pocket="Proposed"),
+        ]
+    }
+    result = evaluate(excuse(), reader)
+
+    assert result.status == "matched"
+    [dropped] = result.condition.dropped
+    assert [(b.binary, b.version) for b in dropped.binaries] == [("liferea", OLD)]
+    assert f"s390x: liferea {OLD} in tenacious\n" in result.proposal.body
+    assert f"s390x: liferea {NEW}" not in result.proposal.body
+
+
+def test_a_binary_published_only_from_the_candidate_or_newer_is_not_confirmed():
+    reader = virtual_reader()
+    reader.publications = {"liferea": [pub("s390x", "liferea", "2.0.4-1", pocket="Proposed")]}
+    result = evaluate(excuse(), reader)
+
+    assert result.status == "not-confirmed"
+    assert "liferea on s390x" in result.detail
+
+
 QRTR_OLD, QRTR_NEW = "1.1-2ubuntu2", "1.2-1ubuntu1"
 QRTR_DROPPED = ["ppc64el", "riscv64", "s390x"]
 
