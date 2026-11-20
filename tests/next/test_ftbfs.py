@@ -301,5 +301,5 @@ def test_the_body_says_what_launchpad_records_for_the_release_version_on_each_ar
         "  ppc64el: no build record of 0.3.0-1build1 found\n"
         "  riscv64: Launchpad records the build of 0.3.0-1build1 as Dependency wait\n"
     ) in body
-    # The logs follow the architectures' order, not the excuse's (G4).
+    # The logs follow the architectures' order, not the excuse's.
     assert "Build logs:\n  amd64: " in body

@@ -53,8 +53,9 @@ def test_a_corrupt_log_is_a_lookup_failure_without_another_download():
     assert downloaded == [LOG_URL]
 
 
-def test_an_empty_log_is_downloaded_again():
-    answers = [b"", gzip.compress(LOG)]
+@pytest.mark.parametrize("empty", [b"", gzip.compress(b"")], ids=["no-bytes", "empty-gzip"])
+def test_an_empty_log_is_downloaded_again(empty):
+    answers = [empty, gzip.compress(LOG)]
     data = log_reader(lambda url: answers.pop(0)).build_log(LOG_URL)
     assert gzip.decompress(data) == LOG
 
