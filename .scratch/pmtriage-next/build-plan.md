@@ -902,7 +902,7 @@ boundary with `current-age`.
 
 ### Slice 11: failure extraction
 
-Status: code done, 8afe1ce..d273f10; the done-when live run (`--dry-run`) not yet made
+Status: code done, 8afe1ce..d273f10 (design journal #22, the probe of stored logs); the done-when live run (`--dry-run`) not yet made
 
 **Risky**: no.
 

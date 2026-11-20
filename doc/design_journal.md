@@ -1346,3 +1346,38 @@ assignment. Fixed before any real FTBFS filing exists.
   log timed out three times in run 34 (a `build-log` lookup failure, as
   designed) and read fine in run 35. The four-package runs took 575 s
   and 301 s, most of it the reads of pmtriage's own bugs and the logs.
+
+## #22 — The failure-extraction heuristic on stored logs
+
+**Date:** 2026-11-21
+
+Slice 11, before its live run: a read-only probe of the heuristic over
+the 692 logs with `Fail-Stage: build` that runs up to 33 left in the
+store (the build logs of every `failed` architecture since slice 10).
+
+- **The `Build` stage was found in all 692**: sbuild's stage headers
+  are regular enough to cut on.
+- **As copied, the heuristic could never answer unsure.** The generic
+  `compiler-error` signature (`error:`) matched the wrapper lines every
+  failed build has, `dpkg-buildpackage: error: …` and
+  `dh_auto_build: error: make … returned exit code 2`, so about 100 of
+  its 278 answers quoted a line that says a step failed, not why. With
+  the wrappers skipped, 105 answers are declined (log links only) and
+  `compiler-error` keeps 173. A heuristic that never declines makes
+  "unsure" unobservable, and its accuracy figure meaningless.
+- **Labels after the fix**: 320 `testsuite-failure`, 173
+  `compiler-error`, 105 declined, 63 `configure-error`, 16
+  `dpkg-gensymbols-mismatch`, 8 `dh-missing-files`, 7
+  `builder-failure` (all `E: Build killed with signal TERM after 150
+  minutes of inactivity`). Whether the labels and lines are right is
+  not measured: that is what the interactive `e`, `l` and `y` answers
+  and `pmtriage review` are for.
+- **Network failures are not builder failures on Launchpad.** One
+  stored log has "Could not resolve host" inside a test suite that
+  probes a made-up host; Launchpad builds have no network, so such a
+  line is the package's. The builder-failure list keeps the timeout and
+  a full disk only.
+- `configure-error` still quotes `dh_auto_configure: error: …` for
+  CMake builds (its pattern `configure: error:` matches the wrapper):
+  the label is right, the line is the wrapper. Left for a later
+  heuristic version.
