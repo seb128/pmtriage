@@ -145,7 +145,8 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         return 1
     elapsed = time.monotonic() - started
     print(
-        f"pmtriage: {reader.http_requests} Launchpad HTTP requests in {elapsed:.0f} s",
+        f"pmtriage: {reader.http_requests} Launchpad HTTP requests after connecting"
+        f" in {elapsed:.0f} s",
         file=sys.stderr,
     )
     print(summary.render(summary.load(store, run_id)), end="")

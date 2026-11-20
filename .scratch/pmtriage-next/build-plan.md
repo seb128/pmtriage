@@ -712,7 +712,7 @@ adopts that bug and finishes it once.
 
 ### Slice 8: build facts for all of proposed
 
-Status: done, 0db8835..2794afe. Measured 2026-11-20 (run 30): a full
+Status: done, 0db8835..2794afe; review fixes: 2bd386e. Measured 2026-11-20 (run 30): a full
 dry run of 2,824 sources, 931 with a build reason, took 1,535 s and 3,927
 Launchpad HTTP requests after connecting (design journal #18).
 
@@ -1321,12 +1321,12 @@ None was asked as a question; object to any of them and the plan changes.
 | `--crash-after-create` stops with `os._exit(70)` after a flushed message, between the create and the commit of its bug number | 7 | "as a real crash would": no cleanup, no further commit |
 | A policy row with an unknown name, or opting in `unsubscribed`, stops the run; `--team-mapping FILE` reads a local mapping | 4 | a misspelt row would silently be report-only; the flag mirrors `--excuses` |
 | The candidate's build records come from every publication of the version (any series, pocket, status), each build once, ordered newest series first (development, then by release date); on each architecture the newest series' record counts. No early stop: the architectures a source builds on are only known by reading them all, and slices 9 and 10 need the other architectures' states | 8 | ticket 09: `getBuilds` returns one series' builds; correctness over requests (Sebastien, 2026-11-20) |
-| The release version's builds are read only when a missing architecture failed with a log, and only until each such architecture has a record | 8 | they answer one question, "already failing in release", on those architectures |
+| The release version's builds are read only when a missing architecture failed with a log, and only until each such architecture has a record; only those architectures' records are kept, so the facts do not depend on where the read stopped | 8 (review) | they answer one question, "already failing in release", on those architectures |
 | Per missing architecture: `pending`, `built`, `failing-in-release`, `builder-fault`, and, left to later cases, `failed`, `dependency-wait`, `no-record`, `other`. A failure without a log is `builder-fault` even where the release version failed too. `no-binaries` has no `missing-builds` list: every architecture with a candidate record counts | 8 | without a log the failures cannot be compared, and a retry is the remedy |
-| Summary group of a source: `built` architectures are set aside (they clear on their own); the rest in one recognised state gives that group, all `built` gives "unpublished or in NEW", any mix or unclassified state gives "not yet classified", as does a source britney reports unbuilt with no record at all; a cruft-only source has no group (its case speaks for it). "Unpublished or in NEW" stays one group: build records cannot tell the two apart | 8 | the plan's five groups, made total; a mix is visible with its per-architecture states |
+| Summary group of a source: `built` architectures are set aside (they clear on their own); the rest in one recognised state gives that group, all `built` gives "unpublished or in NEW", any mix or unclassified state gives "not yet classified", as does a source britney reports unbuilt with no record at all; a cruft-only source has no group (its case speaks for it), even when its read failed. "Unpublished or in NEW" stays one group: build records cannot tell the two apart | 8 | the plan's five groups, made total; a mix is visible with its per-architecture states |
 | A failed build read is stored in the facts as the lookup's name only (`candidate-builds`, `release-builds`), no partial records; the error text goes to stderr | 8 | facts are content-hashed: varying text would make equal facts hash apart |
-| A `--package` run stores the names asked for on its run row (migration 0013), so `summary` lists those not in -proposed | 8 | the run row only said "partial" |
-| The run prints its Launchpad HTTP requests (counted at launchpadlib's transport, retries included) and its duration on stderr | 8 | tech stack flag 4's measurement |
+| A `--package` run stores the names asked for on its run row (migration 0013), so `summary` lists those not in -proposed; a run that did not finish lists the ones it never evaluated as "not reached" instead | 8 (review) | the run row only said "partial" |
+| The run prints its Launchpad HTTP requests (counted at launchpadlib's transport after connecting, retries included) and its duration on stderr | 8 (review) | tech stack flag 4's measurement |
 
 ## Items the tickets left "to verify at implementation"
 

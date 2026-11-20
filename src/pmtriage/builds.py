@@ -66,7 +66,7 @@ Group = Literal[
 
 #: The summary group of a source whose missing architectures (other than
 #: ``built`` ones) are all in one recognised state.
-_GROUPS: dict[str, Group] = {
+_GROUPS: dict[ArchitectureState, Group] = {
     "pending": "pending or running",
     "failing-in-release": "already failing in release",
     "builder-fault": "builder fault",
@@ -175,7 +175,10 @@ def _gather(facts: PackageFacts, reader: Reader) -> BuildFacts:
     failed = [a for a in arches if a in chosen and _failed_with_log(chosen[a])]
     release = None
     if failed and facts.old_version is not None:
-        release = _read(reader, "release-builds", facts.source, facts.old_version, failed)
+        # The read stops once each has a record, bringing what else it met
+        # on the way; only the records the question is about are kept.
+        read = _read(reader, "release-builds", facts.source, facts.old_version, failed)
+        release = [r for r in read if r.architecture in failed]
     in_release = _selected(release or [])
     missing = [
         ArchitectureBuild(architecture=a, state=_state(chosen.get(a), in_release.get(a)))
@@ -214,14 +217,15 @@ def group(facts: PackageFacts) -> Group | None:
     """The summary group of a source: ``built`` architectures clear on their
     own, so the others decide; only an all-built source is "unpublished or
     in NEW"."""
-    if facts.builds is None:
+    # A cruft-only source is its case's, even when its read failed: its
+    # reasons already say nothing is missing.
+    if facts.builds is None or not _MISSING_REASONS & set(facts.reasons):
         return None
     if isinstance(facts.builds, BuildsReadFailed):
         return "lookup failed"
     if not facts.builds.missing:
-        # Nothing to judge: a cruft-only source is its case's; a source
-        # britney reports unbuilt with no record at all is not recognised.
-        return "not yet classified" if _MISSING_REASONS & set(facts.reasons) else None
+        # A source britney reports unbuilt with no record at all.
+        return "not yet classified"
     states = {a.state for a in facts.builds.missing if a.state != "built"}
     if not states:
         return "unpublished or in NEW"

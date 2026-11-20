@@ -82,18 +82,17 @@ def test_requested_packages_not_in_proposed_are_listed_after_reopening(tmp_path)
     assert "not in proposed: no-such-source" in summary.render(result)
 
 
-class _CrashingReader(type(live_like_reader())):
-    """Dies on reading kas's builds, as a run stopped by a crash would."""
-
-    def source_builds(self, source, version, architectures=None):
-        if source == "kas":
-            raise RuntimeError("the process died")
-        return super().source_builds(source, version, architectures)
-
-
 def test_a_run_that_did_not_finish_does_not_call_unreached_sources_absent(tmp_path):
     reader = _reader()
-    reader.__class__ = _CrashingReader
+    read_builds = reader.source_builds
+
+    def dying_on_kas(source, version, architectures=None):
+        # As a run stopped by a crash would.
+        if source == "kas":
+            raise RuntimeError("the process died")
+        return read_builds(source, version, architectures)
+
+    reader.source_builds = dying_on_kas
     packages = ["eclib", "kas", "no-such-source"]
     try:
         _run(tmp_path, reader, packages=packages)

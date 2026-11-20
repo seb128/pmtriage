@@ -136,4 +136,4 @@ def test_a_run_reports_its_launchpad_requests_and_duration(tmp_path, capsys, mon
     monkeypatch.setattr(cli, "LaunchpadReader", reader)
     code, _ = _main(tmp_path, POLICY)
     assert code == 0
-    assert "pmtriage: 42 Launchpad HTTP requests in " in capsys.readouterr().err
+    assert "pmtriage: 42 Launchpad HTTP requests after connecting in " in capsys.readouterr().err

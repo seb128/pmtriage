@@ -233,3 +233,34 @@ def test_a_failed_release_read_keeps_no_partial_records():
     )
     found = builds.gather(facts, reader, warn=lambda _: None)
     assert found == builds.BuildsReadFailed(failed_lookup="release-builds")
+
+
+def test_a_cruft_only_source_whose_read_failed_has_no_group():
+    # Its reasons already say nothing is missing; the failure is still a
+    # failed lookup, counted in the summary and told on stderr.
+    facts = excuse(reasons=["cruft"])
+    reader = FakeReader(failing={"builds:hello/1.0-2"})
+    found = builds.gather(facts, reader, warn=lambda _: None)
+    assert found == builds.BuildsReadFailed(failed_lookup="candidate-builds")
+    assert builds.group(facts.model_copy(update={"builds": found})) is None
+
+
+def test_only_the_release_records_on_the_architectures_asked_about_are_kept():
+    # The read stops once each such architecture has a record, so how much
+    # else it brings depends on where it stopped; the facts do not.
+    facts = excuse(missing=["armhf", "riscv64"])
+    reader = FakeReader(
+        builds={
+            ("hello", "1.0-2"): [
+                build("armhf", "Currently building"),
+                build("riscv64", "Failed to build"),
+            ],
+            ("hello", "1.0-1"): [
+                build("amd64", "Successfully built", series="stonking"),
+                build("armhf", "Successfully built", series="stonking"),
+                build("riscv64", "Failed to build", series="stonking"),
+            ],
+        }
+    )
+    found = builds.gather(facts, reader)
+    assert [r.architecture for r in found.release] == ["riscv64"]
