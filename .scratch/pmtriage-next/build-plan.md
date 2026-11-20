@@ -712,7 +712,7 @@ adopts that bug and finishes it once.
 
 ### Slice 8: build facts for all of proposed
 
-Status: done, 0db8835..2794afe; review fixes: 2bd386e. Measured 2026-11-20 (run 30): a full
+Status: done, 0db8835..2794afe; review fixes: 2bd386e; second review fixes: 1fb5035. Measured 2026-11-20 (run 30): a full
 dry run of 2,824 sources, 931 with a build reason, took 1,535 s and 3,927
 Launchpad HTTP requests after connecting (design journal #18).
 
