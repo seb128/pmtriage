@@ -1341,6 +1341,19 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **Bug texts as template files** (2026-11-20, Sebastien, during slice 8).
+  Do it before or with slice 9, so every later case starts with its
+  wording as files. Today a bug's title and body are f-strings in
+  `texts/<case>.py`; a person has to read Python to review the wording.
+  Move each to one text file per template (`texts/<case>.title.txt`,
+  `texts/<case>.body.txt`), filled with stdlib `string.Template`. The
+  code keeps computing the values, including lists turned into one
+  preformatted placeholder (the published leftovers, the excuse lines);
+  the file only places them. Each file starts with `#` comment lines
+  naming its placeholders with an example value, stripped on load. A
+  test renders every template from a fixture: a missing placeholder
+  fails (`substitute` raises), and so does a value passed but never used.
+
 - **The run's write count leaves out recovery's writes** (2026-11-19,
   slice 7's gate, design journal #17). `run.launchpad_writes` counts
   filed case evaluations only, so a run whose only write was recovery
