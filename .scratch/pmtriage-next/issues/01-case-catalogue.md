@@ -126,6 +126,31 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   [Write safeguards and policy configuration](05-write-safeguards-and-policy-configuration.md).
   "Starts as automatic" now means "needs no proving period": those cases
   are promoted right after their first interactive pass.
+- 2026-11-20, verified at slice 9 (read-only probe, anonymous
+  launchpadlib and the librarian): **the narrowed-Architecture rule has
+  live examples.** Slice 8's full run (excuses of 2026-11-19) had four
+  sources with a missing architecture and no build record of the
+  candidate in any series; all four narrowed their `.dsc` Architecture
+  field between the release and the candidate version:
+  - `qrtr` 1.1-2ubuntu2 → 1.2-1ubuntu1: `any` → `amd64 armhf arm64`
+    (ppc64el, riscv64, s390x missing);
+  - `mx-bootrepair` 26.06.1+ds-1 → 26.06.1+ds-3: `any` → `any-amd64
+    any-arm any-arm64 any-i386 any-loong64 any-riscv64 …` (ppc64el,
+    s390x);
+  - `ubuntucinnamon-meta` 26.10.4 → 27.04.1: `amd64 arm64 ppc64el` →
+    `amd64 arm64` (ppc64el);
+  - `unrardll` 0.1.7+ds1-2 → 0.1.7+ds1-7: `any` → `amd64 arm64 armhf
+    i386 ppc64el` (riscv64, s390x).
+
+  Three of them already carry a linked "Please remove … from <arch>"
+  bug filed by a human, which confirms the reading. The same run had
+  three live examples of the virtual variant (`webkit2gtk`, `xiphos`,
+  `liferea`, each waiting on `architecture-is-little-endian` on s390x).
+  Nothing here contradicts the ticket. The variant stays in dry-run
+  like every row (decision 2); its promotion is decided from figures.
+  One detail for the rule: dpkg's architecture table does not know
+  Launchpad's `amd64v3`, which Launchpad builds wherever it builds
+  `amd64`, so the rule reads `amd64v3` as `amd64` in the field.
 
 ## Answer
 

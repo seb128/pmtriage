@@ -771,7 +771,7 @@ the new classes.
 
 ### Slice 9: dropped architecture
 
-Status: in progress, from 11e97ca
+Status: done, 11e97ca..<last>; bug texts as template files (backlog): 1d9b26a. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
 
 **Risky**: no (it only produces proposals; the writer is unchanged).
 
@@ -1327,6 +1327,13 @@ None was asked as a question; object to any of them and the plan changes.
 | A failed build read is stored in the facts as the lookup's name only (`candidate-builds`, `release-builds`), no partial records; the error text goes to stderr | 8 | facts are content-hashed: varying text would make equal facts hash apart |
 | A `--package` run stores the names asked for on its run row (migration 0013), so `summary` lists those not in -proposed; a run that did not finish lists the ones it never evaluated as "not reached" instead | 8 (review) | the run row only said "partial" |
 | The run prints its Launchpad HTTP requests (counted at launchpadlib's transport after connecting, retries included) and its duration on stderr | 8 (review) | tech stack flag 4's measurement |
+| Bug texts are template files (`texts/<case>.title.txt`, `.body.txt`, `string.Template`), done first in slice 9's session; a header of `# name: example` lines documents each placeholder and is what the template test renders | 9 | backlog item (Sebastien, 2026-11-20): wording reviewable without reading Python |
+| Dropped architecture applies only under `missingbuild`: `no-binaries` is a source new to the release pocket, with no old binaries to remove. A failed build read is `lookup-failed` for the case, counted once on the package's build facts | 9 | a failure is never "found nothing" (04); counting it twice would double the run's figure |
+| Both variants on one package: one case evaluation, one own-bug key, under the `narrowed` row. The `detail` lists the architectures of each variant | 9 | the stricter row: the proposal then rests on the unproven rule too |
+| The `.dsc` Architecture fields are read only when a missing architecture has no build record of the candidate in any series, from any publication of each version (`sourceFileUrls`, downloaded through `fetch.retrying`). Wildcards are matched with python-debian's `debian._arch_table` (private by name, the only implementation short of `dpkg-architecture`); `amd64v3`, unknown to dpkg, is read as `amd64`; a source with no release version is never narrowed | 9 | ticket 01: "the `.dsc` is a likely source"; Launchpad builds amd64v3 wherever amd64 builds |
+| The stale binaries are named by the excuse's "missing build on <arch>" lines (a new fact, `PackageFacts` v4) and confirmed with their pockets by Launchpad binary publications in every pocket of the series; a named binary not published on that architecture, or an architecture with no such line, is `not-confirmed`. rmadison is not used | 9 | one anonymous Launchpad read per binary instead of a second service; an admin removal between britney's run and ours shows up instead of being filed |
+| Reverse dependencies: one runtime query per dropped architecture (`-a`) and one build query, through the `Reader` (`reverse-depends` is not Launchpad, but every outside read goes through it, so `evaluate` keeps its signature). Output that is not an answer, "Unknown package" and "not published" included, is `lookup-failed`. The note names hard reverse dependencies other than the source itself and its own binaries; the outputs stay verbatim in the body | 9 | liferea build-depends on its own `liferea-data` (live, 2026-11-20); a self-reference is removed with the binaries |
+| The measure-only keyword search for dropped architecture is `NBS` only | 9 | "architecture" and "remove" listed dozens of unrelated bugs per package in the first live run |
 
 ## Items the tickets left "to verify at implementation"
 
@@ -1335,7 +1342,7 @@ None was asked as a question; object to any of them and the plan changes.
 | `search_text` and creation-date filters on bug-task search | 04 | 3 (verified 2026-11-18, comment on 04) |
 | No read pmtriage needs requires authentication | 05 | 3 (verified 2026-11-18 for slice 3's reads, comment on 05) |
 | Case tag names against the official tag list | 04 | 7 (Sebastien's gate): `leftover-binary` and `nbs` confirmed 2026-11-19 (comment on 04); each other case's at its first interactive run (slices 9, 10, 12, 13) |
-| The narrowed-Architecture rule on a live example | 01, 09 | 9 |
+| The narrowed-Architecture rule on a live example | 01, 09 | 9 (verified 2026-11-20: four live examples, comment on 01) |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 |
 | Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |
 
@@ -1350,6 +1357,20 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **`--newest N`: a quick run on late entries** (2026-11-20, Sebastien,
+  during slice 9). A full dry run takes about half an hour; for "try the
+  current state of the tool" a run on a sample is enough. `pmtriage run
+  --newest N` evaluates the N youngest entries that are **late**:
+  `current-age` over 3 days, the threshold the archive team's per-team
+  reports use (`ubuntu-archive-scripts/generate-team-p-m`, `late` is
+  `age > 3`). Late entries are past every wait in `policy.toml`, and
+  the start-of-cycle sync burst is left out (532 of 3,112 entries were
+  under 3 days on 2026-11-20). `--min-age DAYS` moves the floor. The run
+  is partial and its run row records the selection, like `--package`.
+  Britney's own age requirement is no help: it is 0 for every Ubuntu
+  entry. Add "late" to GLOSSARY.md when it lands. Not a replacement for
+  the one full run per slice: rare cases (7 dropped-architecture
+  sources in 2,800) seldom show up in a sample.
 - **The run's write count leaves out recovery's writes** (2026-11-19,
   slice 7's gate, design journal #17). `run.launchpad_writes` counts
   filed case evaluations only, so a run whose only write was recovery

@@ -86,3 +86,13 @@ The branch is never merged.
 - **Not established:** a live narrowed-Architecture example, a live
   publisher-lag example, why some failing architectures carry no old
   binaries. Ubuntu's britney was not diffed against Debian's.
+
+## Comments
+
+- 2026-11-20, verified at slice 9: the live narrowed-Architecture
+  example this ticket could not find exists. `qrtr`, `mx-bootrepair`,
+  `ubuntucinnamon-meta` and `unrardll` each have a missing architecture
+  with no build record of the candidate in any series, and a `.dsc`
+  Architecture field narrowed between the release and the candidate
+  version. Details in [Case catalogue](01-case-catalogue.md), comment
+  of the same date.

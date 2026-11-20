@@ -1224,3 +1224,47 @@ with a build reason; 927 have missing builds and got a group.
 - **cracklib2 and libheif are no longer in -proposed**, so the first
   done-when command shows them as "not in proposed"; the corpus
   fixtures carry the check instead (both `built`, never a match).
+
+## #19 — Dropped architecture on live data
+
+**Date:** 2026-11-20
+
+Slice 9's done-when run (run 32): a dry run over the excuses of
+2026-11-20 06:02, 3,115 sources.
+
+- **Cost: 4,765 Launchpad HTTP requests in 1,706 s** (about 28
+  minutes; slice 8 measured 3,927 in 1,535 s over 2,824 sources). The
+  `.dsc` reads, binary publications and reverse-depends calls of this
+  case are a small share: they happen only for the few sources with a
+  dependency wait on `architecture-is-*` or a missing architecture
+  without a build record. The rest of the growth is more sources at the
+  start of the cycle.
+- **Seven matches, both variants live.** Virtual: `webkit2gtk`,
+  `xiphos`, `liferea` (s390x, `architecture-is-little-endian`).
+  Narrowed: `qrtr`, `mx-bootrepair`, `ubuntucinnamon-meta`, `unrardll`,
+  the four found by the probe on run 30. Four would-file. The other
+  three are report-only `unsure-coverage`, each because of a linked
+  "Please remove … from <arch>" bug a human already filed. Those bugs
+  do cover the problem, but they lack the case tag, so the heuristic
+  says unsure rather than covers. That is the cautious answer, and the
+  kind of answer `review` (slice 15) is for.
+- **The first keyword choice was noise.** "architecture" and "remove"
+  as measure-only phrases listed about 45 unrelated bugs for liferea
+  alone. The case now searches `NBS` only.
+- **A source can build-depend on itself.** liferea's build
+  reverse-dependencies list liferea (for `liferea-data`), which the
+  first version reported as a hard dependency to clear before removal.
+  The note now leaves out the source and its own binaries, which go
+  together; the output stays verbatim in the body.
+- **A dropped architecture can sit beside a full FTBFS.** liferea fails
+  to build on every other architecture. The dropped-architecture bug is
+  still right (ticket 01: whatever the other architectures' state), but
+  it alone will not unblock the package. FTBFS (slice 10) files the
+  rest.
+- **Leftover binary: all five matches are now not-confirmed.** The
+  three own bugs closed Fix Released by a human (eclib, bear, brial),
+  plus ifcopenshell and secsipidx, had their binaries deleted from
+  -proposed, yet britney's excuses six hours later still carried
+  `cruft` for them. The Launchpad confirmation is what kept a second
+  bug from being proposed: the excuse lags behind archive-admin
+  removals.
