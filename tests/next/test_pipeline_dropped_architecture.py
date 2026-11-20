@@ -7,8 +7,8 @@ import os
 from pmtriage import run, summary
 
 from .conftest import FIXTURES
-from .fakes import FakeReader, RecordingWriter, build, pub, spub
-from .test_pipeline import NOW, _writer
+from .fakes import FakeReader, FakeWriteLaunchpad, RecordingWriter, build, pub, spub
+from .test_pipeline import NOW, POLICY, _writer
 
 EXCUSES = os.path.join(FIXTURES, "excuses_dropped_architecture.yaml")
 OLD, NEW = "1.1-2ubuntu2", "1.2-1ubuntu1"
@@ -69,3 +69,41 @@ def test_both_variants_are_one_case_evaluation_one_key_under_the_narrowed_row(tm
     text = summary.render(result)
     assert "dropped-architecture: 1 matched" in text
     assert "title: qrtr 1.2-1ubuntu1: remove NBS binaries on ppc64el, riscv64, s390x" in text
+
+
+def test_a_bug_filed_under_one_variant_stops_the_other_from_filing(tmp_path):
+    # Decision 1: the own-bug key is the case, never the policy row.
+    automatic = tmp_path / "automatic.toml"
+    text = open(POLICY).read()
+    for row in ("dropped-architecture-virtual", "dropped-architecture-narrowed"):
+        start = text.index(f"[cases.{row}]")
+        end = text.index("\n\n", start)
+        text = (
+            text[:start]
+            + text[start:end].replace('mode = "dry-run"', 'mode = "automatic"')
+            + text[end:]
+        )
+    automatic.write_text(text)
+    lp = FakeWriteLaunchpad()
+
+    def go(reader):
+        writer = _writer(tmp_path, str(automatic), mode="unattended", connect=lambda: lp)
+        run_id = run.run_pipeline(
+            store=writer.store, reader=reader, writer=writer, excuses_path=EXCUSES, now=lambda: NOW
+        )
+        [row] = [
+            c for c in summary.load(writer.store, run_id).cases if c.case == "dropped-architecture"
+        ]
+        return row
+
+    # The candidate's field still covers every architecture: virtual only.
+    virtual = _reader()
+    virtual.architecture_fields[("qrtr", NEW)] = "any"
+    first = go(virtual)
+    assert (first.detail, first.outcome) == ("virtual: s390x", "filed")
+    [bug] = lp.bugs_created
+
+    second = go(_reader())  # now narrowed too, under the other row
+    assert second.detail == "virtual: s390x; narrowed: ppc64el, riscv64"
+    assert (second.outcome, second.reason, second.bug) == ("covered", "own-bug", bug.id)
+    assert len(lp.bugs_created) == 1
