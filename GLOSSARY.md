@@ -36,6 +36,15 @@ An excuse reason that makes pmtriage read a source's build records: `missingbuil
 A build that failed for a reason outside the package, known from Launchpad alone: a `Chroot problem`, or a "Failed to build" with no build log. A fact, report-only; a retry is the remedy.
 _Avoid_: Infrastructure flake
 
+**Builder failure**:
+A failure-extraction label for a "Failed to build" whose log shows the builder, not the package, failing (the build killed for inactivity, a full disk). An interpretation, unlike a builder fault: nothing is filed for that architecture, and the run summary lists it (report-only, reason `builder-failure`) when no other architecture is left.
+
+**Failure extraction**:
+The interpretation point that reads the failing `Build` stage of an FTBFS log and answers with an excerpt and a label, or unsure; an unsure answer leaves the bug with its log links only.
+
+**Excerpt**:
+The log lines a failure-extraction answer quotes, verbatim and inside the failing stage.
+
 **Fact**:
 A value read from an authoritative source, such as a build state or the version in the release pocket; it is wrong only if the source or the code reading it is wrong.
 
