@@ -1,0 +1,4 @@
+# source: eclib
+# version: 20260707-4
+# binaries: libec14, libec15
+$source $version: remove leftover binary $binaries from -proposed

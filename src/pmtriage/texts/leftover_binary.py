@@ -1,20 +1,24 @@
-"""Bug text for a leftover binary in -proposed."""
+"""Bug text for a leftover binary in -proposed: the values for
+``leftover_binary.title.txt`` and ``leftover_binary.body.txt``."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 from ..facts import PackageFacts
+from . import render
 
 if TYPE_CHECKING:
     from ..cases.leftover_binary import Leftover
 
 
 def title(facts: PackageFacts, binaries: list[str]) -> str:
-    return (
-        f"{facts.source} {facts.new_version}: remove leftover binary "
-        f"{', '.join(binaries)} from -proposed"
-    )
+    return render(
+        "leftover_binary.title",
+        source=facts.source,
+        version=facts.new_version,
+        binaries=", ".join(binaries),
+    ).strip()
 
 
 def _versions(lo: Leftover) -> str:
@@ -31,12 +35,11 @@ def body(facts: PackageFacts, series: str, leftovers: list[Leftover]) -> str:
         f"  old binaries left on {o.architecture}: {', '.join(o.binaries)} (from {o.from_version})"
         for o in facts.old_binaries_left
     )
-    return (
-        f"{facts.source} {facts.new_version} in {series}-proposed cannot migrate: an earlier\n"
-        f"upload to -proposed built binary packages that this version no longer builds,\n"
-        f"and they are still published in {series}-proposed:\n"
-        f"\n{published}\n\n"
-        f"Launchpad shows no publication of them from {facts.new_version}. Please delete\n"
-        f"them from {series}-proposed so that proposed-migration can advance the package.\n"
-        f"\nproposed-migration excuse lines:\n{lines}\n"
+    return render(
+        "leftover_binary.body",
+        source=facts.source,
+        version=facts.new_version,
+        series=series,
+        published=published,
+        excuse_lines=lines,
     )

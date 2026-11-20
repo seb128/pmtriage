@@ -1,0 +1,16 @@
+# source: eclib
+# version: 20260707-4
+# series: tenacious
+# published:   libec14 20250627-1: amd64, arm64
+# excuse_lines:   old binaries left on riscv64: libec14 (from 20250627-1)
+$source $version in $series-proposed cannot migrate: an earlier
+upload to -proposed built binary packages that this version no longer builds,
+and they are still published in $series-proposed:
+
+$published
+
+Launchpad shows no publication of them from $version. Please delete
+them from $series-proposed so that proposed-migration can advance the package.
+
+proposed-migration excuse lines:
+$excuse_lines
