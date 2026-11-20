@@ -25,6 +25,7 @@ def facts(linked=()):
         old_binaries_left=[],
         old_binaries={},
         missing_builds=[],
+        missing_build_on=[],
         linked_bugs=list(linked),
     )
 

@@ -1,8 +1,11 @@
-"""Every Launchpad read pmtriage makes, through one anonymous client.
+"""Every Launchpad read pmtriage makes, through one anonymous client, and
+the one read that is not Launchpad's: ``reverse-depends``, run by
+``revdeps`` and reached through the ``Reader`` so the cases keep one
+reader.
 
 Nothing here can write: the client is created with ``login_anonymously``.
 A failed read raises ``LookupFailedError``; it is never turned into "found
-nothing". Every read goes through ``retrying_read``.
+nothing". Every Launchpad read goes through ``retrying_read``.
 """
 
 from __future__ import annotations

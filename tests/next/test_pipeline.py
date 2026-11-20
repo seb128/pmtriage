@@ -43,6 +43,12 @@ def _writer(tmp_path, policy_path=POLICY, mode="dry-run", mapping=MAPPING, conne
     )
 
 
+def leftovers(store, run_id):
+    """The run's leftover-binary case lines: the case these tests are about,
+    without the rows of every other case in ``run.CASES``."""
+    return [c for c in summary.load(store, run_id).cases if c.case == "leftover-binary"]
+
+
 def _run(tmp_path, reader, policy_path=POLICY, packages=None, writer=None):
     writer = writer or _writer(tmp_path, policy_path)
     store = writer.store  # one store for the pipeline and the writer, as in the CLI
@@ -148,8 +154,7 @@ def test_case_still_within_its_wait_is_report_only(tmp_path):
     store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path))
     outcomes = {
         c.source: (c.outcome, c.reason)
-        for c in summary.load(store, run_id).cases
-        if c.case == "leftover-binary"
+        for c in leftovers(store, run_id)
     }
     assert outcomes["brial"] == ("report-only", "waiting")  # 9.6 days old
     assert outcomes["eclib"] == ("would-file", "dry-run")  # 15.1 days old
@@ -203,8 +208,7 @@ def test_a_would_file_after_a_run_where_it_was_report_only_is_new(tmp_path):
     _, second = _run(tmp_path, live_like_reader())
     pending = {
         c.source: c.pending
-        for c in summary.load(store, second).cases
-        if c.case == "leftover-binary"
+        for c in leftovers(store, second)
     }
     assert pending["eclib"] == "new"
     assert pending["kas"] is None
@@ -340,8 +344,7 @@ def test_a_new_blockage_start_makes_a_would_file_new_again(tmp_path):
     _, second = _run(tmp_path, reader)
     pending = {
         c.source: c.pending
-        for c in summary.load(store, second).cases
-        if c.case == "leftover-binary"
+        for c in leftovers(store, second)
     }
     assert pending == {**pending, "eclib": "new", "brial": "still pending"}
 
@@ -423,6 +426,7 @@ def _facts_like():
         old_binaries_left=[],
         old_binaries={},
         missing_builds=[],
+        missing_build_on=[],
         linked_bugs=[],
     )
 
@@ -470,8 +474,7 @@ def test_the_no_cruft_fixture_makes_leftover_binary_report_only(tmp_path):
     store, run_id = _run(tmp_path, live_like_reader(), policy_path=path)
     outcomes = {
         c.source: (c.outcome, c.reason)
-        for c in summary.load(store, run_id).cases
-        if c.case == "leftover-binary"
+        for c in leftovers(store, run_id)
     }
     assert outcomes["eclib"] == ("report-only", "no-policy-row")
     assert outcomes["brial"] == ("report-only", "no-policy-row")
@@ -483,8 +486,7 @@ def test_a_team_scoped_case_outside_the_teams_is_report_only(tmp_path):
     store, run_id = _run(tmp_path, live_like_reader(), policy_path=str(path))
     outcomes = {
         c.source: (c.outcome, c.reason)
-        for c in summary.load(store, run_id).cases
-        if c.case == "leftover-binary"
+        for c in leftovers(store, run_id)
     }
     assert outcomes["eclib"] == ("report-only", "out-of-scope")
 
@@ -633,8 +635,7 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     store, first = _run(tmp_path, live_like_reader(), writer=writer())
     filed = {
         c.source: (c.outcome, c.bug)
-        for c in summary.load(store, first).cases
-        if c.case == "leftover-binary"
+        for c in leftovers(store, first)
     }
     assert sorted(b.title.split()[0] for b in lp.bugs_created) == ["brial", "eclib"]
     assert filed["brial"][0] == filed["eclib"][0] == "filed"
@@ -655,8 +656,8 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     assert store.answers_for_run(second) == []
     again = {
         (c.source, c.outcome, c.reason, c.bug)
-        for c in summary.load(store, second).cases
-        if c.source in ("brial", "eclib") and c.case == "leftover-binary"
+        for c in leftovers(store, second)
+        if c.source in ("brial", "eclib")
     }
     assert again == {
         ("brial", "covered", "own-bug", filed["brial"][1]),

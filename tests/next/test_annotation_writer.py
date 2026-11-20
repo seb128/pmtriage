@@ -38,6 +38,7 @@ def case_id(tmp_path):
         old_binaries_left=[],
         old_binaries={},
         missing_builds=[],
+        missing_build_on=[],
         linked_bugs=[],
     )
     package = store.add_package_evaluation(run_id, "eclib", "2", facts)

@@ -49,7 +49,7 @@ class PackageFacts(Model):
     missing_builds: list[str] | None
     #: The "missing build on" lines; None when not recorded (a payload from
     #: before they were read).
-    missing_build_on: list[MissingBuild] | None = None
+    missing_build_on: list[MissingBuild] | None
     #: The build facts read from Launchpad; None when not read (no build
     #: reason, or a payload from before they were read).
     builds: BuildFacts | BuildsReadFailed | None = None
