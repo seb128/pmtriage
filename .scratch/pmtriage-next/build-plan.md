@@ -714,7 +714,7 @@ adopts that bug and finishes it once.
 
 Status: done, 0db8835..2794afe. Measured 2026-11-20 (run 30): a full
 dry run of 2,824 sources, 931 with a build reason, took 1,535 s and 3,927
-Launchpad HTTP requests (design journal #18).
+Launchpad HTTP requests after connecting (design journal #18).
 
 **Risky**: no.
 

@@ -1195,7 +1195,8 @@ with a build reason; 927 have missing builds and got a group.
 - **Cost: 3,927 Launchpad HTTP requests in 1,535 s** (about 26
   minutes, 0.39 s per request, serial, no failed read). Counted at
   launchpadlib's transport, so the leftover-binary and own-bug reads are
-  in it too. Bearable for a daily run; slices 9 and 10 add `.dsc` and
+  in it too; the few requests made while connecting are not (code
+  review). Bearable for a daily run; slices 9 and 10 add `.dsc` and
   build-log reads on top, so tech stack flag 4's caching is not needed
   yet but will be measured again there.
 - **The groups:** pending or running 153, unpublished or in NEW 58,

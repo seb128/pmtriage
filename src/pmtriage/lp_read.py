@@ -325,7 +325,10 @@ class LaunchpadReader:
         self._connect = connect or (lambda: _anonymous_client(cache))
         self._sleep = sleep
         self._lp: Any = None
-        #: HTTP requests the client made, counted at its transport.
+        #: HTTP requests the client made after connecting, counted at its
+        #: transport. Connecting (the service root and WADL on a cold cache,
+        #: and any failed attempt) is not counted: the transport only exists
+        #: once the client does.
         self.http_requests = 0
         self._distribution: Any = None
         self._archive: Any = None

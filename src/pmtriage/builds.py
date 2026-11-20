@@ -52,6 +52,9 @@ ArchitectureState = Literal[
     "other",
 ]
 
+#: The build read a failure is recorded under.
+BuildLookup = Literal["candidate-builds", "release-builds"]
+
 Group = Literal[
     "pending or running",
     "unpublished or in NEW",
@@ -104,7 +107,7 @@ class BuildsReadFailed(Model):
     the whole. Only the lookup is named; the error text varies between runs
     and would make equal facts hash apart."""
 
-    failed_lookup: Literal["candidate-builds", "release-builds"]
+    failed_lookup: BuildLookup
 
 
 def _stderr(message: str) -> None:
@@ -144,15 +147,15 @@ def gather(
 
 
 class _ReadFailedError(Exception):
-    def __init__(self, lookup: Literal["candidate-builds", "release-builds"], error: Exception):
+    def __init__(self, lookup: BuildLookup, error: Exception):
         super().__init__(lookup)
-        self.lookup: Literal["candidate-builds", "release-builds"] = lookup
+        self.lookup: BuildLookup = lookup
         self.error = error
 
 
 def _read(
     reader: Reader,
-    lookup: Literal["candidate-builds", "release-builds"],
+    lookup: BuildLookup,
     source: str,
     version: str,
     architectures: list[str] | None = None,

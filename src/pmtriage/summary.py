@@ -62,7 +62,7 @@ class BuildLine:
 
     source: str
     new_version: str
-    architectures: list[tuple[str, str]]
+    architectures: list[builds.ArchitectureBuild]
     #: Shown instead of the architectures: why there are none.
     note: str | None = None
 
@@ -92,11 +92,15 @@ class RunSummary:
     #: What the run read back about each own bug pmtriage has not closed.
     own_bugs: list[ObservationRow] = field(default_factory=list)
     #: Sources with missing builds by build group, in the groups' order.
-    build_groups: dict[str, list[BuildLine]] = field(default_factory=dict)
+    build_groups: dict[builds.Group, list[BuildLine]] = field(default_factory=dict)
     #: The sources a ``--package`` run asked for; None for a full run.
     packages_requested: list[str] | None = None
-    #: Of those, the ones the excuses did not list.
+    #: Of those, the ones the excuses did not list; known only once the run
+    #: finished.
     not_in_proposed: list[str] = field(default_factory=list)
+    #: Of those, the ones a run that did not finish never evaluated: listed
+    #: or not, nothing is known of them.
+    not_reached: list[str] = field(default_factory=list)
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -145,6 +149,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         f.builds.failed_lookup for f in all_facts if isinstance(f.builds, builds.BuildsReadFailed)
     )
     evaluated = {p.source for p in packages}
+    unevaluated = [p for p in run.packages or [] if p not in evaluated]
     for name in RUN_LOOKUPS:
         if name in in_cases and not failed[name]:
             failed[name] = 1
@@ -167,24 +172,27 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         own_bugs=store.observations(run_id),
         build_groups=_build_groups(all_facts),
         packages_requested=run.packages,
-        not_in_proposed=[p for p in run.packages or [] if p not in evaluated],
+        not_in_proposed=unevaluated if run.finished_at else [],
+        not_reached=[] if run.finished_at else unevaluated,
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
     )
 
 
-def _build_groups(all_facts: list[PackageFacts]) -> dict[str, list[BuildLine]]:
-    grouped: dict[str, list[BuildLine]] = {}
+def _build_groups(all_facts: list[PackageFacts]) -> dict[builds.Group, list[BuildLine]]:
+    grouped: dict[builds.Group, list[BuildLine]] = {}
     for facts in all_facts:
         group = builds.group(facts)
         if group is None:
             continue
         found = facts.builds
         if isinstance(found, builds.BuildFacts):
-            arches = [(a.architecture, str(a.state)) for a in found.missing]
             line = BuildLine(
-                facts.source, facts.new_version, arches, note=None if arches else "no build record"
+                facts.source,
+                facts.new_version,
+                found.missing,
+                note=None if found.missing else "no build record",
             )
         else:
             assert isinstance(found, builds.BuildsReadFailed)
@@ -336,7 +344,7 @@ def _build_lines(s: RunSummary) -> list[str]:
     for group, lines in s.build_groups.items():
         out.append(f"  {group}: {len(lines)}")
         for line in lines:
-            states = ", ".join(f"{arch} {state}" for arch, state in line.architectures)
+            states = ", ".join(f"{a.architecture} {a.state}" for a in line.architectures)
             out.append(f"    {line.source} {line.new_version}: {line.note or states}")
     return out
 
@@ -358,6 +366,11 @@ def render(s: RunSummary) -> str:
             else []
         ),
         *([f"not in proposed: {' '.join(s.not_in_proposed)}"] if s.not_in_proposed else []),
+        *(
+            [f"not reached (run did not finish): {' '.join(s.not_reached)}"]
+            if s.not_reached
+            else []
+        ),
         _count(s.launchpad_writes, "Launchpad writes"),
         _count(s.new_snapshots, "new snapshots"),
     ]
