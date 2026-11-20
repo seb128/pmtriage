@@ -283,3 +283,50 @@ def test_the_stop_file_holds_recovery_back(tmp_path):
     assert (recovery.outcome, recovery.reason) == ("blocked", "stopped")
     assert lp.calls[calls_before:] == []
     assert next_writer.writes_stopped
+
+
+def _failed_assignment(tmp_path):
+    """An FTBFS filing whose assignment failed: pending with its bug number."""
+    from .test_writer_filing import ASSIGNING, SPONSORED, _ftbfs_filing
+
+    lp = FakeWriteLaunchpad(fail={"assign": LaunchpadWriteError("503")})
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+    writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+    lp._fail.clear()
+    return lp, writer, store
+
+
+def test_recovery_finishes_an_assignment_left_undone(tmp_path):
+    lp, writer, store = _failed_assignment(tmp_path)
+    [bug] = lp.bugs_created
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.bug) == ("finished", bug.id)
+    assert (bug.assignee, bug.subscribers) == ("~peb", ["~nadzeya"])
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "assign:peb"])
+
+
+def test_an_interactive_recovery_asks_about_the_assignment_left(tmp_path):
+    from .fakes import ScriptedPrompter
+
+    lp, writer, store = _failed_assignment(tmp_path)
+    prompter = ScriptedPrompter(["y"])
+    next_writer = Writer(
+        "interactive",
+        writer.policy,
+        state_dir=writer.stop_path.rsplit("/", 1)[0],
+        team_mapping=None,
+        store=store,
+        connect=lambda: lp,
+        now=writer._now,
+        prompter=prompter,
+    )
+
+    [recovery] = next_writer.recover()
+
+    assert recovery.outcome == "finished"
+    [bug] = lp.bugs_created
+    assert prompter.asked == [f"Finish bug #{bug.id} on Launchpad now: assign ~peb? [y/N] "]
+    assert "left to do: assign ~peb" in prompter.shown[-1]

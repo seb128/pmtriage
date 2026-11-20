@@ -1,0 +1,105 @@
+# Written for slice 10: five sources with one regressing FTBFS on amd64
+# each, after fontpens 0.4.0-1 in the excuses of 2026-11-20. The others
+# are made up: two around the 24h wait, two outside the Debcrafters scope.
+generated-date: 2026-11-20 08:00:00.000000
+sources:
+# the regression of the excuses of 2026-11-20, a manual sync
+- source: fontpens
+  item-name: fontpens
+  old-version: 0.3.0-1build1
+  new-version: 0.4.0-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for fontpens (0.3.0-1build1 to 0.4.0-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on amd64: python3-fontpens (from 0.3.0-1build1)'
+  missing-builds:
+    on-architectures:
+    - amd64
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 16.9
+      verdict: PASS
+# exactly at the 24h wait
+- source: edge
+  item-name: edge
+  old-version: 0.3.0-1build1
+  new-version: 0.4.0-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for edge (0.3.0-1build1 to 0.4.0-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on amd64: python3-edge (from 0.3.0-1build1)'
+  missing-builds:
+    on-architectures:
+    - amd64
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 1.0
+      verdict: PASS
+# just under the wait
+- source: young
+  item-name: young
+  old-version: 0.3.0-1build1
+  new-version: 0.4.0-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for young (0.3.0-1build1 to 0.4.0-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on amd64: python3-young (from 0.3.0-1build1)'
+  missing-builds:
+    on-architectures:
+    - amd64
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 0.99
+      verdict: PASS
+# another team's package
+- source: othertool
+  item-name: othertool
+  old-version: 0.3.0-1build1
+  new-version: 0.4.0-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for othertool (0.3.0-1build1 to 0.4.0-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on amd64: python3-othertool (from 0.3.0-1build1)'
+  missing-builds:
+    on-architectures:
+    - amd64
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 16.9
+      verdict: PASS
+# only in unsubscribed
+- source: loner
+  item-name: loner
+  old-version: 0.3.0-1build1
+  new-version: 0.4.0-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for loner (0.3.0-1build1 to 0.4.0-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on amd64: python3-loner (from 0.3.0-1build1)'
+  missing-builds:
+    on-architectures:
+    - amd64
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 16.9
+      verdict: PASS

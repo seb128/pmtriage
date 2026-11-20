@@ -1,0 +1,248 @@
+"""Case ``ftbfs`` (slice 10; tickets 01, 02, 04)."""
+
+import pytest
+
+from pmtriage import builds
+from pmtriage.cases import ftbfs
+from pmtriage.facts import from_excuse
+from pmtriage.lp_read import Upload
+
+from .fakes import FakeReader, build, keep_log
+
+OLD, NEW = "0.3.0-1build1", "0.4.0-1"
+INSTALL_DEPS = b"The following packages have unmet dependencies:\nFail-Stage: install-deps\n"
+
+
+def excuse(missing=("amd64",), old=OLD, reasons=("missingbuild",), age=16.9):
+    entry = {
+        "source": "fontpens",
+        "old-version": old or "-",
+        "new-version": NEW,
+        "reason": list(reasons),
+        "excuses": [],
+        "policy_info": {"age": {"current-age": age}},
+    }
+    if missing:
+        entry["missing-builds"] = {"on-architectures": list(missing)}
+    return from_excuse(entry)
+
+
+def log_url(arch):
+    return build(arch, "Failed to build", version=NEW).build_log_url
+
+
+def candidate(arch, state, **kw):
+    return build(arch, state, version=NEW, **kw)
+
+
+def release(arch, state):
+    return build(arch, state, series="resolute", version=OLD)
+
+
+def evaluate(facts, reader):
+    """Gather the build facts as the pipeline does, then run the rule."""
+    found = builds.gather(facts, reader, save_log=keep_log)
+    facts = facts.model_copy(update={"builds": found})
+    return ftbfs.evaluate(facts, reader, series="tenacious")
+
+
+def test_a_failure_where_the_release_version_built_is_a_regression():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Successfully built"),
+            ],
+            ("fontpens", OLD): [release("amd64", "Successfully built")],
+        }
+    )
+    result = evaluate(excuse(), reader)
+    assert (result.case, result.status) == ("ftbfs", "matched")
+    assert result.condition.kind == "regression"
+    assert [(f.architecture, f.build_log_url) for f in result.condition.failed] == [
+        ("amd64", log_url("amd64"))
+    ]
+    assert result.condition.architectures() == ["amd64"]
+
+
+def test_a_failure_already_present_with_the_release_version_does_not_match():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [candidate("amd64", "Failed to build")],
+            ("fontpens", OLD): [release("amd64", "Failed to build")],
+        }
+    )
+    assert evaluate(excuse(), reader).status == "not-matched"
+
+
+def test_a_failure_installing_build_dependencies_does_not_match():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [candidate("amd64", "Failed to build")],
+            ("fontpens", OLD): [release("amd64", "Successfully built")],
+        },
+        logs={log_url("amd64"): INSTALL_DEPS},
+    )
+    assert evaluate(excuse(), reader).status == "not-matched"
+
+
+def test_a_failure_without_a_log_is_a_builder_fault_not_a_match():
+    reader = FakeReader(
+        builds={("fontpens", NEW): [candidate("amd64", "Failed to build", log=False)]}
+    )
+    assert evaluate(excuse(), reader).status == "not-matched"
+
+
+def test_a_new_package_failing_on_every_architecture_it_tried_matches():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Failed to build"),
+                candidate("riscv64", "Dependency wait", dependencies="libfoo-dev"),
+            ]
+        }
+    )
+    result = evaluate(excuse(missing=(), old=None, reasons=("no-binaries",)), reader)
+    assert result.status == "matched"
+    assert result.condition.kind == "new-package"
+    assert result.condition.architectures() == ["amd64", "arm64"]
+
+
+def test_a_new_package_built_somewhere_does_not_block_and_does_not_match():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Successfully built"),
+                candidate("arm64", "Failed to build"),
+            ]
+        }
+    )
+    result = evaluate(excuse(missing=(), old=None, reasons=("no-binaries",)), reader)
+    assert result.status == "not-matched"
+
+
+def test_a_new_package_still_building_somewhere_does_not_match_yet():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Currently building"),
+                candidate("arm64", "Failed to build"),
+            ]
+        }
+    )
+    result = evaluate(excuse(missing=(), old=None, reasons=("no-binaries",)), reader)
+    assert result.status == "not-matched"
+
+
+def test_a_regression_matches_while_another_architecture_is_still_building():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("riscv64", "Currently building"),
+            ],
+            ("fontpens", OLD): [release("amd64", "Successfully built")],
+        }
+    )
+    result = evaluate(excuse(missing=("amd64", "riscv64")), reader)
+    assert result.status == "matched"
+    assert result.condition.architectures() == ["amd64"]
+
+
+def test_a_new_package_built_on_an_architecture_britney_does_not_list_does_not_match():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Successfully built"),
+                candidate("arm64", "Failed to build"),
+            ]
+        }
+    )
+    facts = excuse(missing=("arm64",), old=None, reasons=("no-binaries",))
+    assert evaluate(facts, reader).status == "not-matched"
+
+
+def regression_reader(**kwargs):
+    return FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Successfully built"),
+            ],
+            ("fontpens", OLD): [release("amd64", "Successfully built")],
+        },
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize(
+    ("upload", "assignee", "subscribers"),
+    [
+        (Upload(kind="upload", author="rikmills", sponsor=None), "rikmills", []),
+        (Upload(kind="upload", author="peb", sponsor="nadzeya"), "peb", ["nadzeya"]),
+        (Upload(kind="sync", author="jbicha", sponsor=None), "jbicha", []),
+        (Upload(kind="sync", author="newcomer", sponsor="jbicha"), "newcomer", ["jbicha"]),
+        (Upload(kind="auto-sync", author=None, sponsor=None), None, []),
+    ],
+)
+def test_the_bug_is_assigned_from_the_upload(upload, assignee, subscribers):
+    reader = regression_reader(uploads={("fontpens", NEW): upload})
+    proposal = evaluate(excuse(), reader).proposal
+    assert proposal.target == "ubuntu/+source/fontpens"
+    assert proposal.tags == ["tenacious", "update-excuse", "ftbfs"]
+    assert (proposal.assignee, proposal.subscribers) == (assignee, subscribers)
+
+
+def test_a_failed_upload_read_is_a_lookup_failure():
+    reader = regression_reader(failing={f"upload:fontpens/{NEW}"})
+    result = evaluate(excuse(), reader)
+    assert (result.status, result.failed_lookups) == ("lookup-failed", ["upload"])
+
+
+def test_the_bug_names_architectures_only_when_some_still_build():
+    proposal = evaluate(excuse(), regression_reader()).proposal
+    assert proposal.title == "fontpens 0.4.0-1 FTBFS on amd64"
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("riscv64", "Failed to build"),
+            ],
+            ("fontpens", OLD): [
+                release("amd64", "Successfully built"),
+                release("riscv64", "Failed to build"),
+            ],
+        }
+    )
+    proposal = evaluate(excuse(missing=("amd64", "riscv64")), reader).proposal
+    assert proposal.title == "fontpens 0.4.0-1 FTBFS"
+
+
+def test_the_body_links_the_logs_and_names_the_architectures_already_failing():
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("riscv64", "Failed to build"),
+            ],
+            ("fontpens", OLD): [
+                release("amd64", "Successfully built"),
+                release("riscv64", "Failed to build"),
+            ],
+        },
+        uploads={("fontpens", NEW): Upload(kind="sync", author="jbicha", sponsor=None)},
+    )
+    body = evaluate(excuse(missing=("amd64", "riscv64")), reader).proposal.body
+    assert body == (
+        "fontpens 0.4.0-1 fails to build from source in tenacious-proposed.\n"
+        "\n"
+        "Regressing architectures (built with 0.3.0-1build1, fail now): amd64.\n"
+        "\n"
+        "Build logs:\n"
+        f"  amd64: {log_url('amd64')}\n"
+        "\n"
+        "Already failing with the release version: riscv64.\n"
+        "\n"
+        "Synced from Debian by jbicha.\n"
+    )

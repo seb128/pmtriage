@@ -20,11 +20,11 @@ import ssl
 import time
 import urllib.request
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, Protocol, TypeVar
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar
 
 from debian.deb822 import Dsc
 
-from . import fetch
+from . import buildlog, fetch
 from .builds import BuildRecord
 from .model import Model
 
@@ -108,6 +108,23 @@ class SourcePublication(Model):
     ended: datetime.datetime | None
 
 
+#: The Launchpad account that copies packages from Debian (the auto-sync).
+AUTO_SYNC_CREATOR = "katie"
+
+
+class Upload(Model):
+    """Who brought a version into Ubuntu, read from its earliest publication.
+
+    ``upload``: signed by ``sponsor`` when that is not the author (the
+    Changed-By); ``sync``: copied from Debian by a developer, the
+    ``author``, or for ``author`` by ``sponsor``; ``auto-sync``: copied by
+    the auto-sync, nobody's."""
+
+    kind: Literal["upload", "sync", "auto-sync"]
+    author: str | None
+    sponsor: str | None
+
+
 class BugTask(Model):
     """One task of a bug. ``package`` is set only for an Ubuntu task,
     ``series`` only for an Ubuntu series task."""
@@ -166,6 +183,14 @@ class Reader(Protocol):
 
     def architecture_field(self, source: str, version: str) -> str:
         """The Architecture field of the ``.dsc`` of ``source`` ``version``."""
+        ...
+
+    def build_log(self, url: str) -> bytes:
+        """The build log at ``url``, as downloaded."""
+        ...
+
+    def upload(self, source: str, version: str) -> Upload:
+        """Who uploaded or synced ``source`` ``version``."""
         ...
 
     def reverse_dependencies(
@@ -324,6 +349,25 @@ def _ended(pub: Any) -> datetime.datetime | None:
     return None
 
 
+def _person(link: Any) -> str | None:
+    return None if link is None else _link_id(link).removeprefix("~")
+
+
+def _upload(pub: Any) -> Upload:
+    signer = _person(pub.package_signer_link)
+    if signer is not None:
+        author = _person(pub.package_creator_link) or signer
+        return Upload(kind="upload", author=author, sponsor=None if author == signer else signer)
+    creator = _person(pub.creator_link)
+    # No creator either: nobody to assign, as for the auto-sync.
+    if creator is None or creator == AUTO_SYNC_CREATOR:
+        return Upload(kind="auto-sync", author=None, sponsor=None)
+    sponsored = _person(pub.sponsor_link)
+    if sponsored is not None:
+        return Upload(kind="sync", author=sponsored, sponsor=creator)
+    return Upload(kind="sync", author=creator, sponsor=None)
+
+
 def _hit(task: Any) -> BugHit:
     title = str(task.title)
     m = _TASK_TITLE_RE.match(title)
@@ -334,7 +378,7 @@ def _hit(task: Any) -> BugHit:
     )
 
 
-#: Seconds to wait for a source file (a ``.dsc``) from the librarian.
+#: Seconds to wait for a file (a ``.dsc``, a build log) from the librarian.
 DOWNLOAD_TIMEOUT_S = 60
 
 
@@ -545,6 +589,37 @@ class LaunchpadReader:
         # A failed download is a FetchError, which the read turns into a
         # LookupFailedError without retrying it again.
         return self._read(read, f"the Architecture field of {source} {version}")
+
+    def build_log(self, url: str) -> bytes:
+        """Downloaded with a timeout and the shared retries. Checked whole
+        inside the retried action, so a log cut short is fetched again."""
+
+        def download() -> bytes:
+            data = self._download(url)
+            buildlog.text(data)
+            return data
+
+        try:
+            return fetch.retrying(download, what=url, sleep=self._sleep)
+        except fetch.FetchError as exc:
+            raise LookupFailedError(str(exc)) from exc
+
+    def upload(self, source: str, version: str) -> Upload:
+        """From the earliest publication of the version: a later one is a
+        copy (a series opening) that names whoever copied it."""
+
+        def read() -> Upload:
+            pubs = entries(
+                self._main_archive().getPublishedSources(
+                    source_name=source, version=version, exact_match=True
+                )
+            )
+            if not pubs:
+                raise LookupFailedError(f"no publication of {source} {version}")
+            first = min(pubs, key=lambda p: aware(p.date_created))
+            return _upload(first)
+
+        return self._read(read, f"the upload of {source} {version}")
 
     def reverse_dependencies(
         self, source: str, series: str, *, architecture: str | None = None, build: bool = False

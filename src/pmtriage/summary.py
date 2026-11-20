@@ -233,6 +233,7 @@ def _proposal_lines(p: FileBugProposal) -> list[str]:
         f"    title: {p.title}",
         f"    tags: {' '.join(p.tags)}",
         f"    subscribers: {' '.join(p.subscribers)}",
+        *([f"    assignee: {p.assignee}"] if p.assignee else []),
         "    body:",
     ]
     lines += [f"      {line}".rstrip() for line in p.body.splitlines()]

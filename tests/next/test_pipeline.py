@@ -87,9 +87,10 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
         ("golang-github-containers-toolbox", "leftover-binary"): ("not-matched", None),
         # Every package gets a row for every case (ticket 03).
         **{
-            (source, "dropped-architecture"): ("not-matched", None)
+            (source, case): ("not-matched", None)
             for source in ("eclib", "brial", "kas", "pcaff", "debos")
             + ("golang-github-containers-toolbox",)
+            for case in ("dropped-architecture", "ftbfs")
         },
     }
     brial = next(c for c in result.cases if c.source == "brial")

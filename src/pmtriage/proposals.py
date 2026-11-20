@@ -17,6 +17,9 @@ class FileBugProposal(Model):
     body: str = Field(min_length=1)
     tags: list[str]
     subscribers: list[str]
+    #: Who the bug's task is assigned to; if Launchpad refuses the
+    #: assignment, they are subscribed instead (ticket 01).
+    assignee: str | None = None
 
 
 class CloseBugProposal(Model):

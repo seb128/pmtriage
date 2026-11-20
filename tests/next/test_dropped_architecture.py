@@ -10,7 +10,7 @@ from pmtriage.cases import dropped_architecture
 from pmtriage.facts import from_excuse
 from pmtriage.revdeps import ReverseDependencies
 
-from .fakes import FakeReader, build, pub
+from .fakes import FakeReader, build, keep_log, pub
 
 OLD, NEW = "1.16.14+ds-1", "2.0.3+ds-1"
 ARCH_ONLY = "architecture-is-little-endian"
@@ -34,7 +34,7 @@ def excuse(missing=("s390x",), source="liferea", old=OLD, new=NEW, binaries=None
 
 def evaluate(facts, reader):
     """Gather the build facts as the pipeline does, then run the rule."""
-    found = builds.gather(facts, reader)
+    found = builds.gather(facts, reader, save_log=keep_log)
     facts = facts.model_copy(update={"builds": found})
     return dropped_architecture.evaluate(facts, reader, series="tenacious")
 

@@ -14,6 +14,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, ValidationError
 
 from .cases.dropped_architecture import DroppedArchitectureCondition
+from .cases.ftbfs import FtbfsCondition
 from .cases.leftover_binary import LeftoverCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
@@ -23,10 +24,11 @@ from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 4),
+    "PackageFacts": (PackageFacts, 5),
     "LeftoverCondition": (LeftoverCondition, 2),
     "DroppedArchitectureCondition": (DroppedArchitectureCondition, 1),
-    "FileBugProposal": (FileBugProposal, 1),
+    "FtbfsCondition": (FtbfsCondition, 1),
+    "FileBugProposal": (FileBugProposal, 2),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
@@ -54,6 +56,16 @@ def _package_facts_v3_to_v4(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "missing_build_on": None}
 
 
+def _package_facts_v4_to_v5(data: dict[str, Any]) -> dict[str, Any]:
+    """v5 adds the Fail-Stage and stored log of each failed architecture;
+    v4 read no log, so both read as not read (None)."""
+    builds = data.get("builds")
+    if not isinstance(builds, dict) or "missing" not in builds:
+        return data
+    missing = [{**m, "fail_stage": None, "log": None} for m in builds["missing"]]
+    return {**data, "builds": {**builds, "missing": missing}}
+
+
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 splits each leftover's ``from_version`` into ``source_version`` and
     ``binary_version``. v1 rows were written on 2026-11-17 and 18 only, for
@@ -64,6 +76,11 @@ def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
         version = leftover["from_version"]
         leftovers.append({**rest, "source_version": version, "binary_version": version})
     return {**data, "leftovers": leftovers}
+
+
+def _file_bug_proposal_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2 adds the assignee; no v1 proposal assigned anyone."""
+    return {**data, "assignee": None}
 
 
 def _bug_coverage_input_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
@@ -83,7 +100,9 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("PackageFacts", 1): _package_facts_v1_to_v2,
     ("PackageFacts", 2): _package_facts_v2_to_v3,
     ("PackageFacts", 3): _package_facts_v3_to_v4,
+    ("PackageFacts", 4): _package_facts_v4_to_v5,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
+    ("FileBugProposal", 1): _file_bug_proposal_v1_to_v2,
     ("Coverage", 1): _coverage_v1_to_v2,
 }
 

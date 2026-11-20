@@ -9,10 +9,12 @@ of the newest series wins.
 
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Literal
 
+from . import buildlog
 from .model import Model
 
 if TYPE_CHECKING:
@@ -34,9 +36,10 @@ FAILED_STATE = "Failed to build"
 CHROOT_STATE = "Chroot problem"
 DEPENDENCY_WAIT_STATE = "Dependency wait"
 
-#: The state of the candidate on one missing architecture. The first four
+#: The state of the candidate on one missing architecture. The first five
 #: are recognised, nothing to file (ticket 01; ``builder-fault`` is
-#: report-only, ticket 02). The others are left to the cases of later
+#: report-only, ticket 02; ``dependencies-uninstallable`` is a failure at
+#: sbuild's ``install-deps`` stage, read from the log). The others are left to the cases of later
 #: slices: ``failed`` (FTBFS: the release version built there or has no
 #: record), ``dependency-wait`` (dropped architecture, missing from
 #: Ubuntu), ``no-record`` (dropped architecture), ``other`` (any other
@@ -46,6 +49,7 @@ ArchitectureState = Literal[
     "built",
     "failing-in-release",
     "builder-fault",
+    "dependencies-uninstallable",
     "failed",
     "dependency-wait",
     "no-record",
@@ -53,13 +57,17 @@ ArchitectureState = Literal[
 ]
 
 #: The build read a failure is recorded under.
-BuildLookup = Literal["candidate-builds", "release-builds"]
+BuildLookup = Literal["candidate-builds", "release-builds", "build-log"]
+
+#: sbuild's last word on a failed build: the stage it failed in.
+_FAIL_STAGE_RE = re.compile(rb"^Fail-Stage: (\S+)\s*$", re.MULTILINE)
 
 Group = Literal[
     "pending or running",
     "unpublished or in NEW",
     "already failing in release",
     "builder fault",
+    "build-dependencies not installable",
     "not yet classified",
     "lookup failed",
 ]
@@ -70,6 +78,7 @@ _GROUPS: dict[ArchitectureState, Group] = {
     "pending": "pending or running",
     "failing-in-release": "already failing in release",
     "builder-fault": "builder fault",
+    "dependencies-uninstallable": "build-dependencies not installable",
 }
 
 
@@ -89,6 +98,11 @@ class ArchitectureBuild(Model):
 
     architecture: str
     state: ArchitectureState
+    #: The ``Fail-Stage`` line of the candidate's log, read for a ``failed``
+    #: architecture only; None when not read or absent from the log.
+    fail_stage: str | None = None
+    #: The SHA-256 name of that log in the store, when read.
+    log: str | None = None
 
 
 class BuildFacts(Model):
@@ -133,14 +147,20 @@ def _missing_architectures(facts: PackageFacts, chosen: dict[str, BuildRecord]) 
 
 
 def gather(
-    facts: PackageFacts, reader: Reader, warn: Callable[[str], None] = _stderr
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    save_log: Callable[[bytes], str],
+    warn: Callable[[str], None] = _stderr,
 ) -> BuildFacts | BuildsReadFailed | None:
     """The build facts of a source with a build reason; None (nothing read)
-    for any other source. A failed read is told to ``warn``."""
+    for any other source. The log of each ``failed`` architecture is read
+    and handed to ``save_log``, which keeps it and returns its name. A
+    failed read is told to ``warn``."""
     if not BUILD_REASONS & set(facts.reasons):
         return None
     try:
-        return _gather(facts, reader)
+        return _gather(facts, reader, save_log)
     except _ReadFailedError as exc:
         warn(f"{facts.source} {facts.new_version}: {exc.error}")
         return BuildsReadFailed(failed_lookup=exc.lookup)
@@ -168,7 +188,29 @@ def _read(
         raise _ReadFailedError(lookup, exc) from exc
 
 
-def _gather(facts: PackageFacts, reader: Reader) -> BuildFacts:
+def _with_log(
+    arch: ArchitectureBuild, url: str | None, reader: Reader, save_log: Callable[[bytes], str]
+) -> ArchitectureBuild:
+    """A ``failed`` architecture with its log kept and its Fail-Stage read."""
+    from .lp_read import LookupFailedError
+
+    if arch.state != "failed" or url is None:
+        return arch
+    try:
+        data = reader.build_log(url)
+    except LookupFailedError as exc:
+        raise _ReadFailedError("build-log", exc) from exc
+    stages = _FAIL_STAGE_RE.findall(buildlog.text(data))
+    stage = stages[-1].decode("ascii", "replace") if stages else None
+    # A fact, not an interpretation (ticket 02): the build-dependencies
+    # could not be installed, so the package's own source never built.
+    state: ArchitectureState = (
+        "dependencies-uninstallable" if stage == "install-deps" else "failed"
+    )
+    return arch.model_copy(update={"state": state, "fail_stage": stage, "log": save_log(data)})
+
+
+def _gather(facts: PackageFacts, reader: Reader, save_log: Callable[[bytes], str]) -> BuildFacts:
     candidate = _read(reader, "candidate-builds", facts.source, facts.new_version)
     chosen = _selected(candidate)
     arches = _missing_architectures(facts, chosen)
@@ -181,7 +223,12 @@ def _gather(facts: PackageFacts, reader: Reader) -> BuildFacts:
         release = [r for r in read if r.architecture in failed]
     in_release = _selected(release or [])
     missing = [
-        ArchitectureBuild(architecture=a, state=_state(chosen.get(a), in_release.get(a)))
+        _with_log(
+            ArchitectureBuild(architecture=a, state=_state(chosen.get(a), in_release.get(a))),
+            chosen[a].build_log_url if a in chosen else None,
+            reader,
+            save_log,
+        )
         for a in arches
     ]
     return BuildFacts(candidate=candidate, release=release, missing=missing)

@@ -3,7 +3,7 @@
 from pmtriage import builds
 from pmtriage.facts import from_excuse
 
-from .fakes import FakeReader, build
+from .fakes import FakeReader, build, keep_log
 
 
 def excuse(source="hello", old="1.0-1", new="1.0-2", reasons=("missingbuild",), missing=()):
@@ -29,13 +29,13 @@ def test_a_missing_architecture_still_building_is_pending():
             ]
         }
     )
-    found = builds.gather(facts, reader)
+    found = builds.gather(facts, reader, save_log=keep_log)
     assert [(a.architecture, a.state) for a in found.missing] == [("riscv64", "pending")]
     assert builds.group(facts.model_copy(update={"builds": found})) == "pending or running"
 
 
 def _grouped(facts, reader):
-    found = builds.gather(facts, reader)
+    found = builds.gather(facts, reader, save_log=keep_log)
     return found, builds.group(facts.model_copy(update={"builds": found}))
 
 
@@ -190,7 +190,7 @@ def test_a_cruft_only_source_has_its_builds_read_but_no_group():
 def test_a_source_without_a_build_reason_reads_nothing():
     facts = excuse(reasons=["autopkgtest"])
     reader = FakeReader()
-    assert builds.gather(facts, reader) is None
+    assert builds.gather(facts, reader, save_log=keep_log) is None
     assert reader.calls == []
 
 
@@ -218,7 +218,7 @@ def test_a_failed_candidate_read_is_a_lookup_failure_not_an_empty_list():
     facts = excuse(missing=["riscv64"])
     warnings = []
     reader = FakeReader(failing={"builds:hello/1.0-2"})
-    found = builds.gather(facts, reader, warn=warnings.append)
+    found = builds.gather(facts, reader, save_log=keep_log, warn=warnings.append)
     assert found == builds.BuildsReadFailed(failed_lookup="candidate-builds")
     assert builds.group(facts.model_copy(update={"builds": found})) == "lookup failed"
     # The reason goes to the person running, not into the hashed facts.
@@ -231,7 +231,7 @@ def test_a_failed_release_read_keeps_no_partial_records():
         builds={("hello", "1.0-2"): [build("riscv64", "Failed to build")]},
         failing={"builds:hello/1.0-1"},
     )
-    found = builds.gather(facts, reader, warn=lambda _: None)
+    found = builds.gather(facts, reader, save_log=keep_log, warn=lambda _: None)
     assert found == builds.BuildsReadFailed(failed_lookup="release-builds")
 
 
@@ -240,7 +240,7 @@ def test_a_cruft_only_source_whose_read_failed_has_no_group():
     # failed lookup, counted in the summary and told on stderr.
     facts = excuse(reasons=["cruft"])
     reader = FakeReader(failing={"builds:hello/1.0-2"})
-    found = builds.gather(facts, reader, warn=lambda _: None)
+    found = builds.gather(facts, reader, save_log=keep_log, warn=lambda _: None)
     assert found == builds.BuildsReadFailed(failed_lookup="candidate-builds")
     assert builds.group(facts.model_copy(update={"builds": found})) is None
 
@@ -262,5 +262,63 @@ def test_only_the_release_records_on_the_architectures_asked_about_are_kept():
             ],
         }
     )
-    found = builds.gather(facts, reader)
+    found = builds.gather(facts, reader, save_log=keep_log)
     assert [r.architecture for r in found.release] == ["riscv64"]
+
+
+# Slice 10: the build log of a failure is read, kept, and its Fail-Stage
+# line recorded as a fact (ticket 02).
+
+BUILD_STAGE_LOG = b"| Build |\nmake: *** [all] Error 1\nFail-Stage: build\n"
+INSTALL_DEPS_LOG = (
+    b"| Install package build dependencies |\n"
+    b"The following packages have unmet dependencies:\n"
+    b" sbuild-build-depends-main-dummy : Depends: libfoo-dev but it is not installable\n"
+    b"Fail-Stage: install-deps\n"
+)
+
+
+def _regression(log):
+    url = build("riscv64", "Failed to build").build_log_url
+    reader = FakeReader(
+        builds={
+            ("hello", "1.0-2"): [build("riscv64", "Failed to build")],
+            ("hello", "1.0-1"): [build("riscv64", "Successfully built")],
+        },
+        logs={url: log},
+    )
+    return reader, url
+
+
+def test_the_log_of_a_failure_is_kept_and_its_fail_stage_recorded():
+    facts = excuse(missing=["riscv64"])
+    reader, url = _regression(BUILD_STAGE_LOG)
+    kept = []
+
+    def save_log(data):
+        kept.append(data)
+        return "d" * 64
+
+    found = builds.gather(facts, reader, save_log=save_log)
+    [riscv64] = found.missing
+    assert (riscv64.state, riscv64.fail_stage, riscv64.log) == ("failed", "build", "d" * 64)
+    assert kept == [BUILD_STAGE_LOG]
+    assert ("log", url) in reader.calls
+
+
+def test_a_failure_installing_build_dependencies_is_its_own_group():
+    # Choices table: not an FTBFS; "build-dependencies not installable".
+    facts = excuse(missing=["riscv64"])
+    reader, _ = _regression(INSTALL_DEPS_LOG)
+    found, group = _grouped(facts, reader)
+    [riscv64] = found.missing
+    assert (riscv64.state, riscv64.fail_stage) == ("dependencies-uninstallable", "install-deps")
+    assert group == "build-dependencies not installable"
+
+
+def test_a_failed_log_download_is_a_lookup_failure():
+    facts = excuse(missing=["riscv64"])
+    reader, url = _regression(BUILD_STAGE_LOG)
+    reader.failing.add(f"log:{url}")
+    found = builds.gather(facts, reader, save_log=keep_log, warn=lambda _: None)
+    assert found == builds.BuildsReadFailed(failed_lookup="build-log")

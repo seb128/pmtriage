@@ -16,7 +16,7 @@ from pmtriage.builds import BuildRecord
 from pmtriage.facts import from_excuse
 
 from .conftest import FIXTURES
-from .fakes import FakeReader
+from .fakes import FakeReader, keep_log
 
 CORPUS = os.path.join(FIXTURES, "builds")
 NAMES = sorted(f.removesuffix(".yaml") for f in os.listdir(CORPUS))
@@ -54,7 +54,7 @@ def _load(name):
             (source, old): [_record(r) for r in snap.get("release-builds") or []],
         }
     )
-    found = builds.gather(facts, reader)
+    found = builds.gather(facts, reader, save_log=keep_log)
     return found, builds.group(facts.model_copy(update={"builds": found}))
 
 

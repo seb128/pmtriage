@@ -71,12 +71,38 @@ PACKAGE_FACTS_V3 = (
     '"reasons":["autopkgtest","no-binaries"],"source":"node-queue"}'
 )
 
+# Stored by the full dry run of 2026-11-20 (slice 9, run 32), before logs were read.
+PACKAGE_FACTS_V4 = (
+    '{"builds":{"candidate":[{"architecture":"amd64","build_log_url":"https://launchpad.net/'
+    "ubuntu/+source/fontpens/0.4.0-1/+build/33905326/+files/buildlog_ubuntu-tenacious-amd64."
+    'fontpens_0.4.0-1_BUILDING.txt.gz","dependencies":null,"series":"tenacious",'
+    '"state":"Failed to build"}],"missing":[{"architecture":"amd64","state":"failed"}],'
+    '"release":[{"architecture":"amd64","build_log_url":"https://launchpad.net/ubuntu/+source/'
+    "fontpens/0.3.0-1build1/+build/32162700/+files/buildlog_ubuntu-resolute-amd64.fontpens_"
+    '0.3.0-1build1_BUILDING.txt.gz","dependencies":null,"series":"resolute",'
+    '"state":"Successfully built"}]},"current_age":16.855706018518518,"linked_bugs":[],'
+    '"missing_build_on":[{"architecture":"amd64","binaries":["python3-fontpens"],'
+    '"from_version":"0.3.0-1build1"}],"missing_builds":["amd64"],"new_version":"0.4.0-1",'
+    '"old_binaries":{"0.3.0-1build1":["python3-fontpens"]},"old_binaries_left":[],'
+    '"old_version":"0.3.0-1build1","reasons":["autopkgtest","missingbuild"],"source":"fontpens"}'
+)
+
+# Stored by slice 6 (2026-11-19), before a proposal could assign the bug.
+FILE_BUG_PROPOSAL_V1 = (
+    '{"target":"ubuntu/+source/eclib","title":"eclib 20260707-4: remove leftover binary '
+    'libec14 from -proposed","body":"eclib 20260707-4 in tenacious-proposed cannot migrate.\\n",'
+    '"tags":["tenacious","update-excuse","nbs","leftover-binary"],'
+    '"subscribers":["ubuntu-archive"]}'
+)
+
 #: One stored example per old payload version: (class name, version) -> JSON.
 OLD_EXAMPLES = {
     ("LeftoverCondition", 1): LEFTOVER_CONDITION_V1,
     ("PackageFacts", 1): PACKAGE_FACTS_V1,
     ("PackageFacts", 2): PACKAGE_FACTS_V2,
     ("PackageFacts", 3): PACKAGE_FACTS_V3,
+    ("PackageFacts", 4): PACKAGE_FACTS_V4,
+    ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
 }
@@ -101,6 +127,18 @@ def test_package_facts_before_v3_read_as_build_facts_not_recorded(version):
 def test_package_facts_before_v4_read_as_missing_build_lines_not_recorded(version):
     loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
     assert loaded.missing_build_on is None
+
+
+def test_package_facts_v4_read_as_build_logs_not_read():
+    loaded = payloads.load("PackageFacts", 4, PACKAGE_FACTS_V4)
+    [amd64] = loaded.builds.missing
+    assert (amd64.state, amd64.fail_stage, amd64.log) == ("failed", None, None)
+
+
+def test_file_bug_proposal_v1_reads_as_assigning_nobody():
+    loaded = payloads.load("FileBugProposal", 1, FILE_BUG_PROPOSAL_V1)
+    assert loaded.assignee is None
+    assert loaded.subscribers == ["ubuntu-archive"]
 
 
 def _facts(source="eclib", age=15.1):

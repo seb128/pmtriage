@@ -1,0 +1,15 @@
+# source: fontpens
+# version: 0.4.0-1
+# series: tenacious
+# failure: Regressing architectures (built with 0.3.0-1build1, fail now): amd64.
+# logs:   amd64: https://launchpad.net/ubuntu/+source/fontpens/0.4.0-1/+build/33905326/+files/buildlog_ubuntu-tenacious-amd64.fontpens_0.4.0-1_BUILDING.txt.gz
+# context: \nAlready failing with the release version: riscv64.\n
+# upload: Synced from Debian by jbicha.
+$source $version fails to build from source in $series-proposed.
+
+$failure
+
+Build logs:
+$logs
+$context
+$upload

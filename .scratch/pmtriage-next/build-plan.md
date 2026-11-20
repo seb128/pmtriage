@@ -831,7 +831,7 @@ evaluation and one own-bug key.
 
 ### Slice 10: FTBFS
 
-Status: not started
+Status: started at 6441ead
 
 **Risky**: yes (assignment and subscriptions are new writes, on bugs that
 reach uploaders).

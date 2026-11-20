@@ -141,13 +141,14 @@ class WriteDecision(Model):
     response: ProposalResponse | None = None
 
 
-def _own_task_link(bug: Any, target: str) -> str:
-    """The link of the bug's task on ``target`` (``ubuntu/+source/<pkg>``):
-    the task pmtriage filed on, wherever a human added others."""
+def _own_task(bug: Any, target: str) -> Any:
+    """The bug's task on ``target`` (``ubuntu/+source/<pkg>``): the task
+    pmtriage filed on, wherever a human added others."""
     marker = f"/{target}/+bug/"
-    links = [str(t.self_link) for t in entries(bug.bug_tasks)]
-    found = [link for link in links if marker in link]
+    tasks = entries(bug.bug_tasks)
+    found = [t for t in tasks if marker in str(t.self_link)]
     if len(found) != 1:
+        links = [str(t.self_link) for t in tasks]
         raise LookupFailedError(f"bug {bug.id}: no single task on {target} in {links}")
     return found[0]
 
@@ -157,9 +158,38 @@ def subscribe_step(name: str) -> str:
     return f"subscribe:{name}"
 
 
+def assign_step(name: str) -> str:
+    """The intent step an assignment is recorded as once it returns."""
+    return f"assign:{name}"
+
+
 def subscriptions_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
     """The proposal's subscribers whose step is not in ``done``."""
     return [name for name in proposal.subscribers if subscribe_step(name) not in done]
+
+
+def assignment_left(proposal: FileBugProposal, done: list[str]) -> str | None:
+    """The proposal's assignee, unless assigned or, Launchpad having
+    refused, subscribed instead."""
+    name = proposal.assignee
+    if name is None or {assign_step(name), subscribe_step(name)} & set(done):
+        return None
+    return name
+
+
+def follow_ups_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
+    """The follow-up writes not in ``done``, as a person reads them."""
+    left = [f"subscribe ~{name}" for name in subscriptions_left(proposal, done)]
+    assignee = assignment_left(proposal, done)
+    return left + ([f"assign ~{assignee}"] if assignee is not None else [])
+
+
+#: HTTP statuses Launchpad answers a write the account may not make with.
+_REFUSED = (401, 403)
+
+
+def _refused(exc: Exception) -> bool:
+    return getattr(getattr(exc, "response", None), "status", None) in _REFUSED
 
 
 RecoveryOutcome = Literal["adopted", "finished", "blocked"]
@@ -462,7 +492,11 @@ class Writer:
             for name in subscriptions_left(proposal, done):
                 bug.subscribe(person=lp.people[name])
                 self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
-            task_link = _own_task_link(bug, proposal.target)
+            task = _own_task(bug, proposal.target)
+            assignee = assignment_left(proposal, done)
+            if assignee is not None:
+                self._assign(intent, bug, task, assignee)
+            task_link = str(task.self_link)
         except Exception as exc:
             # A failed follow-up is a failed step, not a warning: the intent
             # stays pending with its bug number, for recovery to finish.
@@ -470,6 +504,25 @@ class Writer:
             return False
         self.store.finish_filing(intent, task_link=task_link, finished_at=self._now())
         return True
+
+    def _assign(self, intent: int, bug: Any, task: Any, name: str) -> None:
+        """Assign pmtriage's task to ``name``; if Launchpad refuses (no
+        right to assign), subscribe them instead (ticket 01)."""
+        lp = self._client()
+        person = lp.people[name]
+        task.assignee = person
+        try:
+            task.lp_save()
+        except Exception as exc:
+            if not _refused(exc):
+                raise
+            log.warning(
+                "bug %s: assigning %s refused (%s); subscribing instead", bug.id, name, exc
+            )
+            bug.subscribe(person=person)
+            self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
+            return
+        self.store.add_intent_step(intent, assign_step(name), done_at=self._now())
 
     def recover(self) -> list[Recovery]:
         """Look at every pending filing intent, at run start (ticket 03)."""
@@ -551,7 +604,7 @@ class Writer:
             return "stopped"
         proposal = intent.proposal
         assert isinstance(proposal, FileBugProposal)
-        left = subscriptions_left(proposal, intent.steps)
+        left = follow_ups_left(proposal, intent.steps)
         if self.prompter is None or not left:
             return None
         self.prompter.show(

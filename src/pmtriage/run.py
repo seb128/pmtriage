@@ -10,7 +10,7 @@ from typing import Callable
 
 from . import annotations as annotation_writer
 from . import builds, dedupe, excuses, own_bugs
-from .cases import RuleResult, dropped_architecture, leftover_binary
+from .cases import RuleResult, dropped_architecture, ftbfs, leftover_binary
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
@@ -18,7 +18,7 @@ from .points import bug_coverage
 from .store import AnswerRecord, OwnBugKey, Store
 from .writer import Filing, WriteDecision, Writer
 
-CASES = [leftover_binary, dropped_architecture]
+CASES = [leftover_binary, dropped_architecture, ftbfs]
 
 
 class RunError(RuntimeError):
@@ -216,7 +216,7 @@ def run_pipeline(
     run_failed += own_bugs.observe(store, reader, run_id)
     filed = 0
     for excuse_facts in selected:
-        found_builds = builds.gather(excuse_facts, reader)
+        found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
         facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:

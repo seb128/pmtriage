@@ -27,6 +27,8 @@ KEYWORDS: dict[str, list[str]] = {
     # "architecture" and "remove" matched dozens of unrelated bugs per
     # package in the first live run (2026-11-20).
     "dropped-architecture": ["NBS"],
+    # Ticket 04's list.
+    "ftbfs": ["FTBFS", "fails to build", "build failure"],
 }
 
 #: The measure-only "recent bugs" source lists at most this many.

@@ -1,0 +1,4 @@
+# source: fontpens
+# version: 0.4.0-1
+# on:  on amd64
+$source $version FTBFS$on

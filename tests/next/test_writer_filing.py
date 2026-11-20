@@ -11,7 +11,7 @@ from pmtriage.proposals import FileBugProposal
 from pmtriage.store import OwnBugKey, Store
 from pmtriage.writer import STOP_FILE, Filing, Writer
 
-from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, ScriptedPrompter
+from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, RefusedError, ScriptedPrompter
 
 AUTOMATIC = """
 schema-version = 1
@@ -317,3 +317,76 @@ def test_an_interactive_run_asks_past_the_cap_whatever_the_row_mode(tmp_path, mo
     assert outcomes == ["filed"] * 11
     assert len(lp.bugs_created) == 11
     assert prompter.answers == []
+
+
+# Slice 10: an FTBFS bug's task is assigned; without the right to assign,
+# the same person is subscribed instead (ticket 01).
+
+ASSIGNING = AUTOMATIC.replace("leftover-binary", "ftbfs")
+FTBFS_KEY = OwnBugKey(source="hello", case="ftbfs", blockage_start=START)
+SPONSORED = FileBugProposal(
+    target="ubuntu/+source/hello",
+    title="hello 2.0-1 FTBFS on amd64",
+    body="body",
+    tags=["tenacious", "update-excuse", "ftbfs"],
+    subscribers=["nadzeya"],
+    assignee="peb",
+)
+
+
+def _ftbfs_filing(filing):
+    return dataclasses.replace(filing, key=FTBFS_KEY)
+
+
+def test_the_task_pmtriage_filed_on_is_assigned_after_the_subscriptions(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+
+    decision = writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("filed", None)
+    [bug] = lp.bugs_created
+    assert (bug.assignee, bug.subscribers) == ("~peb", ["~nadzeya"])
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "assign:peb"])
+
+
+def test_an_assignment_launchpad_refuses_subscribes_the_same_person(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"assign": RefusedError()})
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+
+    decision = writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("filed", None)
+    [bug] = lp.bugs_created
+    assert (bug.assignee, bug.subscribers) == (None, ["~nadzeya", "~peb"])
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "subscribe:peb"])
+
+
+def test_an_assignment_that_fails_otherwise_is_a_failed_step(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"assign": LaunchpadWriteError("503")})
+    writer, store, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+
+    decision = writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    assert (decision.outcome, decision.reason) == ("filed", "follow-up-failed")
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("pending", ["subscribe:nadzeya"])
+    assert lp.bugs_created[0].subscribers == ["~nadzeya"]
+
+
+def test_an_interactive_filing_says_who_a_yes_assigns(tmp_path):
+    lp = FakeWriteLaunchpad()
+    prompter = ScriptedPrompter(["y"])
+    writer, _, filing, _ = _setup(
+        tmp_path, lp, mode="interactive", text=ASSIGNING, prompter=prompter
+    )
+
+    writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    assert prompter.asked == [
+        "File this bug against ubuntu/+source/hello on Launchpad now, subscribing ~nadzeya, "
+        "assigning ~peb (or subscribing them if Launchpad refuses)? [y/N] "
+    ]
+    assert "  assignee: peb\n" in prompter.shown[0]

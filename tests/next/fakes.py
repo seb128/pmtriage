@@ -90,7 +90,8 @@ class FakeReader:
     by their first task's package. Any lookup whose name is in ``failing``
     raises ``LookupFailedError``: a binary name, ``"source:<src>"``,
     ``"builds:<src>/<version>"``, ``"dsc:<src>/<version>"``, ``"revdeps:<src>"``,
-    ``"bug:<id>"``,
+    ``"bug:<id>"``, ``"log:<url>"``,
+    ``"upload:<src>/<version>"``,
     ``"search:<src>"`` for every search, or ``"tags:<tag>"``,
     ``"text:<phrase>"`` and ``"recent"`` for one kind of search."""
 
@@ -104,7 +105,13 @@ class FakeReader:
         builds=None,
         architecture_fields=None,
         reverse_dependencies=None,
+        logs=None,
+        uploads=None,
     ):
+        #: Upload facts by (source, version); any other is an auto-sync.
+        self.uploads = uploads or {}
+        #: Build logs by URL; any other log failed at the ``build`` stage.
+        self.logs = logs or {}
         self.publications = publications or {}
         self.reverse = reverse_dependencies or {}
         self.architecture_fields = architecture_fields or {}
@@ -156,6 +163,20 @@ class FakeReader:
         self._fail(f"dsc:{source}/{version}")
         # "any" unless a test says otherwise: nothing was narrowed.
         return self.architecture_fields.get((source, version), "any")
+
+    def build_log(self, url):
+        self.calls.append(("log", url))
+        self._fail(f"log:{url}")
+        return self.logs.get(url, b"Fail-Stage: build\n")
+
+    def upload(self, source, version):
+        from pmtriage.lp_read import Upload
+
+        self.calls.append(("upload", source, version))
+        self._fail(f"upload:{source}/{version}")
+        return self.uploads.get(
+            (source, version), Upload(kind="auto-sync", author=None, sponsor=None)
+        )
 
     def reverse_dependencies(self, source, series, *, architecture=None, build=False):
         """``{(source, architecture or "build"): ReverseDependencies}``; any
@@ -291,6 +312,13 @@ class FilingWriter(RecordingWriter):
         return WriteDecision(outcome="filed", reason=None)
 
 
+def keep_log(data):
+    """A ``save_log`` that keeps nothing: the log's name in the store."""
+    import hashlib
+
+    return hashlib.sha256(data).hexdigest()
+
+
 def no_client():
     """A writer's ``connect`` for tests that must never write."""
     raise AssertionError("the authenticated client was constructed")
@@ -304,9 +332,25 @@ class LaunchpadWriteError(Exception):
     """What a failing Launchpad call raises in the fake."""
 
 
+class RefusedError(Exception):
+    """What Launchpad raises for a write the account has no right to make:
+    an HTTP 401, as lazr.restfulclient's ``Unauthorized``."""
+
+    def __init__(self):
+        super().__init__("HTTP Error 401: Unauthorized")
+        self.response = type("Response", (), {"status": 401})()
+
+
 class _FakeTask:
-    def __init__(self, bug_id, target):
+    def __init__(self, bug_id, target, bug=None):
         self.self_link = f"https://api.launchpad.net/devel/{target}/+bug/{bug_id}"
+        self._bug = bug
+        self.assignee = None
+
+    def lp_save(self):
+        """Saves the assignee: the only field pmtriage changes on a task."""
+        self._bug._lp._call("assign", self.assignee)
+        self._bug.assignee = self.assignee
 
 
 def task_link(bug_id, target):
@@ -374,6 +418,8 @@ class FakeWriteBug:
         self.tags = list(tags)
         self._target = target
         self.subscribers = []
+        #: The assignee of pmtriage's task, as set through ``lp_save``.
+        self.assignee = None
         self.date_created = created
         #: Launchpad filters on the task's creation, which can follow the bug's.
         self.task_created = created
@@ -395,14 +441,14 @@ class FakeWriteBug:
     def bug_tasks(self):
         self._lp._call("bug_tasks", self.id)
         targets = [*self.tasks_before, self._target, *self.tasks_after]
-        return [_FakeTask(self.id, t) for t in targets]
+        return [_FakeTask(self.id, t, self) for t in targets]
 
 
 class FakeWriteLaunchpad:
     """An authenticated Launchpad stand-in that records every call.
 
     ``fail`` maps a call name (``getSourcePackage``, ``createBug``,
-    ``subscribe``, ``bug_tasks``, ``searchTasks``, ``search-bug``, ``bug``) to
+    ``subscribe``, ``bug_tasks``, ``assign``, ``searchTasks``, ``search-bug``, ``bug``) to
     the exception it raises before the call
     takes effect; ``fail_after`` (``createBug``, ``subscribe``) to one it
     raises once Launchpad has done it, as when the process dies before the

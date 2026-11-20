@@ -54,6 +54,7 @@ def render_file(proposal: FileBugProposal, *, context: str) -> str:
         f"  title:  {proposal.title}\n"
         f"  tags:   {', '.join(proposal.tags)}\n"
         f"  subscribers: {', '.join(proposal.subscribers) or '(none)'}\n"
+        f"  assignee: {proposal.assignee or '(none)'}\n"
         f"  body:\n{body}"
     )
 
@@ -71,6 +72,8 @@ def file_question(proposal: FileBugProposal) -> str:
     """Say exactly what a yes does, on Launchpad, as the token's owner."""
     subs = ", ".join(f"~{s}" for s in proposal.subscribers)
     extra = f", subscribing {subs}" if subs else ""
+    if proposal.assignee:
+        extra += f", assigning ~{proposal.assignee} (or subscribing them if Launchpad refuses)"
     return f"File this bug against {proposal.target} on Launchpad now{extra}? [y/N] "
 
 
@@ -78,7 +81,7 @@ def render_recovery(
     intent: IntentRow,
     proposal: FileBugProposal,
     bug: int,
-    subscribers: list[str],
+    follow_ups: list[str],
     *,
     adopted: bool,
 ) -> str:
@@ -86,7 +89,7 @@ def render_recovery(
     key = intent.key
     assert key is not None  # a filing intent has its key
     how = "adopted: the one bug found" if adopted else "its number on record"
-    left = "; ".join(f"subscribe ~{s}" for s in subscribers)
+    left = "; ".join(follow_ups)
     return (
         f"\nRecovery of intent {intent.id}: {key.source} {intent.filed_version}, "
         f"{key.case}, blocked since {key.blockage_start}\n"
@@ -96,8 +99,8 @@ def render_recovery(
     )
 
 
-def recovery_question(bug: int, subscribers: list[str]) -> str:
-    left = ", ".join(f"subscribe ~{s}" for s in subscribers)
+def recovery_question(bug: int, follow_ups: list[str]) -> str:
+    left = ", ".join(follow_ups)
     return f"Finish bug #{bug} on Launchpad now: {left}? [y/N] "
 
 
