@@ -1183,3 +1183,43 @@ five `covered`, reason `own-bug`.
   closed by a human and the two reopened ones not at all. Because the
   rule stops first, the `human-closed` outcome itself was not reached; it
   is still tested on fakes only.
+
+## #18 — Build facts over all of -proposed
+
+**Date:** 2026-11-20
+
+Slice 8's done-when run (run 30): a dry run over the excuses of
+2026-11-19 18:07, 2,824 sources. Build records were read for the 931
+with a build reason; 927 have missing builds and got a group.
+
+- **Cost: 3,927 Launchpad HTTP requests in 1,535 s** (about 26
+  minutes, 0.39 s per request, serial, no failed read). Counted at
+  launchpadlib's transport, so the leftover-binary and own-bug reads are
+  in it too. Bearable for a daily run; slices 9 and 10 add `.dsc` and
+  build-log reads on top, so tech stack flag 4's caching is not needed
+  yet but will be measured again there.
+- **The groups:** pending or running 153, unpublished or in NEW 58,
+  builder fault 7, already failing in release **0**, not yet classified
+  709. Of the 709, 558 have at least one `failed` architecture (left to
+  FTBFS, slice 10), and dependency waits are the next largest share
+  (347 architectures).
+- **"Already failing in release" never appears, and that is britney,
+  not a bug.** The release records read held 37 failed builds, every
+  one on an architecture britney did not list as missing. Ticket 09's
+  row 13: an architecture where the release version failed carries no
+  old binaries, so britney prints no "missing build" line for it, and
+  the candidate's failure there does not block. A failure on a missing
+  architecture therefore almost always means the release version built
+  there: a regression. For slice 10 this means the regression check is
+  nearly always true on the architectures that block, and the
+  already-failing architectures worth mentioning as context are the
+  ones *outside* `missing-builds`, which this slice does not classify.
+- **Mass rebuilds show up as one shape.** A run of Perl modules
+  (`…build4`, `…build7`) all read "failed" on five architectures with
+  amd64v3 and riscv64 still pending: one cause, many sources. Slice 10
+  will want to see them as one problem before filing one bug each.
+- **The builder faults are all one family:** seven `node-*` sources
+  failing on amd64 with no build log.
+- **cracklib2 and libheif are no longer in -proposed**, so the first
+  done-when command shows them as "not in proposed"; the corpus
+  fixtures carry the check instead (both `built`, never a match).
