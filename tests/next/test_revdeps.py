@@ -99,6 +99,16 @@ def test_a_failed_command_is_a_lookup_failure_even_with_a_partial_answer():
         revdeps.query("x", "stonking", run=shell(script))
 
 
+@pytest.mark.parametrize(
+    "stderr",
+    [NONE, "Reverse-Depends\\n===\\n* foo"],  # an answer's words on stderr
+)
+def test_a_failed_command_is_a_lookup_failure_whatever_it_writes(stderr):
+    script = f"printf '{stderr}\\n' >&2; exit 1"
+    with pytest.raises(LookupFailedError, match="exit status 1"):
+        revdeps.query("x", "stonking", run=shell(script))
+
+
 def test_the_real_runner_reads_a_successful_answer():
     result = revdeps.query("x", "stonking", run=shell(f"echo '{NONE}'"))
     assert result.hard == [] and result.soft == []

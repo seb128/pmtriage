@@ -37,14 +37,17 @@ def run_command(cmd: list[str]) -> str:
     """The command's output; its stderr when stdout is empty, because
     ``reverse-depends`` reports conditions such as "Package not published
     in specified release" there. A command that could not run, or exited
-    non-zero, gives its stderr only: a partial answer on stdout is no
-    answer ("No reverse dependencies found" exits 0)."""
+    non-zero, raises ``LookupFailedError`` whatever it wrote: no output of
+    a failed command is an answer ("No reverse dependencies found" exits 0)."""
+    command = " ".join(cmd)
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=TIMEOUT_S)
     except (subprocess.TimeoutExpired, OSError) as exc:
-        return f"failed to run: {exc}"
+        raise LookupFailedError(f"{command}: failed to run: {exc}") from exc
     if result.returncode != 0:
-        return f"exit status {result.returncode}: {result.stderr.strip()}"
+        raise LookupFailedError(
+            f"{command}: exit status {result.returncode}: {result.stderr.strip()[:200]}"
+        )
     return result.stdout.strip() or result.stderr.strip()
 
 
