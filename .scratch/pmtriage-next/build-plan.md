@@ -1355,10 +1355,10 @@ None was asked as a question; object to any of them and the plan changes.
 |---|---|---|
 | `search_text` and creation-date filters on bug-task search | 04 | 3 (verified 2026-11-18, comment on 04) |
 | No read pmtriage needs requires authentication | 05 | 3 (verified 2026-11-18 for slice 3's reads, comment on 05) |
-| Case tag names against the official tag list | 04 | 7 (Sebastien's gate): `leftover-binary` and `nbs` confirmed 2026-11-19 (comment on 04); each other case's at its first interactive run (slices 9, 10, 12, 13) |
+| Case tag names against the official tag list | 04 | 7 (Sebastien's gate): `leftover-binary` and `nbs` confirmed 2026-11-19 (comment on 04); `ftbfs` used for the first real FTBFS filing 2026-11-21 (comment on 04); each other case's at its first interactive run (slices 9, 12, 13) |
 | The narrowed-Architecture rule on a live example | 01, 09 | 9 (verified 2026-11-20: four live examples, comment on 01) |
 | `Fail-Stage` reliably present; `install-deps` matches dependency failures | 02 | 10 (verified 2026-11-20 on 79 logs, comment on 02) |
-| Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned from Sebastien's first real FTBFS filing) |
+| Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned 2026-11-21 from the first real FTBFS filing, LP: #2175474: yes, bug-supervisor rights; comment on 01) |
 
 ## Backlog
 

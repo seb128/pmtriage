@@ -1422,3 +1422,47 @@ Slice 11's done-when run (run 37): a dry run over the excuses of
 Both heuristic weaknesses are for a later answerer version
 (`HEURISTIC_VERSION` bump): to be judged against the interactive and
 review annotations rather than fixed blind.
+
+## #24 — The first interactive FTBFS run
+
+**Date:** 2026-11-21
+
+Run 38: `--interactive` on the four in-scope FTBFS sources of run 37,
+at commit 7e77588 (slice 11 with its review fixes). `dput-ng` had built
+meanwhile and was no match. Of the other three, one was filed and two
+declined; ten annotations were recorded, as designed.
+
+- **`c2esp` 27-12 filed, LP: #2175474**: the `cups_lut_t` compiler
+  error on all seven architectures, right everywhere. `y` recorded
+  `right` on the case evaluation and on each of the seven extraction
+  answers. This was the first real FTBFS filing, and `ftbfs` stands as
+  its tag.
+- **Assigning someone else is refused** (HTTP 401: only project
+  owners, bug supervisors, drivers and release managers can assign
+  others). The fallback subscribed `~seb128`. The account that owns the
+  write token needs `ubuntu-bugcontrol`; until then every FTBFS bug
+  subscribes its uploader. The refusal printed Launchpad's whole HTTP
+  error, headers included, where one line would do.
+- **`autopkgtest` 6.2, `wrong` excerpt.** The label was right, but the
+  line quoted was the assertion alone: about 6 KB of the test's captured
+  output on one line, unreadable in a bug. Sebastien would have quoted
+  the `FAIL: test_build_parallel` block and its traceback. The heuristic
+  quotes one line, never a block.
+- **`libraw` 0.22.3-1exp1, `wrong` label on armhf.** The build failed
+  in `dh_makeshlibs`: "dpkg-gensymbols: error: some symbols or patterns
+  disappeared" (32-bit size-type mangling changed). armhf was labelled
+  `testsuite-failure` because its 150-line window reached back to
+  debhelper's `   dh_auto_test -a` echo, and that label is tried first.
+  i386's window starts two lines after the echo, so it got the right
+  label, but quoted the warning one line above the error, the first
+  `dpkg-gensymbols:` match in log order. The same weakness gave a
+  different wrong answer on each log. An `n` records one part on one
+  architecture, so i386's wrong excerpt is not annotated; it is for
+  `pmtriage review`.
+- **What the next heuristic version should change**, from #23 and
+  this run: never take a debhelper command echo as evidence; within a
+  signature, prefer an `error:` line to a `warning:` line; quote a
+  block (a test's `FAIL:` header and traceback) rather than one line;
+  cap a quoted line's length; and end the window at the step that
+  failed (`dh_makeshlibs: error: failing due to earlier errors`), not
+  at a fixed 150 lines.

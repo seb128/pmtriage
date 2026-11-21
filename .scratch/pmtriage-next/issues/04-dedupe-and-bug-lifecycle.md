@@ -202,6 +202,11 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   its case tag and kept `nbs` beside it; the other cases' names are
   confirmed at each case's first interactive run.
 
+- 2026-11-21, at the FTBFS case's first interactive run (slice 11, run
+  38): Sebastien filed LP: #2175474 with the tags `tenacious
+  update-excuse ftbfs`, so `ftbfs` (an official Ubuntu tag) stands as
+  the FTBFS case tag.
+
 ## Answer
 
 Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.

@@ -162,6 +162,17 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   upload is: they are assigned. A copy that names a sponsored person
   assigns that person and subscribes the developer who copied it.
 
+- 2026-11-21, learned from the first real FTBFS filing (slice 11's
+  interactive run 38, LP: #2175474, `c2esp` 27-12): **assigning someone
+  else needs bug-supervisor rights.** Launchpad refused the assignment
+  to `~seb128` with HTTP 401, "Regular users can assign and unassign
+  only themselves and their teams. Only project owners, bug
+  supervisors, drivers and release managers can assign others."; the
+  fallback subscribed them, as designed. For Ubuntu that means
+  `ubuntu-bugcontrol` membership for the account that owns the write
+  token; Sebastien will add it. Until then every FTBFS filing
+  subscribes the uploader instead of assigning them.
+
 ## Answer
 
 Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of
