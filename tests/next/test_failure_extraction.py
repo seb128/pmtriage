@@ -168,3 +168,56 @@ def test_the_store_keeps_the_two_unsure_sources_apart_and_the_summary_counts_the
     ]
     text = summary.render(summary.load(store, run_id))
     assert "failure extraction: 2 answers, 2 unsure (declined 1, check failed 1)" in text
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"outcome": "unsure", "label": "compiler-error"},
+        {"outcome": "unsure", "excerpt": ["src/a.c:1:1: error: boom"]},
+        {"outcome": "found", "label": "compiler-error"},
+        {"outcome": "found", "excerpt": ["src/a.c:1:1: error: boom"]},
+    ],
+)
+def test_found_has_both_a_label_and_lines_and_unsure_has_neither(fields):
+    # Review of slice 11: lines on an unsure answer would skip the checks
+    # and pass for a decline.
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        fe.FailureExtractionAnswer.model_validate(fields)
+
+
+def test_trim_keeps_the_root_cause_above_the_conclusion_and_drops_the_rest():
+    # From the old tests/test_buildlog.py: the error sits just above
+    # dpkg-buildpackage's conclusion; output far above it, or after it,
+    # is not the failure.
+    lines = ["configure: error: optional feature disabled, continuing"]
+    lines += [f"build step {i}" for i in range(300)]
+    lines += [
+        "dh_auto_test: error: make check returned exit code 2",
+        "make[1]: *** [debian/rules:25: override_dh_auto_test] Error 25",
+        "dpkg-buildpackage: error: debian/rules binary subprocess failed",
+    ]
+    lines += [f"scan-for-processes teardown {i}" for i in range(20)]
+    window = fe.trim(lines)
+    assert "dh_auto_test: error: make check returned exit code 2" in window
+    assert lines[0] not in window
+    assert "scan-for-processes teardown 19" not in window
+    answer = _extract(sbuild_log(lines)).answer
+    assert (answer.label, answer.excerpt) == (
+        "testsuite-failure",
+        ["dh_auto_test: error: make check returned exit code 2"],
+    )
+
+
+def test_a_specific_signature_wins_over_the_generic_compiler_error():
+    # From the old tests/test_buildlog.py, with a label that still exists:
+    # the compiler-error line comes first, the specific label still wins.
+    log = sbuild_log(
+        [
+            "src/a.c:1:1: error: boom",
+            "dpkg-gensymbols: error: some symbols or patterns disappeared",
+        ]
+    )
+    assert _extract(log).answer.label == "dpkg-gensymbols-mismatch"

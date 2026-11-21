@@ -90,7 +90,7 @@ def _extract(
     return failure_extraction.extract(inp, log)
 
 
-def _is_builders(extraction: Extraction | None) -> bool:
+def _is_builder_failure(extraction: Extraction | None) -> bool:
     return extraction is not None and extraction.effective.label == BUILDER_FAILURE
 
 
@@ -115,25 +115,26 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: Read
     ]
     if not failed:
         return RuleResult(case=CASE, status="not-matched")
-    found = {f.architecture: _extract(facts, f, read_log) for f in failed}
-    extractions = [e for e in found.values() if e is not None]
-    builders = sorted(a for a, e in found.items() if _is_builders(e))
-    failed = [f for f in failed if f.architecture not in builders]
-    if not failed:
-        return RuleResult(
-            case=CASE,
-            status="builder-failure",
-            detail=f"builder failure on {', '.join(builders)}: a retry may fix it",
-            extractions=extractions,
-        )
     kind: Literal["regression", "new-package"] = "regression"
     if facts.old_version is None:
         # Built somewhere, a new package migrates without the failing
-        # architectures; still building, it may yet.
+        # architectures; still building, it may yet. Decided before any
+        # log is read: no match needs no extraction.
         kind = "new-package"
         states = {r.state for r in _counting(builds)}
         if SUCCESS_STATE in states or states & BUILDING_STATES:
             return RuleResult(case=CASE, status="not-matched")
+    found = {f.architecture: _extract(facts, f, read_log) for f in failed}
+    extractions = [e for e in found.values() if e is not None]
+    builder_failures = sorted(a for a, e in found.items() if _is_builder_failure(e))
+    failed = [f for f in failed if f.architecture not in builder_failures]
+    if not failed:
+        return RuleResult(
+            case=CASE,
+            status="builder-failure",
+            detail=f"builder failure on {', '.join(builder_failures)}: a retry may fix it",
+            extractions=extractions,
+        )
     condition = FtbfsCondition(new_version=facts.new_version, kind=kind, failed=failed)
     try:
         upload = reader.upload(facts.source, facts.new_version)
@@ -153,7 +154,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: Read
     proposal = FileBugProposal(
         target=f"ubuntu/+source/{facts.source}",
         title=text.title(facts, condition, every),
-        body=text.body(facts, series, condition, already, upload, found, builders),
+        body=text.body(facts, series, condition, already, upload, found, builder_failures),
         tags=tags.for_case(CASE, series),
         subscribers=subscribers,
         assignee=assignee,

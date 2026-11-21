@@ -373,3 +373,20 @@ def test_a_builder_failure_on_one_architecture_files_for_the_others():
     assert "Failed on arm64 too, for a builder reason; a retry may fix it." in (
         result.proposal.body
     )
+
+
+@pytest.mark.parametrize("other", ["Successfully built", "Currently building"])
+def test_a_new_package_built_or_building_elsewhere_is_no_match_whatever_its_log_says(other):
+    # Review of slice 11: the new-package gate comes before extraction, so a
+    # builder failure there is not reported, and no log is read for nothing.
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", other),
+                candidate("arm64", "Failed to build"),
+            ]
+        },
+        logs={log_url("arm64"): _log(KILLED)},
+    )
+    result = evaluate(excuse(missing=(), old=None, reasons=("no-binaries",)), reader)
+    assert (result.status, result.extractions) == ("not-matched", [])

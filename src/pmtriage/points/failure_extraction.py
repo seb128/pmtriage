@@ -94,8 +94,11 @@ class FailureExtractionAnswer(Model):
 
     @model_validator(mode="after")
     def _shape(self) -> FailureExtractionAnswer:
-        if (self.outcome == "found") != (self.label is not None and bool(self.excerpt)):
-            raise ValueError("a found answer has a label and lines, an unsure one neither")
+        has_label, has_lines = self.label is not None, bool(self.excerpt)
+        if self.outcome == "found" and not (has_label and has_lines):
+            raise ValueError("a found answer has a label and lines")
+        if self.outcome == "unsure" and (has_label or has_lines):
+            raise ValueError("an unsure answer has neither a label nor lines")
         return self
 
 
