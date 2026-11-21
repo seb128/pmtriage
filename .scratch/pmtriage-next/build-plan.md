@@ -249,6 +249,9 @@ facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
 12 missing from Ubuntu → 13 MIR → 14 remaining states → 15 review →
 16 report and cleanup → 17 closing → 18 update comments.
 
+After slice 12, before slice 13: the backlog item **failure-extraction
+heuristic `alpha-2`** (Sebastien, 2026-11-21), in its own session.
+
 Each slice's done-when always includes: `workshop run dev check` is green
 (ruff, mypy, the new tests, and the old tests until slice 16).
 
