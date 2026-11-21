@@ -969,7 +969,7 @@ of that architecture and `y` marks each extraction answer `right`.
 
 ### Slice 12: missing from Ubuntu
 
-Status: done, 7e77588..LAST. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s
+Status: done, 7e77588..60e19fe. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s
 
 **Risky**: no.
 
