@@ -1466,3 +1466,48 @@ declined; ten annotations were recorded, as designed.
   cap a quoted line's length; and end the window at the step that
   failed (`dh_makeshlibs: error: failing due to earlier errors`), not
   at a fixed 150 lines.
+
+## #25 — Missing from Ubuntu on live data
+
+**Date:** 2026-11-21
+
+Run 39: `--dry-run` over all of proposed at commit 863be75 (slice 12),
+excuses of 2026-11-21. 61 `missing-from-ubuntu` matches: 3 would-file
+in `debcrafters-packages`, 58 `out-of-scope`, none under the 3-day
+wait. 92 sources were waiting on another package in -proposed, none
+"dependencies in the release pocket". 5,303 Launchpad requests in
+4,366 s.
+
+- **The excuses never name the unmet dependency.** Britney's runtime
+  line is `<binary>/<arch> has unsatisfiable dependency` (70 in these
+  excuses), nothing more. The rule reads the binary's own Pre-Depends
+  and Depends from the -proposed `Packages` index and resolves each,
+  so the bug quotes the excuse line beside the relation it found.
+- **All three would-files are i386-only**: `jpeg-xl` needs
+  `libgoogle-perftools-dev`, `sqlite3` `tcl9.1-dev`, `harfbuzz`
+  `libglew-dev` and `libglfw3-dev`. Checked by hand: each is in the
+  release pocket on amd64 and in no i386 index. The rule is right that
+  nothing on i386 meets them, but i386 is a partial architecture in
+  Ubuntu: the remedy is probably building the dependency for i386 (an
+  archive-side list) or dropping i386 from the package, not a bug
+  assigned to the uploader. To decide: whether a dependency present on
+  another architecture is "missing from Ubuntu" at all, and what i386
+  in particular files.
+- **The `gradle` loop resolves as designed.** `gradle`, `bnd`,
+  `gradle-debian-helper` and a dozen Java packages each wait on another
+  that is in -proposed but not yet built anywhere, so in no `Packages`
+  index; the -proposed `Sources` index's `Binary:` field puts them in
+  "waiting on another package in -proposed".
+- **Another architecture-restriction virtual.** `r-cran-diffobj` waits
+  on `r-pkg-team-core-architecture` on armhf and s390x: Debian's R team
+  uses it as `architecture-is-*` is used. It is reported missing; it
+  probably belongs with dropped architecture.
+- **The keyword search matches words, not phrases.** `not in Ubuntu`
+  listed 22 unrelated sqlite3 bugs as measure-only, as "architecture"
+  did for dropped architecture (slice 9). The keywords are now
+  `unsatisfiable` only.
+- **The run took twice as long as run 37** (2,051 s) for about the
+  same number of requests. The archive reads are at most eight
+  architectures of about 15 MB and 10 s each; the rest is not
+  explained by this run's output. The `--verbose` progress item in the
+  backlog would show where the time goes.

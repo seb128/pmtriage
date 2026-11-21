@@ -29,6 +29,14 @@ A version copied from Debian by a developer rather than by the auto-sync; for as
 **NBS**:
 A binary in the release pocket that its source no longer builds; cleared by archive admins after migration and never a pmtriage case.
 
+**Missing from Ubuntu**:
+A case where the candidate needs, at runtime or to build, something that neither the release pocket nor -proposed holds, as a package or through Provides, at a version that meets the relation.
+_Avoid_: Unsatisfiable dependency (britney's line, which also covers a dependency present but not installable)
+
+**Waiting in -proposed**:
+Recognised, nothing to file: everything the candidate needs exists, at least one of it only in -proposed (to migrate together, or a source there not yet built).
+_Avoid_: Dependencies only
+
 **Build reason**:
 An excuse reason that makes pmtriage read a source's build records: `missingbuild`, `no-binaries` or `cruft`.
 

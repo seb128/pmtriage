@@ -111,6 +111,13 @@ Flags for Sebastien:
    (amd64 only is cheap but misses architecture-specific Provides), and
    whether `python3-apt` (also present as a dependency) would be simpler.
    Decide at slice 12.
+   (2026-11-21, decided at slice 12, Sebastien: every architecture a run
+   needs, parsed with `python3-debian`'s deb822. Probe: the excuses never
+   name the unmet dependency, so the -proposed index also gives the
+   candidate binary's own Depends. One architecture, all components of
+   both pockets: 9 s and 190 MB peak. `python3-apt` is not declared: its
+   parser cannot read an in-memory index and falls back to deb822, 2.7 s
+   either way for universe amd64.)
 4. **launchpadlib at scale.** The audit measured no request times. Slice 8
    measures a run over all build-reason sources and reports the figure; if
    it is hours, caching build records by (source, version, build states) is
@@ -962,7 +969,7 @@ of that architecture and `y` marks each extraction answer `right`.
 
 ### Slice 12: missing from Ubuntu
 
-Status: started at 7e77588
+Status: done, 7e77588..LAST. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s
 
 **Risky**: no.
 
@@ -1351,6 +1358,11 @@ None was asked as a question; object to any of them and the plan changes.
 | The generic `compiler-error` signature skips the wrapper lines of dpkg-buildpackage and debhelper (`dh_auto_build: error: make … returned exit code 2`): they say a step failed, not why. On the 692 `Fail-Stage: build` logs in the store, this turns 105 answers from `compiler-error` quoting a wrapper into declined | 11 | a heuristic that can never decline makes unsure unobservable |
 | A case rule takes `read_log` (a stored log by its name, `Store.read_file`); the cases that read no log accept and ignore it | 11 | the rule builds the body, so it needs the answer; the log is in the store, not the reader |
 | Interactive `e` and `l` are offered only when the proposal quotes a found, checked, non-builder extraction answer; with several such architectures the prompt asks which. No correct answer is asked (the reason is free text); `Annotation.correct_answer` accepts a `FailureExtractionAnswer` for `review`. `y` marks `right` only the quoted answers, never an unsure one | 11 | 10: "unsure is counted apart, never as wrong"; a yes judges what the bug says |
+| "Is it in Ubuntu" reads, per architecture, the `Packages` indexes of every component of the release pocket and -proposed, and the -proposed `Sources` once per run; a binary a -proposed source declares in `Binary:` and has not built yet counts as in -proposed, at the source's version (its Provides unknown). Best place first: release, -proposed, a -proposed source not yet built, missing. Each architecture is read on first use and kept for the run, a failed read too (`archive-index`, `lookup-failed`) | 12 | the `gradle` / `bnd` / `gradle-debian-helper` loop: each waits on another not yet built, in no `Packages` index |
+| The runtime path reads the "<binary>/<arch> has unsatisfiable dependency" lines (`PackageFacts` v6) and the binary's Pre-Depends and Depends from the -proposed index of that architecture, for the candidate's source and version; a binary not there is `not-confirmed`. The build path reads Launchpad's dependency-wait text on each architecture britney reports missing. `architecture-is-*` names are left out of both: with nothing else, the case is not matched (slice 9's) | 12 | probe 2026-11-21: 70 such lines in the excuses, none naming the dependency |
+| Nothing to file: every relation met, one in -proposed (`waiting-in-proposed`) or all in the release pocket (`dependency-present`, a dependency itself not installable). Both are report-only and listed in the summary's "Dependencies, nothing to file" group, not among the case's matches. Any relation missing on any architecture is a match, its body naming each architecture's unmet relations | 12 | ticket 01's "recognised, nothing to file" |
+| The measure-only keyword search for missing from Ubuntu is `unsatisfiable` only | 12 | ticket 04 lists none for this case; Launchpad matches words, not phrases: `not in Ubuntu` listed 22 unrelated sqlite3 bugs in run 39 |
+| The rule reads the archive for every package with an unsatisfiable line or dependency wait, whatever its team, as FTBFS reads every failed log | 12 | the scope is the writer's, after the rule (slice 4) |
 
 ## Items the tickets left "to verify at implementation"
 
