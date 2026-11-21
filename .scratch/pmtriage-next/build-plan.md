@@ -1403,6 +1403,26 @@ an item when it lands, naming the commit in its slice's Status line.
   Unix sockets through), plus a test proving it fires. Same spirit as
   the state-directory isolation already there. Must not disturb SQLite,
   `fcntl` locks or the multiprocessing migration test.
+- **One line when Launchpad refuses an assignment** (2026-11-21, run 38,
+  design journal #24). The writer logs the refused assign with the whole
+  `HTTPError` text, response headers included. Print one line: who, the
+  status and Launchpad's message (`assigning seb128 refused (401: only
+  bug supervisors can assign others); subscribing instead`). It shows
+  on every FTBFS filing until the write account is in
+  `ubuntu-bugcontrol`. Test with the fake Launchpad's refusal.
+- **Failure-extraction heuristic `alpha-2`** (2026-11-21, design journal
+  #23 and #24). 147 of 285 `testsuite-failure` answers in run 37 quote
+  debhelper's command echo; run 38's annotations mark two of three
+  declined proposals wrong. Changes: never take a debhelper command echo
+  (`   dh_auto_test -a`) as evidence; prefer an `error:` line to a
+  `warning:` line within a signature; quote a block (a test's `FAIL:`
+  header and traceback) rather than one line; cap a quoted line's
+  length; end the window at the step that failed (`dh_makeshlibs:
+  error: failing due to earlier errors`). Bump `HEURISTIC_VERSION`.
+  Tests: the three cases of run 38 (autopkgtest 6.2 amd64, libraw
+  0.22.3-1exp1 armhf and i386) as trimmed log fixtures, with the lines
+  Sebastien named as right; rerun the probe of journal #22 to compare
+  label counts.
 - **`--verbose`: a progress counter** (2026-11-20, Sebastien, during
   slice 10's run 33, 41 minutes with nothing printed between the
   excuses download and the summary). With `pmtriage run --verbose`, a
