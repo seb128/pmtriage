@@ -1,15 +1,16 @@
 """One rule per case: facts in, match and proposal out.
 
 Every case module has ``CASE`` and ``evaluate(facts, reader, *, series,
-read_log)`` returning a ``RuleResult``; ``read_log`` gives a build log kept
-in the store by its SHA-256 name. Adding a case to ``run.CASES`` is the
+read_log, archive)`` returning a ``RuleResult``; ``read_log`` gives a build
+log kept in the store by its SHA-256 name, ``archive`` the archive indexes
+("is it in Ubuntu"). Adding a case to ``run.CASES`` is the
 only change the pipeline needs.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from pydantic import model_validator
 
@@ -18,8 +19,17 @@ from ..model import Model
 from ..points.failure_extraction import Extraction
 from ..proposals import FileBugProposal
 
+if TYPE_CHECKING:
+    from ..archive import ArchiveIndex
+
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
+
+
+class Archive(Protocol):
+    """The archive indexes of the devel series, by architecture."""
+
+    def index(self, architecture: str) -> ArchiveIndex: ...
 
 
 class Condition(Model):
@@ -37,7 +47,18 @@ class RuleResult(Model):
     policy_row: str | None = None
     #: ``builder-failure``: every failure the case would file for is the
     #: builder's, by failure extraction (report-only, ticket 02).
-    status: Literal["not-matched", "matched", "not-confirmed", "lookup-failed", "builder-failure"]
+    #: ``waiting-in-proposed`` and ``dependency-present``: what the
+    #: package needs is in -proposed, or in the release pocket (ticket 01:
+    #: recognised, nothing to file).
+    status: Literal[
+        "not-matched",
+        "matched",
+        "not-confirmed",
+        "lookup-failed",
+        "builder-failure",
+        "waiting-in-proposed",
+        "dependency-present",
+    ]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).
     failed_lookups: list[str] = []

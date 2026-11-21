@@ -16,6 +16,7 @@ from pydantic import BaseModel, ValidationError
 from .cases.dropped_architecture import DroppedArchitectureCondition
 from .cases.ftbfs import FtbfsCondition
 from .cases.leftover_binary import LeftoverCondition
+from .cases.missing_from_ubuntu import MissingFromUbuntuCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import parse_target
@@ -25,10 +26,11 @@ from .proposals import FileBugProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 5),
+    "PackageFacts": (PackageFacts, 6),
     "LeftoverCondition": (LeftoverCondition, 2),
     "DroppedArchitectureCondition": (DroppedArchitectureCondition, 1),
     "FtbfsCondition": (FtbfsCondition, 1),
+    "MissingFromUbuntuCondition": (MissingFromUbuntuCondition, 1),
     "FileBugProposal": (FileBugProposal, 2),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
@@ -69,6 +71,12 @@ def _package_facts_v4_to_v5(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "builds": {**builds, "missing": missing}}
 
 
+def _package_facts_v5_to_v6(data: dict[str, Any]) -> dict[str, Any]:
+    """v6 adds the unsatisfiable-dependency lines; v5 did not read them, so
+    they read as not recorded (None), never as "none"."""
+    return {**data, "unsatisfiable": None}
+
+
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 splits each leftover's ``from_version`` into ``source_version`` and
     ``binary_version``. v1 rows were written on 2026-11-17 and 18 only, for
@@ -104,6 +112,7 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("PackageFacts", 2): _package_facts_v2_to_v3,
     ("PackageFacts", 3): _package_facts_v3_to_v4,
     ("PackageFacts", 4): _package_facts_v4_to_v5,
+    ("PackageFacts", 5): _package_facts_v5_to_v6,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
     ("FileBugProposal", 1): _file_bug_proposal_v1_to_v2,
     ("Coverage", 1): _coverage_v1_to_v2,

@@ -33,3 +33,14 @@ def _no_team_mapping_download(monkeypatch):
         raise urllib.error.HTTPError(url, 404, "network disabled in tests", {}, None)
 
     monkeypatch.setattr(teams, "_urlopen", offline)
+
+
+@pytest.fixture(autouse=True)
+def _no_archive_download(monkeypatch):
+    """No test reads the live archive indexes: a download fails as a failed read."""
+    from pmtriage import archive
+
+    def offline(url, timeout):
+        raise urllib.error.HTTPError(url, 404, "network disabled in tests", {}, None)
+
+    monkeypatch.setattr(archive, "_urlopen", offline)

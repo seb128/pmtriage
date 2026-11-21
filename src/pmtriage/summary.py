@@ -25,6 +25,13 @@ RUN_LOOKUPS = (TEAM_MAPPING_LOOKUP,)
 
 Pending = Literal["new", "still pending"]
 
+#: Report-only reasons that mean "recognised, nothing to file" (ticket 01):
+#: listed in their own group, not among the case's matches.
+DEPENDENCY_GROUPS = {
+    "waiting-in-proposed": "waiting on another package in -proposed",
+    "dependency-present": "dependencies in the release pocket, one not installable",
+}
+
 
 @dataclass(frozen=True)
 class AnswerLine:
@@ -356,6 +363,22 @@ def _build_lines(s: RunSummary) -> list[str]:
     return out
 
 
+def _dependency_lines(s: RunSummary) -> list[str]:
+    grouped: dict[str, list[CaseLine]] = {}
+    for c in s.cases:
+        if c.outcome == "report-only" and c.reason in DEPENDENCY_GROUPS:
+            grouped.setdefault(c.reason, []).append(c)
+    if not grouped:
+        return []
+    out = ["", "Dependencies, nothing to file:"]
+    for reason, label in DEPENDENCY_GROUPS.items():
+        lines = grouped.get(reason, [])
+        if lines:
+            out.append(f"  {label}: {len(lines)}")
+            out += [f"    {c.source} {c.new_version}: {c.detail}" for c in lines]
+    return out
+
+
 def render(s: RunSummary) -> str:
     finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
     out = []
@@ -394,8 +417,15 @@ def render(s: RunSummary) -> str:
     out += _recovery_lines(s)
     out += _own_bug_lines(s)
     out += _build_lines(s)
+    out += _dependency_lines(s)
     for case in sorted({c.case for c in s.cases}):
-        shown = [c for c in s.cases if c.case == case and c.outcome != "not-matched"]
+        shown = [
+            c
+            for c in s.cases
+            if c.case == case
+            and c.outcome != "not-matched"
+            and not (c.outcome == "report-only" and c.reason in DEPENDENCY_GROUPS)
+        ]
         header = f"{case}: {len(shown)} matched"
         pending = Counter(c.pending for c in shown if c.pending)
         if pending:

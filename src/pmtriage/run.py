@@ -9,8 +9,16 @@ from pathlib import Path
 from typing import Callable
 
 from . import annotations as annotation_writer
+from . import archive as archive_index
 from . import builds, dedupe, excuses, own_bugs
-from .cases import RuleResult, dropped_architecture, ftbfs, leftover_binary
+from .cases import (
+    Archive,
+    RuleResult,
+    dropped_architecture,
+    ftbfs,
+    leftover_binary,
+    missing_from_ubuntu,
+)
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
@@ -18,7 +26,7 @@ from .points import bug_coverage, failure_extraction
 from .store import AnswerRecord, OwnBugKey, Store
 from .writer import Filing, WriteDecision, Writer
 
-CASES = [leftover_binary, dropped_architecture, ftbfs]
+CASES = [leftover_binary, dropped_architecture, ftbfs, missing_from_ubuntu]
 
 
 class RunError(RuntimeError):
@@ -85,9 +93,9 @@ def _decide(
         return Decision("lookup-failed")
     if result.status == "not-confirmed":
         return Decision("report-only", "not-confirmed")
-    if result.status == "builder-failure":
-        # Ticket 02: nothing is filed; the summary lists it.
-        return Decision("report-only", "builder-failure")
+    if result.status in ("builder-failure", "waiting-in-proposed", "dependency-present"):
+        # Tickets 01, 02: nothing is filed; the summary lists it.
+        return Decision("report-only", result.status)
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")
     start = found.coverage.blockage_start
@@ -205,10 +213,12 @@ def run_pipeline(
     excuses_path: str,
     packages: list[str] | None = None,
     now: Callable[[], datetime.datetime] = _utcnow,
+    archive: Callable[[str], Archive] = archive_index.Archive,
 ) -> int:
     """Evaluate every package in the excuses (or only ``packages``); return the run id.
 
-    The writer's run-level failed reads (the team mapping) are recorded on
+    ``archive`` gives the archive indexes of the devel series, read on
+    first use. The writer's run-level failed reads (the team mapping) are recorded on
     the run whether or not a case needed them.
     """
     parsed = excuses.parse(excuses_path)
@@ -216,6 +226,7 @@ def run_pipeline(
         series = reader.devel_series()
     except LookupFailedError as exc:
         raise RunError(f"cannot start the run: {exc}") from exc
+    indexes = archive(series)
     selected = parsed.packages
     if packages:
         wanted = set(packages)
@@ -248,7 +259,9 @@ def run_pipeline(
         facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
-            result = case.evaluate(facts, reader, series=series, read_log=store.read_file)
+            result = case.evaluate(
+                facts, reader, series=series, read_log=store.read_file, archive=indexes
+            )
             decision = _precheck(result, facts, writer)
             found = None
             if decision is None:

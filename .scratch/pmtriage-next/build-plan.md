@@ -962,7 +962,7 @@ of that architecture and `y` marks each extraction answer `right`.
 
 ### Slice 12: missing from Ubuntu
 
-Status: not started
+Status: started at 7e77588
 
 **Risky**: no.
 

@@ -90,7 +90,7 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
             (source, case): ("not-matched", None)
             for source in ("eclib", "brial", "kas", "pcaff", "debos")
             + ("golang-github-containers-toolbox",)
-            for case in ("dropped-architecture", "ftbfs")
+            for case in ("dropped-architecture", "ftbfs", "missing-from-ubuntu")
         },
     }
     brial = next(c for c in result.cases if c.source == "brial")

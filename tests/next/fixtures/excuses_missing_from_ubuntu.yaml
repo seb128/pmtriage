@@ -1,0 +1,82 @@
+# Written for slice 12, after golang-github-gocsaf-csaf 3.6.0+dfsg-1 and
+# mypy 2.4.1-1 in the excuses of 2026-11-21. The others are made up:
+# one under the 3-day wait, one outside the Debcrafters scope.
+generated-date: 2026-11-21 08:00:00.000000
+sources:
+# runtime: csaf-tools needs csaf-oasis-schemas, in neither pocket
+- source: csaf
+  item-name: csaf
+  old-version: '-'
+  new-version: 3.6.0+dfsg-1
+  component: universe
+  is-candidate: false
+  reason:
+  - depends
+  excuses:
+  - 'Migration status for csaf (- to 3.6.0+dfsg-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - csaf-tools/amd64 has unsatisfiable dependency
+  - 'Additional info:'
+  - uninstallable on arch amd64, not running autopkgtest there
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 11.3
+      verdict: PASS
+# build: waits on python3-ast-serialize, which is in -proposed
+- source: mypy
+  item-name: mypy
+  old-version: 2.3.0-1
+  new-version: 2.4.1-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for mypy (2.3.0-1 to 2.4.1-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on i386: mypy (from 2.3.0-1)'
+  missing-builds:
+    on-architectures:
+    - i386
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 5.0
+      verdict: PASS
+# build: needs a version of libfoo-dev nothing meets, under the wait
+- source: young
+  item-name: young
+  old-version: 1.0-1
+  new-version: 1.1-1
+  component: universe
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for young (1.0-1 to 1.1-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on amd64: young (from 1.0-1)'
+  missing-builds:
+    on-architectures:
+    - amd64
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 2.9
+      verdict: PASS
+# runtime: needs csaf-oasis-schemas too, another team's
+- source: othertool
+  item-name: othertool
+  old-version: 1.0-1
+  new-version: 1.1-1
+  component: universe
+  is-candidate: false
+  reason:
+  - depends
+  excuses:
+  - 'Migration status for othertool (1.0-1 to 1.1-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - othertool/amd64 has unsatisfiable dependency
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 30.0
+      verdict: PASS

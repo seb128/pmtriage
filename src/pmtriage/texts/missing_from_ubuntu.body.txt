@@ -1,0 +1,12 @@
+# source: golang-github-gocsaf-csaf
+# version: 3.6.0+dfsg-1
+# series: tenacious
+# needs: csaf-tools, on amd64, arm64:\n  > csaf-tools/amd64 has unsatisfiable dependency\n  > csaf-tools/arm64 has unsatisfiable dependency\n  Depends: libc6 (>= 2.34), csaf-oasis-schemas\n  Not in Ubuntu: csaf-oasis-schemas
+# upload: Synced from Debian automatically.
+$source $version in $series-proposed cannot migrate: it needs something that neither $series nor $series-proposed provides, as a package or through Provides.
+
+$needs
+
+It needs uploading or syncing, or the dependency changing.
+
+$upload

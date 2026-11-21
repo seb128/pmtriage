@@ -12,6 +12,7 @@ _TAG_RE = re.compile(r"<[^>]+>")
 _BINARIES_LINE_RE = re.compile(r"^(old binaries left|missing build) on (\S+): (.+)$")
 #: One version's group in such a line; britney joins them with "; ".
 _GROUP_RE = re.compile(r"^(.+) \(from (\S+)\)$")
+_UNSATISFIABLE_RE = re.compile(r"^(\S+)/(\S+) has unsatisfiable dependency$")
 
 
 class OldBinariesLeft(Model):
@@ -29,6 +30,14 @@ class MissingBuild(Model):
     architecture: str
     binaries: list[str]
     from_version: str
+
+
+class Unsatisfiable(Model):
+    """One "<binary>/<arch> has unsatisfiable dependency" excuse line:
+    britney names the binary, never the dependency it cannot meet."""
+
+    binary: str
+    architecture: str
 
 
 class PackageFacts(Model):
@@ -53,6 +62,9 @@ class PackageFacts(Model):
     #: The build facts read from Launchpad; None when not read (no build
     #: reason, or a payload from before they were read).
     builds: BuildFacts | BuildsReadFailed | None = None
+    #: The unsatisfiable-dependency lines; None when not recorded (a payload
+    #: from before they were read).
+    unsatisfiable: list[Unsatisfiable] | None = None
 
 
 def strip_html(text: str) -> str:
@@ -111,4 +123,9 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
         },
         linked_bugs=_linked_bugs(policy_info),
         missing_builds=[str(a) for a in missing.get("on-architectures") or []],
+        unsatisfiable=[
+            Unsatisfiable(binary=m.group(1), architecture=m.group(2))
+            for line in lines
+            if (m := _UNSATISFIABLE_RE.match(line))
+        ],
     )

@@ -1,0 +1,4 @@
+# source: golang-github-gocsaf-csaf
+# version: 3.6.0+dfsg-1
+# missing: csaf-oasis-schemas
+$source $version needs $missing, not in Ubuntu

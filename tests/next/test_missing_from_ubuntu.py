@@ -1,0 +1,203 @@
+"""Case ``missing-from-ubuntu`` (slice 12; tickets 01, 02).
+
+The package needs, at runtime (an unsatisfiable-dependency excuse line,
+read with the binary's own Depends) or to build (a dependency wait),
+something in neither the release pocket nor -proposed. Waiting on a
+package in -proposed, or on one the release pocket holds, files nothing.
+"""
+
+import pytest
+
+from pmtriage import builds
+from pmtriage.cases import missing_from_ubuntu
+from pmtriage.facts import from_excuse
+from pmtriage.lp_read import Upload
+
+from .fakes import FakeArchive, FakeReader, build, deb_stanza
+
+SOURCE, OLD, NEW = "golang-github-gocsaf-csaf", "3.5.0-1", "3.6.0+dfsg-1"
+CSAF_TOOLS = deb_stanza(
+    "csaf-tools", NEW, Source=SOURCE, Depends="libc6 (>= 2.34), csaf-oasis-schemas"
+)
+
+
+def excuse(lines=(), reasons=("depends",), missing=(), age=11.3):
+    entry = {
+        "source": SOURCE,
+        "old-version": OLD,
+        "new-version": NEW,
+        "reason": list(reasons),
+        "excuses": list(lines),
+        "policy_info": {"age": {"current-age": age}},
+    }
+    if missing:
+        entry["missing-builds"] = {"on-architectures": list(missing)}
+    return from_excuse(entry)
+
+
+def unsat(arch="amd64", binary="csaf-tools"):
+    return f"{binary}/{arch} has unsatisfiable dependency"
+
+
+def evaluate(facts, reader=None, archive=None):
+    reader = reader or FakeReader()
+    found = builds.gather(facts, reader, save_log=lambda data: "log")
+    facts = facts.model_copy(update={"builds": found})
+    return missing_from_ubuntu.evaluate(
+        facts,
+        reader,
+        series="tenacious",
+        read_log=lambda name: b"",
+        archive=archive or FakeArchive(),
+    )
+
+
+def depwait(arch, dependencies):
+    """A reader whose candidate waits on ``dependencies`` on ``arch``."""
+    return FakeReader(
+        builds={(SOURCE, NEW): [build(arch, "Dependency wait", dependencies=dependencies)]}
+    )
+
+
+def unmet(result):
+    return [(u.architecture, u.path, u.binary, u.relation) for u in result.condition.unmet]
+
+
+def test_a_runtime_dependency_in_neither_pocket_is_missing():
+    archive = FakeArchive(
+        {"amd64": {"release": [deb_stanza("libc6", "2.42-1")], "proposed": [CSAF_TOOLS]}}
+    )
+    result = evaluate(excuse([unsat()]), archive=archive)
+    assert (result.case, result.status) == ("missing-from-ubuntu", "matched")
+    assert unmet(result) == [("amd64", "runtime", "csaf-tools", "csaf-oasis-schemas")]
+    assert result.condition.unmet[0].quoted == "csaf-tools/amd64 has unsatisfiable dependency"
+    assert result.condition.architectures() == ["amd64"]
+    assert result.proposal.target == f"ubuntu/+source/{SOURCE}"
+    assert result.proposal.tags == ["tenacious", "update-excuse", "missing-from-ubuntu"]
+    assert "csaf-oasis-schemas" in result.proposal.title
+    assert "csaf-tools/amd64 has unsatisfiable dependency" in result.proposal.body
+    assert "Depends: libc6 (>= 2.34), csaf-oasis-schemas" in result.proposal.body
+
+
+def test_a_build_dependency_version_nothing_meets_is_missing():
+    reader = depwait("armhf", "python3-numba (>= 0.60)")
+    archive = FakeArchive({"armhf": {"release": [deb_stanza("python3-numba", "0.59-1")]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["armhf"]), reader, archive)
+    assert result.status == "matched"
+    assert unmet(result) == [("armhf", "build", None, "python3-numba (>= 0.60)")]
+    assert result.condition.unmet[0].quoted == "python3-numba (>= 0.60)"
+    assert "python3-numba (>= 0.60)" in result.proposal.body
+    assert "armhf" in result.proposal.body
+
+
+def test_waiting_on_a_package_in_proposed_files_nothing():
+    reader = depwait("amd64", "python3-ast-serialize (>= 0.13.0), libc6")
+    archive = FakeArchive(
+        {
+            "amd64": {
+                "release": [deb_stanza("libc6", "2.42-1")],
+                "proposed": [deb_stanza("python3-ast-serialize", "0.13.0-1")],
+            }
+        }
+    )
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["amd64"]), reader, archive)
+    assert result.status == "waiting-in-proposed"
+    assert "python3-ast-serialize (>= 0.13.0)" in result.detail
+    assert result.proposal is None
+
+
+def test_a_binary_of_a_proposed_source_not_yet_built_is_waiting():
+    reader = depwait("amd64", "gradle (>= 4.10.3)")
+    archive = FakeArchive(
+        {"amd64": {"sources": ["Package: gradle\nVersion: 4.10.3-1\nBinary: gradle\n"]}}
+    )
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["amd64"]), reader, archive)
+    assert result.status == "waiting-in-proposed"
+
+
+def test_every_dependency_in_the_release_pocket_files_nothing():
+    """The dependency exists but is itself not installable: a deeper problem."""
+    archive = FakeArchive(
+        {
+            "amd64": {
+                "release": [deb_stanza("libc6", "2.42-1"), deb_stanza("csaf-oasis-schemas", "1")],
+                "proposed": [CSAF_TOOLS],
+            }
+        }
+    )
+    result = evaluate(excuse([unsat()]), archive=archive)
+    assert result.status == "dependency-present"
+    assert result.proposal is None
+
+
+def test_a_dependency_wait_on_architecture_is_only_is_left_to_dropped_architecture():
+    archive = FakeArchive()
+    result = evaluate(
+        excuse(reasons=["missingbuild"], missing=["s390x"]),
+        depwait("s390x", "architecture-is-little-endian"),
+        archive,
+    )
+    assert result.status == "not-matched"
+
+
+def test_architecture_is_beside_a_missing_name_still_matches_on_the_name():
+    reader = depwait("armhf", "architecture-is-64-bit, libeckit-dev")
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["armhf"]), reader)
+    assert unmet(result) == [("armhf", "build", None, "libeckit-dev")]
+
+
+def test_a_failed_index_download_is_lookup_failed():
+    archive = FakeArchive(failing={"amd64"})
+    result = evaluate(excuse([unsat()]), archive=archive)
+    assert result.status == "lookup-failed"
+    assert result.failed_lookups == ["archive-index"]
+    assert "binary-amd64" in result.detail
+
+
+def test_a_package_with_no_dependency_problem_reads_no_index():
+    archive = FakeArchive()
+    assert evaluate(excuse(reasons=["autopkgtest"]), archive=archive).status == "not-matched"
+    assert archive.calls == []
+
+
+def test_an_unsatisfiable_binary_not_in_proposed_is_not_confirmed():
+    """Published or removed since britney ran: its Depends are unknown."""
+    archive = FakeArchive({"amd64": {"release": [deb_stanza("libc6", "2.42-1")]}})
+    result = evaluate(excuse([unsat()]), archive=archive)
+    assert result.status == "not-confirmed"
+    assert "csaf-tools" in result.detail
+
+
+def test_one_unmet_relation_on_several_architectures_is_one_entry_per_architecture():
+    held = {"proposed": [CSAF_TOOLS]}
+    archive = FakeArchive({"amd64": held, "arm64": held})
+    result = evaluate(excuse([unsat("amd64"), unsat("arm64")]), archive=archive)
+    assert [(a, rel) for a, _, _, rel in unmet(result)] == [
+        ("amd64", "libc6 (>= 2.34)"),
+        ("amd64", "csaf-oasis-schemas"),
+        ("arm64", "libc6 (>= 2.34)"),
+        ("arm64", "csaf-oasis-schemas"),
+    ]
+    assert result.condition.architectures() == ["amd64", "arm64"]
+
+
+@pytest.mark.parametrize(
+    "upload, assignee, subscribers",
+    [
+        (Upload(kind="upload", author="jbicha", sponsor=None), "jbicha", []),
+        (Upload(kind="upload", author="newdev", sponsor="seb128"), "newdev", ["seb128"]),
+        (Upload(kind="auto-sync", author=None, sponsor=None), None, []),
+    ],
+)
+def test_assigned_as_for_ftbfs(upload, assignee, subscribers):
+    reader = FakeReader(uploads={(SOURCE, NEW): upload})
+    archive = FakeArchive({"amd64": {"proposed": [CSAF_TOOLS]}})
+    result = evaluate(excuse([unsat()]), reader, archive)
+    assert (result.proposal.assignee, result.proposal.subscribers) == (assignee, subscribers)
+
+
+def test_a_failed_upload_read_is_lookup_failed():
+    reader = FakeReader(failing={f"upload:{SOURCE}/{NEW}"})
+    archive = FakeArchive({"amd64": {"proposed": [CSAF_TOOLS]}})
+    result = evaluate(excuse([unsat()]), reader, archive)
+    assert (result.status, result.failed_lookups) == ("lookup-failed", ["upload"])

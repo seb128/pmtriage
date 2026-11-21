@@ -29,6 +29,8 @@ KEYWORDS: dict[str, list[str]] = {
     "dropped-architecture": ["NBS"],
     # Ticket 04's list.
     "ftbfs": ["FTBFS", "fails to build", "build failure"],
+    # Slice 12's choice: ticket 04 lists none for this case.
+    "missing-from-ubuntu": ["not in Ubuntu", "unsatisfiable", "missing dependency"],
 }
 
 #: The measure-only "recent bugs" source lists at most this many.

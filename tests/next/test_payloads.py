@@ -87,6 +87,14 @@ PACKAGE_FACTS_V4 = (
     '"old_version":"0.3.0-1build1","reasons":["autopkgtest","missingbuild"],"source":"fontpens"}'
 )
 
+# Stored by slice 11's run 37 (2026-11-21), before the unsatisfiable
+# dependency lines were read.
+PACKAGE_FACTS_V5 = (
+    '{"builds":null,"current_age":17.815625,"linked_bugs":[],"missing_build_on":[],'
+    '"missing_builds":[],"new_version":"51+2","old_binaries":{},"old_binaries_left":[],'
+    '"old_version":"50+3","reasons":["depends"],"source":"meta-gnome"}'
+)
+
 # Stored by slice 6 (2026-11-19), before a proposal could assign the bug.
 FILE_BUG_PROPOSAL_V1 = (
     '{"target":"ubuntu/+source/eclib","title":"eclib 20260707-4: remove leftover binary '
@@ -102,6 +110,7 @@ OLD_EXAMPLES = {
     ("PackageFacts", 2): PACKAGE_FACTS_V2,
     ("PackageFacts", 3): PACKAGE_FACTS_V3,
     ("PackageFacts", 4): PACKAGE_FACTS_V4,
+    ("PackageFacts", 5): PACKAGE_FACTS_V5,
     ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
@@ -133,6 +142,13 @@ def test_package_facts_v4_read_as_build_logs_not_read():
     loaded = payloads.load("PackageFacts", 4, PACKAGE_FACTS_V4)
     [amd64] = loaded.builds.missing
     assert (amd64.state, amd64.fail_stage, amd64.log) == ("failed", None, None)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5])
+def test_package_facts_before_v6_read_as_unsatisfiable_lines_not_recorded(version):
+    # Not recorded, never "every dependency satisfiable".
+    loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
+    assert loaded.unsatisfiable is None
 
 
 def test_file_bug_proposal_v1_reads_as_assigning_nobody():

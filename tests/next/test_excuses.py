@@ -93,3 +93,20 @@ def test_a_line_with_several_old_versions_gives_one_record_per_version():
         ("amd64", ["libfoo0"], "0.9"),
         ("amd64", ["libfoo1"], "1.0"),
     ]
+
+
+def test_unsatisfiable_dependency_lines_give_each_binary_and_architecture():
+    facts = from_excuse(
+        _lines_entry(
+            "csaf-tools/amd64 has unsatisfiable dependency",
+            "csaf-tools/arm64 has unsatisfiable dependency",
+            "libcsaf-dev/amd64 has unsatisfiable dependency",
+            "uninstallable on arch amd64, not running autopkgtest there",
+        )
+    )
+    assert [(u.binary, u.architecture) for u in facts.unsatisfiable] == [
+        ("csaf-tools", "amd64"),
+        ("csaf-tools", "arm64"),
+        ("libcsaf-dev", "amd64"),
+    ]
+    assert from_excuse(_lines_entry("missing build on s390x: foo (from 1.0)")).unsatisfiable == []

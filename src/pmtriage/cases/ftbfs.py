@@ -34,7 +34,7 @@ from ..points import failure_extraction
 from ..points.failure_extraction import BUILDER_FAILURE, Extraction, FailureExtractionInput
 from ..proposals import FileBugProposal
 from ..texts import ftbfs as text
-from . import Condition, ReadLog, RuleResult
+from . import Archive, Condition, ReadLog, RuleResult
 
 CASE = "ftbfs"
 REASONS = frozenset({"missingbuild", "no-binaries"})
@@ -94,7 +94,15 @@ def _is_builder_failure(extraction: Extraction | None) -> bool:
     return extraction is not None and extraction.effective.label == BUILDER_FAILURE
 
 
-def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog) -> RuleResult:
+def evaluate(
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog,
+    archive: Archive | None = None,
+) -> RuleResult:
+    """``archive`` is unused: this case reads no archive index."""
     if not REASONS & set(facts.reasons):
         return RuleResult(case=CASE, status="not-matched")
     builds = facts.builds
@@ -150,7 +158,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: Read
     every = set(condition.architectures()) | set(already) >= {
         r.architecture for r in _counting(builds)
     }
-    assignee, subscribers = _assignment(upload)
+    assignee, subscribers = assignment(upload)
     proposal = FileBugProposal(
         target=f"ubuntu/+source/{facts.source}",
         title=text.title(facts, condition, every),
@@ -162,7 +170,7 @@ def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: Read
     return RuleResult(
         case=CASE,
         status="matched",
-        detail=f"{kind}: {', '.join(condition.architectures())}; {_who(assignee, subscribers)}; "
+        detail=f"{kind}: {', '.join(condition.architectures())}; {who(assignee, subscribers)}; "
         + _extracted(condition, found),
         condition=condition,
         proposal=proposal,
@@ -180,7 +188,7 @@ def _extracted(condition: FtbfsCondition, found: dict[str, Extraction | None]) -
     return ", ".join(said)
 
 
-def _assignment(upload: Upload) -> tuple[str | None, list[str]]:
+def assignment(upload: Upload) -> tuple[str | None, list[str]]:
     """Ticket 01: the author is assigned and a sponsor subscribed; an
     automatic sync is nobody's. A sync by hand is the developer's, as an
     upload is (Sebastien, 2026-11-20)."""
@@ -189,7 +197,7 @@ def _assignment(upload: Upload) -> tuple[str | None, list[str]]:
     return upload.author, [upload.sponsor] if upload.sponsor else []
 
 
-def _who(assignee: str | None, subscribers: list[str]) -> str:
+def who(assignee: str | None, subscribers: list[str]) -> str:
     if assignee is None:
         return "unassigned (automatic sync)"
     sponsor = f", subscribe {', '.join(subscribers)}" if subscribers else ""

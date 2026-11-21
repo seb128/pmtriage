@@ -600,3 +600,40 @@ def sbuild_log(build_lines, *, after_build=("E: Build failure (dpkg-buildpackage
         "",
     ]
     return "\n".join(lines) + "\n"
+
+
+def deb_stanza(name, version, **fields):
+    """One ``Packages`` stanza; ``Pre_Depends`` names the ``Pre-Depends`` field."""
+    lines = [f"Package: {name}", f"Version: {version}"]
+    lines += [f"{k.replace('_', '-')}: {v}" for k, v in fields.items()]
+    return "\n".join(lines) + "\n"
+
+
+class FakeArchive:
+    """Archive indexes by architecture, from ``Packages`` stanzas:
+    ``{arch: {"release": [...], "proposed": [...], "sources": [...]}}``; an
+    architecture in ``failing`` raises ``ArchiveLookupFailedError``, one
+    with no entry holds nothing."""
+
+    def __init__(self, indexes=None, failing=()):
+        self.indexes = indexes or {}
+        self.failing = set(failing)
+        self.calls = []
+
+    def index(self, architecture):
+        from pmtriage.archive import ArchiveIndex, ArchiveLookupFailedError
+
+        self.calls.append(architecture)
+        if architecture in self.failing:
+            raise ArchiveLookupFailedError(f"could not download binary-{architecture}")
+        held = self.indexes.get(architecture, {})
+        return ArchiveIndex.parse(
+            **{
+                pocket: ["\n".join(held.get(key, [])).encode()]
+                for pocket, key in (
+                    ("release", "release"),
+                    ("proposed", "proposed"),
+                    ("proposed_sources", "sources"),
+                )
+            }
+        )

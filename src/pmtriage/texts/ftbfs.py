@@ -23,7 +23,7 @@ def title(facts: PackageFacts, condition: FtbfsCondition, every_architecture: bo
     return render("ftbfs.title", source=facts.source, version=facts.new_version, on=on).strip()
 
 
-def _upload(upload: Upload) -> str:
+def upload_line(upload: Upload) -> str:
     if upload.kind == "auto-sync":
         return "Synced from Debian automatically."
     sponsor = f", sponsored by {upload.sponsor}" if upload.sponsor else ""
@@ -101,5 +101,5 @@ def body(
         failure=failure,
         logs="\n".join(_log(f, extractions.get(f.architecture)) for f in condition.failed),
         context=context,
-        upload=_upload(upload),
+        upload=upload_line(upload),
     )
