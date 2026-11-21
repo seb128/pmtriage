@@ -1381,3 +1381,44 @@ store (the build logs of every `failed` architecture since slice 10).
   CMake builds (its pattern `configure: error:` matches the wrapper):
   the label is right, the line is the wrapper. Left for a later
   heuristic version.
+
+## #23 — Failure extraction on live data
+
+**Date:** 2026-11-21
+
+Slice 11's done-when run (run 37): a dry run over the excuses of
+2026-11-21 04:53, 3,097 sources, at commit e537425.
+
+- **Cost: 5,249 Launchpad HTTP requests in 2,051 s** (34 minutes,
+  against 41 for run 33): the extraction adds nothing measurable.
+- **288 FTBFS matches**: 4 would-file, all "still pending" from run 33
+  (`autopkgtest`, `c2esp`, `libraw`, `dput-ng`), 282 `out-of-scope`, 2
+  `builder-failure`. **650 extraction answers, 94 unsure, all
+  declined**; no check failed, as expected of a heuristic that quotes
+  the stage it reads. Labels: 285 `testsuite-failure`, 174
+  `compiler-error`, 66 `configure-error`, 16
+  `dpkg-gensymbols-mismatch`, 8 `dh-missing-files`, 7
+  `builder-failure`.
+- **The `testsuite-failure` line is often debhelper's echo of the
+  command**, `   dh_auto_test -a`: 147 of its 285 answers, two of the
+  four would-files (`libraw` armhf, `dput-ng`). The signature matches
+  `dh_auto_test` anywhere, and the echo is the first line of the window
+  that holds it. The label is right; the excerpt says nothing a reader
+  can use. `c2esp` (the `cups_lut_t` compiler error on every
+  architecture) and `autopkgtest` (the failing assertion) quote the
+  real failure.
+- **A package's own test hang reads as a builder failure.**
+  `ucspi-unix` 1.0-8 was killed for 150 minutes of inactivity on all
+  six architectures; its log shows the hang inside
+  `override_dh_auto_test`. The same timeout on every architecture is
+  the package's, not the builder's: the accepted cost of ticket 02 ("a
+  wrong `builder-failure` drops a real FTBFS, visible in the run
+  summary"), seen on its first run. `maxima` (ppc64el only) is the
+  shape a builder failure should have.
+- `libraw` i386's `dpkg-gensymbols-mismatch` quotes "some new symbols
+  appeared", a warning; whether that is what failed the build was not
+  checked.
+
+Both heuristic weaknesses are for a later answerer version
+(`HEURISTIC_VERSION` bump): to be judged against the interactive and
+review annotations rather than fixed blind.
