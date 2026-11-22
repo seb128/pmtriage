@@ -73,8 +73,8 @@ def _meets(version: str, constraint: tuple[str, str] | None) -> bool:
 #: architecture's (slice 9), never missing from Ubuntu.
 ARCHITECTURE_IS = "architecture-is-"
 _SOURCE_RE = re.compile(r"^(\S+)(?: \((\S+)\))?$")
-#: The qualifiers this architecture's index can judge; any other names an
-#: architecture.
+#: The qualifiers any architecture's index can judge; another names an
+#: architecture, judged only by that architecture's index.
 _QUALIFIERS = (None, "any", "native")
 
 #: Launchpad architectures dpkg does not know, built wherever their base
@@ -87,11 +87,14 @@ def _arch_table() -> DpkgArchTable:
     return DpkgArchTable.load_arch_table()
 
 
+def _base(architecture: str) -> str:
+    return _VARIANT_OF.get(architecture, architecture)
+
+
 def matches_wildcard(architecture: str, wildcard: str) -> bool:
     """True if a dpkg architecture wildcard (``any``, ``linux-any``,
     ``any-amd64``, ``amd64``) covers ``architecture``; ``all`` covers none."""
-    arch = _VARIANT_OF.get(architecture, architecture)
-    return bool(_arch_table().matches_architecture(arch, wildcard))
+    return bool(_arch_table().matches_architecture(_base(architecture), wildcard))
 
 
 def _relations(text: str) -> list[list[_Relation]]:
@@ -153,12 +156,20 @@ class _Pocket:
             self.depends[(name, source, source_version)] = ", ".join(r for r in relations if r)
 
     def meets(self, alt: _Relation) -> bool:
-        """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)); an
-        unknown Multi-Arch is taken as allowing it."""
+        """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)),
+        ``foo:native`` anything but ``Multi-Arch: foreign``
+        (deb-src-control(5)); an unknown Multi-Arch is taken as allowing
+        either."""
         constraint = alt["version"]
 
         def allowed(held: _Held) -> bool:
-            return alt["archqual"] != "any" or held.multi_arch in (None, "allowed")
+            if held.multi_arch is None:
+                return True
+            if alt["archqual"] == "any":
+                return held.multi_arch == "allowed"
+            if alt["archqual"] == "native":
+                return held.multi_arch != "foreign"
+            return True
 
         if any(
             allowed(h) and h.version is not None and _meets(h.version, constraint)
@@ -176,7 +187,10 @@ class _Pocket:
 class ArchiveIndex:
     """What the release and -proposed pockets hold on one architecture."""
 
-    def __init__(self, release: _Pocket, proposed: _Pocket, proposed_source: _Pocket) -> None:
+    def __init__(
+        self, architecture: str, release: _Pocket, proposed: _Pocket, proposed_source: _Pocket
+    ) -> None:
+        self._architecture = architecture
         self._proposed = proposed
         #: Best first, as ``Where``.
         self._pockets: list[tuple[Where, _Pocket]] = [
@@ -196,7 +210,7 @@ class ArchiveIndex:
     ) -> ArchiveIndex:
         """Each keyword argument is a list of decompressed indexes, one per
         component. A stanza without ``Package`` or ``Version`` raises
-        ``KeyError``."""
+        ``KeyError``, ``Sources`` stanzas included."""
         held = _Pocket()
         for data in release:
             for p in _paragraphs(data):
@@ -209,16 +223,21 @@ class ArchiveIndex:
         # architectures its Package-List (else the source's Architecture
         # field) builds it on; a source with neither shows nothing. Its
         # version is taken as the source's (a binary with its own version
-        # is rare); its Provides and Multi-Arch are unknown.
+        # is rare); its Provides and Multi-Arch are unknown. One already
+        # built is judged from its own stanza only.
+        assert candidate.depends is not None
         unbuilt = _Pocket()
         for data in proposed_sources:
             for p in _paragraphs(data):
+                source, version = p["Package"], p["Version"]
                 listed = _package_list(p.get("Package-List", ""))
                 default = p.get("Architecture", "").split()
                 for b in _names(p.get("Binary", "")):
+                    if (b, source, version) in candidate.depends:
+                        continue
                     if _built_on(listed.get(b, default), architecture):
-                        unbuilt.packages.setdefault(b, []).append(_Held(p["Version"], None))
-        return cls(held, candidate, unbuilt)
+                        unbuilt.packages.setdefault(b, []).append(_Held(version, None))
+        return cls(architecture, held, candidate, unbuilt)
 
     def depends(self, binary: str, source: str, source_version: str) -> str | None:
         """The Pre-Depends and Depends of a binary of ``source``
@@ -234,7 +253,12 @@ class ArchiveIndex:
             clause = [a for a in clause if not a["name"].startswith(ARCHITECTURE_IS)]
             if not clause:
                 continue
-            judged = [a for a in clause if a["archqual"] in _QUALIFIERS]
+            judged = [
+                a
+                for a in clause
+                if a["archqual"] in _QUALIFIERS
+                or _base(a["archqual"] or "") == _base(self._architecture)
+            ]
             found: Where = next(
                 (w for w, pocket in self._pockets if any(pocket.meets(a) for a in judged)),
                 "missing" if len(judged) == len(clause) else "unresolved",

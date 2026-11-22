@@ -5,6 +5,8 @@ and the ``Sources`` index of -proposed; each clause of a relation is
 resolved to where it can be met, release first.
 """
 
+import pytest
+
 from pmtriage.archive import ArchiveIndex
 
 from .fakes import deb_stanza
@@ -212,3 +214,31 @@ def test_the_depends_of_a_candidate_binary_are_read_from_proposed():
     assert idx.depends("libfoo1", "foo", "2-1") == "libc6"
     assert idx.depends("csaf-tools", "golang-github-gocsaf-csaf", "3.5-1") is None
     assert idx.depends("nothere", "foo", "2-1") is None
+
+
+def test_a_qualifier_naming_this_architecture_is_judged_here():
+    idx = index(release=[stanza("libc6", "2.42-1")], architecture="amd64v3")
+    assert where(idx, "libc6:amd64v3 (>= 2.42), libc6:amd64 (>= 2.43)") == [
+        ("libc6:amd64v3 (>= 2.42)", "release"),
+        ("libc6:amd64 (>= 2.43)", "missing"),
+    ]
+
+
+def test_native_is_not_met_by_a_foreign_package():
+    """deb-src-control(5): a ``:native`` provider is not ``Multi-Arch: foreign``."""
+    idx = index(release=[stanza("dpkg", "1.22-1", Multi_Arch="foreign")])
+    assert where(idx, "dpkg:native, dpkg") == [("dpkg:native", "missing"), ("dpkg", "release")]
+
+
+def test_a_binary_already_built_in_proposed_is_judged_as_built():
+    """Not also as an unbuilt binary of its source, whose Multi-Arch is unknown."""
+    idx = index(
+        proposed=[stanza("mypy", "2.4-1", Multi_Arch="no")],
+        proposed_sources=[source("mypy", "2.4-1", "mypy")],
+    )
+    assert where(idx, "mypy:any") == [("mypy:any", "missing")]
+
+
+def test_a_sources_stanza_without_package_does_not_parse():
+    with pytest.raises(KeyError):
+        index(proposed_sources=["Version: 1-1\nBinary: foo\nArchitecture: any\n"])

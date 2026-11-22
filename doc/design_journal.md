@@ -1529,8 +1529,12 @@ the release pocket". No failed lookup.
   the perl transition): an order, while the autopkgtests are what block
   them. `blocked-by` is the wait: 336 sources, against 338 whose only
   reason is `depends`, as the old dependencies-only skill had it. Only
-  `blocked-by` is read now (`migrate-after` stays a stored fact); on
-  run 40's facts the group is 457.
+  `blocked-by` is read now (`migrate-after` stays a stored fact). A
+  replay of run 40's stored rows (third review round, Kimi) puts the
+  group at 422: 943 sources leave it, `webkit2gtk` among them (its only
+  build wait is `architecture-is-little-endian`, dropped
+  architecture's). A first estimate of 457 had assumed every source
+  with build facts stayed.
 - **The run took 4 h 39 min** (15:04 to 19:43 UTC), against 72 min for
   run 39. It ran at its usual pace (about 0.45 packages a second) for
   its last 1,850 packages; the first 1,231 took 3 h 16 min, waiting on
