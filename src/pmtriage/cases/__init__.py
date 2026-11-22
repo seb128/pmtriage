@@ -1,16 +1,15 @@
 """One rule per case: facts in, match and proposal out.
 
 Every case module has ``CASE`` and ``evaluate(facts, reader, *, series,
-read_log, archive)`` returning a ``RuleResult``; ``read_log`` gives a build
-log kept in the store by its SHA-256 name, ``archive`` the archive indexes
-("is it in Ubuntu"). Adding a case to ``run.CASES`` is the
+read_log)`` returning a ``RuleResult``; ``read_log`` gives a build log kept
+in the store by its SHA-256 name. Adding a case to ``run.CASES`` is the
 only change the pipeline needs.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import Literal
 
 from pydantic import model_validator
 
@@ -19,17 +18,8 @@ from ..model import Model
 from ..points.failure_extraction import Extraction
 from ..proposals import FileBugProposal
 
-if TYPE_CHECKING:
-    from ..archive import ArchiveIndex
-
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
-
-
-class Archive(Protocol):
-    """The archive indexes of the devel series, by architecture."""
-
-    def index(self, architecture: str) -> ArchiveIndex: ...
 
 
 class Condition(Model):

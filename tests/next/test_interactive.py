@@ -156,9 +156,8 @@ def test_a_case_with_no_policy_row_is_never_prompted(tmp_path):
     store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
 
     assert prompter.asked == prompter.shown == []
-    assert {c.reason for c in store.case_evaluations(run_id) if c.outcome != "not-matched"} == {
-        "no-policy-row"
-    }
+    cruft = [c for c in store.case_evaluations(run_id) if c.case == "leftover-binary"]
+    assert {c.reason for c in cruft if c.outcome != "not-matched"} == {"no-policy-row"}
     assert store.annotations(run_id) == []
 
 

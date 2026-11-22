@@ -21,7 +21,7 @@ CSAF_TOOLS = deb_stanza(
 )
 
 
-def excuse(lines=(), reasons=("depends",), missing=(), age=11.3):
+def excuse(lines=(), reasons=("depends",), missing=(), age=11.3, dependencies=None):
     entry = {
         "source": SOURCE,
         "old-version": OLD,
@@ -32,6 +32,8 @@ def excuse(lines=(), reasons=("depends",), missing=(), age=11.3):
     }
     if missing:
         entry["missing-builds"] = {"on-architectures": list(missing)}
+    if dependencies:
+        entry["dependencies"] = dependencies
     return from_excuse(entry)
 
 
@@ -41,14 +43,12 @@ def unsat(arch="amd64", binary="csaf-tools"):
 
 def evaluate(facts, reader=None, archive=None):
     reader = reader or FakeReader()
+    if archive is not None:
+        reader.archive = archive
     found = builds.gather(facts, reader, save_log=lambda data: "log")
     facts = facts.model_copy(update={"builds": found})
     return missing_from_ubuntu.evaluate(
-        facts,
-        reader,
-        series="tenacious",
-        read_log=lambda name: b"",
-        archive=archive or FakeArchive(),
+        facts, reader, series="tenacious", read_log=lambda name: b""
     )
 
 
@@ -109,7 +109,13 @@ def test_waiting_on_a_package_in_proposed_files_nothing():
 def test_a_binary_of_a_proposed_source_not_yet_built_is_waiting():
     reader = depwait("amd64", "gradle (>= 4.10.3)")
     archive = FakeArchive(
-        {"amd64": {"sources": ["Package: gradle\nVersion: 4.10.3-1\nBinary: gradle\n"]}}
+        {
+            "amd64": {
+                "sources": [
+                    "Package: gradle\nVersion: 4.10.3-1\nBinary: gradle\nArchitecture: all\n"
+                ]
+            }
+        }
     )
     result = evaluate(excuse(reasons=["missingbuild"], missing=["amd64"]), reader, archive)
     assert result.status == "waiting-in-proposed"
@@ -201,3 +207,40 @@ def test_a_failed_upload_read_is_lookup_failed():
     archive = FakeArchive({"amd64": {"proposed": [CSAF_TOOLS]}})
     result = evaluate(excuse([unsat()]), reader, archive)
     assert (result.status, result.failed_lookups) == ("lookup-failed", ["upload"])
+
+
+def test_blocked_by_another_item_is_waiting_in_proposed_without_reading_an_index():
+    """Britney's own items are in -proposed: they migrate together."""
+    archive = FakeArchive()
+    facts = excuse(dependencies={"blocked-by": ["shadow"], "migrate-after": ["perl"]})
+    result = evaluate(facts, archive=archive)
+    assert result.status == "waiting-in-proposed"
+    assert result.detail == "waiting on perl, shadow in -proposed"
+    assert archive.calls == []
+
+
+def test_a_missing_dependency_matches_even_when_also_blocked_by_another_item():
+    archive = FakeArchive({"amd64": {"proposed": [CSAF_TOOLS]}})
+    facts = excuse([unsat()], dependencies={"blocked-by": ["shadow"]})
+    assert evaluate(facts, archive=archive).status == "matched"
+
+
+def test_a_relation_on_another_architecture_alone_is_not_confirmed():
+    tools = deb_stanza("csaf-tools", NEW, Source=SOURCE, Depends="libc6, libfoo1:i386")
+    archive = FakeArchive(
+        {"amd64": {"release": [deb_stanza("libc6", "2.42-1")], "proposed": [tools]}}
+    )
+    result = evaluate(excuse([unsat()]), archive=archive)
+    assert result.status == "not-confirmed"
+    assert "libfoo1:i386" in result.detail
+
+
+def test_a_match_names_what_it_could_not_confirm():
+    tools = deb_stanza(
+        "csaf-tools", NEW, Source=SOURCE, Depends="csaf-oasis-schemas, libfoo1:i386"
+    )
+    archive = FakeArchive({"amd64": {"proposed": [tools]}})
+    result = evaluate(excuse([unsat(), unsat(binary="csaf-gone")]), archive=archive)
+    assert result.status == "matched"
+    assert unmet(result) == [("amd64", "runtime", "csaf-tools", "csaf-oasis-schemas")]
+    assert "not confirmed: libfoo1:i386 (amd64), csaf-gone/amd64 not in -proposed" in result.detail

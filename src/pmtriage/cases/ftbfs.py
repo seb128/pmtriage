@@ -34,7 +34,7 @@ from ..points import failure_extraction
 from ..points.failure_extraction import BUILDER_FAILURE, Extraction, FailureExtractionInput
 from ..proposals import FileBugProposal
 from ..texts import ftbfs as text
-from . import Archive, Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult
 
 CASE = "ftbfs"
 REASONS = frozenset({"missingbuild", "no-binaries"})
@@ -94,15 +94,7 @@ def _is_builder_failure(extraction: Extraction | None) -> bool:
     return extraction is not None and extraction.effective.label == BUILDER_FAILURE
 
 
-def evaluate(
-    facts: PackageFacts,
-    reader: Reader,
-    *,
-    series: str,
-    read_log: ReadLog,
-    archive: Archive | None = None,
-) -> RuleResult:
-    """``archive`` is unused: this case reads no archive index."""
+def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog) -> RuleResult:
     if not REASONS & set(facts.reasons):
         return RuleResult(case=CASE, status="not-matched")
     builds = facts.builds

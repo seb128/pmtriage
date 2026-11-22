@@ -17,7 +17,7 @@ from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
 from ..texts import leftover_binary as text
-from . import Archive, Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult
 
 CASE = "leftover-binary"
 REASON = "cruft"
@@ -86,17 +86,12 @@ def _compare(a: tuple[str, str], b: tuple[str, str]) -> int:
 
 
 def evaluate(
-    facts: PackageFacts,
-    reader: Reader,
-    *,
-    series: str,
-    read_log: ReadLog | None = None,
-    archive: Archive | None = None,
+    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
 ) -> RuleResult:
     """Read every leftover binary, then decide: any failed read makes the case
     lookup-failed; any binary published from the candidate or a newer version,
-    or no longer published, makes it not-confirmed. ``read_log`` and ``archive`` are unused:
-    this case reads no build log and no archive index."""
+    or no longer published, makes it not-confirmed. ``read_log`` is unused:
+    this case reads no build log."""
     if REASON not in facts.reasons:
         return RuleResult(case=CASE, status="not-matched")
     binaries = _leftover_binaries(facts)

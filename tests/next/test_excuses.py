@@ -110,3 +110,14 @@ def test_unsatisfiable_dependency_lines_give_each_binary_and_architecture():
         ("libcsaf-dev", "amd64"),
     ]
     assert from_excuse(_lines_entry("missing build on s390x: foo (from 1.0)")).unsatisfiable == []
+
+
+def test_the_items_an_excuse_waits_on_are_read():
+    entry = _lines_entry()
+    entry["dependencies"] = {"blocked-by": ["shadow"], "migrate-after": ["perl", "glibc"]}
+    facts = from_excuse(entry)
+    assert (facts.blocked_by, facts.migrate_after) == (["shadow"], ["perl", "glibc"])
+    assert (from_excuse(_lines_entry()).blocked_by, from_excuse(_lines_entry()).migrate_after) == (
+        [],
+        [],
+    )

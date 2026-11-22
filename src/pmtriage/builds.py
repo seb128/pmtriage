@@ -128,7 +128,7 @@ def _stderr(message: str) -> None:
     print(f"pmtriage: {message}", file=sys.stderr)
 
 
-def _selected(records: list[BuildRecord]) -> dict[str, BuildRecord]:
+def selected(records: list[BuildRecord]) -> dict[str, BuildRecord]:
     """The record that counts on each architecture: the first in the reader's
     order, which is newest series first."""
     chosen: dict[str, BuildRecord] = {}
@@ -212,7 +212,7 @@ def _with_log(
 
 def _gather(facts: PackageFacts, reader: Reader, save_log: Callable[[bytes], str]) -> BuildFacts:
     candidate = _read(reader, "candidate-builds", facts.source, facts.new_version)
-    chosen = _selected(candidate)
+    chosen = selected(candidate)
     arches = _missing_architectures(facts, chosen)
     release = None
     if facts.old_version is not None and any(
@@ -226,7 +226,7 @@ def _gather(facts: PackageFacts, reader: Reader, save_log: Callable[[bytes], str
         failed = [a for a in sorted(chosen) if _failed_with_log(chosen[a])]
         read = _read(reader, "release-builds", facts.source, facts.old_version, failed)
         release = [r for r in read if r.architecture in failed]
-    in_release = _selected(release or [])
+    in_release = selected(release or [])
     missing = [
         _with_log(
             ArchitectureBuild(architecture=a, state=_state(chosen.get(a), in_release.get(a))),
@@ -242,14 +242,14 @@ def _gather(facts: PackageFacts, reader: Reader, save_log: Callable[[bytes], str
 def release_states(builds: BuildFacts) -> dict[str, str]:
     """The release version's build state on each architecture read, the
     newest series' record winning."""
-    return {a: r.state for a, r in _selected(builds.release or []).items()}
+    return {a: r.state for a, r in selected(builds.release or []).items()}
 
 
 def failing_in_release(builds: BuildFacts) -> list[str]:
     """Every architecture, missing or not, where the candidate failed with
     a log and the release version failed too."""
-    candidate = _selected(builds.candidate)
-    release = _selected(builds.release or [])
+    candidate = selected(builds.candidate)
+    release = selected(builds.release or [])
     return [
         a
         for a in sorted(candidate)

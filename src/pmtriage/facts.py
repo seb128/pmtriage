@@ -65,6 +65,11 @@ class PackageFacts(Model):
     #: The unsatisfiable-dependency lines; None when not recorded (a payload
     #: from before they were read).
     unsatisfiable: list[Unsatisfiable] | None = None
+    #: The excuse's ``dependencies``: the britney items this one is blocked
+    #: by, and those it must migrate after; None when not recorded (a
+    #: payload from before they were read).
+    blocked_by: list[str] | None = None
+    migrate_after: list[str] | None = None
 
 
 def strip_html(text: str) -> str:
@@ -104,6 +109,7 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
     age = policy_info.get("age") or {}
     current_age = age.get("current-age")
     missing = entry.get("missing-builds") or {}
+    waits = entry.get("dependencies") or {}
     return PackageFacts(
         source=str(entry["source"]),
         old_version=None if old_version in (None, "-") else str(old_version),
@@ -128,4 +134,6 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
             for line in lines
             if (m := _UNSATISFIABLE_RE.match(line))
         ],
+        blocked_by=[str(i) for i in waits.get("blocked-by") or []],
+        migrate_after=[str(i) for i in waits.get("migrate-after") or []],
     )

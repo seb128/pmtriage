@@ -95,6 +95,14 @@ PACKAGE_FACTS_V5 = (
     '"old_version":"50+3","reasons":["depends"],"source":"meta-gnome"}'
 )
 
+# Stored by slice 12's run 39 (2026-11-21), before the items an excuse
+# waits on were read.
+PACKAGE_FACTS_V6 = (
+    '{"builds":null,"current_age":18.9678125,"linked_bugs":[],"missing_build_on":[],'
+    '"missing_builds":[],"new_version":"3.0.0-2","old_binaries":{},"old_binaries_left":[],'
+    '"old_version":"2.0.0-1","reasons":[],"source":"aetos","unsatisfiable":[]}'
+)
+
 # Stored by slice 6 (2026-11-19), before a proposal could assign the bug.
 FILE_BUG_PROPOSAL_V1 = (
     '{"target":"ubuntu/+source/eclib","title":"eclib 20260707-4: remove leftover binary '
@@ -111,6 +119,7 @@ OLD_EXAMPLES = {
     ("PackageFacts", 3): PACKAGE_FACTS_V3,
     ("PackageFacts", 4): PACKAGE_FACTS_V4,
     ("PackageFacts", 5): PACKAGE_FACTS_V5,
+    ("PackageFacts", 6): PACKAGE_FACTS_V6,
     ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
@@ -149,6 +158,12 @@ def test_package_facts_before_v6_read_as_unsatisfiable_lines_not_recorded(versio
     # Not recorded, never "every dependency satisfiable".
     loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
     assert loaded.unsatisfiable is None
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6])
+def test_package_facts_before_v7_read_as_waited_items_not_recorded(version):
+    loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
+    assert (loaded.blocked_by, loaded.migrate_after) == (None, None)
 
 
 def test_file_bug_proposal_v1_reads_as_assigning_nobody():

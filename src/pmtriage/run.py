@@ -9,10 +9,8 @@ from pathlib import Path
 from typing import Callable
 
 from . import annotations as annotation_writer
-from . import archive as archive_index
 from . import builds, dedupe, excuses, own_bugs
 from .cases import (
-    Archive,
     RuleResult,
     dropped_architecture,
     ftbfs,
@@ -213,12 +211,10 @@ def run_pipeline(
     excuses_path: str,
     packages: list[str] | None = None,
     now: Callable[[], datetime.datetime] = _utcnow,
-    archive: Callable[[str], Archive] = archive_index.Archive,
 ) -> int:
     """Evaluate every package in the excuses (or only ``packages``); return the run id.
 
-    ``archive`` gives the archive indexes of the devel series, read on
-    first use. The writer's run-level failed reads (the team mapping) are recorded on
+    The writer's run-level failed reads (the team mapping) are recorded on
     the run whether or not a case needed them.
     """
     parsed = excuses.parse(excuses_path)
@@ -226,7 +222,6 @@ def run_pipeline(
         series = reader.devel_series()
     except LookupFailedError as exc:
         raise RunError(f"cannot start the run: {exc}") from exc
-    indexes = archive(series)
     selected = parsed.packages
     if packages:
         wanted = set(packages)
@@ -259,9 +254,7 @@ def run_pipeline(
         facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
-            result = case.evaluate(
-                facts, reader, series=series, read_log=store.read_file, archive=indexes
-            )
+            result = case.evaluate(facts, reader, series=series, read_log=store.read_file)
             decision = _precheck(result, facts, writer)
             found = None
             if decision is None:
@@ -288,6 +281,9 @@ def run_pipeline(
             if decision.response is not None:
                 # Once the records judged exist (ticket 10).
                 _annotate(store, case_id, decision.response, now())
+    # Each architecture's indexes are read once per run: a failure is one
+    # failed read, whatever the number of cases it held back.
+    run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())
     store.finish_run(
         run_id,
         finished_at=now(),

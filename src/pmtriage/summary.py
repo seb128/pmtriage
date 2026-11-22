@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 from . import builds
+from .cases.missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP
 from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import OPEN_STATUSES
@@ -21,7 +22,7 @@ from .writer import TEAM_MAPPING_LOOKUP
 BUG_URL = "https://bugs.launchpad.net/bugs/{}"
 
 #: Lookups made once per run: a failure is one failed read, not one per case.
-RUN_LOOKUPS = (TEAM_MAPPING_LOOKUP,)
+RUN_LOOKUPS = (TEAM_MAPPING_LOOKUP, ARCHIVE_INDEX_LOOKUP)
 
 Pending = Literal["new", "still pending"]
 

@@ -7,19 +7,20 @@ resolved to where it can be met, release first.
 
 from pmtriage.archive import ArchiveIndex
 
+from .fakes import deb_stanza
+
 
 def packages(*stanzas):
     return "\n".join(stanzas).encode()
 
 
 def stanza(name, version, **fields):
-    lines = [f"Package: {name}", f"Version: {version}", "Architecture: amd64"]
-    lines += [f"{k.replace('_', '-')}: {v}" for k, v in fields.items()]
-    return "\n".join(lines) + "\n"
+    return deb_stanza(name, version, **{"Architecture": "amd64", **fields})
 
 
-def index(release=(), proposed=(), proposed_sources=()):
+def index(release=(), proposed=(), proposed_sources=(), architecture="amd64"):
     return ArchiveIndex.parse(
+        architecture,
         release=[packages(*release)],
         proposed=[packages(*proposed)],
         proposed_sources=[packages(*proposed_sources)],
@@ -62,8 +63,14 @@ def test_an_unversioned_provides_never_meets_a_versioned_dependency():
     assert where(idx, "awk (>= 1)") == [("awk (>= 1)", "missing")]
 
 
-def source(name, version, binaries):
-    return f"Package: {name}\nVersion: {version}\nBinary: {binaries}\n"
+def source(name, version, binaries, *, architecture="any", package_list=None):
+    """A ``Sources`` stanza; ``architecture=None`` leaves the field out."""
+    lines = [f"Package: {name}", f"Version: {version}", f"Binary: {binaries}"]
+    if architecture:
+        lines.append(f"Architecture: {architecture}")
+    if package_list:
+        lines += ["Package-List:", *(f" {entry}" for entry in package_list)]
+    return "\n".join(lines) + "\n"
 
 
 def test_present_only_in_proposed_is_waiting_not_missing():
@@ -105,9 +112,84 @@ def test_architecture_is_names_are_left_to_dropped_architecture():
     ]
 
 
-def test_an_architecture_qualifier_does_not_change_the_name():
-    idx = index(release=[stanza("python3", "3.14-1")])
-    assert where(idx, "python3:any (>= 3.12)") == [("python3:any (>= 3.12)", "release")]
+def test_any_is_met_only_by_a_package_that_allows_it():
+    """deb-control(5): ``foo:any`` needs ``Multi-Arch: allowed``."""
+    idx = index(
+        release=[
+            stanza("python3", "3.14-1", Multi_Arch="allowed"),
+            stanza("mypy", "2.3-1", Multi_Arch="no"),
+            stanza("perl", "5.40-1", Multi_Arch="allowed", Provides="perlapi-5.40"),
+            stanza("gawk", "5.3-1", Provides="awk"),
+        ]
+    )
+    assert where(idx, "python3:any (>= 3.12), mypy:any, perlapi-5.40:any, awk:any") == [
+        ("python3:any (>= 3.12)", "release"),
+        ("mypy:any", "missing"),
+        ("perlapi-5.40:any", "release"),
+        ("awk:any", "missing"),
+    ]
+
+
+def test_native_is_met_by_the_package_of_this_architecture():
+    idx = index(release=[stanza("mypy", "2.3-1", Multi_Arch="no")])
+    assert where(idx, "mypy:native") == [("mypy:native", "release")]
+
+
+def test_another_architecture_named_explicitly_is_unresolved():
+    """Its index is another architecture's: never judged from this one."""
+    idx = index(release=[stanza("libfoo1", "1")])
+    assert where(idx, "libfoo1:i386, libbar1:armhf | libfoo1") == [
+        ("libfoo1:i386", "unresolved"),
+        ("libbar1:armhf | libfoo1", "release"),
+    ]
+
+
+def test_the_legacy_operators_are_not_strict():
+    """dpkg still reads ``<`` as ``<=`` and ``>`` as ``>=``."""
+    idx = index(release=[stanza("foo", "1.0")])
+    assert where(idx, "foo (> 1.0), foo (< 1.0), foo (> 1.1)") == [
+        ("foo (> 1.0)", "release"),
+        ("foo (< 1.0)", "release"),
+        ("foo (> 1.1)", "missing"),
+    ]
+
+
+def test_a_proposed_source_counts_only_for_the_architectures_its_binary_builds_on():
+    sources = [
+        source(
+            "gradle",
+            "4.10.3-1",
+            "gradle",
+            architecture="all",
+            package_list=["gradle deb java optional arch=all"],
+        ),
+        source(
+            "libfoo",
+            "2-1",
+            "libfoo2, foo-tools",
+            package_list=[
+                "libfoo2 deb libs optional arch=any",
+                "foo-tools deb utils optional arch=amd64,arm64",
+            ],
+        ),
+        source("narrow", "1-1", "narrow-bin", architecture="any-amd64"),
+        source("unknown", "1-1", "unknown-bin", architecture=None),
+    ]
+    relations = "gradle, libfoo2, foo-tools, narrow-bin, unknown-bin"
+    assert where(index(proposed_sources=sources, architecture="amd64"), relations) == [
+        ("gradle", "proposed-source"),
+        ("libfoo2", "proposed-source"),
+        ("foo-tools", "proposed-source"),
+        ("narrow-bin", "proposed-source"),
+        ("unknown-bin", "missing"),
+    ]
+    assert where(index(proposed_sources=sources, architecture="s390x"), relations) == [
+        ("gradle", "proposed-source"),
+        ("libfoo2", "proposed-source"),
+        ("foo-tools", "missing"),
+        ("narrow-bin", "missing"),
+        ("unknown-bin", "missing"),
+    ]
 
 
 def test_the_depends_of_a_candidate_binary_are_read_from_proposed():

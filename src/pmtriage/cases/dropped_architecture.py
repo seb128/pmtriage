@@ -16,15 +16,13 @@ confirmed, with their pockets, by Launchpad's publication records.
 from __future__ import annotations
 
 import re
-from functools import cache, cmp_to_key
+from functools import cmp_to_key
 from typing import Literal
 
-# python-debian's wildcard matching over dpkg's own tables; private by
-# name, but the only implementation short of running dpkg-architecture.
-from debian._arch_table import DpkgArchTable
 from debian.debian_support import version_compare
 
 from .. import tags
+from ..archive import matches_wildcard
 from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed
 from ..facts import PackageFacts
 from ..lp_read import BinaryPublication, LookupFailedError, Reader
@@ -32,7 +30,7 @@ from ..model import Model
 from ..proposals import FileBugProposal
 from ..revdeps import ReverseDependencies
 from ..texts import dropped_architecture as text
-from . import Archive, Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult
 
 CASE = "dropped-architecture"
 REASON = "missingbuild"
@@ -85,20 +83,10 @@ def _only_architecture_is(dependencies: str | None) -> bool:
     return bool(names) and all(n.startswith("architecture-is-") for n in names)
 
 
-#: Launchpad architectures dpkg does not know, built wherever their base
-#: architecture is (verilator 5.048-1 built amd64v3 from ``any``).
-_VARIANT_OF = {"amd64v3": "amd64"}
-
-
-@cache
-def _arch_table() -> DpkgArchTable:
-    return DpkgArchTable.load_arch_table()
-
-
 def _covers(field: str, architecture: str) -> bool:
-    """True if an Architecture field builds on ``architecture``."""
-    arch = _VARIANT_OF.get(architecture, architecture)
-    return any(_arch_table().matches_architecture(arch, w) for w in field.split())
+    """True if an Architecture field builds on ``architecture``; ``all``
+    builds no architecture-specific binary, so it covers none."""
+    return any(matches_wildcard(architecture, w) for w in field.split())
 
 
 def _narrowed(architecture: str, release: str, candidate: str) -> bool:
@@ -144,15 +132,9 @@ def _hard(facts: PackageFacts, reverse: list[ReverseDependencies]) -> list[str]:
 
 
 def evaluate(
-    facts: PackageFacts,
-    reader: Reader,
-    *,
-    series: str,
-    read_log: ReadLog | None = None,
-    archive: Archive | None = None,
+    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
 ) -> RuleResult:
-    """``read_log`` and ``archive`` are unused: this case reads no build
-    log and no archive index."""
+    """``read_log`` is unused: this case reads no build log."""
     # Old binaries left without a build: no-binaries (a new source) has none.
     if REASON not in facts.reasons:
         return RuleResult(case=CASE, status="not-matched")

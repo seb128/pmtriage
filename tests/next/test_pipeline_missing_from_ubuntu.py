@@ -32,8 +32,9 @@ ARCHIVE = {
 }
 
 
-def _reader():
+def _reader(archive):
     return FakeReader(
+        archive=archive,
         sources={
             s: [spub(v, UPLOADED)]
             for s, v in (("csaf", "3.6.0+dfsg-1"), ("mypy", "2.4.1-1"), ("young", "1.1-1"))
@@ -55,11 +56,10 @@ def _run(tmp_path, archive=None):
     archive = archive or FakeArchive(ARCHIVE)
     run_id = run.run_pipeline(
         store=writer.store,
-        reader=_reader(),
+        reader=_reader(archive),
         writer=writer,
         excuses_path=EXCUSES,
         now=lambda: NOW,
-        archive=lambda series: archive,
     )
     return writer.store, run_id
 
@@ -99,4 +99,5 @@ def test_a_failed_index_download_is_lookup_failed(tmp_path):
     assert cases["csaf"].outcome == "lookup-failed"
     assert cases["csaf"].failed_lookups == ["archive-index"]
     assert cases["mypy"].reason == "waiting-in-proposed"  # i386 was read
-    assert summary.load(store, run_id).failed_lookups["archive-index"] == 3
+    # One failed read of amd64, three packages needing it: counted once.
+    assert summary.load(store, run_id).failed_lookups["archive-index"] == 1

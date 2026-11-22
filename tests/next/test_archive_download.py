@@ -84,3 +84,34 @@ def test_a_failed_index_download_is_a_failed_lookup_and_is_not_retried_in_the_ru
         a.index("armhf")
     assert len(opener.urls) == tried
     assert a.index("amd64") is not None
+
+
+def test_a_truncated_index_is_downloaded_again():
+    url = "http://archive.ubuntu.com/ubuntu/dists/tenacious/main/binary-amd64/Packages.xz"
+    whole = lzma.compress(PACKAGES)
+    served = []
+
+    def opener(u, timeout):
+        served.append(u)
+        cut = u == url and served.count(u) == 1
+        return io.BytesIO(whole[: len(whole) // 2] if cut else whole)
+
+    a = Archive("tenacious", urlopen=opener, sleep=lambda s: None)
+    assert [r.where for r in a.index("amd64").resolve("libfoo1")] == ["release"]
+    assert served.count(url) == 2
+
+
+def test_an_index_that_does_not_parse_is_a_failed_lookup_kept_for_the_run():
+    served = []
+
+    def opener(u, timeout):
+        served.append(u)
+        return io.BytesIO(lzma.compress(b"Package: libfoo1\nArchitecture: amd64\n"))
+
+    a = Archive("tenacious", urlopen=opener, sleep=lambda s: None)
+    with pytest.raises(ArchiveLookupFailedError, match="amd64"):
+        a.index("amd64")
+    tried = len(served)
+    with pytest.raises(ArchiveLookupFailedError):
+        a.index("amd64")
+    assert len(served) == tried

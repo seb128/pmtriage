@@ -29,6 +29,7 @@ from .builds import BuildRecord
 from .model import Model
 
 if TYPE_CHECKING:
+    from .archive import Archive, ArchiveIndex
     from .revdeps import ReverseDependencies
 
 APP_NAME = "pmtriage"
@@ -57,7 +58,8 @@ _TASK_TITLE_RE = re.compile(r'^Bug #\d+ in [^:]*: "(?P<title>.*)"$', re.DOTALL)
 
 
 class LookupFailedError(RuntimeError):
-    """A Launchpad read failed."""
+    """An outside read failed: Launchpad, or another service the reader
+    goes through (``reverse-depends``, the archive indexes)."""
 
 
 class IncompleteReadError(RuntimeError):
@@ -199,6 +201,17 @@ class Reader(Protocol):
         """Who depends on ``source``'s binaries in ``series``, from
         ``reverse-depends`` (not Launchpad): at run time on ``architecture``,
         or with ``build`` at build time."""
+        ...
+
+    def archive_index(self, architecture: str) -> ArchiveIndex:
+        """What the devel series' release and -proposed pockets hold on
+        ``architecture``, from the archive's indexes (not Launchpad), read
+        once per run; a failed read raises ``ArchiveLookupFailedError``
+        every time."""
+        ...
+
+    def failed_archive_indexes(self) -> list[str]:
+        """The architectures whose archive indexes could not be read."""
         ...
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
@@ -417,6 +430,7 @@ class LaunchpadReader:
         self._distribution: Any = None
         self._archive: Any = None
         self._released: dict[str, datetime.datetime | None] | None = None
+        self._indexes: Archive | None = None
 
     def _client(self) -> Any:
         """The client, connecting on first use. Connecting reads the service
@@ -466,6 +480,19 @@ class LaunchpadReader:
         return self._read(
             lambda: str(self._ubuntu().current_series.name), "the development series"
         )
+
+    def _archive_indexes(self) -> Archive:
+        from .archive import Archive
+
+        if self._indexes is None:
+            self._indexes = Archive(self.devel_series(), sleep=self._sleep)
+        return self._indexes
+
+    def archive_index(self, architecture: str) -> ArchiveIndex:
+        return self._archive_indexes().index(architecture)
+
+    def failed_archive_indexes(self) -> list[str]:
+        return self._indexes.failed() if self._indexes is not None else []
 
     def proposed_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
         return self._binary_publications(series, binary, pocket="Proposed")

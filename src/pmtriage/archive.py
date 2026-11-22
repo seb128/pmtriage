@@ -15,19 +15,26 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from functools import cache
 from typing import IO, TYPE_CHECKING, Literal
 
 from debian import deb822
+
+# python-debian's wildcard matching over dpkg's own tables; private by
+# name, but the only implementation short of running dpkg-architecture.
+from debian._arch_table import DpkgArchTable
 from debian.debian_support import version_compare
 
 from . import fetch
+from .lp_read import LookupFailedError
 
 if TYPE_CHECKING:
     # Declared for type checkers only by python-debian.
     _Relation = deb822.PkgRelation.ParsedRelation
 
-#: Where a relation can be met, best first.
-Where = Literal["release", "proposed", "proposed-source", "missing"]
+#: Where a relation can be met, best first; ``unresolved``: it names
+#: another architecture (``foo:i386``), whose index this is not.
+Where = Literal["release", "proposed", "proposed-source", "unresolved", "missing"]
 
 
 @dataclass(frozen=True)
@@ -42,12 +49,15 @@ def _paragraphs(data: bytes) -> Iterable[deb822.Deb822]:
     return deb822.Packages.iter_paragraphs(io.BytesIO(data), use_apt_pkg=False)
 
 
-#: dpkg's relation operators, by what ``version_compare`` must give.
+#: dpkg's relation operators, by what ``version_compare`` must give;
+#: ``<`` and ``>`` are the deprecated forms of ``<=`` and ``>=``.
 _OPERATORS = {
     "<<": lambda c: c < 0,
     "<=": lambda c: c <= 0,
+    "<": lambda c: c <= 0,
     "=": lambda c: c == 0,
     ">=": lambda c: c >= 0,
+    ">": lambda c: c >= 0,
     ">>": lambda c: c > 0,
 }
 
@@ -63,6 +73,25 @@ def _meets(version: str, constraint: tuple[str, str] | None) -> bool:
 #: architecture's (slice 9), never missing from Ubuntu.
 ARCHITECTURE_IS = "architecture-is-"
 _SOURCE_RE = re.compile(r"^(\S+)(?: \((\S+)\))?$")
+#: The qualifiers this architecture's index can judge; any other names an
+#: architecture.
+_QUALIFIERS = (None, "any", "native")
+
+#: Launchpad architectures dpkg does not know, built wherever their base
+#: architecture is (verilator 5.048-1 built amd64v3 from ``any``).
+_VARIANT_OF = {"amd64v3": "amd64"}
+
+
+@cache
+def _arch_table() -> DpkgArchTable:
+    return DpkgArchTable.load_arch_table()
+
+
+def matches_wildcard(architecture: str, wildcard: str) -> bool:
+    """True if a dpkg architecture wildcard (``any``, ``linux-any``,
+    ``any-amd64``, ``amd64``) covers ``architecture``; ``all`` covers none."""
+    arch = _VARIANT_OF.get(architecture, architecture)
+    return bool(_arch_table().matches_architecture(arch, wildcard))
 
 
 def _relations(text: str) -> list[list[_Relation]]:
@@ -73,25 +102,50 @@ def _names(field_value: str) -> list[str]:
     return [n.strip() for n in field_value.split(",") if n.strip()]
 
 
+def _package_list(field_value: str) -> dict[str, list[str]]:
+    """Binary name -> its ``arch=`` wildcards, from a ``Package-List`` field."""
+    arches = {}
+    for line in field_value.splitlines():
+        words = line.split()
+        for w in words[4:]:
+            if w.startswith("arch="):
+                arches[words[0]] = w.removeprefix("arch=").split(",")
+    return arches
+
+
+def _built_on(wildcards: list[str], architecture: str) -> bool:
+    """``all`` is built once and published on every architecture."""
+    return any(w == "all" or matches_wildcard(architecture, w) for w in wildcards)
+
+
+@dataclass(frozen=True)
+class _Held:
+    """A version a pocket holds, as a package or through Provides."""
+
+    #: None: an unversioned Provides.
+    version: str | None
+    #: The package's ``Multi-Arch``; None when unknown (not yet built).
+    multi_arch: str | None
+
+
 @dataclass
 class _Pocket:
     """What one pocket holds on the architecture."""
 
-    #: name -> the versions held
-    versions: dict[str, list[str]] = field(default_factory=dict)
-    #: virtual name -> the version each provider gives it (None: unversioned)
-    provides: dict[str, list[str | None]] = field(default_factory=dict)
+    packages: dict[str, list[_Held]] = field(default_factory=dict)
+    provides: dict[str, list[_Held]] = field(default_factory=dict)
     #: (binary, source, source version) -> its Pre-Depends and Depends;
     #: kept for -proposed only, where the candidate's binaries are.
     depends: dict[tuple[str, str, str], str] | None = None
 
     def add(self, paragraph: deb822.Deb822) -> None:
         name, version = paragraph["Package"], paragraph["Version"]
-        self.versions.setdefault(name, []).append(version)
+        multi_arch = paragraph.get("Multi-Arch", "no")
+        self.packages.setdefault(name, []).append(_Held(version, multi_arch))
         for clause in _relations(paragraph.get("Provides", "")):
             for p in clause:
                 given = p["version"][1] if p["version"] else None
-                self.provides.setdefault(p["name"], []).append(given)
+                self.provides.setdefault(p["name"], []).append(_Held(given, multi_arch))
         if self.depends is not None:
             m = _SOURCE_RE.match(paragraph.get("Source", name).strip())
             source, source_version = (m.group(1), m.group(2) or version) if m else (name, version)
@@ -99,13 +153,23 @@ class _Pocket:
             self.depends[(name, source, source_version)] = ", ".join(r for r in relations if r)
 
     def meets(self, alt: _Relation) -> bool:
+        """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)); an
+        unknown Multi-Arch is taken as allowing it."""
         constraint = alt["version"]
-        if any(_meets(v, constraint) for v in self.versions.get(alt["name"], [])):
+
+        def allowed(held: _Held) -> bool:
+            return alt["archqual"] != "any" or held.multi_arch in (None, "allowed")
+
+        if any(
+            allowed(h) and h.version is not None and _meets(h.version, constraint)
+            for h in self.packages.get(alt["name"], [])
+        ):
             return True
         # An unversioned Provides meets an unversioned dependency only (dpkg).
         return any(
-            constraint is None if given is None else _meets(given, constraint)
-            for given in self.provides.get(alt["name"], [])
+            allowed(h)
+            and (constraint is None if h.version is None else _meets(h.version, constraint))
+            for h in self.provides.get(alt["name"], [])
         )
 
 
@@ -124,12 +188,15 @@ class ArchiveIndex:
     @classmethod
     def parse(
         cls,
+        architecture: str,
         *,
         release: Iterable[bytes],
         proposed: Iterable[bytes],
         proposed_sources: Iterable[bytes],
     ) -> ArchiveIndex:
-        """Each argument is a list of decompressed indexes, one per component."""
+        """Each keyword argument is a list of decompressed indexes, one per
+        component. A stanza without ``Package`` or ``Version`` raises
+        ``KeyError``."""
         held = _Pocket()
         for data in release:
             for p in _paragraphs(data):
@@ -138,14 +205,19 @@ class ArchiveIndex:
         for data in proposed:
             for p in _paragraphs(data):
                 candidate.add(p)
-        # A binary of a source in -proposed not yet built here: its version
-        # is taken as the source's (a binary with its own version is rare),
-        # and its Provides are unknown.
+        # A binary of a source in -proposed not yet built here, on the
+        # architectures its Package-List (else the source's Architecture
+        # field) builds it on; a source with neither shows nothing. Its
+        # version is taken as the source's (a binary with its own version
+        # is rare); its Provides and Multi-Arch are unknown.
         unbuilt = _Pocket()
         for data in proposed_sources:
             for p in _paragraphs(data):
+                listed = _package_list(p.get("Package-List", ""))
+                default = p.get("Architecture", "").split()
                 for b in _names(p.get("Binary", "")):
-                    unbuilt.versions.setdefault(b, []).append(p["Version"])
+                    if _built_on(listed.get(b, default), architecture):
+                        unbuilt.packages.setdefault(b, []).append(_Held(p["Version"], None))
         return cls(held, candidate, unbuilt)
 
     def depends(self, binary: str, source: str, source_version: str) -> str | None:
@@ -156,21 +228,22 @@ class ArchiveIndex:
 
     def resolve(self, relations: str) -> list[Resolution]:
         """Where each clause of ``relations`` is met, ``architecture-is-*``
-        names left out."""
+        names left out. The relation is kept as written."""
         result = []
         for clause in _relations(relations):
             clause = [a for a in clause if not a["name"].startswith(ARCHITECTURE_IS)]
             if not clause:
                 continue
+            judged = [a for a in clause if a["archqual"] in _QUALIFIERS]
             found: Where = next(
-                (w for w, pocket in self._pockets if any(pocket.meets(a) for a in clause)),
-                "missing",
+                (w for w, pocket in self._pockets if any(pocket.meets(a) for a in judged)),
+                "missing" if len(judged) == len(clause) else "unresolved",
             )
             result.append(Resolution(deb822.PkgRelation.str([clause]), found))
         return result
 
 
-class ArchiveLookupFailedError(RuntimeError):
+class ArchiveLookupFailedError(LookupFailedError):
     """An archive index could not be read: nothing is known of that architecture."""
 
 
@@ -216,6 +289,12 @@ class Archive:
             raise found
         return found
 
+    def failed(self) -> list[str]:
+        """The architectures whose indexes could not be read."""
+        return sorted(
+            a for a, i in self._indexes.items() if isinstance(i, ArchiveLookupFailedError)
+        )
+
     def _read(self, architecture: str) -> ArchiveIndex:
         base = ARCHIVE_URL if architecture in _ON_ARCHIVE else PORTS_URL
         release, proposed = (
@@ -225,9 +304,15 @@ class Archive:
             ]
             for pocket in (self._series, f"{self._series}-proposed")
         )
-        return ArchiveIndex.parse(
-            release=release, proposed=proposed, proposed_sources=self._proposed_sources()
-        )
+        sources = self._proposed_sources()
+        try:
+            return ArchiveIndex.parse(
+                architecture, release=release, proposed=proposed, proposed_sources=sources
+            )
+        except (KeyError, ValueError) as exc:
+            raise ArchiveLookupFailedError(
+                f"the {architecture} indexes do not parse: {exc!r}"
+            ) from exc
 
     def _proposed_sources(self) -> list[bytes]:
         if self._sources is None:
@@ -247,7 +332,12 @@ class Archive:
     def _download(self, url: str) -> bytes:
         def attempt() -> bytes:
             with self._urlopen(url, timeout=TIMEOUT_S) as response:
-                return lzma.decompress(response.read())
+                stream = lzma.LZMADecompressor()
+                data = stream.decompress(response.read())
+            if not stream.eof:
+                # Retried, like any compressed stream that ends early (fetch).
+                raise EOFError(f"{url}: compressed stream ended early")
+            return data
 
         try:
             return fetch.retrying(attempt, what=url, sleep=self._sleep)

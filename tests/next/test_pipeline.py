@@ -85,12 +85,18 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
         ("pcaff", "leftover-binary"): ("not-matched", None),
         ("debos", "leftover-binary"): ("not-matched", None),
         ("golang-github-containers-toolbox", "leftover-binary"): ("not-matched", None),
+        # Blocked by shadow, another item in -proposed (slice 12's review).
+        ("golang-github-containers-toolbox", "missing-from-ubuntu"): (
+            "report-only",
+            "waiting-in-proposed",
+        ),
         # Every package gets a row for every case (ticket 03).
         **{
             (source, case): ("not-matched", None)
             for source in ("eclib", "brial", "kas", "pcaff", "debos")
             + ("golang-github-containers-toolbox",)
             for case in ("dropped-architecture", "ftbfs", "missing-from-ubuntu")
+            if (source, case) != ("golang-github-containers-toolbox", "missing-from-ubuntu")
         },
     }
     brial = next(c for c in result.cases if c.source == "brial")

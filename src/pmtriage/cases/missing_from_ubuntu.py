@@ -10,8 +10,8 @@ Two paths, both facts (ticket 02):
 - *build*: a dependency wait on an architecture britney reports missing,
   with Launchpad's text of the unmet build-dependencies.
 
-Each relation is resolved by "is it in Ubuntu" (``archive``), Provides and
-versions included. ``architecture-is-*`` names are dropped architecture's
+Each relation is resolved by "is it in Ubuntu" (``Reader.archive_index``),
+Provides, versions and Multi-Arch included. ``architecture-is-*`` names are dropped architecture's
 (slice 9). Nothing is filed when every relation is met: in -proposed
 (``waiting-in-proposed``, to migrate together or still building) or in the
 release pocket (``dependency-present``, a dependency itself not
@@ -23,15 +23,18 @@ from __future__ import annotations
 from typing import Literal
 
 from .. import tags
-from ..archive import ArchiveLookupFailedError, Resolution
-from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed
+from ..archive import Resolution
+from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed, selected
 from ..facts import PackageFacts
 from ..lp_read import LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
 from ..texts import missing_from_ubuntu as text
-from . import Archive, Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult
 from .ftbfs import assignment, who
+
+#: The failed lookup of an architecture's archive indexes (``summary``).
+ARCHIVE_INDEX_LOOKUP = "archive-index"
 
 CASE = "missing-from-ubuntu"
 
@@ -73,27 +76,17 @@ class _Need(Model):
 
 def _dependency_waits(builds: BuildFacts) -> list[tuple[str, str]]:
     """(architecture, unmet build-dependencies) of each missing
-    architecture in a dependency wait, from the record that counts there
-    (the first, newest series first)."""
-    waits = []
+    architecture in a dependency wait, from the record that counts there."""
     missing = {m.architecture for m in builds.missing if m.state == "dependency-wait"}
-    seen: set[str] = set()
-    for r in builds.candidate:
-        if r.architecture in seen:
-            continue
-        seen.add(r.architecture)
-        if r.architecture in missing and r.state == DEPENDENCY_WAIT_STATE and r.dependencies:
-            waits.append((r.architecture, r.dependencies))
-    return sorted(waits)
+    return sorted(
+        (a, r.dependencies)
+        for a, r in selected(builds.candidate).items()
+        if a in missing and r.state == DEPENDENCY_WAIT_STATE and r.dependencies
+    )
 
 
 def evaluate(
-    facts: PackageFacts,
-    reader: Reader,
-    *,
-    series: str,
-    read_log: ReadLog | None = None,
-    archive: Archive,
+    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
 ) -> RuleResult:
     """``read_log`` is unused: this case reads no build log."""
     builds = facts.builds
@@ -104,18 +97,21 @@ def evaluate(
         )
     lines = facts.unsatisfiable or []
     waits = _dependency_waits(builds) if builds is not None else []
-    if not lines and not waits:
+    items = sorted(set(facts.blocked_by or []) | set(facts.migrate_after or []))
+    if not lines and not waits and not items:
         return RuleResult(case=CASE, status="not-matched")
 
     needs: list[_Need] = []
-    unknown: list[str] = []
+    #: What could not be judged: a binary not in -proposed, a relation on
+    #: another architecture.
+    unconfirmed: list[str] = []
     try:
         for u in lines:
-            depends = archive.index(u.architecture).depends(
+            depends = reader.archive_index(u.architecture).depends(
                 u.binary, facts.source, facts.new_version
             )
             if depends is None:
-                unknown.append(f"{u.binary}/{u.architecture}")
+                unconfirmed.append(f"{u.binary}/{u.architecture} not in -proposed")
                 continue
             needs.append(
                 _Need(
@@ -130,11 +126,21 @@ def evaluate(
             _Need(architecture=a, path="build", binary=None, quoted=deps, relations=deps)
             for a, deps in waits
         ]
-        resolved = [(n, archive.index(n.architecture).resolve(n.relations)) for n in needs]
-    except ArchiveLookupFailedError as exc:
+        resolved = [(n, reader.archive_index(n.architecture).resolve(n.relations)) for n in needs]
+    except LookupFailedError as exc:
+        # Counted once per architecture, on the run (summary.RUN_LOOKUPS).
         return RuleResult(
-            case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=["archive-index"]
+            case=CASE,
+            status="lookup-failed",
+            detail=str(exc),
+            failed_lookups=[ARCHIVE_INDEX_LOOKUP],
         )
+    unconfirmed = [
+        f"{r.relation} ({n.architecture})"
+        for n, found in resolved
+        for r in found
+        if r.where == "unresolved"
+    ] + unconfirmed
 
     unmet = [
         Unmet(
@@ -150,7 +156,7 @@ def evaluate(
         if r.where == "missing"
     ]
     if not unmet:
-        return _nothing_to_file(resolved, unknown)
+        return _nothing_to_file(resolved, unconfirmed, items)
 
     condition = MissingFromUbuntuCondition(new_version=facts.new_version, unmet=unmet)
     try:
@@ -168,17 +174,17 @@ def evaluate(
         subscribers=subscribers,
         assignee=assignee,
     )
+    detail = f"not in Ubuntu: {_unmet_by_relation(condition)}; {who(assignee, subscribers)}"
+    if unconfirmed:
+        # Filed on what is confirmed; the rest is named (review of slice 12).
+        detail += f"; not confirmed: {', '.join(unconfirmed)}"
     return RuleResult(
-        case=CASE,
-        status="matched",
-        detail=f"not in Ubuntu: {_said(condition)}; {who(assignee, subscribers)}",
-        condition=condition,
-        proposal=proposal,
+        case=CASE, status="matched", detail=detail, condition=condition, proposal=proposal
     )
 
 
-def _said(condition: MissingFromUbuntuCondition) -> str:
-    """Each unmet relation once, with its architectures."""
+def _unmet_by_relation(condition: MissingFromUbuntuCondition) -> str:
+    """Each unmet relation once, with the architectures it is unmet on."""
     on: dict[str, list[str]] = {}
     for u in condition.unmet:
         arches = on.setdefault(u.relation, [])
@@ -188,25 +194,28 @@ def _said(condition: MissingFromUbuntuCondition) -> str:
 
 
 def _nothing_to_file(
-    resolved: list[tuple[_Need, list[Resolution]]], unknown: list[str]
+    resolved: list[tuple[_Need, list[Resolution]]], unconfirmed: list[str], items: list[str]
 ) -> RuleResult:
-    if unknown:
+    """Every relation judged is met. Britney's own items (``blocked-by``,
+    ``migrate-after``) are in -proposed by definition."""
+    if unconfirmed:
         return RuleResult(
-            case=CASE,
-            status="not-confirmed",
-            detail=f"not published in -proposed: {', '.join(unknown)}",
+            case=CASE, status="not-confirmed", detail=f"not confirmed: {', '.join(unconfirmed)}"
         )
-    waiting = {
-        r.relation
-        for _, found in resolved
-        for r in found
-        if r.where in ("proposed", "proposed-source")
-    }
+    waiting = sorted(
+        {
+            r.relation
+            for _, found in resolved
+            for r in found
+            if r.where in ("proposed", "proposed-source")
+        }
+        | set(items)
+    )
     if waiting:
         return RuleResult(
             case=CASE,
             status="waiting-in-proposed",
-            detail=f"waiting on {', '.join(sorted(waiting))} in -proposed",
+            detail=f"waiting on {', '.join(waiting)} in -proposed",
         )
     if any(found for _, found in resolved):
         return RuleResult(

@@ -107,7 +107,10 @@ class FakeReader:
         reverse_dependencies=None,
         logs=None,
         uploads=None,
+        archive=None,
     ):
+        #: The archive indexes; by default, empty on every architecture.
+        self.archive = archive or FakeArchive()
         #: Upload facts by (source, version); any other is an auto-sync.
         self.uploads = uploads or {}
         #: Build logs by URL; any other log failed at the ``build`` stage.
@@ -197,6 +200,12 @@ class FakeReader:
                 command=command, output="No reverse dependencies found", hard=[], soft=[]
             ),
         )
+
+    def archive_index(self, architecture):
+        return self.archive.index(architecture)
+
+    def failed_archive_indexes(self):
+        return self.archive.failed()
 
     def series_release_dates(self):
         self._fail("series")
@@ -613,12 +622,14 @@ class FakeArchive:
     """Archive indexes by architecture, from ``Packages`` stanzas:
     ``{arch: {"release": [...], "proposed": [...], "sources": [...]}}``; an
     architecture in ``failing`` raises ``ArchiveLookupFailedError``, one
-    with no entry holds nothing."""
+    with no entry holds nothing. Each architecture is built once, as the
+    real archive keeps it for the run."""
 
     def __init__(self, indexes=None, failing=()):
         self.indexes = indexes or {}
         self.failing = set(failing)
         self.calls = []
+        self._built = {}
 
     def index(self, architecture):
         from pmtriage.archive import ArchiveIndex, ArchiveLookupFailedError
@@ -626,14 +637,20 @@ class FakeArchive:
         self.calls.append(architecture)
         if architecture in self.failing:
             raise ArchiveLookupFailedError(f"could not download binary-{architecture}")
-        held = self.indexes.get(architecture, {})
-        return ArchiveIndex.parse(
-            **{
-                pocket: ["\n".join(held.get(key, [])).encode()]
-                for pocket, key in (
-                    ("release", "release"),
-                    ("proposed", "proposed"),
-                    ("proposed_sources", "sources"),
-                )
-            }
-        )
+        if architecture not in self._built:
+            held = self.indexes.get(architecture, {})
+            self._built[architecture] = ArchiveIndex.parse(
+                architecture,
+                **{
+                    pocket: ["\n".join(held.get(key, [])).encode()]
+                    for pocket, key in (
+                        ("release", "release"),
+                        ("proposed", "proposed"),
+                        ("proposed_sources", "sources"),
+                    )
+                },
+            )
+        return self._built[architecture]
+
+    def failed(self):
+        return sorted(a for a in self.failing if a in self.calls)
