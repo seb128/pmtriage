@@ -158,6 +158,11 @@ Settled while charting (no ticket):
 - **Autopkgtest regressions**: reported in the round after the alpha
   (Sebastien). Needs its own case rules; `findings.py` and `atp_fetch.py`
   carry over.
+- **New dependency not built on i386** (stage 1, Sebastien,
+  2026-11-22): a dependency present in Ubuntu but not built for i386; a
+  bug asking to enable it there or drop the need. Slice 12 matches it as
+  missing from Ubuntu with the wrong bug. Ticket:
+  [New dependency not built on i386](issues/13-new-dependency-not-built-on-i386.md).
 - **Uninstallable build-dependency culprit**: when a build fails at
   `install-deps`, find the package that is uninstallable and file a bug
   against it, also affecting the blocked package (Sebastien, after the

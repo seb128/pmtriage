@@ -173,6 +173,15 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   token; Sebastien will add it. Until then every FTBFS filing
   subscribes the uploader instead of assigning them.
 
+- 2026-11-22, from slice 12's live runs 39 and 40 (design journal #25):
+  **a dependency present in Ubuntu but not built for i386** falls under
+  missing from Ubuntu as defined above (read per architecture), with the
+  wrong bug: the three would-files of both runs were of this shape
+  (`jpeg-xl`, `sqlite3`, `harfbuzz`). Sebastien wants it reported as its
+  own case, asking to enable the dependency on i386 or drop the need
+  (as LP: #2164659). To decide in
+  [New dependency not built on i386](13-new-dependency-not-built-on-i386.md).
+
 ## Answer
 
 Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of
