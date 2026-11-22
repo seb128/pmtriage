@@ -127,6 +127,15 @@ Settled while charting (no ticket):
   `README.md` and `AGENTS.md` that point here; the journal goes on with
   alpha lessons; four terms added to the glossary.
 
+- [New dependency not built on i386](issues/13-new-dependency-not-built-on-i386.md):
+  a new case, *allowlist needed*, for partial architectures (a config list,
+  `i386` today): a dependency built elsewhere whose source has no build
+  record there; one bug per dependency with a task per blocked package,
+  neutral title, both remedies, the sources enabling would pull in;
+  missing from Ubuntu narrowed to no index on any architecture. Amended
+  2026-11-23 after review: version binding, exact closure, per-task own
+  bugs, a `declined` outcome, dependency waits followed down the chain.
+
 ## Not yet specified
 
 - **How model calls are run and restricted** (stage 2): harness or direct
@@ -158,11 +167,6 @@ Settled while charting (no ticket):
 - **Autopkgtest regressions**: reported in the round after the alpha
   (Sebastien). Needs its own case rules; `findings.py` and `atp_fetch.py`
   carry over.
-- **New dependency not built on i386** (stage 1, Sebastien,
-  2026-11-22): a dependency present in Ubuntu but not built for i386; a
-  bug asking to enable it there or drop the need. Slice 12 matches it as
-  missing from Ubuntu with the wrong bug. Ticket:
-  [New dependency not built on i386](issues/13-new-dependency-not-built-on-i386.md).
 - **Uninstallable build-dependency culprit**: when a build fails at
   `install-deps`, find the package that is uninstallable and file a bug
   against it, also affecting the blocked package (Sebastien, after the

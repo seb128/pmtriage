@@ -30,8 +30,22 @@ A version copied from Debian by a developer rather than by the auto-sync; for as
 A binary in the release pocket that its source no longer builds; cleared by archive admins after migration and never a pmtriage case.
 
 **Missing from Ubuntu**:
-A case where the candidate needs, at runtime or to build, something that neither the release pocket nor -proposed holds, as a package or through Provides, at a version that meets the relation.
+A case where the candidate needs, at runtime or to build, something that neither the release pocket nor -proposed holds on any architecture, as a package or through Provides, at a version that meets the relation.
 _Avoid_: Unsatisfiable dependency (britney's line, which also covers a dependency present but not installable)
+
+**Partial architecture**:
+An architecture that builds only the sources on its allowlist (in Ubuntu today, `i386` only); a config list in pmtriage.
+
+**Allowlist**:
+The Launchpad packageset of sources a partial architecture builds (`i386-whitelist` for i386), maintained by archive admins; a source not on it has no build record there.
+_Avoid_: Whitelist (except as the packageset's literal name)
+
+**Allowlist needed**:
+A case where the candidate needs, on a partial architecture, a dependency that another architecture has but whose source has no build record on the partial one and whose `Architecture:` field allows it; the bug asks to add it to the allowlist or to stop needing it there.
+_Avoid_: Missing from Ubuntu (which now means absent on every architecture)
+
+**Closure**:
+For an allowlist-needed bug, the other sources that enabling the dependency on the partial architecture would also need, through runtime and build dependencies, recursively.
 
 **Waiting in -proposed**:
 Recognised, nothing to file: everything the candidate needs exists, at least one of it only in -proposed (to migrate together, or a source there not yet built), or the excuse is blocked by other britney items (`blocked-by`).
@@ -148,6 +162,9 @@ An existing bug that might already report a problem pmtriage is about to file, c
 
 **Covered**:
 A case outcome where a candidate bug was judged to report the problem already, or where an own bug holds the key (reason `own-bug`, matched from the record, outside the coverage point); nothing is filed and the summary names the bug.
+
+**Declined**:
+A coverage outcome for an allowlist request whose dependency task is Won't Fix: it never covers, and a blocked package not on it gets a bug asking it to stop using the dependency.
 
 **Measure-only source**:
 A way of finding existing bugs (a keyword search, recent bugs on the package) whose hits are listed in the run summary but never stop a filing; only its failure does, as for any lookup.

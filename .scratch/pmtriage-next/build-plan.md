@@ -18,6 +18,7 @@ Ticket short names used below:
 | 06 | [Reuse audit](issues/06-reuse-audit.md) |
 | 09 | [What britney reports about binaries](issues/09-what-britney-reports-about-binaries.md) |
 | 10 | [Alpha annotation and review tooling](issues/10-alpha-annotation-and-review-tooling.md) |
+| 13 | [New dependency not built on i386](issues/13-new-dependency-not-built-on-i386.md) |
 
 ## 1. How to build a slice
 
@@ -253,11 +254,13 @@ follows 04.
 Order: 1 tracer → 2 store → 3 dedupe → 4 policy → 5 writer → 6 recovery →
 7 interactive (**first real filing possible, leftover binary**) → 8 build
 facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
-12 missing from Ubuntu → 13 MIR → 14 remaining states → 15 review →
+12 missing from Ubuntu → 13 MIR → 13a allowlist needed → 14 remaining states → 15 review →
 16 report and cleanup → 17 closing → 18 update comments.
 
 After slice 12, before slice 13: the backlog item **failure-extraction
 heuristic `alpha-2`** (Sebastien, 2026-11-21), in its own session.
+Also before slice 13: slice 12's **narrowing** (ticket 13), listed under
+slice 12.
 
 Each slice's done-when always includes: `workshop run dev check` is green
 (ruff, mypy, the new tests, and the old tests until slice 16).
@@ -1013,6 +1016,17 @@ version nothing meets is missing; present only in -proposed is "waiting",
 not missing; a failed index download is `lookup-failed`; dependency-wait
 on `architecture-is-*` stays with slice 9.
 
+**Follow-up, narrowing (ticket 13)**, not started: missing from Ubuntu
+matches only a dependency in no index on any architecture. One present on
+some other architecture is report-only, reason "dependency not built on
+`<arch>`", whatever the architecture. Test: `jpeg-xl`'s
+`libgoogle-perftools-dev` (amd64 only) is report-only, not
+missing-from-ubuntu. "Another architecture" is every series architecture,
+loaded for the check. On a partial architecture, an unbuilt source in
+-proposed counts as waiting only if it has a build record there
+(`archive.py` assumes it from `Architecture: any` today). Slice 13a sorts
+these further.
+
 ---
 
 ### Slice 13: new MIR requirement
@@ -1063,6 +1077,90 @@ a closed MIR bug does not count; a failed MIR search is `lookup-failed`;
 the intent row brackets each `update-other` step; a crash between steps
 is finished by recovery without repeating a step (no duplicate comment);
 `update-other` in `dry-run` while `file` is promoted, and the reverse.
+
+---
+
+### Slice 13a: allowlist needed
+
+Status: not started
+
+**Risky**: yes (multi-task bugs keyed on the dependency; a choice among
+candidate sources; the closure computation; a store migration). Ticket 13's
+amendment of 2026-11-23 holds corrections this list must follow.
+
+**Tickets**: 13 (the whole case), 04 (dedupe, closing), 05 (`update-own`,
+`update-other`). After slice 13, whose multi-task and `update-other`
+writer steps it reuses.
+
+**What it builds**:
+
+- Config: the list of partial architectures (`i386`).
+- Facts: the release pocket's `Sources` indexes; build records of a
+  dependency's source on the partial architecture.
+- The rule (ticket 13's five tests) and its report-only reasons: failed
+  build of the dependency, `Architecture:` excludes the architecture,
+  blocked package not built there before, no usable candidate.
+- Choice among candidate sources by smallest closure, then first listed.
+- The closure: runtime Depends and build-dependencies, recursively,
+  resolved against the partial architecture's indexes; capped at 50 names
+  in the body.
+- The bug: tasks on the dependency and the blocked package; title
+  `<dep-source> is not built on <arch>, needed by <blocked>`; both
+  remedies; tags `<series> update-excuse allowlist-needed`; ~ubuntu-archive
+  and the uploader subscribed, nothing assigned.
+- Dedupe: own bug per (dependency source, architecture), recording the
+  candidate set; a later blocked package joins (`update-own`); the
+  dependency source's open bugs go through coverage (`update-other`); after
+  a Won't Fix, a new bug `<blocked> should stop using <dep-source> on
+  <arch>` on the blocked package only.
+- Several proposals per package evaluation (harfbuzz: glew and glfw3).
+- Store migration: own bug keyed on (dependency source, architecture)
+  with its candidate set; per-task links, observations and close
+  targets (ticket 04 amended).
+- `update-own`'s base writer, intent rows and recovery (moved from slice
+  18); a covering bug on the dependency's source leads to `update-other`,
+  not to `covered`.
+- Missing from Ubuntu returns not-matched for what this case handles.
+- Ticket 13's decisions 11-14: a `declined` coverage outcome and Won't
+  Fix bugs searched on the dependency's source; "dependency building" and
+  "built, not yet published" recognised states; a dependency wait
+  followed to the first source with no build record; test 5 as "on *P*";
+  the coverage rule for dependency-source candidates.
+- Policy row: all of proposed, no wait, dry-run.
+- Replaces slice 12's interim "dependency not built on `<arch>`" reason
+  with these outcomes. Closing rules go to slice 17.
+
+**Existing modules**: slice 12's "is it in Ubuntu" lookup; slice 13's
+multi-task writer steps; `tags.py` (new case tag).
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists `allowlist-needed` would-files for `sqlite3` and `expect` as one
+proposal on `tcl9.1` (or the source providing `tcl9.1-dev`), `jpeg-xl`,
+`harfbuzz` and `libplacebo`, each with its closure count, and the
+report-only reasons above for the rest.
+
+**Tests**: two blocked packages on one dependency give one bug and an
+`update-own`; a dependency with a failed i386 build is report-only; an
+`Architecture: amd64 arm64` dependency is report-only; a blocked package
+with no i386 binaries in release is report-only; alternatives pick the
+smallest closure and the first on a tie; overlapping candidate sets join
+one bug; a Won't Fix dependency task gives the "should stop using" bug;
+a closure above 50 is cut with a note; a full architecture is never
+matched; a match joins an own bug only when that bug's target is among
+its candidates; an `Architecture: all` binary alone does not pass test 5;
+a `Package-List` entry restricting the needed binary to amd64 is
+report-only; the closure ignores `Build-Depends-Indep`, `[!i386]` clauses
+and `<nocheck>` clauses; a Won't Fix dependency task is `declined`, never
+`covers`; a dependency building on i386 is recognised, nothing filed; a
+dependency in dependency wait is followed to the source with no build
+record; a new package with an i386 build record passes test 5; an
+unrelated open bug on the dependency's source does not cover, one titled
+"Please add X to the i386 allowlist" covers.
 
 ---
 
@@ -1234,6 +1332,11 @@ Status: not started. **Start only after the first round of real filings.**
   Deleted from -proposed and nothing newer is there. Only the task
   pmtriage filed for is changed. Intent row; recovery re-checks the bug's
   state.
+- Allowlist needed (ticket 13), per task: a blocked package's task on
+  its blockage clearing; the dependency's task Fix Released on a
+  successful build on the partial architecture, Invalid with a "no longer
+  needed" comment once every blocked task is closed and it was never
+  built; a human Won't Fix on the dependency task is left alone.
 - `human reopened`: an open bug pmtriage closed is never closed again;
   the summary notes fix evidence.
 - Condition gone without evidence: the bug stays open, listed in the
@@ -1265,7 +1368,8 @@ Status: not started. **After slice 17.**
 
 **Risky**: yes.
 
-**Tickets**: 04 (update comments), 05 (`update-own`).
+**Tickets**: 04 (update comments), 05 (`update-own`). The base
+`update-own` writer comes from slice 13a.
 
 **What it builds**:
 

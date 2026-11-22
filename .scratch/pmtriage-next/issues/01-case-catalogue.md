@@ -200,6 +200,7 @@ gets its own bug.
 | FTBFS (regression, or new package building nowhere) | opted-in teams | 24 hours | automatic |
 | Missing from Ubuntu | opted-in teams | 3 days | dry-run |
 | New MIR requirement | all of proposed | none | dry-run |
+| Allowlist needed (added 2026-11-22, ticket 13) | all of proposed | none | dry-run |
 
 Amended 2026-11-12: every row is committed in `dry-run`; "automatic" above
 means promoted right after the first interactive pass.
@@ -227,3 +228,9 @@ example.
   each filing case gets its own case tag (new tag for missing from Ubuntu;
   distinguishing tags next to `nbs` for dropped architecture and leftover
   binary). The tags listed above are amended accordingly.
+- 2026-11-22, from [New dependency not built on i386](13-new-dependency-not-built-on-i386.md):
+  a new case, **allowlist needed** (a dependency built on another
+  architecture but not on a partial one, because its source is not on
+  that architecture's allowlist). Missing from Ubuntu now means a
+  dependency in no index on any architecture; present elsewhere but
+  missing on a full architecture is report-only.

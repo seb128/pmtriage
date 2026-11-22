@@ -207,6 +207,14 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   update-excuse ftbfs`, so `ftbfs` (an official Ubuntu tag) stands as
   the FTBFS case tag.
 
+- 2026-11-23, from [New dependency not built on i386](13-new-dependency-not-built-on-i386.md)
+  (amendment, point 9): the allowlist-needed case keys its own bug on
+  (dependency source, architecture), with no blockage start, and records
+  the candidate set; the bug has one task per blocked package plus the
+  dependency's. Own-bug tasks, observations, human closes and close
+  targets become per task. After a decline the key is (blocked package,
+  dependency source, architecture).
+
 ## Answer
 
 Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.
