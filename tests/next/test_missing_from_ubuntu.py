@@ -215,8 +215,15 @@ def test_blocked_by_another_item_is_waiting_in_proposed_without_reading_an_index
     facts = excuse(dependencies={"blocked-by": ["shadow"], "migrate-after": ["perl"]})
     result = evaluate(facts, archive=archive)
     assert result.status == "waiting-in-proposed"
-    assert result.detail == "waiting on perl, shadow in -proposed"
+    assert result.detail == "waiting on shadow in -proposed"
     assert archive.calls == []
+
+
+def test_migrate_after_alone_is_an_order_not_a_wait():
+    """Run 40: 908 sources had only ``migrate-after: perl``, nearly all
+    blocked by their autopkgtests, not by perl."""
+    facts = excuse(reasons=["autopkgtest"], dependencies={"migrate-after": ["perl"]})
+    assert evaluate(facts).status == "not-matched"
 
 
 def test_a_missing_dependency_matches_even_when_also_blocked_by_another_item():

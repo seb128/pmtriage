@@ -97,7 +97,9 @@ def evaluate(
         )
     lines = facts.unsatisfiable or []
     waits = _dependency_waits(builds) if builds is not None else []
-    items = sorted(set(facts.blocked_by or []) | set(facts.migrate_after or []))
+    # ``blocked-by`` only: ``migrate-after`` is an order, and the sources
+    # carrying it alone were blocked by their autopkgtests (run 40).
+    items = sorted(set(facts.blocked_by or []))
     if not lines and not waits and not items:
         return RuleResult(case=CASE, status="not-matched")
 
@@ -196,8 +198,8 @@ def _unmet_by_relation(condition: MissingFromUbuntuCondition) -> str:
 def _nothing_to_file(
     resolved: list[tuple[_Need, list[Resolution]]], unconfirmed: list[str], items: list[str]
 ) -> RuleResult:
-    """Every relation judged is met. Britney's own items (``blocked-by``,
-    ``migrate-after``) are in -proposed by definition."""
+    """Every relation judged is met. Britney's own items (``blocked-by``)
+    are in -proposed by definition."""
     if unconfirmed:
         return RuleResult(
             case=CASE, status="not-confirmed", detail=f"not confirmed: {', '.join(unconfirmed)}"

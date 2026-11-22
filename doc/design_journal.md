@@ -1511,3 +1511,33 @@ wait. 92 sources were waiting on another package in -proposed, none
   architectures of about 15 MB and 10 s each; the rest is not
   explained by this run's output. The `--verbose` progress item in the
   backlog would show where the time goes.
+
+## #26 — Slice 12's review fixes on live data
+
+**Date:** 2026-11-22
+
+Run 40: `--dry-run` over all of proposed at commit b3adcdf (slice 12's
+review fixes), excuses of 2026-11-22; 3,113 packages. 62
+`missing-from-ubuntu` matches, the same three i386-only would-files as
+run 39 (#25), 59 out-of-scope, no `not-confirmed`, no "dependencies in
+the release pocket". No failed lookup.
+
+- **`migrate-after` is not a wait.** Reading britney's `dependencies`
+  (as the review asked) grew "waiting on another package in -proposed"
+  from 92 to 1,365. 908 of them carried `migrate-after` alone, nearly
+  all with `autopkgtest` as their only reason (`migrate-after: perl`,
+  the perl transition): an order, while the autopkgtests are what block
+  them. `blocked-by` is the wait: 336 sources, against 338 whose only
+  reason is `depends`, as the old dependencies-only skill had it. Only
+  `blocked-by` is read now (`migrate-after` stays a stored fact); on
+  run 40's facts the group is 457.
+- **The run took 4 h 39 min** (15:04 to 19:43 UTC), against 72 min for
+  run 39. It ran at its usual pace (about 0.45 packages a second) for
+  its last 1,850 packages; the first 1,231 took 3 h 16 min, waiting on
+  Launchpad (one connection open, 0.5 % CPU), while single anonymous
+  requests from the host answered in under 0.4 s. Not explained. The
+  request count was lost: the host-side `timeout` of the session ended
+  the `workshop run` client after 2 hours, and the run, which carried
+  on, printed into a closed pipe; the summary was read back with
+  `pmtriage summary --run 40`. The `--verbose` progress item in the
+  backlog would show where the time goes.

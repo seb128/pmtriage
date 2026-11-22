@@ -34,7 +34,7 @@ A case where the candidate needs, at runtime or to build, something that neither
 _Avoid_: Unsatisfiable dependency (britney's line, which also covers a dependency present but not installable)
 
 **Waiting in -proposed**:
-Recognised, nothing to file: everything the candidate needs exists, at least one of it only in -proposed (to migrate together, or a source there not yet built), or the excuse waits on other britney items (`blocked-by`, `migrate-after`).
+Recognised, nothing to file: everything the candidate needs exists, at least one of it only in -proposed (to migrate together, or a source there not yet built), or the excuse is blocked by other britney items (`blocked-by`).
 _Avoid_: Dependencies only
 
 **Build reason**:
