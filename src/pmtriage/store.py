@@ -262,18 +262,26 @@ class IntentRow:
     #: The follow-up writes that returned, in order.
     steps: list[str]
     finished_at: datetime.datetime | None
+    #: The package and case the write is for: the key's on a filing, the
+    #: blocked package's on an ``update-other``.
+    source: str | None = None
+    case: str | None = None
 
 
 @dataclass(frozen=True)
 class RecoveryRow:
-    """What recovery did with one pending filing intent in one run."""
+    """What recovery did with one pending intent in one run."""
 
     intent_id: int
-    key: OwnBugKey
+    #: None for an ``update-other`` intent: it has no own-bug key.
+    key: OwnBugKey | None
     outcome: Literal["adopted", "finished", "blocked"]
     reason: str | None
     bug: int | None
     matches: list[int] | None
+    kind: WriteKind = "file"
+    source: str | None = None
+    case: str | None = None
 
 
 @dataclass(frozen=True)
@@ -341,11 +349,11 @@ def _migrations_or_default(given: list[str] | None) -> list[str]:
 CASE_EVALUATIONS_SQL = """
 SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail,
        c.condition_hash, c.proposal_hash,
-       CASE WHEN c.outcome = 'would-file' THEN EXISTS (
+       CASE WHEN c.outcome IN ('would-file', 'would-update') THEN EXISTS (
            SELECT 1 FROM package_evaluation p2
            JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id
            WHERE p2.source = p.source AND p2.run_id < p.run_id
-             AND c2.case_name = c.case_name AND c2.outcome = 'would-file'
+             AND c2.case_name = c.case_name AND c2.outcome = c.outcome
              AND c2.blockage_start = c.blockage_start
        ) ELSE 0 END,
        c.id, c.blockage_start, c.coverage_hash, c.failed_lookups, c.bug
@@ -853,8 +861,10 @@ class Store:
             kind=row[2],
             state=row[3],
             key=None
-            if row[4] is None
+            if row[6] is None
             else OwnBugKey(row[4], row[5], datetime.datetime.fromisoformat(row[6])),
+            source=row[4],
+            case=row[5],
             proposal=self.snapshot(row[7]),
             filed_version=row[8],
             condition=self._get(row[9]),
@@ -863,6 +873,74 @@ class Store:
             steps=steps,
             finished_at=_ts(row[12]),
         )
+
+    @_translated
+    def add_update_intent(
+        self,
+        run_id: int,
+        *,
+        source: str,
+        case: str,
+        bug: int,
+        proposal: BaseModel,
+        version: str,
+        condition: BaseModel | None,
+        created_at: datetime.datetime,
+    ) -> int:
+        """Commit a ``pending`` ``update-other`` intent on ``bug`` for
+        ``source``, before its first write. It has no own-bug key."""
+        added: list[str] = []
+        with self._conn:
+            self._conn.execute("BEGIN")
+            cur = self._conn.execute(
+                "INSERT INTO intent (run_id, kind, state, source, case_name, proposal_hash, "
+                "filed_version, condition_hash, created_at, bug) "
+                "VALUES (?, 'update-other', 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    source,
+                    case,
+                    self._put(proposal, added),
+                    version,
+                    self._put(condition, added),
+                    created_at.isoformat(),
+                    bug,
+                ),
+            )
+        self._new_snapshots += len(added)
+        return _row_id(cur)
+
+    @_translated
+    def finish_update(self, intent_id: int, *, finished_at: datetime.datetime) -> None:
+        cur = self._conn.execute(
+            "UPDATE intent SET state = 'done', finished_at = ? "
+            "WHERE id = ? AND kind = 'update-other' AND state = 'pending'",
+            (finished_at.isoformat(), intent_id),
+        )
+        if cur.rowcount != 1:
+            raise StoreError(f"intent {intent_id} is not a pending update-other intent")
+
+    @_translated
+    def pending_updates(self) -> list[IntentRow]:
+        """Every ``update-other`` intent not ``done``, oldest first."""
+        ids = [
+            r[0]
+            for r in self._conn.execute(
+                "SELECT id FROM intent WHERE kind = 'update-other' AND state = 'pending' "
+                "ORDER BY id"
+            )
+        ]
+        return [self.intent(i) for i in ids]
+
+    @_translated
+    def pending_update(self, bug: int, source: str) -> IntentRow | None:
+        """The ``update-other`` intent not ``done`` on ``bug`` for ``source``."""
+        row = self._conn.execute(
+            "SELECT id FROM intent WHERE kind = 'update-other' AND state = 'pending' "
+            "AND bug = ? AND source = ? ORDER BY id LIMIT 1",
+            (bug, source),
+        ).fetchone()
+        return None if row is None else self.intent(row[0])
 
     @_translated
     def pending_filings(self) -> list[IntentRow]:
@@ -887,9 +965,11 @@ class Store:
 
     @_translated
     def known_bugs(self) -> set[int]:
-        """Every bug number on record as pmtriage's: own bugs and intents."""
+        """Every bug number on record as pmtriage's: own bugs and filing
+        intents; an ``update-other`` intent's bug is someone else's."""
         rows = self._conn.execute(
-            "SELECT bug FROM intent WHERE bug IS NOT NULL UNION SELECT bug FROM own_bug"
+            "SELECT bug FROM intent WHERE kind = 'file' AND bug IS NOT NULL "
+            "UNION SELECT bug FROM own_bug"
         )
         return {r[0] for r in rows}
 
@@ -921,18 +1001,24 @@ class Store:
     def recoveries(self, run_id: int) -> list[RecoveryRow]:
         rows = self._conn.execute(
             "SELECT r.intent_id, i.source, i.case_name, i.blockage_start, r.outcome, "
-            "r.reason, r.bug, r.matches FROM recovery r JOIN intent i ON i.id = r.intent_id "
+            "r.reason, r.bug, r.matches, i.kind FROM recovery r "
+            "JOIN intent i ON i.id = r.intent_id "
             "WHERE r.run_id = ? ORDER BY r.id",
             (run_id,),
         ).fetchall()
         return [
             RecoveryRow(
                 intent_id=r[0],
-                key=OwnBugKey(r[1], r[2], datetime.datetime.fromisoformat(r[3])),
+                key=None
+                if r[3] is None
+                else OwnBugKey(r[1], r[2], datetime.datetime.fromisoformat(r[3])),
                 outcome=r[4],
                 reason=r[5],
                 bug=r[6],
                 matches=None if r[7] is None else json.loads(r[7]),
+                kind=r[8],
+                source=r[1],
+                case=r[2],
             )
             for r in rows
         ]

@@ -16,6 +16,7 @@ from ..facts import PackageFacts
 from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
+from ..teams import TeamMapping
 from ..texts import leftover_binary as text
 from . import Condition, ReadLog, RuleResult
 
@@ -86,7 +87,12 @@ def _compare(a: tuple[str, str], b: tuple[str, str]) -> int:
 
 
 def evaluate(
-    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
 ) -> RuleResult:
     """Read every leftover binary, then decide: any failed read makes the case
     lookup-failed; any binary published from the candidate or a newer version,

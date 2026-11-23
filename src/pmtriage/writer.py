@@ -21,7 +21,7 @@ import os
 import sys
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Callable, Literal, NoReturn
+from typing import Any, Callable, Literal, NoReturn, get_args
 
 from pydantic import BaseModel
 
@@ -37,8 +37,15 @@ from .lp_read import (
     retrying_read,
 )
 from .model import Model, RunMode, WriteKind, WriteOutcome
-from .policy import Policy
-from .proposals import CloseBugProposal, FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
+from .policy import ROW_CASES, Policy
+from .proposals import (
+    CloseBugProposal,
+    FileBugProposal,
+    TaskProposal,
+    TaskStatus,
+    UpdateOtherProposal,
+    UpdateOwnProposal,
+)
 from .store import IntentRow, OwnBugKey, Store
 from .teams import TeamMapping
 
@@ -134,6 +141,17 @@ class Filing:
     extracted: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Update:
+    """What the writer records with an ``update-other`` besides its proposal:
+    the package it is made for, which has no own bug on the bug edited."""
+
+    run_id: int
+    source: str
+    version: str
+    condition: BaseModel | None
+
+
 class WriteDecision(Model):
     outcome: DecisionOutcome
     reason: str | None
@@ -144,16 +162,25 @@ class WriteDecision(Model):
     response: ProposalResponse | None = None
 
 
-def _own_task(bug: Any, target: str) -> Any:
-    """The bug's task on ``target`` (``ubuntu/+source/<pkg>``): the task
-    pmtriage filed on, wherever a human added others."""
+def _tasks_on(bug: Any, target: str) -> list[Any]:
+    """The bug's tasks on ``target`` (``ubuntu/+source/<pkg>``), series
+    tasks left out: their links name the series."""
     marker = f"/{target}/+bug/"
-    tasks = entries(bug.bug_tasks)
-    found = [t for t in tasks if marker in str(t.self_link)]
+    return [t for t in entries(bug.bug_tasks) if marker in str(t.self_link)]
+
+
+def _own_task(bug: Any, target: str) -> Any:
+    """The bug's task on ``target``: the task pmtriage filed on, wherever a
+    human added others."""
+    found = _tasks_on(bug, target)
     if len(found) != 1:
-        links = [str(t.self_link) for t in tasks]
+        links = [str(t.self_link) for t in entries(bug.bug_tasks)]
         raise LookupFailedError(f"bug {bug.id}: no single task on {target} in {links}")
     return found[0]
+
+
+def _package(target: str) -> str:
+    return target.removeprefix(_TARGET_PREFIX)
 
 
 def subscribe_step(name: str) -> str:
@@ -176,7 +203,9 @@ def assign_fallback_step(name: str) -> str:
 ASSIGN_FALLBACK = "(or subscribe them if Launchpad refuses)"
 
 
-def subscriptions_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
+def subscriptions_left(
+    proposal: FileBugProposal | UpdateOtherProposal, done: list[str]
+) -> list[str]:
     """The proposal's subscribers, once each, whose step is not in ``done``."""
     names = dict.fromkeys(proposal.subscribers)
     return [name for name in names if subscribe_step(name) not in done]
@@ -191,12 +220,62 @@ def assignment_left(proposal: FileBugProposal, done: list[str]) -> str | None:
     return name
 
 
+def add_task_step(task: TaskProposal) -> str:
+    return f"add-task:{_package(task.target)}"
+
+
+def task_status_step(task: TaskProposal) -> str:
+    return f"status:{_package(task.target)}:{task.status}"
+
+
+def task_assign_step(task: TaskProposal) -> str:
+    return f"assign:{_package(task.target)}:{task.assignee}"
+
+
+def task_assign_fallback_step(task: TaskProposal) -> str:
+    return f"assign-fallback:{_package(task.target)}:{task.assignee}"
+
+
+def _task_steps_left(task: TaskProposal, done: list[str]) -> list[str]:
+    """The writes adding ``task`` still to make, as a person reads them."""
+    left = []
+    if add_task_step(task) not in done:
+        left.append(f"add a task on {_package(task.target)}")
+    if task.status is not None and task_status_step(task) not in done:
+        left.append(f"set {_package(task.target)} {task.status}")
+    if task.assignee is not None and not {
+        task_assign_step(task),
+        task_assign_fallback_step(task),
+    } & set(done):
+        left.append(f"assign ~{task.assignee} on {_package(task.target)} {ASSIGN_FALLBACK}")
+    return left
+
+
+#: The intent steps of an ``update-other`` besides its task and subscriptions.
+TAGS_STEP = "tags"
+COMMENT_STEP = "comment"
+
+
+def update_steps_left(proposal: UpdateOtherProposal, done: list[str]) -> list[str]:
+    """The writes of an ``update-other`` not in ``done``, as a person reads
+    them, in the order they are made."""
+    left = _task_steps_left(proposal.add_task, done) if proposal.add_task else []
+    left += [f"subscribe ~{name}" for name in subscriptions_left(proposal, done)]
+    if proposal.add_tags and TAGS_STEP not in done:
+        left.append(f"add tags {' '.join(proposal.add_tags)}")
+    if proposal.comment and COMMENT_STEP not in done:
+        left.append(f"comment {proposal.comment!r}")
+    return left
+
+
 def follow_ups_left(proposal: FileBugProposal, done: list[str]) -> list[str]:
     """The follow-up writes not in ``done``, as a person reads them."""
     left = [f"subscribe ~{name}" for name in subscriptions_left(proposal, done)]
     assignee = assignment_left(proposal, done)
     if assignee is not None:
         left.append(f"assign ~{assignee} {ASSIGN_FALLBACK}")
+    for task in proposal.other_tasks:
+        left += _task_steps_left(task, done)
     return left
 
 
@@ -221,7 +300,8 @@ class Recovery:
     """
 
     intent_id: int
-    key: OwnBugKey
+    #: None for an ``update-other`` intent: it has no own-bug key.
+    key: OwnBugKey | None
     outcome: RecoveryOutcome
     reason: str | None
     bug: int | None
@@ -295,12 +375,17 @@ class Writer:
     @staticmethod
     def check_mode(mode: RunMode, policy: Policy) -> None:
         """Refuse a run mode this build must not run; cheap, so the run calls
-        it before reading anything. Unattended runs may file (recovery at
-        run start keeps a crash from filing twice); an automatic row of a
-        write kind with no writer yet (close, update-own, update-other)
-        stops the run rather than being silently ignored. An interactive
-        run never writes such a kind: no case proposes one yet."""
-        unbuilt = [(row, kind) for row, kind in policy.automatic_rules() if kind != "file"]
+        it before reading anything. Unattended runs may file and make
+        ``update-other`` edits (recovery at run start keeps a crash from
+        repeating either); an automatic row of a write kind with no writer
+        yet (close, update-own) stops the run rather than being silently
+        ignored. An interactive run never writes such a kind: no case
+        proposes one yet."""
+        unbuilt = [
+            (row, kind)
+            for row, kind in policy.automatic_rules()
+            if kind not in ("file", "update-other")
+        ]
         if mode == "unattended" and unbuilt:
             names = ", ".join(f"{row} {kind}" for row, kind in unbuilt)
             raise WriterNotBuiltError(
@@ -353,17 +438,24 @@ class Writer:
         self,
         row_name: str,
         kind: WriteKind,
-        key: OwnBugKey,
+        key: OwnBugKey | None,
         current_age: float | None,
+        *,
+        source: str | None = None,
+        hold: Callable[[], WriteDecision | None] | None = None,
     ) -> WriteDecision | None:
-        """The decision, or None when the write is to be made now."""
+        """The decision, or None when the write is to be made now. A filing
+        is held by its key; an ``update-other`` by ``hold``."""
+        would: WriteOutcome = "would-update" if kind == "update-other" else "would-file"
         # The pipeline asks precheck before its bug lookups, and the own-bug
         # record before "is it already reported"; asked again here so that
         # the writer enforces the whole policy on its own.
-        held = self.precheck(row_name, kind, key.source)
+        name = key.source if key is not None else source
+        assert name is not None
+        held = self.precheck(row_name, kind, name)
         if held is not None:
             return held
-        held = self.key_hold(key)
+        held = self.key_hold(key) if key is not None else hold() if hold else None
         if held is not None:
             return held
         row = self.policy.cases[row_name]
@@ -372,7 +464,7 @@ class Writer:
         if current_age is None or current_age < row.wait_days:
             return WriteDecision(outcome="report-only", reason="waiting")
         if self.check_stop_file():
-            return WriteDecision(outcome="would-file", reason="stopped")
+            return WriteDecision(outcome=would, reason="stopped")
         # A person decides each write: neither the row's mode nor its cap
         # applies (ticket 05).
         if self.mode == "interactive":
@@ -380,10 +472,10 @@ class Writer:
         # Dry-run would-files count too, so a dry run shows where the cap
         # would bite once the row is automatic.
         if self.counts[(row_name, kind)] >= rule.cap:
-            return WriteDecision(outcome="would-file", reason="cap-exceeded")
+            return WriteDecision(outcome=would, reason="cap-exceeded")
         if self.mode == "dry-run" or rule.mode == "dry-run":
             self.counts[(row_name, kind)] += 1
-            return WriteDecision(outcome="would-file", reason="dry-run")
+            return WriteDecision(outcome=would, reason="dry-run")
         # A real write counts once it is attempted (``_file``): a read that
         # fails before it uses up nothing.
         return None
@@ -414,13 +506,137 @@ class Writer:
         self._check_own("update-own", proposal.bug)
         raise WriterNotBuiltError("update-own is not built yet")
 
-    def update_other(self, row: str, proposal: UpdateOtherProposal) -> WriteDecision:
+    def update_other(
+        self,
+        row: str,
+        proposal: UpdateOtherProposal,
+        update: Update,
+        *,
+        current_age: float | None,
+    ) -> WriteDecision:
+        """Edit a bug pmtriage did not file: add the task, its assignee, the
+        subscriptions, the tags, then the comment (ticket 05). The bug is
+        read again first, so what a human did since the evaluation counts."""
         self._check_type("update_other", proposal, UpdateOtherProposal)
-        if proposal.status is not None and proposal.status not in OPEN_STATUSES:
+        task = proposal.add_task
+        if task is not None and task.status not in (*get_args(TaskStatus), None):
             raise WriteRefusedError(
-                f"update-other on bug {proposal.bug}: never closes (status {proposal.status!r})"
+                f"update-other on bug {proposal.bug}: never closes (status {task.status!r})"
             )
-        raise WriterNotBuiltError("update-other is not built yet")
+        if proposal.bug in self.store.known_bugs():
+            raise WriteRefusedError(f"update-other on bug {proposal.bug}: pmtriage's own bug")
+
+        def hold() -> WriteDecision | None:
+            pending = self.store.pending_update(proposal.bug, update.source)
+            if pending is None:
+                return None
+            return WriteDecision(outcome="report-only", reason="intent-pending", bug=proposal.bug)
+
+        decision = self._decide(
+            row, "update-other", None, current_age, source=update.source, hold=hold
+        )
+        if decision is not None:
+            return decision.model_copy(update={"bug": decision.bug or proposal.bug})
+        if self.prompter is None:
+            return self._update(row, proposal, update)
+        context = f"{update.source} {update.version}: {ROW_CASES[row]} (policy row {row})"
+        response = interactive.ask_proposal(
+            self.prompter,
+            interactive.render_update(proposal, update_steps_left(proposal, []), context=context),
+            interactive.update_question(proposal, update_steps_left(proposal, [])),
+        )
+        if response.assessment == "wrong":
+            return WriteDecision(
+                outcome="would-update", reason="declined", bug=proposal.bug, response=response
+            )
+        decision = self._update(row, proposal, update)
+        if decision.outcome == "updated":
+            self.prompter.show(interactive.updated_line(proposal.bug))
+        return decision.model_copy(update={"response": response})
+
+    def _update(self, row: str, proposal: UpdateOtherProposal, update: Update) -> WriteDecision:
+        lp = self._client()
+        number = proposal.bug
+        try:
+            bug = retrying_read(lambda: lp.bugs[number], what=f"bug {number}")
+            target = proposal.add_task.target if proposal.add_task else None
+            tasks = _tasks_on(bug, target) if target else []
+        except LookupFailedError as exc:
+            log.warning("cannot read bug %s: %s", number, exc)
+            return WriteDecision(
+                outcome="lookup-failed", reason=None, failed_lookup=WRITE_TARGET_LOOKUP
+            )
+        # A human may have acted since the evaluation (ticket 05).
+        if tasks:
+            status = str(tasks[0].status)
+            if status in OPEN_STATUSES:
+                return WriteDecision(outcome="covered", reason="mir-bug", bug=number)
+            return WriteDecision(outcome="report-only", reason="task-closed", bug=number)
+        if self.check_stop_file():
+            return WriteDecision(outcome="would-update", reason="stopped", bug=number)
+        self.counts[(row, "update-other")] += 1
+        intent = self.store.add_update_intent(
+            update.run_id,
+            source=update.source,
+            case=ROW_CASES[row],
+            bug=number,
+            proposal=proposal,
+            version=update.version,
+            condition=update.condition,
+            created_at=self._now(),
+        )
+        if not self._finish_update(intent, bug, proposal, done=[], since=self._now()):
+            return WriteDecision(outcome="updated", reason="follow-up-failed", bug=number)
+        return WriteDecision(outcome="updated", reason=None, bug=number)
+
+    def _finish_update(
+        self,
+        intent: int,
+        bug: Any,
+        proposal: UpdateOtherProposal,
+        *,
+        done: list[str],
+        since: datetime.datetime,
+    ) -> bool:
+        """The writes of an ``update-other`` not in ``done``, each checked on
+        the bug first and committed as it returns (ticket 03), the comment
+        last; False if one failed."""
+        lp = self._client()
+        try:
+            if proposal.add_task is not None:
+                self._add_task(intent, bug, proposal.add_task, done)
+            for name in subscriptions_left(proposal, done):
+                bug.subscribe(person=lp.people[name])
+                self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
+            if proposal.add_tags and TAGS_STEP not in done:
+                have = [str(t) for t in bug.tags]
+                missing = [t for t in proposal.add_tags if t not in have]
+                if missing:
+                    bug.tags = have + missing
+                    bug.lp_save()
+                self.store.add_intent_step(intent, TAGS_STEP, done_at=self._now())
+            if proposal.comment and COMMENT_STEP not in done:
+                if not self._commented(lp, bug, proposal.comment, since):
+                    bug.newMessage(content=proposal.comment)
+                self.store.add_intent_step(intent, COMMENT_STEP, done_at=self._now())
+        except Exception as exc:
+            log.warning("bug %s: an update-other write failed: %s", bug.id, exc)
+            return False
+        self.store.finish_update(intent, finished_at=self._now())
+        return True
+
+    @staticmethod
+    def _commented(lp: Any, bug: Any, comment: str, since: datetime.datetime) -> bool:
+        """Whether pmtriage's account posted ``comment`` on ``bug`` since
+        ``since``: a comment Launchpad took before a crash kept it from the
+        store is not posted twice."""
+        me = str(lp.me.self_link)
+        return any(
+            str(m.owner_link) == me
+            and aware(m.date_created) >= since
+            and str(m.content).strip() == comment.strip()
+            for m in entries(bug.messages)
+        )
 
     def file_bug(
         self,
@@ -514,6 +730,8 @@ class Writer:
             if assignee is not None:
                 self._assign(intent, bug, task, assignee)
             task_link = str(task.self_link)
+            for other in proposal.other_tasks:
+                self._add_task(intent, bug, other, done)
         except Exception as exc:
             # A failed follow-up is a failed step, not a warning: the intent
             # stays pending with its bug number, for recovery to finish.
@@ -522,7 +740,43 @@ class Writer:
         self.store.finish_filing(intent, task_link=task_link, finished_at=self._now())
         return True
 
-    def _assign(self, intent: int, bug: Any, task: Any, name: str) -> None:
+    def _add_task(self, intent: int, bug: Any, task: TaskProposal, done: list[str]) -> None:
+        """Add ``task`` to ``bug``, then its status and assignee, each step
+        committed as it returns. Each is checked on the bug first (ticket
+        03): a step Launchpad made before a crash kept it from the store is
+        recorded, not made twice."""
+        lp = self._client()
+        if add_task_step(task) not in done:
+            if not _tasks_on(bug, task.target):
+                package = lp.distributions["ubuntu"].getSourcePackage(name=_package(task.target))
+                bug.addTask(target=package)
+            self.store.add_intent_step(intent, add_task_step(task), done_at=self._now())
+        added = _own_task(bug, task.target)
+        if task.status is not None and task_status_step(task) not in done:
+            if str(added.status) != task.status:
+                added.status = task.status
+                added.lp_save()
+            self.store.add_intent_step(intent, task_status_step(task), done_at=self._now())
+        if task.assignee is not None and not {
+            task_assign_step(task),
+            task_assign_fallback_step(task),
+        } & set(done):
+            self._assign(
+                intent,
+                bug,
+                added,
+                task.assignee,
+                steps=(task_assign_step(task), task_assign_fallback_step(task)),
+            )
+
+    def _assign(
+        self,
+        intent: int,
+        bug: Any,
+        task: Any,
+        name: str,
+        steps: tuple[str, str] | None = None,
+    ) -> None:
         """Assign pmtriage's task to ``name``; if Launchpad refuses (no
         right to assign), subscribe them instead (ticket 01)."""
         lp = self._client()
@@ -537,13 +791,63 @@ class Writer:
                 "bug %s: assigning %s refused (%s); subscribing instead", bug.id, name, exc
             )
             bug.subscribe(person=person)
-            self.store.add_intent_step(intent, assign_fallback_step(name), done_at=self._now())
+            fallback = steps[1] if steps else assign_fallback_step(name)
+            self.store.add_intent_step(intent, fallback, done_at=self._now())
             return
-        self.store.add_intent_step(intent, assign_step(name), done_at=self._now())
+        self.store.add_intent_step(
+            intent, steps[0] if steps else assign_step(name), done_at=self._now()
+        )
 
     def recover(self) -> list[Recovery]:
-        """Look at every pending filing intent, at run start (ticket 03)."""
-        return [self._recover(intent) for intent in self.store.pending_filings()]
+        """Look at every pending intent, at run start (ticket 03): filings,
+        then ``update-other`` edits."""
+        filings = [self._recover(intent) for intent in self.store.pending_filings()]
+        return filings + [self._recover_update(i) for i in self.store.pending_updates()]
+
+    def _recover_update(self, intent: IntentRow) -> Recovery:
+        """Finish an ``update-other`` from its recorded steps. Each step left
+        is checked on the bug before it is made, so one Launchpad took before
+        a crash is never made twice."""
+        proposal = intent.proposal
+        number = intent.bug
+        if not isinstance(proposal, UpdateOtherProposal) or number is None:
+            raise AssertionError(f"intent {intent.id}: an update without its bug or proposal")
+
+        def result(outcome: RecoveryOutcome, reason: str | None = None, **kw: Any) -> Recovery:
+            return Recovery(
+                intent_id=intent.id,
+                key=None,
+                outcome=outcome,
+                reason=reason,
+                bug=number,
+                matches=None,
+                failed_lookup=kw.get("failed_lookup"),
+            )
+
+        if self.mode == "dry-run":
+            return result("blocked", "dry-run")
+        if self.check_stop_file():
+            return result("blocked", "stopped")
+        lp = self._client()
+        try:
+            bug = retrying_read(lambda: lp.bugs[number], what=f"bug {number}")
+        except LookupFailedError as exc:
+            log.warning("recovery of intent %d: %s", intent.id, exc)
+            return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
+        left = update_steps_left(proposal, intent.steps)
+        if self.prompter is not None and left:
+            self.prompter.show(interactive.render_update_recovery(intent, proposal, left))
+            if not interactive.confirmed(
+                self.prompter, interactive.recovery_question(number, left)
+            ):
+                return result("blocked", "declined")
+            if self.check_stop_file():
+                return result("blocked", "stopped")
+        if not self._finish_update(
+            intent.id, bug, proposal, done=intent.steps, since=intent.created_at
+        ):
+            return result("blocked", "follow-up-failed")
+        return result("finished")
 
     def _recover(self, intent: IntentRow) -> Recovery:
         key = intent.key

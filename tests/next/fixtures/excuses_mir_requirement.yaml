@@ -1,0 +1,78 @@
+# Written for slice 13 after the excuses of 2026-11-23, one architecture
+# per line kept. paramiko and libgweather have an open [MIR] bug on their
+# dependency; libdata-optlist-perl and libsub-exporter-perl share theirs;
+# dotnet10 depends on its own universe binary and on dotnet11's. The
+# linked bug on amavisd-new and paramiko is made up.
+generated-date: 2026-11-23 08:00:00.000000
+sources:
+- source: python3-defaults
+  item-name: python3-defaults
+  old-version: 3.14.7-3
+  new-version: 3.14.8-1
+  reason: [autopkgtest, depends]
+  excuses:
+  - 'Migration status for python3-defaults (3.14.7-3 to 3.14.8-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - python3-all/amd64 in main cannot depend on python3.15 in universe
+  - python3-all-dev/amd64 in main cannot depend on python3.15-dev in universe
+  - python3-all/s390x in main cannot depend on python3.15 in universe
+  - 'Impossible Depends: python3-defaults -> python3.15/3.15.2-1/amd64'
+  policy_info:
+    age: {age-requirement: 0, current-age: 24.1, verdict: PASS}
+- source: paramiko
+  item-name: paramiko
+  old-version: 4.0.0-2ubuntu1
+  new-version: 5.0.0-1
+  reason: [autopkgtest, depends]
+  excuses:
+  - python3-paramiko/amd64 in main cannot depend on python3-invoke in universe
+  policy_info:
+    age: {age-requirement: 0, current-age: 23.5, verdict: PASS}
+    update-excuse: {'2190001': 1763000000, verdict: PASS}
+- source: libgweather
+  item-name: libgweather
+  old-version: '-'
+  new-version: 4.6.0-5
+  reason: [depends]
+  excuses:
+  - libgweather-4-0t64/amd64 in main cannot depend on gweather-locations in universe
+  policy_info:
+    age: {age-requirement: 0, current-age: 11.4, verdict: PASS}
+- source: libdata-optlist-perl
+  item-name: libdata-optlist-perl
+  old-version: 0.114-1
+  new-version: 0.115-1
+  reason: []
+  excuses:
+  - libdata-optlist-perl/amd64 in main cannot depend on libparams-someutil-perl in universe
+  policy_info:
+    age: {age-requirement: 0, current-age: 22.7, verdict: PASS}
+- source: libsub-exporter-perl
+  item-name: libsub-exporter-perl
+  old-version: 0.990-1.1
+  new-version: 0.992-1
+  reason: [autopkgtest]
+  excuses:
+  - libsub-exporter-perl/amd64 in main cannot depend on libparams-someutil-perl in universe
+  policy_info:
+    age: {age-requirement: 0, current-age: 22.7, verdict: PASS}
+- source: dotnet10
+  item-name: dotnet10
+  old-version: 10.0.112-10.0.12-0ubuntu2
+  new-version: 10.0.115-10.0.15-0ubuntu1
+  reason: []
+  excuses:
+  - dotnet-hostfxr-10.0/amd64 in main cannot depend on dotnet-host-10.0 in universe
+  - dotnet-hostfxr-10.0/amd64 in main cannot depend on dotnet-host-11.0 in universe
+  policy_info:
+    age: {age-requirement: 0, current-age: 9.2, verdict: PASS}
+- source: amavisd-new
+  item-name: amavisd-new
+  old-version: 1:2.13.0-7ubuntu2
+  new-version: 1:2.15.0-2ubuntu1
+  reason: [depends]
+  excuses:
+  - amavisd-new/amd64 in main cannot depend on libzmq-ffi-perl in universe
+  policy_info:
+    age: {age-requirement: 0, current-age: 16.7, verdict: PASS}
+    update-excuse: {'2190002': 1763000000, verdict: PASS}

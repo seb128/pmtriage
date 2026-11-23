@@ -103,12 +103,29 @@ PACKAGE_FACTS_V6 = (
     '"old_version":"2.0.0-1","reasons":[],"source":"aetos","unsatisfiable":[]}'
 )
 
+# Stored by run 43 (2026-11-23), before the main-on-universe lines were read.
+PACKAGE_FACTS_V7 = (
+    '{"blocked_by":["rust-derive-builder-core"],"builds":null,"current_age":17.971967592592595,'
+    '"linked_bugs":[],"migrate_after":[],"missing_build_on":[],"missing_builds":[],'
+    '"new_version":"0.20.2-3","old_binaries":{},"old_binaries_left":[],'
+    '"old_version":"0.20.2-1","reasons":["depends"],"source":"rust-derive-builder-macro",'
+    '"unsatisfiable":[]}'
+)
+
 # Stored by slice 6 (2026-11-19), before a proposal could assign the bug.
 FILE_BUG_PROPOSAL_V1 = (
     '{"target":"ubuntu/+source/eclib","title":"eclib 20260707-4: remove leftover binary '
     'libec14 from -proposed","body":"eclib 20260707-4 in tenacious-proposed cannot migrate.\\n",'
     '"tags":["tenacious","update-excuse","nbs","leftover-binary"],'
     '"subscribers":["ubuntu-archive"]}'
+)
+
+# Stored by slice 11's run 38 (2026-11-21), before a bug could have
+# tasks on other packages.
+FILE_BUG_PROPOSAL_V2 = (
+    '{"assignee":null,"body":"klepto 0.2.8-2 fails to build from source in '
+    'tenacious-proposed.\\n","subscribers":[],"tags":["tenacious","update-excuse","ftbfs"],'
+    '"target":"ubuntu/+source/klepto","title":"klepto 0.2.8-2 FTBFS"}'
 )
 
 #: One stored example per old payload version: (class name, version) -> JSON.
@@ -120,7 +137,9 @@ OLD_EXAMPLES = {
     ("PackageFacts", 4): PACKAGE_FACTS_V4,
     ("PackageFacts", 5): PACKAGE_FACTS_V5,
     ("PackageFacts", 6): PACKAGE_FACTS_V6,
+    ("PackageFacts", 7): PACKAGE_FACTS_V7,
     ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
+    ("FileBugProposal", 2): FILE_BUG_PROPOSAL_V2,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
 }
@@ -164,6 +183,19 @@ def test_package_facts_before_v6_read_as_unsatisfiable_lines_not_recorded(versio
 def test_package_facts_before_v7_read_as_waited_items_not_recorded(version):
     loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
     assert (loaded.blocked_by, loaded.migrate_after) == (None, None)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7])
+def test_package_facts_before_v8_read_as_mismatch_lines_not_recorded(version):
+    # Not recorded, never "no main-on-universe line".
+    loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
+    assert loaded.component_mismatches is None
+
+
+@pytest.mark.parametrize("version", [1, 2])
+def test_file_bug_proposals_before_v3_read_as_one_task(version):
+    loaded = payloads.load("FileBugProposal", version, OLD_EXAMPLES[("FileBugProposal", version)])
+    assert loaded.other_tasks == []
 
 
 def test_file_bug_proposal_v1_reads_as_assigning_nobody():

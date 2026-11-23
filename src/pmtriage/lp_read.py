@@ -175,6 +175,11 @@ class Reader(Protocol):
         whatever its status."""
         ...
 
+    def source_components(self, series: str, source: str) -> dict[str, str]:
+        """The component of ``source``'s published version in each pocket of
+        ``series`` (``Release``, ``Proposed``, ...)."""
+        ...
+
     def source_builds(
         self, source: str, version: str, architectures: list[str] | None = None
     ) -> list[BuildRecord]:
@@ -552,6 +557,18 @@ class LaunchpadReader:
             ]
 
         return self._read(read, f"source publications of {source}")
+
+    def source_components(self, series: str, source: str) -> dict[str, str]:
+        def read() -> dict[str, str]:
+            pubs = self._main_archive().getPublishedSources(
+                source_name=source,
+                exact_match=True,
+                distro_series=self._ubuntu().getSeries(name_or_version=series),
+                status="Published",
+            )
+            return {str(p.pocket): str(p.component_name) for p in entries(pubs)}
+
+        return self._read(read, f"the component of {source} in {series}")
 
     def source_builds(
         self, source: str, version: str, architectures: list[str] | None = None

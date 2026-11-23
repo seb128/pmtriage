@@ -1,0 +1,53 @@
+"""Bug text for a new MIR requirement: the values for
+``mir_requirement.title.txt``, ``mir_requirement.body.txt`` and, on an
+existing MIR bug, ``mir_requirement.comment.txt``."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from ..facts import PackageFacts
+from . import render
+
+if TYPE_CHECKING:
+    from ..cases.mir_requirement import MirRequirementCondition
+
+
+def _binaries(condition: MirRequirementCondition) -> str:
+    return ", ".join(dict.fromkeys(n.dependency for n in condition.needs))
+
+
+def title(condition: MirRequirementCondition) -> str:
+    return render("mir_requirement.title", dependency=condition.dependency_source).strip()
+
+
+def body(facts: PackageFacts, series: str, condition: MirRequirementCondition) -> str:
+    lines = [
+        f"  > {n.binary}/{a} in main cannot depend on {n.dependency} in universe"
+        for n in condition.needs
+        for a in n.architectures
+    ]
+    return render(
+        "mir_requirement.body",
+        source=facts.source,
+        version=facts.new_version,
+        series=series,
+        dependency=condition.dependency_source,
+        binaries=_binaries(condition),
+        lines="\n".join(lines),
+    )
+
+
+def comment(facts: PackageFacts, series: str, condition: MirRequirementCondition) -> str:
+    on: dict[str, list[str]] = {}
+    for n in condition.needs:
+        on.setdefault(n.binary, []).append(n.dependency)
+    pairs = "; ".join(f"{b} depends on {', '.join(deps)}" for b, deps in on.items())
+    return render(
+        "mir_requirement.comment",
+        source=facts.source,
+        version=facts.new_version,
+        series=series,
+        dependency=condition.dependency_source,
+        pairs=pairs,
+    ).strip()

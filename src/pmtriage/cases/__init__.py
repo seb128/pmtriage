@@ -1,9 +1,10 @@
 """One rule per case: facts in, match and proposal out.
 
 Every case module has ``CASE`` and ``evaluate(facts, reader, *, series,
-read_log)`` returning a ``RuleResult``; ``read_log`` gives a build log kept
-in the store by its SHA-256 name. Adding a case to ``run.CASES`` is the
-only change the pipeline needs.
+read_log, team_mapping)`` returning a ``RuleResult``; ``read_log`` gives a
+build log kept in the store by its SHA-256 name, ``team_mapping`` the
+package-team mapping (None when it could not be read). Adding a case to
+``run.CASES`` is the only change the pipeline needs.
 """
 
 from __future__ import annotations
@@ -14,9 +15,9 @@ from typing import Literal
 from pydantic import model_validator
 
 from .. import policy
-from ..model import Model
+from ..model import Model, WriteKind
 from ..points.failure_extraction import Extraction
-from ..proposals import FileBugProposal
+from ..proposals import FileBugProposal, UpdateOtherProposal
 
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
@@ -42,6 +43,10 @@ class RuleResult(Model):
     #: recognised, nothing to file). ``dependency-not-built``: what the
     #: package needs on one architecture is in an index of another (ticket
     #: 13: report-only until allowlist needed sorts it).
+    #: ``source-in-main``, ``several-dependency-sources``,
+    #: ``several-mir-bugs`` and ``task-closed``: new MIR requirement's
+    #: report-only states; ``covered``: an existing MIR bug already has an
+    #: open task on the package (``bug``), nothing to write (slice 13).
     status: Literal[
         "not-matched",
         "matched",
@@ -51,12 +56,22 @@ class RuleResult(Model):
         "waiting-in-proposed",
         "dependency-present",
         "dependency-not-built",
+        "source-in-main",
+        "several-dependency-sources",
+        "several-mir-bugs",
+        "task-closed",
+        "covered",
     ]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).
     failed_lookups: list[str] = []
     condition: Condition | None = None
+    #: A match proposes either a new bug or an edit of another's bug.
     proposal: FileBugProposal | None = None
+    update: UpdateOtherProposal | None = None
+    #: The bug the result is about: the covering one, or the one closed
+    #: for the package.
+    bug: int | None = None
     #: The failure-extraction answers the result was built from.
     extractions: list[Extraction] = []
 
@@ -65,6 +80,17 @@ class RuleResult(Model):
         if self.policy_row is not None and policy.ROW_CASES.get(self.policy_row) != self.case:
             raise ValueError(f"policy row {self.policy_row!r} is not for case {self.case!r}")
         return self
+
+    @model_validator(mode="after")
+    def _one_write(self) -> RuleResult:
+        if self.proposal is not None and self.update is not None:
+            raise ValueError("a rule result proposes a new bug or an update, not both")
+        return self
+
+    @property
+    def kind(self) -> WriteKind:
+        """The write kind a match proposes."""
+        return "update-other" if self.update is not None else "file"
 
     @property
     def row(self) -> str:

@@ -1,0 +1,202 @@
+"""Case ``mir-requirement``: a binary of this package in main depends on a
+binary in universe (tickets 01, 04, 05; slice 13).
+
+Facts only (ticket 02): the excuse's "<binary>/<arch> in main cannot
+depend on <dependency> in universe" lines, each universe binary's source
+from its publications, and that source's component. A MIR reviews a
+source, so there is one proposal per dependency source, whatever the
+number of binaries and architectures.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from .. import tags
+from ..facts import ComponentMismatch, PackageFacts
+from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
+from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
+from ..teams import TeamMapping
+from ..texts import mir_requirement as text
+from . import Condition, ReadLog, RuleResult
+
+CASE = "mir-requirement"
+
+#: The team that reviews MIRs, subscribed so the bug shows on its reports.
+MIR_TEAM = "ubuntu-mir"
+
+#: The failed read of a universe binary's publications.
+DEPENDENCY_SOURCE_LOOKUP = "dependency-source"
+#: The failed read of a dependency source's component.
+DEPENDENCY_COMPONENT_LOOKUP = "dependency-component"
+#: The failed search for open bugs on the dependency's source.
+MIR_SEARCH_LOOKUP = "mir-search"
+#: The failed read of a bug the search found.
+MIR_BUG_LOOKUP = "mir-bug"
+
+#: How the MIR team titles its bugs, case ignored.
+MIR_TITLE = "[mir]"
+
+
+def is_mir_title(title: str) -> bool:
+    return title.lstrip().casefold().startswith(MIR_TITLE)
+
+
+class MirRequirementCondition(Condition):
+    """The filing condition: the package's binaries in main that depend on
+    binaries of one universe source."""
+
+    new_version: str
+    dependency_source: str
+    needs: list[ComponentMismatch]
+
+    def architectures(self) -> list[str]:
+        return sorted({a for n in self.needs for a in n.architectures})
+
+
+def evaluate(
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
+) -> RuleResult:
+    """``read_log`` is unused: this case reads no build log."""
+    needs = facts.component_mismatches or []
+    if not needs:
+        return RuleResult(case=CASE, status="not-matched")
+    by_source: dict[str, list[ComponentMismatch]] = {}
+    #: Universe binaries whose source is not known for sure.
+    unconfirmed: list[str] = []
+    try:
+        for need in needs:
+            pubs = reader.series_binary_publications(series, need.dependency)
+            sources = sorted({p.source for p in pubs})
+            if len(sources) != 1:
+                unconfirmed.append(_unresolved(need.dependency, sources))
+                continue
+            by_source.setdefault(sources[0], []).append(need)
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, DEPENDENCY_SOURCE_LOOKUP)
+    in_main: list[str] = []
+    try:
+        for source in list(by_source):
+            components = reader.source_components(series, source)
+            if components.get("Release", components.get("Proposed")) == "main":
+                deps = dict.fromkeys(n.dependency for n in by_source.pop(source))
+                in_main += [f"{d} ({source})" for d in deps]
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, DEPENDENCY_COMPONENT_LOOKUP)
+    notes = []
+    if in_main:
+        notes.append(f"in main already: {', '.join(in_main)}")
+    if unconfirmed:
+        notes.append(f"not confirmed: {', '.join(unconfirmed)}")
+    if len(by_source) > 1:
+        return RuleResult(
+            case=CASE,
+            status="several-dependency-sources",
+            detail="; ".join([f"needs in main: {', '.join(sorted(by_source))}", *notes]),
+        )
+    if not by_source:
+        # A promotion by the archive admins, not a MIR (backlog).
+        status: Literal["source-in-main", "not-confirmed"] = (
+            "source-in-main" if in_main else "not-confirmed"
+        )
+        return RuleResult(case=CASE, status=status, detail="; ".join(notes))
+    [(dependency, dep_needs)] = by_source.items()
+    condition = MirRequirementCondition(
+        new_version=facts.new_version, dependency_source=dependency, needs=dep_needs
+    )
+    try:
+        hits = reader.search_bugs(dependency)
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, MIR_SEARCH_LOOKUP)
+    try:
+        mir_bugs = sorted(
+            (reader.bug(h.id) for h in hits if is_mir_title(h.title)), key=lambda b: b.id
+        )
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, MIR_BUG_LOOKUP)
+    held = _existing(facts.source, mir_bugs)
+    if held is not None:
+        return held
+    if team_mapping is None:
+        # Counted once on the run, as the writer's failed read.
+        return RuleResult(case=CASE, status="lookup-failed", detail="team mapping not read")
+    owners = sorted(team_mapping.teams_of(facts.source))
+    assignee = owners[0] if len(owners) == 1 else None
+    subscribers = owners if len(owners) > 1 else []
+    own_task = TaskProposal(target=f"ubuntu/+source/{facts.source}", assignee=assignee)
+    if mir_bugs:
+        [bug] = mir_bugs
+        wanted = [series, tags.UPDATE_EXCUSE]
+        update = UpdateOtherProposal(
+            bug=bug.id,
+            add_task=own_task,
+            subscribers=subscribers,
+            add_tags=[t for t in wanted if t not in bug.tags],
+            comment=text.comment(facts, series, condition),
+        )
+        return RuleResult(
+            case=CASE,
+            status="matched",
+            detail="; ".join([f"needs {dependency} in main; MIR bug {bug.id}", *notes]),
+            condition=condition,
+            update=update,
+            bug=bug.id,
+        )
+    proposal = FileBugProposal(
+        target=own_task.target,
+        title=text.title(condition),
+        body=text.body(facts, series, condition),
+        tags=tags.for_case(CASE, series),
+        subscribers=[MIR_TEAM, *subscribers],
+        assignee=assignee,
+        other_tasks=[TaskProposal(target=f"ubuntu/+source/{dependency}", status="Incomplete")],
+    )
+    return RuleResult(
+        case=CASE,
+        status="matched",
+        detail="; ".join([f"needs {dependency} in main", *notes]),
+        condition=condition,
+        proposal=proposal,
+    )
+
+
+def _unresolved(binary: str, sources: list[str]) -> str:
+    if not sources:
+        return f"{binary} (no publication)"
+    return f"{binary} (built by {', '.join(sources)})"
+
+
+def _lookup_failed(exc: LookupFailedError, name: str) -> RuleResult:
+    return RuleResult(case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=[name])
+
+
+def _existing(source: str, mir_bugs: list[Bug]) -> RuleResult | None:
+    """What the open MIR bugs on the dependency decide, lowest number
+    first: an open task on ``source`` covers; else a closed one means a
+    human decided (report-only); else several leave the bug to edit to a
+    guess. None: no bug, or one to update."""
+
+    def task_on(bug: Bug) -> str | None:
+        found = [t.status for t in bug.tasks if t.package == source and t.series is None]
+        return found[0] if found else None
+
+    covering = [b for b in mir_bugs if (s := task_on(b)) is not None and s in OPEN_STATUSES]
+    if covering:
+        return RuleResult(case=CASE, status="covered", bug=covering[0].id)
+    closed = [b for b in mir_bugs if task_on(b) is not None]
+    if closed:
+        return RuleResult(
+            case=CASE,
+            status="task-closed",
+            detail=f"MIR bug {closed[0].id}: the task on {source} is {task_on(closed[0])}",
+            bug=closed[0].id,
+        )
+    if len(mir_bugs) > 1:
+        numbers = ", ".join(str(b.id) for b in mir_bugs)
+        return RuleResult(case=CASE, status="several-mir-bugs", detail=f"MIR bugs {numbers}")
+    return None

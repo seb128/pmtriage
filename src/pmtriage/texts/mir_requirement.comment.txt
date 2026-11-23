@@ -1,0 +1,6 @@
+# source: paramiko
+# version: 5.0.0-1
+# series: tenacious
+# dependency: python-invoke
+# pairs: python3-paramiko depends on python3-invoke
+$source $version in $series-proposed now needs $dependency in main: $pairs (proposed-migration excuse).

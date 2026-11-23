@@ -87,11 +87,11 @@ class FakeReader:
     """Answers from dicts: binary publications ``{binary: [...]}``, source
     publications ``{source: [...]}``, build records ``{(source, version):
     [...]}`` in the reader's order (newest series first), and bugs, searched
-    by their first task's package. Any lookup whose name is in ``failing``
+    by any open task's package. Any lookup whose name is in ``failing``
     raises ``LookupFailedError``: a binary name, ``"source:<src>"``,
     ``"builds:<src>/<version>"``, ``"dsc:<src>/<version>"``, ``"revdeps:<src>"``,
     ``"bug:<id>"``, ``"log:<url>"``,
-    ``"upload:<src>/<version>"``,
+    ``"upload:<src>/<version>"``, ``"component:<src>"``,
     ``"search:<src>"`` for every search, or ``"tags:<tag>"``,
     ``"text:<phrase>"`` and ``"recent"`` for one kind of search."""
 
@@ -108,10 +108,13 @@ class FakeReader:
         logs=None,
         uploads=None,
         archive=None,
+        components=None,
         architectures=("amd64", "arm64", "armhf", "i386", "ppc64el", "riscv64", "s390x"),
     ):
         #: The devel series' architectures.
         self.architectures = list(architectures)
+        #: Source components by pocket, ``{source: {"Release": "main"}}``.
+        self.components = components or {}
         #: The archive indexes; by default, empty on every architecture.
         self.archive = archive or FakeArchive()
         #: Upload facts by (source, version); any other is an auto-sync.
@@ -153,6 +156,11 @@ class FakeReader:
         self.calls.append(("series-binaries", series, binary))
         self._fail(binary)
         return list(self.publications.get(binary, []))
+
+    def source_components(self, series, source):
+        self.calls.append(("components", series, source))
+        self._fail(f"component:{source}")
+        return dict(self.components.get(source, {}))
 
     def proposed_source_publications(self, source):
         self.calls.append(("source", source))
@@ -236,8 +244,10 @@ class FakeReader:
             self._fail("recent")
         found = []
         for b in self.bugs.values():
-            package = b.tasks[0].target.split()[0]
-            if package != source or b.tasks[0].status not in OPEN:
+            # As Launchpad's task search: an open task on the package.
+            if not any(
+                t.package == source and t.series is None and t.status in OPEN for t in b.tasks
+            ):
                 continue
             if tags and not set(tags) <= set(b.tags):
                 continue
@@ -358,15 +368,31 @@ class RefusedError(Exception):
 
 
 class _FakeTask:
+    """One task of a bug, with its own status and assignee; ``lp_save``
+    sends what changed (``status``, ``assign``) as Launchpad does."""
+
     def __init__(self, bug_id, target, bug=None):
+        self.target_name = str(target)
         self.self_link = f"https://api.launchpad.net/devel/{target}/+bug/{bug_id}"
         self._bug = bug
         self.assignee = None
+        self.status = "New"
+        self._saved = (None, "New")
 
     def lp_save(self):
-        """Saves the assignee: the only field pmtriage changes on a task."""
-        self._bug._lp._call("assign", self.assignee)
-        self._bug.assignee = self.assignee
+        lp = self._bug._lp
+        assignee, status = self._saved
+        try:
+            if self.status != status:
+                lp._call("status", (self.target_name, self.status))
+            if self.assignee != assignee:
+                lp._call("assign", self.assignee)
+        except Exception:
+            # Nothing was saved: the task reads back as before.
+            self.assignee, self.status = self._saved
+            raise
+        self._saved = (self.assignee, self.status)
+        lp._after("status" if self.status != status else "assign")
 
 
 def task_link(bug_id, target):
@@ -425,25 +451,58 @@ class _LazyBug:
         return getattr(self._bug, name)
 
 
+class _FakeMessage:
+    def __init__(self, owner, created, content):
+        self.owner_link = getattr(owner, "self_link", f"https://api.launchpad.net/devel/{owner}")
+        self.date_created = created
+        self.content = content
+
+
 class FakeWriteBug:
     def __init__(self, lp, bug_id, target, title, description, tags, *, created, owner):
         self._lp = lp
         self.id = bug_id
         self.title = title
         self.description = description
+        #: The tags as last saved, and as set before a save (Launchpad's).
+        self.saved_tags = list(tags)
         self.tags = list(tags)
         self._target = target
         self.subscribers = []
-        #: The assignee of pmtriage's task, as set through ``lp_save``.
-        self.assignee = None
         self.date_created = created
         #: Launchpad filters on the task's creation, which can follow the bug's.
         self.task_created = created
         self.owner = owner
-        self.status = "New"
         #: Tasks a human added, as targets, listed before and after pmtriage's own.
         self.tasks_before = []
         self.tasks_after = []
+        #: Tasks added through ``addTask``, in order, as targets.
+        self.added = []
+        self._tasks = {}
+        #: The comments, the description first, as Launchpad lists them.
+        self.messages = [_FakeMessage(owner, created, description)]
+
+    def task(self, target):
+        """The task on ``target`` (``ubuntu/+source/<pkg>``), kept across reads."""
+        target = str(target)
+        if target not in self._tasks:
+            self._tasks[target] = _FakeTask(self.id, target, self)
+        return self._tasks[target]
+
+    @property
+    def assignee(self):
+        """The assignee of the task on the bug's own target."""
+        return self.task(self._target).assignee
+
+    @property
+    def status(self):
+        return self.task(self._target).status
+
+    @status.setter
+    def status(self, value):
+        task = self.task(self._target)
+        task.status = value
+        task._saved = (task.assignee, value)
 
     def subscribe(self, *, person):
         """As Launchpad's: subscribing someone already subscribed returns
@@ -456,19 +515,63 @@ class FakeWriteBug:
     @property
     def bug_tasks(self):
         self._lp._call("bug_tasks", self.id)
-        targets = [*self.tasks_before, self._target, *self.tasks_after]
-        return [_FakeTask(self.id, t, self) for t in targets]
+        targets = [*self.tasks_before, str(self._target), *self.added, *self.tasks_after]
+        return [self.task(t) for t in targets]
+
+    def addTask(self, *, target):  # noqa: N802 - launchpadlib's name
+        """As Launchpad's: a task already there is a 400, not a second task."""
+        self._lp._call("addTask", str(target))
+        if str(target) in [str(self._target), *self.added, *self.tasks_before, *self.tasks_after]:
+            raise LaunchpadWriteError(f"HTTP Error 400: {target} already affected")
+        self.added.append(str(target))
+        self._lp._after("addTask")
+        return self.task(target)
+
+    def lp_save(self):
+        """Saves the tags: the only field pmtriage changes on a bug."""
+        self._lp._call("tags", tuple(self.tags))
+        self.saved_tags = list(self.tags)
+        self._lp._after("tags")
+
+    def newMessage(self, *, content):  # noqa: N802 - launchpadlib's name
+        self._lp._call("comment", content)
+        self.messages.append(_FakeMessage(self._lp.me, self._lp.now, content))
+        self._lp._after("comment")
+
+    @property
+    def comments(self):
+        """The comments after the description, as text."""
+        return [m.content for m in self.messages[1:]]
+
+
+class _Person:
+    """A Launchpad person entry: a name and an API link."""
+
+    def __init__(self, name):
+        self.name = name
+        self.self_link = f"https://api.launchpad.net/devel/{name}"
+
+    def __eq__(self, other):
+        return isinstance(other, _Person) and other.name == self.name
+
+    def __hash__(self):
+        return hash(self.name)
+
+    def __str__(self):
+        return self.name
 
 
 class FakeWriteLaunchpad:
     """An authenticated Launchpad stand-in that records every call.
 
     ``fail`` maps a call name (``getSourcePackage``, ``createBug``,
-    ``subscribe``, ``bug_tasks``, ``assign``, ``searchTasks``, ``search-bug``, ``bug``) to
-    the exception it raises before the call
-    takes effect; ``fail_after`` (``createBug``, ``subscribe``) to one it
-    raises once Launchpad has done it, as when the process dies before the
-    answer is recorded;
+    ``subscribe``, ``bug_tasks``, ``assign``, ``status``, ``addTask``,
+    ``tags``, ``comment``, ``searchTasks``, ``search-bug``, ``bug``) to the
+    exception it raises before the call takes effect; ``fail_after``
+    (``createBug``, ``subscribe``, ``addTask``, ``status``, ``assign``,
+    ``tags``, ``comment``) to
+    one it raises once Launchpad has done it, as when the process dies
+    before the answer is recorded;
     ``on_call(name, arg)`` runs before each call, so a test can look at the
     store at that moment. ``me`` is the account the client is logged in as;
     a bug it creates is dated ``now``. ``add_bug`` puts an existing bug on
@@ -476,7 +579,7 @@ class FakeWriteLaunchpad:
     ``bugs[n]`` (``bug``) to find.
     """
 
-    ME = "~pmtriage-bot"
+    ME = _Person("~pmtriage-bot")
     NOW = datetime.datetime(2026, 11, 19, 9, 0, 30, tzinfo=UTC)
 
     def __init__(self, fail=None, on_call=None, first_bug=3000001, fail_after=None):
@@ -526,9 +629,9 @@ class FakeWriteLaunchpad:
         self.all_bugs.append(bug)
         return bug
 
-    def add_bug(self, source, *, created, owner=ME, title="a bug", task_created=None):
+    def add_bug(self, source, *, created, owner=ME, title="a bug", task_created=None, tags=()):
         """A bug already on Launchpad, not created through ``createBug``."""
-        bug = self._new_bug(_FakeTarget(self, source), title, "", [], created, owner)
+        bug = self._new_bug(_FakeTarget(self, source), title, "", list(tags), created, owner)
         if task_created is not None:
             bug.task_created = task_created
         return bug

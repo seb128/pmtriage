@@ -13,6 +13,7 @@ _BINARIES_LINE_RE = re.compile(r"^(old binaries left|missing build) on (\S+): (.
 #: One version's group in such a line; britney joins them with "; ".
 _GROUP_RE = re.compile(r"^(.+) \(from (\S+)\)$")
 _UNSATISFIABLE_RE = re.compile(r"^(\S+)/(\S+) has unsatisfiable dependency$")
+_MAIN_ON_UNIVERSE_RE = re.compile(r"^(\S+)/(\S+) in main cannot depend on (\S+) in universe$")
 
 
 class OldBinariesLeft(Model):
@@ -38,6 +39,17 @@ class Unsatisfiable(Model):
 
     binary: str
     architecture: str
+
+
+class ComponentMismatch(Model):
+    """A binary of this source in main that depends on a binary in
+    universe, from the excuse's "<binary>/<arch> in main cannot depend on
+    <dependency> in universe" lines, one per (binary, dependency)."""
+
+    binary: str
+    #: The universe binary britney names, not its source.
+    dependency: str
+    architectures: list[str]
 
 
 class PackageFacts(Model):
@@ -70,6 +82,9 @@ class PackageFacts(Model):
     #: payload from before they were read).
     blocked_by: list[str] | None = None
     migrate_after: list[str] | None = None
+    #: The main-on-universe lines (new MIR requirement); None when not
+    #: recorded (a payload from before they were read).
+    component_mismatches: list[ComponentMismatch] | None = None
 
 
 def strip_html(text: str) -> str:
@@ -90,6 +105,22 @@ def _binaries_lines(lines: list[str], kind: str) -> list[tuple[str, list[str], s
             if g:
                 result.append((m.group(2), [b.strip() for b in g.group(1).split(",")], g.group(2)))
     return result
+
+
+def _component_mismatches(lines: list[str]) -> list[ComponentMismatch]:
+    """Each (binary, dependency) once, in excuse order, with the
+    architectures britney gave it on."""
+    found: dict[tuple[str, str], list[str]] = {}
+    for line in lines:
+        m = _MAIN_ON_UNIVERSE_RE.match(line)
+        if m:
+            arches = found.setdefault((m.group(1), m.group(3)), [])
+            if m.group(2) not in arches:
+                arches.append(m.group(2))
+    return [
+        ComponentMismatch(binary=b, dependency=d, architectures=sorted(a))
+        for (b, d), a in found.items()
+    ]
 
 
 def _linked_bugs(policy_info: dict[str, Any]) -> list[int]:
@@ -136,4 +167,5 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
         ],
         blocked_by=[str(i) for i in waits.get("blocked-by") or []],
         migrate_after=[str(i) for i in waits.get("migrate-after") or []],
+        component_mismatches=_component_mismatches(lines),
     )

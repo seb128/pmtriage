@@ -121,3 +121,26 @@ def test_the_items_an_excuse_waits_on_are_read():
         [],
         [],
     )
+
+
+def test_main_on_universe_lines_merge_architectures_per_binary_and_dependency():
+    lines = [
+        "python3-all/amd64 in main cannot depend on python3.15 in universe",
+        "python3-all/amd64 in main cannot depend on python3.15 in universe",
+        "python3-all/s390x in main cannot depend on python3.15 in universe",
+        "python3-all-dev/amd64 in main cannot depend on python3.15-dev in universe",
+        "python3-all/amd64 in main cannot depend on python3-foo in multiverse",
+        "python3-bar/amd64 in universe cannot depend on python3-foo in multiverse",
+    ]
+    facts = from_excuse(
+        {"source": "python3-defaults", "new-version": "3.14.8-1", "excuses": lines}
+    )
+    assert [(m.binary, m.dependency, m.architectures) for m in facts.component_mismatches] == [
+        ("python3-all", "python3.15", ["amd64", "s390x"]),
+        ("python3-all-dev", "python3.15-dev", ["amd64"]),
+    ]
+
+
+def test_an_excuse_with_no_mismatch_line_has_none():
+    facts = from_excuse({"source": "foo", "new-version": "1.0-1", "excuses": ["Migration status"]})
+    assert facts.component_mismatches == []

@@ -29,6 +29,7 @@ from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
 from ..revdeps import ReverseDependencies
+from ..teams import TeamMapping
 from ..texts import dropped_architecture as text
 from . import Condition, ReadLog, RuleResult
 
@@ -132,7 +133,12 @@ def _hard(facts: PackageFacts, reverse: list[ReverseDependencies]) -> list[str]:
 
 
 def evaluate(
-    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
 ) -> RuleResult:
     """``read_log`` is unused: this case reads no build log."""
     # Old binaries left without a build: no-binaries (a new source) has none.

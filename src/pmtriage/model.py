@@ -13,8 +13,9 @@ RunMode = Literal["dry-run", "interactive", "unattended"]
 WriteKind = Literal["file", "close", "update-own", "update-other"]
 
 #: The outcomes of a write the policy allows (the writer can also answer
-#: report-only or lookup-failed, see ``writer.DecisionOutcome``).
-WriteOutcome = Literal["would-file", "filed"]
+#: report-only or lookup-failed, see ``writer.DecisionOutcome``):
+#: ``would-update`` and ``updated`` are ``update-other``'s.
+WriteOutcome = Literal["would-file", "filed", "would-update", "updated"]
 
 #: Case evaluation outcomes (ticket 03, GLOSSARY.md).
 Outcome = Literal["not-matched", "lookup-failed", "report-only", "covered", WriteOutcome]

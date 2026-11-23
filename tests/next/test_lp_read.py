@@ -558,3 +558,38 @@ def test_a_page_without_entries_in_a_slice_is_a_short_read():
 @pytest.mark.parametrize("target", ["pkg (   )", "pkg ()", "", "(Ubuntu)"])
 def test_parse_target_never_raises(target):
     assert parse_target(target) == (None, None)
+
+
+def test_reads_the_component_of_a_source_published_in_each_pocket_of_the_series():
+    class Archive(FakeArchive):
+        def getPublishedSources(self, **kwargs):  # noqa: N802
+            self.calls.append(kwargs)
+            return [
+                SimpleNamespace(pocket="Release", component_name="main"),
+                SimpleNamespace(pocket="Proposed", component_name="universe"),
+            ]
+
+    archive = Archive()
+    reader = LaunchpadReader(connect=lambda: full_launchpad(archive))
+    assert reader.source_components("tenacious", "dotnet10") == {
+        "Release": "main",
+        "Proposed": "universe",
+    }
+    assert archive.calls == [
+        {
+            "source_name": "dotnet10",
+            "exact_match": True,
+            "distro_series": "series:tenacious",
+            "status": "Published",
+        }
+    ]
+
+
+def test_a_failed_component_read_is_a_lookup_failure_naming_the_source():
+    class Archive(FakeArchive):
+        def getPublishedSources(self, **kwargs):  # noqa: N802
+            raise ValueError("boom")
+
+    reader = LaunchpadReader(connect=lambda: full_launchpad(Archive()))
+    with pytest.raises(LookupFailedError, match="dotnet10"):
+        reader.source_components("tenacious", "dotnet10")

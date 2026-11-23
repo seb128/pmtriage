@@ -2,8 +2,13 @@
 
 import pytest
 
-from pmtriage.proposals import CloseBugProposal, UpdateOtherProposal, UpdateOwnProposal
-from pmtriage.writer import WriteRefusedError
+from pmtriage.proposals import (
+    CloseBugProposal,
+    TaskProposal,
+    UpdateOtherProposal,
+    UpdateOwnProposal,
+)
+from pmtriage.writer import Update, WriteRefusedError
 
 from .fakes import FakeWriteLaunchpad
 from .test_writer_filing import PROPOSAL, _setup
@@ -34,17 +39,24 @@ def test_update_own_is_refused_on_a_bug_pmtriage_did_not_file(tmp_path):
 @pytest.mark.parametrize("status", ["Fix Released", "Invalid", "Won't Fix", "Expired"])
 def test_update_other_never_closes(tmp_path, status):
     writer = _with_own_bug(tmp_path)
+    task = TaskProposal.model_construct(
+        target="ubuntu/+source/hello", status=status, assignee=None
+    )
+    update = Update(run_id=1, source="hello", version="2.0-1", condition=None)
     with pytest.raises(WriteRefusedError, match="never closes"):
-        writer.update_other("leftover-binary", UpdateOtherProposal(bug=42, status=status))
+        writer.update_other(
+            "leftover-binary", UpdateOtherProposal(bug=42, add_task=task), update, current_age=5.0
+        )
 
 
 @pytest.mark.parametrize("method", ["file_bug", "close_bug", "update_own", "update_other"])
 def test_a_proposal_that_is_a_dict_is_refused(tmp_path, method):
     writer = _with_own_bug(tmp_path)
     args = ({"bug": OWN, "target": "ubuntu/+source/hello"},)
-    if method == "file_bug":
+    takes_age = method in ("file_bug", "update_other")
+    if takes_age:
         args += (None,)
     with pytest.raises(TypeError, match="not dict"):
         getattr(writer, method)(
-            "leftover-binary", *args, **({"current_age": 5.0} if method == "file_bug" else {})
+            "leftover-binary", *args, **({"current_age": 5.0} if takes_age else {})
         )

@@ -15,9 +15,9 @@ from .lp_read import OPEN_STATUSES
 from .model import Outcome, RunMode
 from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
-from .proposals import FileBugProposal
+from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
 from .store import AnswerRow, ObservationRow, RecoveryRow, Store, StoreError
-from .writer import TEAM_MAPPING_LOOKUP
+from .writer import TEAM_MAPPING_LOOKUP, update_steps_left
 
 BUG_URL = "https://bugs.launchpad.net/bugs/{}"
 
@@ -54,7 +54,8 @@ class CaseLine:
     reason: str | None
     detail: str | None
     proposal: FileBugProposal | None
-    #: For a would-file only: ``new`` or ``still pending`` (ticket 05).
+    #: For a would-file or would-update only: ``new`` or ``still pending``
+    #: (ticket 05).
     pending: Pending | None
     blockage_start: datetime.datetime | None
     #: The covering bug, or the first unsure candidate.
@@ -63,6 +64,8 @@ class CaseLine:
     answers: list[AnswerLine]
     #: Every lookup that failed for this case: rule, dedupe and policy.
     failed_lookups: list[str]
+    #: An edit of a bug pmtriage did not file, instead of ``proposal``.
+    update: UpdateOtherProposal | None = None
 
 
 @dataclass(frozen=True)
@@ -116,7 +119,7 @@ class RunSummary:
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
-    if outcome != "would-file":
+    if outcome not in ("would-file", "would-update"):
         return None
     return "still pending" if seen_before else "new"
 
@@ -139,6 +142,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             reason=c.reason,
             detail=c.detail,
             proposal=c.proposal if isinstance(c.proposal, FileBugProposal) else None,
+            update=c.proposal if isinstance(c.proposal, UpdateOtherProposal) else None,
             pending=_pending(c.outcome, c.seen_before),
             blockage_start=c.blockage_start,
             bug=c.bug,
@@ -249,10 +253,22 @@ def _proposal_lines(p: FileBugProposal) -> list[str]:
         f"    tags: {' '.join(p.tags)}",
         f"    subscribers: {' '.join(p.subscribers)}",
         *([f"    assignee: {p.assignee}"] if p.assignee else []),
+        *[f"    also affects: {_task(t)}" for t in p.other_tasks],
         "    body:",
     ]
     lines += [f"      {line}".rstrip() for line in p.body.splitlines()]
     return lines
+
+
+def _task(task: TaskProposal) -> str:
+    status = f", set {task.status}" if task.status else ""
+    who = f", assigned {task.assignee}" if task.assignee else ", unassigned"
+    return f"{task.target}{status}{who}"
+
+
+def _update_lines(u: UpdateOtherProposal) -> list[str]:
+    lines = [f"    would update LP: #{u.bug}  {BUG_URL.format(u.bug)}"]
+    return lines + [f"      {w}" for w in update_steps_left(u, [])]
 
 
 def _count(value: int | None, what: str) -> str:
@@ -262,7 +278,7 @@ def _count(value: int | None, what: str) -> str:
 
 def _label(c: CaseLine) -> str:
     notes = [n for n in (c.reason, c.pending) if n]
-    if c.outcome in ("covered", "filed") and c.bug is not None:
+    if c.outcome in ("covered", "filed", "updated", "would-update") and c.bug is not None:
         notes.insert(0, f"LP: #{c.bug}")
     return f"{c.outcome} ({', '.join(notes)})" if notes else c.outcome
 
@@ -311,10 +327,16 @@ def _coverage_lines(c: CaseLine) -> list[str]:
 def _recovery_lines(s: RunSummary) -> list[str]:
     if not s.recoveries:
         return []
-    out = ["", "Recovery of pending filings:"]
+    out = ["", "Recovery of pending writes:"]
     for r in s.recoveries:
         label = r.outcome if r.reason is None else f"{r.outcome} ({r.reason})"
         bug = f", LP: #{r.bug}" if r.bug is not None else ""
+        if r.key is None:
+            # An update-other: the bug is someone else's, for this package.
+            out.append(
+                f"  {label}: update-other for {r.source} {r.case}, intent {r.intent_id}{bug}"
+            )
+            continue
         out.append(
             f"  {label}: {r.key.source} {r.key.case}, blockage start "
             f"{r.key.blockage_start.isoformat(' ', 'seconds')}, intent {r.intent_id}{bug}"
@@ -442,7 +464,7 @@ def render(s: RunSummary) -> str:
             out.append(f"  {_label(c)}: {c.source} {c.new_version}")
             if c.detail:
                 out.append(f"    {c.detail}")
-            if c.outcome == "filed" and c.bug is not None:
+            if c.outcome in ("filed", "updated") and c.bug is not None:
                 out.append(f"    {BUG_URL.format(c.bug)}")
             if c.outcome == "report-only" and c.reason == "unsure-coverage" and c.bug is not None:
                 out.append(f"    unsure about {BUG_URL.format(c.bug)}")
@@ -450,4 +472,6 @@ def render(s: RunSummary) -> str:
             out += _failed_lines(c)
             if c.proposal is not None and c.outcome == "would-file":
                 out += _proposal_lines(c.proposal)
+            if c.update is not None and c.outcome == "would-update":
+                out += _update_lines(c.update)
     return "\n".join(out) + "\n"

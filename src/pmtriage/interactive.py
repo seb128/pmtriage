@@ -10,7 +10,7 @@ import sys
 from typing import Protocol
 
 from .annotations import ProposalResponse, WrongPart
-from .proposals import FileBugProposal
+from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
 from .store import IntentRow
 
 #: The keys an ``n`` offers, with what each says was wrong (ticket 10).
@@ -58,8 +58,40 @@ def render_file(proposal: FileBugProposal, *, context: str) -> str:
         f"  tags:   {', '.join(proposal.tags)}\n"
         f"  subscribers: {', '.join(proposal.subscribers) or '(none)'}\n"
         f"  assignee: {proposal.assignee or '(none)'}\n"
-        f"  body:\n{body}"
+        + "".join(f"  also affects: {_task(t)}\n" for t in proposal.other_tasks)
+        + f"  body:\n{body}"
     )
+
+
+def render_update(proposal: UpdateOtherProposal, writes: list[str], *, context: str) -> str:
+    """Everything a ``y`` writes on a bug pmtriage did not file, in full."""
+    lines = "\n".join(f"    {w}" for w in writes)
+    return f"\n{context}\n  update LP: #{proposal.bug}  {bug_url(proposal.bug)}\n{lines}"
+
+
+def update_question(proposal: UpdateOtherProposal, writes: list[str]) -> str:
+    return f"Write this on bug #{proposal.bug}, which pmtriage did not file, now? [y/N] "
+
+
+def updated_line(bug: int) -> str:
+    return f"updated LP: #{bug}  {bug_url(bug)}"
+
+
+def render_update_recovery(
+    intent: IntentRow, proposal: UpdateOtherProposal, follow_ups: list[str]
+) -> str:
+    left = "; ".join(follow_ups)
+    return (
+        f"\nRecovery of intent {intent.id}: update-other on LP: #{proposal.bug} for "
+        f"{intent.source} {intent.filed_version}, intent of {intent.created_at}\n"
+        f"  left to do: {left}"
+    )
+
+
+def _task(task: TaskProposal) -> str:
+    status = f", set {task.status}" if task.status else ""
+    who = f", assigned ~{task.assignee}" if task.assignee else ", unassigned"
+    return f"{task.target}{status}{who}"
 
 
 def bug_url(bug: int) -> str:
@@ -77,6 +109,10 @@ def file_question(proposal: FileBugProposal) -> str:
     extra = f", subscribing {subs}" if subs else ""
     if proposal.assignee:
         extra += f", assigning ~{proposal.assignee} (or subscribing them if Launchpad refuses)"
+    for task in proposal.other_tasks:
+        extra += f", adding a task on {task.target}"
+        if task.status:
+            extra += f" set {task.status}"
     return f"File this bug against {proposal.target} on Launchpad now{extra}? [y/N] "
 
 

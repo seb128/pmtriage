@@ -36,6 +36,7 @@ from ..facts import PackageFacts
 from ..lp_read import LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
+from ..teams import TeamMapping
 from ..texts import missing_from_ubuntu as text
 from . import Condition, ReadLog, RuleResult
 from .ftbfs import assignment, who
@@ -98,7 +99,12 @@ def _dependency_waits(builds: BuildFacts) -> list[tuple[str, str]]:
 
 
 def evaluate(
-    facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog | None = None
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
 ) -> RuleResult:
     """``read_log`` is unused: this case reads no build log."""
     builds = facts.builds

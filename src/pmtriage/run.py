@@ -15,6 +15,7 @@ from .cases import (
     dropped_architecture,
     ftbfs,
     leftover_binary,
+    mir_requirement,
     missing_from_ubuntu,
 )
 from .facts import PackageFacts
@@ -22,9 +23,22 @@ from .lp_read import LookupFailedError, Reader
 from .model import Outcome
 from .points import bug_coverage, failure_extraction
 from .store import AnswerRecord, OwnBugKey, Store
-from .writer import Filing, WriteDecision, Writer
+from .writer import Filing, Update, WriteDecision, Writer
 
-CASES = [leftover_binary, dropped_architecture, ftbfs, missing_from_ubuntu]
+CASES = [leftover_binary, dropped_architecture, ftbfs, missing_from_ubuntu, mir_requirement]
+
+#: Rule statuses that file nothing and are listed in the summary (tickets
+#: 01, 02, 13; slice 13's new MIR requirement states).
+REPORT_ONLY_STATUSES = (
+    "builder-failure",
+    "waiting-in-proposed",
+    "dependency-present",
+    "dependency-not-built",
+    "source-in-main",
+    "several-dependency-sources",
+    "several-mir-bugs",
+    "task-closed",
+)
 
 
 class RunError(RuntimeError):
@@ -91,16 +105,16 @@ def _decide(
         return Decision("lookup-failed")
     if result.status == "not-confirmed":
         return Decision("report-only", "not-confirmed")
-    if result.status in (
-        "builder-failure",
-        "waiting-in-proposed",
-        "dependency-present",
-        "dependency-not-built",
-    ):
-        # Tickets 01, 02, 13: nothing is filed; the summary lists it.
-        return Decision("report-only", result.status)
+    if result.status in REPORT_ONLY_STATUSES:
+        # Nothing is filed; the summary lists it.
+        return Decision("report-only", result.status, bug=result.bug)
+    if result.status == "covered":
+        # An existing MIR bug already has the package's open task.
+        return Decision("covered", "mir-bug", bug=result.bug)
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")
+    if result.update is not None:
+        return _decide_update(result, found, facts, writer, run_id)
     start = found.coverage.blockage_start
     if found.key_held:
         assert start is not None  # the key needs it
@@ -108,6 +122,9 @@ def _decide(
         if hold is None:
             raise AssertionError(f"{result.case}: the key was held, and is no longer")
         return _from_writer(hold)
+    own = _own_on_dependency(result, facts, writer.store)
+    if own is not None:
+        return own
     held = _coverage(found)
     if held is not None:
         return held
@@ -133,6 +150,67 @@ def _decide(
     )
 
 
+def _decide_update(
+    result: RuleResult,
+    found: dedupe.DedupeResult,
+    facts: PackageFacts,
+    writer: Writer,
+    run_id: int,
+) -> Decision:
+    """An edit of an existing MIR bug (slice 13). "Is it already reported"
+    is not asked: the bug edited is the report. A bug pmtriage filed is
+    joined by ``update-own`` (slice 13a), never by ``update-other``."""
+    update = result.update
+    assert update is not None
+    if found.coverage.failed_lookups:
+        return Decision("lookup-failed")
+    if found.coverage.blockage_start is None:
+        return Decision("report-only", "no-blockage-start")
+    if update.bug in writer.store.known_bugs():
+        return Decision("report-only", "own-mir-bug", bug=update.bug)
+    return _from_writer(
+        writer.update_other(
+            result.row,
+            update,
+            Update(
+                run_id=run_id,
+                source=facts.source,
+                version=facts.new_version,
+                condition=result.condition,
+            ),
+            current_age=facts.current_age,
+        )
+    )
+
+
+def _own_on_dependency(result: RuleResult, facts: PackageFacts, store: Store) -> Decision | None:
+    """A new MIR requirement on a dependency source pmtriage already filed a
+    bug for, for another package, in this run or an earlier one: one bug
+    per dependency, joined by ``update-own`` in slice 13a. From the store,
+    since Launchpad's search may not list a bug just filed, or one whose
+    filing is still pending."""
+    condition = result.condition
+    if not isinstance(condition, mir_requirement.MirRequirementCondition):
+        return None
+
+    def same(key: OwnBugKey | None, other: object) -> bool:
+        return (
+            key is not None
+            and key.case == result.case
+            and key.source != facts.source
+            and isinstance(other, mir_requirement.MirRequirementCondition)
+            and other.dependency_source == condition.dependency_source
+        )
+
+    for own in store.own_bugs_not_closed():
+        if same(own.key, own.condition):
+            return Decision("report-only", "own-mir-bug", bug=own.bug)
+    for intent in store.pending_filings():
+        if same(intent.key, intent.condition):
+            return Decision("report-only", "own-mir-bug", bug=intent.bug)
+    return None
+
+
 def _from_writer(decision: WriteDecision) -> Decision:
     return Decision(
         decision.outcome,
@@ -148,7 +226,7 @@ def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decisi
     already reported": a match with no write due needs no bug lookups."""
     if result.status != "matched":
         return None
-    held = writer.precheck(result.row, "file", facts.source)
+    held = writer.precheck(result.row, result.kind, facts.source)
     return None if held is None else _from_writer(held)
 
 
@@ -163,6 +241,10 @@ def _check_reported(
         version=facts.new_version,
         architectures=result.condition.architectures(),
     )
+
+    if result.update is not None:
+        # The bug edited is the report: only the blockage start is read.
+        return dedupe.blockage_only(facts, reader, series=series)
 
     def key_held(start: datetime.datetime) -> bool:
         return writer.key_hold(OwnBugKey(facts.source, result.case, start)) is not None
@@ -259,13 +341,19 @@ def run_pipeline(
         facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for case in CASES:
-            result = case.evaluate(facts, reader, series=series, read_log=store.read_file)
+            result = case.evaluate(
+                facts,
+                reader,
+                series=series,
+                read_log=store.read_file,
+                team_mapping=writer.team_mapping,
+            )
             decision = _precheck(result, facts, writer)
             found = None
             if decision is None:
                 found = _check_reported(result, facts, reader, series, writer)
                 decision = _decide(result, found, facts, writer, run_id)
-            filed += decision.outcome == "filed"
+            filed += decision.outcome in ("filed", "updated")
             case_id = store.add_case_evaluation(
                 package_id,
                 case=result.case,
@@ -273,7 +361,7 @@ def run_pipeline(
                 reason=decision.reason,
                 detail=result.detail,
                 condition=result.condition,
-                proposal=result.proposal,
+                proposal=result.proposal or result.update,
                 blockage_start=found.coverage.blockage_start if found else None,
                 coverage=found.coverage if found else None,
                 failed_lookups=result.failed_lookups

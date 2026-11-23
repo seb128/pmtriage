@@ -1,0 +1,17 @@
+# source: python3-defaults
+# version: 3.14.8-1
+# series: tenacious
+# dependency: python3.15
+# binaries: python3.15, python3.15-dev
+# lines:   > python3-all/amd64 in main cannot depend on python3.15 in universe\n  > python3-all/s390x in main cannot depend on python3.15 in universe
+$source $version in $series-proposed cannot migrate: binaries of it in main now depend on binaries of $dependency, which is in universe.
+
+Binaries of $dependency needed in main: $binaries
+
+From the proposed-migration excuse:
+$lines
+
+Ways out:
+- a Main Inclusion Review of $dependency: its task on this bug is Incomplete until the MIR is requested (https://documentation.ubuntu.com/project/MIR/main-inclusion-review/);
+- or $source $version drops the dependency, or makes it optional;
+- or the binaries of $source that need it move to universe.

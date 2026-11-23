@@ -1,0 +1,290 @@
+"""New MIR requirement through the pipeline (slice 13): every outcome in
+the summary, the update path beside the filing path, dedupe on the
+dependency across packages, and recovery of an ``update-other``."""
+
+import datetime
+import os
+
+import pytest
+
+from pmtriage import run, summary, teams
+from pmtriage.lp_read import Bug, BugTask
+
+from .conftest import FIXTURES
+from .fakes import (
+    UTC,
+    Crash,
+    FakeReader,
+    FakeWriteLaunchpad,
+    ScriptedPrompter,
+    _Person,
+    pub,
+    spub,
+)
+from .test_pipeline import NOW, _writer
+
+EXCUSES = os.path.join(FIXTURES, "excuses_mir_requirement.yaml")
+UPLOADED = datetime.datetime(2026, 11, 1, tzinfo=UTC)
+AFTER = datetime.datetime(2026, 11, 5, tzinfo=UTC)
+MAPPING = teams.TeamMapping(
+    teams={
+        "foundations-bugs": ["python3-defaults", "dotnet10"],
+        "debcrafters-packages": ["paramiko", "libdata-optlist-perl", "libsub-exporter-perl"],
+        "desktop-packages": ["libgweather"],
+        "ubuntu-server": ["amavisd-new"],
+    }
+)
+VERSIONS = {
+    "python3-defaults": "3.14.8-1",
+    "paramiko": "5.0.0-1",
+    "libgweather": "4.6.0-5",
+    "libdata-optlist-perl": "0.115-1",
+    "libsub-exporter-perl": "0.992-1",
+    "dotnet10": "10.0.115-10.0.15-0ubuntu1",
+    "amavisd-new": "1:2.15.0-2ubuntu1",
+}
+#: Universe binary -> its source.
+BUILT_BY = {
+    "python3.15": "python3.15",
+    "python3.15-dev": "python3.15",
+    "python3-invoke": "python-invoke",
+    "gweather-locations": "gweather-locations",
+    "libparams-someutil-perl": "libparams-someutil-perl",
+    "dotnet-host-10.0": "dotnet10",
+    "dotnet-host-11.0": "dotnet11",
+    "libzmq-ffi-perl": "libzmq-ffi-perl",
+}
+PYTHON_INVOKE_MIR = 2138736
+GWEATHER_MIR = 2174989
+
+
+def _task(package, status="New"):
+    return BugTask(target=f"{package} (Ubuntu)", package=package, series=None, status=status)
+
+
+def _bug(bug_id, title, *tasks, created=AFTER):
+    return Bug(
+        id=bug_id,
+        title=title,
+        description="",
+        tags=[],
+        created=created,
+        tasks=[_task(*t) for t in tasks],
+    )
+
+
+BUGS = [
+    _bug(PYTHON_INVOKE_MIR, "[MIR] python-invoke (paramiko dependency)", ("python-invoke",)),
+    _bug(GWEATHER_MIR, "[MIR] gweather-locations", ("gweather-locations",), ("libgweather",)),
+    # Linked on the excuses, no case tag, filed since the blockage start.
+    _bug(2190001, "paramiko: autopkgtest regression", ("paramiko",)),
+    _bug(2190002, "amavisd-new: something else", ("amavisd-new",)),
+]
+
+
+def _reader(bugs=BUGS):
+    return FakeReader(
+        publications={b: [pub("amd64", s, "1-1", pocket="Release")] for b, s in BUILT_BY.items()},
+        components={
+            s: {"Release": "main" if s == "dotnet10" else "universe"}
+            for s in set(BUILT_BY.values())
+        },
+        sources={s: [spub(v, UPLOADED)] for s, v in VERSIONS.items()},
+        bugs=bugs,
+    )
+
+
+def _run(tmp_path, writer=None, reader=None, packages=None):
+    writer = writer or _writer(tmp_path, mapping=MAPPING)
+    run_id = run.run_pipeline(
+        store=writer.store,
+        reader=reader or _reader(),
+        writer=writer,
+        excuses_path=EXCUSES,
+        packages=packages,
+        now=lambda: NOW,
+    )
+    return writer.store, run_id
+
+
+def _cases(store, run_id):
+    return {c.source: c for c in summary.load(store, run_id).cases if c.case == "mir-requirement"}
+
+
+def test_every_package_gets_its_mir_outcome_in_a_dry_run(tmp_path):
+    store, run_id = _run(tmp_path)
+    cases = _cases(store, run_id)
+    assert {s: (c.outcome, c.reason, c.bug) for s, c in cases.items()} == {
+        "python3-defaults": ("would-file", "dry-run", None),
+        # The linked, untagged bug is not asked about: the MIR bug is edited.
+        "paramiko": ("would-update", "dry-run", PYTHON_INVOKE_MIR),
+        "libgweather": ("covered", "mir-bug", GWEATHER_MIR),
+        "libdata-optlist-perl": ("would-file", "dry-run", None),
+        "libsub-exporter-perl": ("would-file", "dry-run", None),
+        "dotnet10": ("would-file", "dry-run", None),
+        # A new filing still goes through "is it already reported".
+        "amavisd-new": ("report-only", "unsure-coverage", 2190002),
+    }
+    assert cases["dotnet10"].proposal.title == "[MIR] dotnet11"
+    assert "in main already: dotnet-host-10.0 (dotnet10)" in cases["dotnet10"].detail
+    assert cases["paramiko"].update.add_task.target == "ubuntu/+source/paramiko"
+
+
+def test_the_summary_shows_both_tasks_and_the_edits_of_an_update(tmp_path):
+    store, run_id = _run(tmp_path)
+    text = summary.render(summary.load(store, run_id))
+    assert "[MIR] python3.15" in text
+    assert "also affects: ubuntu/+source/python3.15, set Incomplete, unassigned" in text
+    assert f"would update LP: #{PYTHON_INVOKE_MIR}" in text
+    assert "add a task on paramiko" in text
+    assert "add tags tenacious update-excuse" in text
+    assert "comment 'paramiko 5.0.0-1 in tenacious-proposed now needs python-invoke" in text
+
+
+def test_would_files_and_would_updates_are_new_then_still_pending(tmp_path):
+    store, first = _run(tmp_path)
+    store, second = _run(tmp_path)
+    assert _cases(store, first)["paramiko"].pending == "new"
+    assert _cases(store, second)["paramiko"].pending == "still pending"
+    assert _cases(store, second)["python3-defaults"].pending == "still pending"
+
+
+AUTOMATIC = """
+schema-version = 1
+
+[cases.mir-requirement]
+scope = "all"
+wait  = "0h"
+file         = { mode = "automatic", cap = 10 }
+update-other = { mode = "automatic", cap = 10 }
+"""
+
+
+def _unattended(tmp_path, lp, **kwargs):
+    path = tmp_path / "policy.toml"
+    path.write_text(AUTOMATIC)
+    return _writer(
+        tmp_path,
+        policy_path=str(path),
+        mode="unattended",
+        mapping=MAPPING,
+        connect=lambda: lp,
+        **kwargs,
+    )
+
+
+def _human_mir_bug(lp):
+    lp._next_bug = PYTHON_INVOKE_MIR
+    bug = lp.add_bug(
+        "python-invoke",
+        created=UPLOADED,
+        owner=_Person("~mir-reviewer"),
+        title="[MIR] python-invoke (paramiko dependency)",
+    )
+    lp._next_bug = 3000001
+    return bug
+
+
+def test_two_packages_needing_one_dependency_file_one_bug_in_one_run(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp))
+    cases = _cases(store, run_id)
+    filed = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
+    assert len(filed) == 1
+    assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].bug) == (
+        "filed",
+        filed[0].id,
+    )
+    # Joining pmtriage's own bug is update-own, slice 13a.
+    assert (cases["libsub-exporter-perl"].outcome, cases["libsub-exporter-perl"].reason) == (
+        "report-only",
+        "own-mir-bug",
+    )
+    assert cases["libsub-exporter-perl"].bug == filed[0].id
+
+
+def test_an_update_is_a_launchpad_write_of_the_run(tmp_path):
+    lp = FakeWriteLaunchpad()
+    bug = _human_mir_bug(lp)
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp))
+    assert _cases(store, run_id)["paramiko"].outcome == "updated"
+    assert bug.added == ["ubuntu/+source/paramiko"]
+    filings = sum(c.outcome == "filed" for c in summary.load(store, run_id).cases)
+    assert store.run(run_id).launchpad_writes == filings + 1
+
+
+def test_a_mir_bug_pmtriage_filed_in_an_earlier_run_is_its_own(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    store, _ = _run(tmp_path, writer=_unattended(tmp_path, lp))
+    [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
+    # The next run's search finds it, with the first package's task only.
+    bugs = [
+        *BUGS,
+        _bug(own.id, own.title, ("libdata-optlist-perl",), ("libparams-someutil-perl",)),
+    ]
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
+    cases = _cases(store, run_id)
+    assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].bug) == (
+        "covered",
+        own.id,
+    )
+    assert (cases["libsub-exporter-perl"].reason, cases["libsub-exporter-perl"].bug) == (
+        "own-mir-bug",
+        own.id,
+    )
+
+
+def test_a_crashed_update_is_finished_at_the_next_run_and_listed(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"comment": Crash()})
+    bug = _human_mir_bug(lp)
+    writer = _unattended(tmp_path, lp)
+    try:
+        _run(tmp_path, writer=writer)
+    except Crash:
+        pass
+    lp._fail.clear()
+    # A human added the package's task: the next evaluation finds it covered.
+    reader = _reader(
+        [
+            _bug(
+                PYTHON_INVOKE_MIR,
+                "[MIR] python-invoke (paramiko dependency)",
+                ("python-invoke",),
+                ("paramiko",),
+            ),
+            *BUGS[1:],
+        ]
+    )
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=reader)
+    assert len(bug.comments) == 1
+    text = summary.render(summary.load(store, run_id))
+    [line] = [x for x in text.splitlines() if "update-other for paramiko" in x]
+    assert line.strip().startswith("finished: update-other for paramiko mir-requirement")
+    assert line.endswith(f"LP: #{PYTHON_INVOKE_MIR}")
+
+
+@pytest.mark.parametrize(
+    ("answers", "outcome", "assessment"),
+    [
+        (["y"], "updated", "right"),
+        (["n", "c", ""], "would-update", "wrong"),
+    ],
+)
+def test_an_interactive_answer_on_an_update_is_an_annotation(
+    tmp_path, monkeypatch, answers, outcome, assessment
+):
+    monkeypatch.setenv("LOGNAME", "sebastien")
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    prompter = ScriptedPrompter(answers)
+    writer = _writer(
+        tmp_path, mode="interactive", mapping=MAPPING, connect=lambda: lp, prompter=prompter
+    )
+    store, run_id = _run(tmp_path, writer=writer, packages=["paramiko"])
+    [case] = [c for c in store.case_evaluations(run_id) if c.case == "mir-requirement"]
+    assert case.outcome == outcome
+    assert [(a.case_evaluation_id, a.assessment) for a in store.annotations(run_id)] == [
+        (case.id, assessment)
+    ]

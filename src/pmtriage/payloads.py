@@ -16,22 +16,25 @@ from pydantic import BaseModel, ValidationError
 from .cases.dropped_architecture import DroppedArchitectureCondition
 from .cases.ftbfs import FtbfsCondition
 from .cases.leftover_binary import LeftoverCondition
+from .cases.mir_requirement import MirRequirementCondition
 from .cases.missing_from_ubuntu import MissingFromUbuntuCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import parse_target
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
 from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
-from .proposals import FileBugProposal
+from .proposals import FileBugProposal, UpdateOtherProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 7),
+    "PackageFacts": (PackageFacts, 8),
     "LeftoverCondition": (LeftoverCondition, 2),
     "DroppedArchitectureCondition": (DroppedArchitectureCondition, 1),
     "FtbfsCondition": (FtbfsCondition, 1),
     "MissingFromUbuntuCondition": (MissingFromUbuntuCondition, 1),
-    "FileBugProposal": (FileBugProposal, 2),
+    "MirRequirementCondition": (MirRequirementCondition, 1),
+    "FileBugProposal": (FileBugProposal, 3),
+    "UpdateOtherProposal": (UpdateOtherProposal, 1),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
@@ -83,6 +86,12 @@ def _package_facts_v6_to_v7(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "blocked_by": None, "migrate_after": None}
 
 
+def _package_facts_v7_to_v8(data: dict[str, Any]) -> dict[str, Any]:
+    """v8 adds the main-on-universe lines; v7 did not read them, so they
+    read as not recorded (None), never as "none"."""
+    return {**data, "component_mismatches": None}
+
+
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 splits each leftover's ``from_version`` into ``source_version`` and
     ``binary_version``. v1 rows were written on 2026-11-17 and 18 only, for
@@ -98,6 +107,11 @@ def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
 def _file_bug_proposal_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 adds the assignee; no v1 proposal assigned anyone."""
     return {**data, "assignee": None}
+
+
+def _file_bug_proposal_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
+    """v3 adds tasks on other packages; every v2 proposal had one task."""
+    return {**data, "other_tasks": []}
 
 
 def _bug_coverage_input_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
@@ -120,8 +134,10 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("PackageFacts", 4): _package_facts_v4_to_v5,
     ("PackageFacts", 5): _package_facts_v5_to_v6,
     ("PackageFacts", 6): _package_facts_v6_to_v7,
+    ("PackageFacts", 7): _package_facts_v7_to_v8,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
     ("FileBugProposal", 1): _file_bug_proposal_v1_to_v2,
+    ("FileBugProposal", 2): _file_bug_proposal_v2_to_v3,
     ("Coverage", 1): _coverage_v1_to_v2,
 }
 

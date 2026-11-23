@@ -33,6 +33,7 @@ from ..model import Model
 from ..points import failure_extraction
 from ..points.failure_extraction import BUILDER_FAILURE, Extraction, FailureExtractionInput
 from ..proposals import FileBugProposal
+from ..teams import TeamMapping
 from ..texts import ftbfs as text
 from . import Condition, ReadLog, RuleResult
 
@@ -94,7 +95,14 @@ def _is_builder_failure(extraction: Extraction | None) -> bool:
     return extraction is not None and extraction.effective.label == BUILDER_FAILURE
 
 
-def evaluate(facts: PackageFacts, reader: Reader, *, series: str, read_log: ReadLog) -> RuleResult:
+def evaluate(
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog,
+    team_mapping: TeamMapping | None = None,
+) -> RuleResult:
     if not REASONS & set(facts.reasons):
         return RuleResult(case=CASE, status="not-matched")
     builds = facts.builds

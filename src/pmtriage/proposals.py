@@ -8,11 +8,29 @@ from pydantic import Field
 
 from .model import Model
 
+#: A bug target pmtriage writes on: an Ubuntu source package.
+TARGET_PATTERN = r"^ubuntu/\+source/[a-z0-9][a-z0-9+.-]+$"
+
+#: The task statuses a proposal may set: open ones only, so that no
+#: proposal can close a task (ticket 05).
+TaskStatus = Literal["New", "Incomplete", "Confirmed", "Triaged"]
+
+
+class TaskProposal(Model):
+    """A task added to a bug, on another source package."""
+
+    target: str = Field(pattern=TARGET_PATTERN)
+    #: Set once the task is added; None leaves Launchpad's New.
+    status: TaskStatus | None = None
+    #: Assigned once the task is added; subscribed instead if Launchpad
+    #: refuses (ticket 01).
+    assignee: str | None = None
+
 
 class FileBugProposal(Model):
     """``file``: a new bug, complete enough to be filed as is."""
 
-    target: str = Field(pattern=r"^ubuntu/\+source/[a-z0-9][a-z0-9+.-]+$")
+    target: str = Field(pattern=TARGET_PATTERN)
     title: str = Field(min_length=1)
     body: str = Field(min_length=1)
     tags: list[str]
@@ -20,6 +38,9 @@ class FileBugProposal(Model):
     #: Who the bug's task is assigned to; if Launchpad refuses the
     #: assignment, they are subscribed instead (ticket 01).
     assignee: str | None = None
+    #: Tasks added on other packages once the bug exists; the task on
+    #: ``target`` stays pmtriage's own (ticket 04).
+    other_tasks: list[TaskProposal] = []
 
 
 class CloseBugProposal(Model):
@@ -38,9 +59,11 @@ class UpdateOwnProposal(Model):
 
 
 class UpdateOtherProposal(Model):
-    """``update-other``: an edit to a bug pmtriage did not file; never a close."""
+    """``update-other``: edits to a bug pmtriage did not file, made in this
+    order, the comment last; never a close (ticket 05)."""
 
     bug: int = Field(gt=0)
-    comment: str | None = None
+    add_task: TaskProposal | None = None
+    subscribers: list[str] = []
     add_tags: list[str] = []
-    status: str | None = None
+    comment: str | None = None

@@ -137,3 +137,21 @@ def test_a_run_reports_its_launchpad_requests_and_duration(tmp_path, capsys, mon
     code, _ = _main(tmp_path, POLICY)
     assert code == 0
     assert "pmtriage: 42 Launchpad HTTP requests after connecting in " in capsys.readouterr().err
+
+
+MIR_ROW = """file         = { mode = "dry-run", cap = 10 }
+update-other = { mode = "dry-run", cap = 10 }"""
+
+
+@pytest.mark.parametrize(
+    "file, update", [("dry-run", "automatic"), ("automatic", "dry-run")], ids=["update", "file"]
+)
+def test_unattended_runs_with_either_mir_write_kind_automatic(tmp_path, capsys, file, update):
+    assert MIR_ROW in POLICY
+    text = POLICY.replace(
+        MIR_ROW,
+        f'file         = {{ mode = "{file}", cap = 10 }}\n'
+        f'update-other = {{ mode = "{update}", cap = 10 }}',
+    )
+    code, _ = _main(tmp_path, text, "--unattended")
+    assert code == 0, capsys.readouterr().err

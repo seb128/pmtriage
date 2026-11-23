@@ -32,6 +32,8 @@ KEYWORDS: dict[str, list[str]] = {
     # Ticket 04 lists none for this case. Launchpad matches words, not
     # phrases: "not in Ubuntu" listed 22 unrelated sqlite3 bugs (run 39).
     "missing-from-ubuntu": ["unsatisfiable"],
+    # Ticket 04 lists none (slice 13).
+    "mir-requirement": ["MIR"],
 }
 
 #: The measure-only "recent bugs" source lists at most this many.
@@ -244,6 +246,16 @@ def _no_candidates(start: datetime.datetime | None, failed: list[str]) -> Covera
         linked_closed=[],
         failed_lookups=failed,
     )
+
+
+def blockage_only(facts: PackageFacts, reader: Reader, *, series: str) -> DedupeResult:
+    """The blockage start alone, for a write with no candidate bugs to ask
+    about (an ``update-other`` on the bug it reports to)."""
+    try:
+        start = _read_blockage_start(facts, reader, series=series)
+    except LookupFailedError:
+        return DedupeResult(coverage=_no_candidates(None, ["source-publications"]), answers=[])
+    return DedupeResult(coverage=_no_candidates(start, []), answers=[])
 
 
 def check(
