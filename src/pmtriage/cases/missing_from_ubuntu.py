@@ -141,7 +141,12 @@ def evaluate(
             for a, deps in waits
         ]
         resolved = [
-            (n, reader.archive_index(n.architecture).resolve(n.relations, _built_here(reader, n)))
+            (
+                n,
+                reader.archive_index(n.architecture).resolve(
+                    n.relations, _built_here(reader, n, series)
+                ),
+            )
             for n in needs
         ]
     except LookupFailedError as exc:
@@ -203,16 +208,17 @@ def evaluate(
     )
 
 
-def _built_here(reader: Reader, need: _Need) -> BuiltHere | None:
+def _built_here(reader: Reader, need: _Need, series: str) -> BuiltHere | None:
     """On a partial architecture, a source in -proposed not yet built there
-    is about to build only if it has a build record there (ticket 13,
-    amendment point 6); elsewhere its Architecture field says so."""
+    is about to build only if it has a build record there, in ``series``
+    (ticket 13, amendment point 6); elsewhere its Architecture field says
+    so."""
     if need.architecture not in PARTIAL_ARCHITECTURES:
         return None
 
     def built_here(source: str, version: str) -> bool:
         records = reader.source_builds(source, version, [need.architecture])
-        return any(r.architecture == need.architecture for r in records)
+        return any(r.architecture == need.architecture and r.series == series for r in records)
 
     return built_here
 
@@ -226,19 +232,21 @@ def _lookup_failed(exc: LookupFailedError, other: str) -> RuleResult:
 
 def _built_elsewhere(reader: Reader, missing: list[tuple[_Need, str]]) -> set[tuple[str, str]]:
     """(architecture, relation) of each relation missing on its
-    architecture and in the release or -proposed index of another
-    architecture of the series (ticket 13): not missing from Ubuntu, not
-    built there. Every architecture is loaded for the check."""
+    architecture that some index of the series holds (ticket 13): not
+    missing from Ubuntu, not built there. Every architecture is loaded
+    for the check, its own included without the build-record check: a
+    source in -proposed that will not build there is still in Ubuntu."""
     if not missing:
         return set()
-    architectures = reader.series_architectures()
+    architectures = sorted(
+        set(reader.series_architectures()) | {n.architecture for n, _ in missing}
+    )
     return {
         (n.architecture, relation)
         for n, relation in missing
         if any(
-            r.where in ("release", "proposed")
+            r.where in ("release", "proposed", "proposed-source")
             for a in architectures
-            if a != n.architecture
             for r in reader.archive_index(a).resolve(relation)
         )
     }

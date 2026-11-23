@@ -136,7 +136,8 @@ class _Held:
     version: str | None
     #: The package's ``Multi-Arch``; None when unknown (not yet built).
     multi_arch: str | None
-    #: (source, version) of a binary not yet built (``proposed-source``).
+    #: (source, version) of a binary not yet built on this architecture
+    #: (``proposed-source``); None for one built elsewhere (``all``).
     unbuilt_from: tuple[str, str] | None = None
 
 
@@ -168,13 +169,11 @@ class _Pocket:
         """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)),
         ``foo:native`` anything but ``Multi-Arch: foreign``
         (deb-src-control(5)); an unknown Multi-Arch is taken as allowing
-        either. ``built_here`` judges a binary not yet built by its source."""
+        either. ``built_here`` judges a binary not yet built by its source,
+        last: only a binary that meets the relation otherwise costs a read."""
         constraint = alt["version"]
 
         def allowed(held: _Held) -> bool:
-            if held.unbuilt_from is not None and built_here is not None:
-                if not built_here(*held.unbuilt_from):
-                    return False
             if held.multi_arch is None:
                 return True
             if alt["archqual"] == "any":
@@ -183,8 +182,16 @@ class _Pocket:
                 return held.multi_arch != "foreign"
             return True
 
+        def will_build(held: _Held) -> bool:
+            return (
+                held.unbuilt_from is None or built_here is None or built_here(*held.unbuilt_from)
+            )
+
         if any(
-            allowed(h) and h.version is not None and _meets(h.version, constraint)
+            allowed(h)
+            and h.version is not None
+            and _meets(h.version, constraint)
+            and will_build(h)
             for h in self.packages.get(alt["name"], [])
         ):
             return True
@@ -247,10 +254,16 @@ class ArchiveIndex:
                 for b in _names(p.get("Binary", "")):
                     if (b, source, version) in candidate.depends:
                         continue
-                    if _built_on(listed.get(b, default), architecture):
-                        unbuilt.packages.setdefault(b, []).append(
-                            _Held(version, None, (source, version))
-                        )
+                    wildcards = listed.get(b, default)
+                    if not _built_on(wildcards, architecture):
+                        continue
+                    # Built on this architecture, it needs a build record
+                    # here; ``all`` alone is built elsewhere (review of the
+                    # ticket 13 follow-up).
+                    here = any(matches_wildcard(architecture, w) for w in wildcards)
+                    unbuilt.packages.setdefault(b, []).append(
+                        _Held(version, None, (source, version) if here else None)
+                    )
         return cls(architecture, held, candidate, unbuilt)
 
     def depends(self, binary: str, source: str, source_version: str) -> str | None:

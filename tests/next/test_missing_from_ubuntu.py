@@ -300,3 +300,73 @@ def test_on_a_partial_architecture_an_unbuilt_proposed_source_waits_only_with_a_
     )
     result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
     assert result.status == status
+
+
+@pytest.mark.parametrize("architecture_field", ["any", "i386"])
+def test_a_dependency_only_in_proposed_sources_without_an_i386_record_is_not_built_there(
+    architecture_field,
+):
+    """Review of the follow-up: no binary of libfoo is published anywhere
+    yet. Its source is in Ubuntu, so it is not missing; it will not build
+    on i386, so it is not waiting either."""
+    reader = depwait("i386", "libfoo-dev")
+    source = LIBFOO_SOURCE.replace("Architecture: any", f"Architecture: {architecture_field}")
+    archive = FakeArchive({a: {"sources": [source]} for a in ("amd64", "i386")})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "dependency-not-built"
+    assert result.detail == "dependency not built on i386: libfoo-dev"
+
+
+def test_another_architecture_does_not_meet_an_explicit_i386_qualifier():
+    """An amd64 libfoo-dev is not libfoo-dev:i386: still missing from Ubuntu."""
+    reader = depwait("i386", "libfoo-dev:i386")
+    archive = FakeArchive({"amd64": {"release": [deb_stanza("libfoo-dev", "2.0-1")]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "matched"
+    assert unmet(result) == [("i386", "build", None, "libfoo-dev:i386")]
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "Package: gradle\nVersion: 4.10.3-1\nBinary: gradle\nArchitecture: all\n",
+        "Package: gradle\nVersion: 4.10.3-1\nBinary: gradle, libgradle-jni\n"
+        "Architecture: any all\nPackage-List:\n gradle deb java optional arch=all\n"
+        " libgradle-jni deb java optional arch=any\n",
+    ],
+    ids=["architecture-field", "package-list"],
+)
+def test_on_a_partial_architecture_an_arch_all_binary_waits_without_a_build_record(source):
+    """Review of the follow-up: built once, on amd64, and published on
+    every architecture."""
+    reader = depwait("i386", "gradle (>= 4.10.3)")
+    archive = FakeArchive({"i386": {"sources": [source]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "waiting-in-proposed"
+
+
+def test_an_i386_build_record_of_an_older_series_does_not_count():
+    """Review of the follow-up: the version's i386 build in stonking does
+    not put it on tenacious's allowlist."""
+    reader = FakeReader(
+        builds={
+            (SOURCE, NEW): [build("i386", "Dependency wait", dependencies="libfoo-dev")],
+            ("libfoo", "2.0-1"): [
+                build("i386", "Successfully built", series="stonking", source="libfoo")
+            ],
+        }
+    )
+    archive = FakeArchive({"i386": {"sources": [LIBFOO_SOURCE]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "dependency-not-built"
+
+
+def test_a_version_that_cannot_meet_the_relation_reads_no_build_record():
+    """Review of the follow-up: libfoo 2.0-1 cannot meet ``>= 3``, so its
+    build records are not read, and a failed read cannot hide the match."""
+    reader = depwait("i386", "libfoo-dev (>= 3)")
+    reader.failing.add("builds:libfoo/2.0-1")
+    archive = FakeArchive({"i386": {"sources": [LIBFOO_SOURCE]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "matched"
+    assert not [c for c in reader.calls if c[:2] == ("builds", "libfoo")]

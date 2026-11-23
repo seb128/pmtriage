@@ -500,6 +500,27 @@ def test_reads_series_release_dates_once():
     assert len(reads) == 1
 
 
+def test_reads_the_enabled_series_architectures_once_sorted():
+    reads = []
+    architectures = [
+        SimpleNamespace(architecture_tag=tag, enabled=enabled)
+        for tag, enabled in (("i386", True), ("powerpc", False), ("amd64", True))
+    ]
+    lp = full_launchpad()
+
+    class Ubuntu(SimpleNamespace):
+        @property
+        def current_series(self):
+            reads.append(1)
+            return SimpleNamespace(name="tenacious", architectures=architectures)
+
+    lp.distributions["ubuntu"] = Ubuntu(**vars(lp.distributions["ubuntu"]))
+    reader = LaunchpadReader(connect=lambda: lp)
+    assert reader.series_architectures() == ["amd64", "i386"]
+    reader.series_architectures()
+    assert len(reads) == 1
+
+
 def test_a_task_without_a_status_is_a_failed_read_not_a_closed_task():
     lp_bug = SimpleNamespace(
         id=42,
