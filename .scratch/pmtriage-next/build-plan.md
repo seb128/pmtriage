@@ -1016,7 +1016,7 @@ version nothing meets is missing; present only in -proposed is "waiting",
 not missing; a failed index download is `lookup-failed`; dependency-wait
 on `architecture-is-*` stays with slice 9.
 
-**Follow-up, narrowing (ticket 13)**, not started: missing from Ubuntu
+**Follow-up, narrowing (ticket 13)**, done, ad520c6..b8e4b9c; dry-run 2026-11-23 (run 41, `--package`): jpeg-xl, sqlite3, harfbuzz report-only "dependency not built on i386": missing from Ubuntu
 matches only a dependency in no index on any architecture. One present on
 some other architecture is report-only, reason "dependency not built on
 `<arch>`", whatever the architecture. Test: `jpeg-xl`'s
