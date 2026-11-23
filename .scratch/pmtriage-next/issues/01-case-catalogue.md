@@ -189,6 +189,46 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   architecture. To decide in
   [New dependency not built on a full architecture](14-new-dependency-not-built-on-a-full-architecture.md).
 
+- 2026-11-23, decided at slice 13 (Sebastien), from the live excuses
+  (9 sources, 2 with an open `[MIR] <source>` bug, neither tagged):
+  - **one proposal per dependency source**: the excuse names a universe
+    binary; it is resolved to its source, which a MIR reviews with all
+    its binaries (python3-defaults' six binaries are one `python3.15`
+    proposal). The body lists the binaries to promote.
+  - **an existing MIR bug** is an open bug on the dependency's source
+    whose title starts with `[MIR]` (the MIR team's convention, case
+    ignored); pmtriage titles its own MIR bugs the same way.
+  - **a dependency whose source is already in main** (dotnet10 on its
+    own `dotnet-host-10.0`) is not a MIR but a promotion by the archive
+    admins: report-only, reason `source-in-main`, until a promotion
+    request is designed (build plan backlog).
+  - **until slice 13a**: a package needing MIRs for several sources is
+    report-only `several-dependency-sources`; a `[MIR]` bug pmtriage
+    filed, found for a second blocked package, is report-only
+    `own-mir-bug` (joining it is `update-own`). The writer refuses
+    `update-other` on a bug in pmtriage's record.
+  - **the blocked package's task** is assigned to its one team in
+    `package-team-mapping.json` (subscribed if Launchpad refuses);
+    several teams are subscribed, none assigned; no team, nobody. A
+    failed mapping read is `lookup-failed`. The dependency's task is
+    Incomplete and unassigned.
+  - **an existing MIR bug, read each run**: an open task on the blocked
+    package is `covered`; a closed one is report-only `task-closed`
+    (a human decided); no task gives `update-other` with only what is
+    missing: the task, the `<series>` and `update-excuse` tags it lacks
+    (never the case tag, which marks pmtriage's own bugs), a one-line
+    comment. Recovery finishes a pending one from its recorded steps.
+  - after a Kimi and Gemini review of the slice's test plan: **the bug
+    is created on the blocked package** (its task is pmtriage's own,
+    matching the own-bug key, read back and later closed), the
+    dependency's task added as a follow-up (Incomplete, unassigned);
+    title `[MIR] <dep-source>`. **Several open `[MIR]` bugs**: one with
+    an open task on the blocked package is `covered`, else one with a
+    closed task is `task-closed` (lowest bug number first), else a
+    single match gets `update-other`, else report-only
+    `several-mir-bugs`. Recovery and the writer re-check the bug's state
+    before each step (ticket 03), the comment last.
+
 ## Answer
 
 Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of

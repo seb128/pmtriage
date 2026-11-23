@@ -1031,7 +1031,7 @@ these further.
 
 ### Slice 13: new MIR requirement
 
-Status: not started
+Status: in progress, from e3d8085
 
 **Risky**: yes (`update-other`: the first write to a bug pmtriage did not
 file; multi-task bugs).
@@ -1078,6 +1078,49 @@ the intent row brackets each `update-other` step; a crash between steps
 is finished by recovery without repeating a step (no duplicate comment);
 `update-other` in `dry-run` while `file` is promoted, and the reverse.
 
+**Decided at the start of the slice** (2026-11-23, Sebastien; ticket
+01's comments of that date, after a Kimi and Gemini review of the test
+plan):
+
+- One proposal per dependency *source* (the excuse names a universe
+  binary, resolved to its source); only "in main … in universe" lines,
+  architectures kept.
+- An existing MIR bug: open, on the dependency's source, title starting
+  `[MIR]`. Several: an open task on the blocked package is `covered`,
+  else a closed one `task-closed` (lowest number first), else one match
+  gets `update-other`, else report-only `several-mir-bugs`. Every read
+  failing is `lookup-failed`.
+- Report-only until later: `source-in-main` (backlog: promotion
+  request), `several-dependency-sources` and `own-mir-bug` (slice 13a).
+- The bug is created on the blocked package (pmtriage's own task, the
+  own-bug key's), the dependency's task added as a follow-up,
+  Incomplete and unassigned. Title `[MIR] <dep-source>`.
+- The blocked package's task, on both paths: its one team assigned
+  (subscribed if refused); several teams subscribed; none, nobody; a
+  failed mapping read is `lookup-failed`. The case gets the mapping.
+- `update-other` adds only what is missing (task, `<series>` and
+  `update-excuse`, never the case tag, then the comment last). The
+  writer re-checks the bug's state before writing and recovery before
+  each step (ticket 03), so a step applied but not recorded is never
+  repeated. It refuses a bug in `known_bugs()`; a pending intent on
+  (bug, blocked package) holds a second one. `check_mode` lets an
+  automatic `update-other` row run; the run's write count includes it.
+- A new filing goes through ticket 04's coverage on the blocked package
+  (keywords `MIR`); the update path does not. The blockage start is read
+  on both, for the summary's new / still pending.
+- Interactive: the two-task filing and `update-other` are shown in full
+  and answered y/n with annotations; recovery of either asks too.
+- Store-backed dedupe: an open own bug or pending intent of this case
+  on the same dependency source gives `own-mir-bug`, in the same run
+  too.
+
+**Test seams**: `facts.from_excuse`; `cases.mir_requirement.evaluate`;
+`LaunchpadReader` (component and binary-to-source reads);
+`Writer.file_bug` (two tasks), `Writer.update_other`,
+`Writer.recover` with `FakeWriteLaunchpad` (per-task state,
+`fail_after` on every step); `run_pipeline` with `summary`, and the CLI
+for unattended mode combinations.
+
 ---
 
 ### Slice 13a: allowlist needed
@@ -1114,6 +1157,12 @@ writer steps it reuses.
   a Won't Fix, a new bug `<blocked> should stop using <dep-source> on
   <arch>` on the blocked package only.
 - Several proposals per package evaluation (harfbuzz: glew and glfw3).
+- New MIR requirement adopts both (2026-11-23, slice 13): a package
+  needing MIRs for several sources, report-only
+  `several-dependency-sources` in slice 13, gets one proposal per
+  source, its own bug keyed on the dependency source.
+  A blocked package whose `[MIR]` search finds pmtriage's own bug,
+  report-only `own-mir-bug` in slice 13, joins it by `update-own`.
 - Store migration: own bug keyed on (dependency source, architecture)
   with its candidate set; per-task links, observations and close
   targets (ticket 04 amended).
@@ -1491,6 +1540,17 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **Promotion request for a dependency whose source is in main**
+  (2026-11-23, Sebastien, at slice 13). A binary in main depending on a
+  universe binary whose source is already in main (dotnet10 on its own
+  `dotnet-host-10.0`) needs no MIR but an archive-admin request,
+  "promote `<binary>` from `<source>` to main", `~ubuntu-archive`
+  subscribed, referring to the source's existing MIR bug (which often
+  lists the binaries to promote; the MIR team may need to look at a new
+  one). Slice 13 records these as report-only, reason `source-in-main`.
+  To decide: the bug's tasks and status, its own-bug key, and how the
+  source's (usually closed, maybe untitled) MIR bug is found. Its own
+  policy row, as the dropped-architecture variants.
 - **`--newest N`: a quick run on late entries** (2026-11-20, Sebastien,
   during slice 9). A full dry run takes about half an hour; for "try the
   current state of the tool" a run on a sample is enough. `pmtriage run
