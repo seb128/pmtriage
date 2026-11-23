@@ -167,6 +167,11 @@ Settled while charting (no ticket):
 - **Autopkgtest regressions**: reported in the round after the alpha
   (Sebastien). Needs its own case rules; `findings.py` and `atp_fetch.py`
   carry over.
+- **New dependency not built on a full architecture** (stage 1,
+  2026-11-23): a dependency Ubuntu deliberately does not build on one of
+  the package's full architectures (7 in run 43, design journal #27),
+  report-only since ticket 13. Ticket:
+  [New dependency not built on a full architecture](issues/14-new-dependency-not-built-on-a-full-architecture.md).
 - **Uninstallable build-dependency culprit**: when a build fails at
   `install-deps`, find the package that is uninstallable and file a bug
   against it, also affecting the blocked package (Sebastien, after the

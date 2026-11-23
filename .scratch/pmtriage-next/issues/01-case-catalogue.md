@@ -182,6 +182,13 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
   (as LP: #2164659). To decide in
   [New dependency not built on i386](13-new-dependency-not-built-on-i386.md).
 
+- 2026-11-23, from run 43 (design journal #27): once missing from Ubuntu
+  is narrowed, **a dependency not built on a full architecture** is
+  report-only. Most are deliberate restrictions (`sagemath` on `giac`,
+  not built on ppc64el or s390x), whose remedy is close to dropped
+  architecture. To decide in
+  [New dependency not built on a full architecture](14-new-dependency-not-built-on-a-full-architecture.md).
+
 ## Answer
 
 Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of
