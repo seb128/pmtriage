@@ -251,3 +251,52 @@ def test_a_match_names_what_it_could_not_confirm():
     assert result.status == "matched"
     assert unmet(result) == [("amd64", "runtime", "csaf-tools", "csaf-oasis-schemas")]
     assert "not confirmed: libfoo1:i386 (amd64), csaf-gone/amd64 not in -proposed" in result.detail
+
+
+def test_a_build_dependency_built_only_on_another_architecture_is_not_built_there():
+    """Ticket 13: jpeg-xl 0.13.0-1ubuntu1 waits on i386 for
+    libgoogle-perftools-dev, built on amd64 only. Not missing from Ubuntu:
+    report-only until allowlist needed sorts it (slice 13a)."""
+    reader = depwait("i386", "libgoogle-perftools-dev")
+    archive = FakeArchive(
+        {"amd64": {"release": [deb_stanza("libgoogle-perftools-dev", "2.16-1")]}}
+    )
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "dependency-not-built"
+    assert result.detail == "dependency not built on i386: libgoogle-perftools-dev"
+    assert result.proposal is None
+
+
+LIBFOO_SOURCE = "Package: libfoo\nVersion: 2.0-1\nBinary: libfoo-dev\nArchitecture: any\n"
+
+
+@pytest.mark.parametrize(
+    "records, status",
+    [
+        ([], "dependency-not-built"),
+        (
+            [build("i386", "Needs building", source="libfoo", version="2.0-1")],
+            "waiting-in-proposed",
+        ),
+    ],
+)
+def test_on_a_partial_architecture_an_unbuilt_proposed_source_waits_only_with_a_build_record(
+    records, status
+):
+    """Ticket 13 (amendment, point 6): ``Architecture: any`` does not put a
+    source on the i386 allowlist; without a build record there it will
+    never build."""
+    reader = FakeReader(
+        builds={
+            (SOURCE, NEW): [build("i386", "Dependency wait", dependencies="libfoo-dev")],
+            ("libfoo", "2.0-1"): records,
+        }
+    )
+    archive = FakeArchive(
+        {
+            "amd64": {"proposed": [deb_stanza("libfoo-dev", "2.0-1", Source="libfoo")]},
+            "i386": {"sources": [LIBFOO_SOURCE]},
+        }
+    )
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == status

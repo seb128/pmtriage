@@ -1,5 +1,6 @@
 # Written for slice 12, after golang-github-gocsaf-csaf 3.6.0+dfsg-1 and
-# mypy 2.4.1-1 in the excuses of 2026-11-21. The others are made up:
+# mypy 2.4.1-1 in the excuses of 2026-11-21, and jpeg-xl 0.13.0-1ubuntu1
+# (ticket 13). The others are made up:
 # one under the 3-day wait, one outside the Debcrafters scope.
 generated-date: 2026-11-21 08:00:00.000000
 sources:
@@ -79,4 +80,24 @@ sources:
     age:
       age-requirement: 0
       current-age: 30.0
+      verdict: PASS
+# build: waits on i386 for libgoogle-perftools-dev, built on amd64 only
+- source: jpeg-xl
+  item-name: jpeg-xl
+  old-version: 0.11.1-6
+  new-version: 0.13.0-1ubuntu1
+  component: main
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for jpeg-xl (0.11.1-6 to 0.13.0-1ubuntu1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on i386: jpeg-xl (from 0.11.1-6)'
+  missing-builds:
+    on-architectures:
+    - i386
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 9.0
       verdict: PASS

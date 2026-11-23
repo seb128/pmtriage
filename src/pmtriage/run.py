@@ -91,8 +91,13 @@ def _decide(
         return Decision("lookup-failed")
     if result.status == "not-confirmed":
         return Decision("report-only", "not-confirmed")
-    if result.status in ("builder-failure", "waiting-in-proposed", "dependency-present"):
-        # Tickets 01, 02: nothing is filed; the summary lists it.
+    if result.status in (
+        "builder-failure",
+        "waiting-in-proposed",
+        "dependency-present",
+        "dependency-not-built",
+    ):
+        # Tickets 01, 02, 13: nothing is filed; the summary lists it.
         return Decision("report-only", result.status)
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")

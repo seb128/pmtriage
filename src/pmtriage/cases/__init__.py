@@ -39,7 +39,9 @@ class RuleResult(Model):
     #: builder's, by failure extraction (report-only, ticket 02).
     #: ``waiting-in-proposed`` and ``dependency-present``: what the
     #: package needs is in -proposed, or in the release pocket (ticket 01:
-    #: recognised, nothing to file).
+    #: recognised, nothing to file). ``dependency-not-built``: what the
+    #: package needs on one architecture is in an index of another (ticket
+    #: 13: report-only until allowlist needed sorts it).
     status: Literal[
         "not-matched",
         "matched",
@@ -48,6 +50,7 @@ class RuleResult(Model):
         "builder-failure",
         "waiting-in-proposed",
         "dependency-present",
+        "dependency-not-built",
     ]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).

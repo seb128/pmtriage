@@ -108,7 +108,10 @@ class FakeReader:
         logs=None,
         uploads=None,
         archive=None,
+        architectures=("amd64", "arm64", "armhf", "i386", "ppc64el", "riscv64", "s390x"),
     ):
+        #: The devel series' architectures.
+        self.architectures = list(architectures)
         #: The archive indexes; by default, empty on every architecture.
         self.archive = archive or FakeArchive()
         #: Upload facts by (source, version); any other is an auto-sync.
@@ -206,6 +209,10 @@ class FakeReader:
 
     def failed_archive_indexes(self):
         return self.archive.failed()
+
+    def series_architectures(self):
+        self._fail("architectures")
+        return list(self.architectures)
 
     def series_release_dates(self):
         self._fail("series")

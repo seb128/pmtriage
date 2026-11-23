@@ -31,6 +31,7 @@ Pending = Literal["new", "still pending"]
 DEPENDENCY_GROUPS = {
     "waiting-in-proposed": "waiting on another package in -proposed",
     "dependency-present": "dependencies in the release pocket, one not installable",
+    "dependency-not-built": "dependency not built on the architecture",
 }
 
 

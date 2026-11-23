@@ -1,5 +1,6 @@
 """Case ``missing-from-ubuntu``: the package needs something that exists in
-neither the release pocket nor -proposed (ticket 01).
+neither the release pocket nor -proposed, on any architecture of the
+series (tickets 01, 13).
 
 Two paths, both facts (ticket 02):
 
@@ -15,7 +16,13 @@ Provides, versions and Multi-Arch included. ``architecture-is-*`` names are drop
 (slice 9). Nothing is filed when every relation is met: in -proposed
 (``waiting-in-proposed``, to migrate together or still building) or in the
 release pocket (``dependency-present``, a dependency itself not
-installable).
+installable). On a partial architecture, a source in -proposed not yet
+built there is building only with a build record there.
+
+A relation missing on its architecture but in an index of another is not
+built there (``dependency-not-built``, report-only until allowlist needed,
+slice 13a, sorts it); missing from Ubuntu files only for what no index
+holds.
 """
 
 from __future__ import annotations
@@ -23,7 +30,7 @@ from __future__ import annotations
 from typing import Literal
 
 from .. import tags
-from ..archive import Resolution
+from ..archive import PARTIAL_ARCHITECTURES, ArchiveLookupFailedError, BuiltHere, Resolution
 from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed, selected
 from ..facts import PackageFacts
 from ..lp_read import LookupFailedError, Reader
@@ -35,6 +42,11 @@ from .ftbfs import assignment, who
 
 #: The failed lookup of an architecture's archive indexes (``summary``).
 ARCHIVE_INDEX_LOOKUP = "archive-index"
+
+#: A dependency's build records, on a partial architecture (ticket 13).
+DEPENDENCY_BUILDS_LOOKUP = "dependency-builds"
+#: The series' architectures, for "built on another architecture".
+SERIES_ARCHITECTURES_LOOKUP = "series-architectures"
 
 CASE = "missing-from-ubuntu"
 
@@ -128,15 +140,12 @@ def evaluate(
             _Need(architecture=a, path="build", binary=None, quoted=deps, relations=deps)
             for a, deps in waits
         ]
-        resolved = [(n, reader.archive_index(n.architecture).resolve(n.relations)) for n in needs]
+        resolved = [
+            (n, reader.archive_index(n.architecture).resolve(n.relations, _built_here(reader, n)))
+            for n in needs
+        ]
     except LookupFailedError as exc:
-        # Counted once per architecture, on the run (summary.RUN_LOOKUPS).
-        return RuleResult(
-            case=CASE,
-            status="lookup-failed",
-            detail=str(exc),
-            failed_lookups=[ARCHIVE_INDEX_LOOKUP],
-        )
+        return _lookup_failed(exc, DEPENDENCY_BUILDS_LOOKUP)
     unconfirmed = [
         f"{r.relation} ({n.architecture})"
         for n, found in resolved
@@ -144,20 +153,27 @@ def evaluate(
         if r.where == "unresolved"
     ] + unconfirmed
 
+    missing = [(n, r.relation) for n, found in resolved for r in found if r.where == "missing"]
+    try:
+        elsewhere = _built_elsewhere(reader, missing)
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, SERIES_ARCHITECTURES_LOOKUP)
     unmet = [
         Unmet(
             architecture=n.architecture,
             path=n.path,
             binary=n.binary,
-            relation=r.relation,
+            relation=relation,
             quoted=n.quoted,
             depends=n.relations if n.path == "runtime" else None,
         )
-        for n, found in resolved
-        for r in found
-        if r.where == "missing"
+        for n, relation in missing
+        if (n.architecture, relation) not in elsewhere
     ]
+    not_built = _not_built(elsewhere)
     if not unmet:
+        if not_built:
+            return RuleResult(case=CASE, status="dependency-not-built", detail=not_built)
         return _nothing_to_file(resolved, unconfirmed, items)
 
     condition = MissingFromUbuntuCondition(new_version=facts.new_version, unmet=unmet)
@@ -177,11 +193,66 @@ def evaluate(
         assignee=assignee,
     )
     detail = f"not in Ubuntu: {_unmet_by_relation(condition)}; {who(assignee, subscribers)}"
+    if not_built:
+        detail += f"; {not_built}"
     if unconfirmed:
         # Filed on what is confirmed; the rest is named (review of slice 12).
         detail += f"; not confirmed: {', '.join(unconfirmed)}"
     return RuleResult(
         case=CASE, status="matched", detail=detail, condition=condition, proposal=proposal
+    )
+
+
+def _built_here(reader: Reader, need: _Need) -> BuiltHere | None:
+    """On a partial architecture, a source in -proposed not yet built there
+    is about to build only if it has a build record there (ticket 13,
+    amendment point 6); elsewhere its Architecture field says so."""
+    if need.architecture not in PARTIAL_ARCHITECTURES:
+        return None
+
+    def built_here(source: str, version: str) -> bool:
+        records = reader.source_builds(source, version, [need.architecture])
+        return any(r.architecture == need.architecture for r in records)
+
+    return built_here
+
+
+def _lookup_failed(exc: LookupFailedError, other: str) -> RuleResult:
+    """A failed archive index is counted once per architecture, on the run
+    (``summary.RUN_LOOKUPS``); ``other`` names any other failed read."""
+    name = ARCHIVE_INDEX_LOOKUP if isinstance(exc, ArchiveLookupFailedError) else other
+    return RuleResult(case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=[name])
+
+
+def _built_elsewhere(reader: Reader, missing: list[tuple[_Need, str]]) -> set[tuple[str, str]]:
+    """(architecture, relation) of each relation missing on its
+    architecture and in the release or -proposed index of another
+    architecture of the series (ticket 13): not missing from Ubuntu, not
+    built there. Every architecture is loaded for the check."""
+    if not missing:
+        return set()
+    architectures = reader.series_architectures()
+    return {
+        (n.architecture, relation)
+        for n, relation in missing
+        if any(
+            r.where in ("release", "proposed")
+            for a in architectures
+            if a != n.architecture
+            for r in reader.archive_index(a).resolve(relation)
+        )
+    }
+
+
+def _not_built(elsewhere: set[tuple[str, str]]) -> str | None:
+    """ "dependency not built on <arch>: <relations>", per architecture."""
+    on: dict[str, list[str]] = {}
+    for architecture, relation in sorted(elsewhere):
+        on.setdefault(architecture, []).append(relation)
+    if not on:
+        return None
+    return "; ".join(
+        f"dependency not built on {a}: {', '.join(relations)}" for a, relations in on.items()
     )
 
 

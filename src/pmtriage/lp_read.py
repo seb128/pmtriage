@@ -214,6 +214,10 @@ class Reader(Protocol):
         """The architectures whose archive indexes could not be read."""
         ...
 
+    def series_architectures(self) -> list[str]:
+        """The enabled architectures of the devel series, sorted."""
+        ...
+
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
         """Every Ubuntu series by name, with its release date (None while
         in development)."""
@@ -431,6 +435,7 @@ class LaunchpadReader:
         self._archive: Any = None
         self._released: dict[str, datetime.datetime | None] | None = None
         self._indexes: Archive | None = None
+        self._architectures: list[str] | None = None
 
     def _client(self) -> Any:
         """The client, connecting on first use. Connecting reads the service
@@ -667,6 +672,20 @@ class LaunchpadReader:
 
             self._released = self._read(read, "the series release dates")
         return self._released
+
+    def series_architectures(self) -> list[str]:
+        """Read once per reader, as the release dates."""
+        if self._architectures is None:
+
+            def read() -> list[str]:
+                return sorted(
+                    str(a.architecture_tag)
+                    for a in entries(self._ubuntu().current_series.architectures)
+                    if a.enabled
+                )
+
+            self._architectures = self._read(read, "the series architectures")
+        return self._architectures
 
     def bug(self, bug_id: int) -> Bug:
         def read() -> Bug:

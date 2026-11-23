@@ -77,6 +77,13 @@ _SOURCE_RE = re.compile(r"^(\S+)(?: \((\S+)\))?$")
 #: architecture, judged only by that architecture's index.
 _QUALIFIERS = (None, "any", "native")
 
+#: Architectures only the sources on an allowlist build on (ticket 13): a
+#: source in -proposed is about to build there only with a build record.
+PARTIAL_ARCHITECTURES = frozenset({"i386"})
+
+#: Whether ``source`` ``version`` will build on the index's architecture.
+BuiltHere = Callable[[str, str], bool]
+
 #: Launchpad architectures dpkg does not know, built wherever their base
 #: architecture is (verilator 5.048-1 built amd64v3 from ``any``).
 _VARIANT_OF = {"amd64v3": "amd64"}
@@ -129,6 +136,8 @@ class _Held:
     version: str | None
     #: The package's ``Multi-Arch``; None when unknown (not yet built).
     multi_arch: str | None
+    #: (source, version) of a binary not yet built (``proposed-source``).
+    unbuilt_from: tuple[str, str] | None = None
 
 
 @dataclass
@@ -155,14 +164,17 @@ class _Pocket:
             relations = [paragraph.get(f, "").strip() for f in ("Pre-Depends", "Depends")]
             self.depends[(name, source, source_version)] = ", ".join(r for r in relations if r)
 
-    def meets(self, alt: _Relation) -> bool:
+    def meets(self, alt: _Relation, built_here: BuiltHere | None = None) -> bool:
         """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)),
         ``foo:native`` anything but ``Multi-Arch: foreign``
         (deb-src-control(5)); an unknown Multi-Arch is taken as allowing
-        either."""
+        either. ``built_here`` judges a binary not yet built by its source."""
         constraint = alt["version"]
 
         def allowed(held: _Held) -> bool:
+            if held.unbuilt_from is not None and built_here is not None:
+                if not built_here(*held.unbuilt_from):
+                    return False
             if held.multi_arch is None:
                 return True
             if alt["archqual"] == "any":
@@ -236,7 +248,9 @@ class ArchiveIndex:
                     if (b, source, version) in candidate.depends:
                         continue
                     if _built_on(listed.get(b, default), architecture):
-                        unbuilt.packages.setdefault(b, []).append(_Held(version, None))
+                        unbuilt.packages.setdefault(b, []).append(
+                            _Held(version, None, (source, version))
+                        )
         return cls(architecture, held, candidate, unbuilt)
 
     def depends(self, binary: str, source: str, source_version: str) -> str | None:
@@ -245,9 +259,11 @@ class ArchiveIndex:
         assert self._proposed.depends is not None
         return self._proposed.depends.get((binary, source, source_version))
 
-    def resolve(self, relations: str) -> list[Resolution]:
+    def resolve(self, relations: str, built_here: BuiltHere | None = None) -> list[Resolution]:
         """Where each clause of ``relations`` is met, ``architecture-is-*``
-        names left out. The relation is kept as written."""
+        names left out. The relation is kept as written. With
+        ``built_here``, a binary of a -proposed source not yet built counts
+        only if it is true of that source and version."""
         result = []
         for clause in _relations(relations):
             clause = [a for a in clause if not a["name"].startswith(ARCHITECTURE_IS)]
@@ -260,7 +276,11 @@ class ArchiveIndex:
                 or _base(a["archqual"] or "") == _base(self._architecture)
             ]
             found: Where = next(
-                (w for w, pocket in self._pockets if any(pocket.meets(a) for a in judged)),
+                (
+                    w
+                    for w, pocket in self._pockets
+                    if any(pocket.meets(a, built_here) for a in judged)
+                ),
                 "missing" if len(judged) == len(clause) else "unresolved",
             )
             result.append(Resolution(deb822.PkgRelation.str([clause]), found))
