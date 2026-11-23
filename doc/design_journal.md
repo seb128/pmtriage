@@ -1545,3 +1545,46 @@ the release pocket". No failed lookup.
   on, printed into a closed pipe; the summary was read back with
   `pmtriage summary --run 40`. The `--verbose` progress item in the
   backlog would show where the time goes.
+
+## #27 — The ticket 13 narrowing on live data
+
+**Date:** 2026-11-23
+
+Run 43: `--dry-run` over all of proposed at commit 21ed7fc (slice 12's
+narrowing follow-up and its review fixes), excuses of 2026-11-23 12:07;
+2,706 packages. 3,487 Launchpad requests in 2,042 s (34 min), no failed
+lookup. Missing from Ubuntu: 0 would-file (3 in run 40), 45 out-of-scope
+(59), 18 "dependency not built on the architecture", 566 waiting on
+another package in -proposed (422; other excuses, not comparable).
+
+- **Nothing that is built somewhere is missing from Ubuntu any more.**
+  Run 40's three would-files (`jpeg-xl`, `sqlite3`, `harfbuzz`) and the
+  two out-of-scope sources of the same shape (`expect`, `libplacebo`) are
+  all "not built on i386". `tcl9.1` and `rust-dolby-vision` have no
+  i386 build record (checked on Launchpad); the sources of
+  `libgoogle-perftools-dev`, `libglew-dev` and `libglfw3-dev` were not
+  checked beyond #25.
+- **The "waiting" group was hiding an allowlist case.** Run 40 had `mypy`
+  waiting on `python3-ast-serialize` in -proposed. `python-ast-serialize`
+  0.13.1-1build1 built on every architecture but i386, where it has no
+  build record: it never builds there. Ticket 13's amendment point 6 (an
+  i386 build record, not `Architecture: any`) moved it to "not built on
+  i386". Six i386 sources in all, the input of slice 13a.
+- **On full architectures the shape is a restriction, not a failed
+  build.** 12 of the 18 are on full architectures. Checked one by one:
+  seven blocked packages need something deliberately not built there
+  (no build record:
+  `giac` on ppc64el and s390x, `coq-bignums` and `coq-math-classes` on
+  armhf, `dh-r` on armhf, `linux`'s `linux-bpf-dev` on riscv64,
+  `kylin-ai-subsystem-plugin` on armhf; or built without that binary:
+  `pyqt6`'s `python3-pyqt6.qtpdf` on ppc64el, `qemu`'s
+  `qemu-system-common` on armhf); two failed to build (`python-ocp` for
+  `cadquery`, `libgbwtgraph` for `vg`, built on riscv64 only); one is in
+  dependency wait (`libosmo-netif` on armhf); two are Rust virtual
+  packages, not followed. The first reading of the run, "mostly failed
+  builds" from two samples, was wrong. The usual remedy is the blocked
+  package dropping the architecture: close to dropped architecture's
+  family, which ticket 13 leaves report-only (amendment point 8).
+- **Loading every architecture costs little.** Eight architectures'
+  indexes add a minute or two; the run took 34 minutes, as run 37 did
+  (run 39: 72 min). Run 40's 4 h 39 min (#26) stays unexplained.

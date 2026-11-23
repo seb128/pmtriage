@@ -1141,8 +1141,9 @@ workshop run dev pmtriage run --dry-run
 
 lists `allowlist-needed` would-files for `sqlite3` and `expect` as one
 proposal on `tcl9.1` (or the source providing `tcl9.1-dev`), `jpeg-xl`,
-`harfbuzz` and `libplacebo`, each with its closure count, and the
-report-only reasons above for the rest.
+`harfbuzz`, `libplacebo` and `mypy` (on `python-ast-serialize`, design
+journal #27), each with its closure count, and the report-only reasons
+above for the rest.
 
 **Tests**: two blocked packages on one dependency give one bug and an
 `update-own`; a dependency with a failed i386 build is report-only; an
