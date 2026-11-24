@@ -464,15 +464,16 @@ class Writer:
 
         held = WriteDecision(outcome="report-only", reason="own-mir-bug")
         for own in self.store.own_bugs_not_closed():
-            # Not closed by pmtriage, but maybe by a human: a closed bug
-            # does not count (ticket 01). From the latest read that
-            # succeeded, of the blocked package's task; the dependency's
-            # task alone waits for slice 13a's per-task observations.
+            if not same(own.key, own.condition):
+                continue
+            # Not closed by pmtriage, but its package's task maybe by a
+            # human. Whether the shared task (the MIR's) is closed too is
+            # not recorded until slice 13a's per-task observations: held,
+            # flagged for a human, rather than risk a second bug.
             seen = self.store.last_read(own.id)
             if seen is not None and seen.task_status not in (None, *OPEN_STATUSES):
-                continue
-            if same(own.key, own.condition):
-                return held.model_copy(update={"bug": own.bug})
+                return held.model_copy(update={"reason": "own-mir-bug-closed", "bug": own.bug})
+            return held.model_copy(update={"bug": own.bug})
         for intent in self.store.pending_filings():
             if same(intent.key, intent.condition):
                 return held.model_copy(update={"bug": intent.bug})

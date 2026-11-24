@@ -273,19 +273,20 @@ def test_an_own_mir_bug_the_search_misses_holds_an_update_of_a_human_one(tmp_pat
     )
 
 
-def test_a_mir_bug_pmtriage_filed_that_a_human_closed_holds_no_other_package(tmp_path):
+def test_an_own_mir_bug_whose_task_a_human_closed_still_holds_another_package(tmp_path):
     lp = FakeWriteLaunchpad()
     _human_mir_bug(lp)
     store, _ = _run(tmp_path, writer=_unattended(tmp_path, lp))
     [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
-    # Closed by a human on both tasks: the search no longer finds it.
+    # A human closed the blocked package's task only, and renamed the bug:
+    # the MIR is open, the search no longer lists it as a MIR bug.
     bugs = [
         *BUGS,
         _bug(
             own.id,
-            own.title,
+            "libparams-someutil-perl: needed in main by Perl modules",
             ("libdata-optlist-perl", "Won't Fix"),
-            ("libparams-someutil-perl", "Won't Fix"),
+            ("libparams-someutil-perl", "New"),
         ),
     ]
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
@@ -294,9 +295,14 @@ def test_a_mir_bug_pmtriage_filed_that_a_human_closed_holds_no_other_package(tmp
         "report-only",
         "human-closed",
     )
-    # A closed MIR bug does not count: the next package gets a new one.
-    assert cases["libsub-exporter-perl"].outcome == "filed"
-    assert cases["libsub-exporter-perl"].bug != own.id
+    # Whether the MIR task is closed too is not recorded until slice 13a:
+    # held, and flagged for a human, rather than a second MIR bug.
+    assert (
+        cases["libsub-exporter-perl"].outcome,
+        cases["libsub-exporter-perl"].reason,
+        cases["libsub-exporter-perl"].bug,
+    ) == ("report-only", "own-mir-bug-closed", own.id)
+    assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
 
 
 def test_a_crashed_update_is_finished_at_the_next_run_and_listed(tmp_path):
