@@ -375,22 +375,37 @@ class _FakeTask:
         self.target_name = str(target)
         self.self_link = f"https://api.launchpad.net/devel/{target}/+bug/{bug_id}"
         self._bug = bug
-        self.assignee = None
+        self._assignee = None
+        self._assignee_set = False
         self.status = "New"
         self._saved = (None, "New")
+
+    @property
+    def assignee(self):
+        return self._assignee
+
+    @assignee.setter
+    def assignee(self, value):
+        # As launchpadlib: setting an attribute marks it for the next save,
+        # whether or not the value changed.
+        self._assignee = value
+        self._assignee_set = True
 
     def lp_save(self):
         lp = self._bug._lp
         assignee, status = self._saved
+        assigned = self._assignee_set
         try:
             if self.status != status:
                 lp._call("status", (self.target_name, self.status))
-            if self.assignee != assignee:
+            if assigned:
                 lp._call("assign", self.assignee)
         except Exception:
             # Nothing was saved: the task reads back as before.
-            self.assignee, self.status = self._saved
+            self._assignee, self.status = self._saved
+            self._assignee_set = False
             raise
+        self._assignee_set = False
         self._saved = (self.assignee, self.status)
         lp._after("status" if self.status != status else "assign")
 

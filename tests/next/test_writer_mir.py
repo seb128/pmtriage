@@ -370,6 +370,29 @@ def test_a_crash_once_an_update_step_took_effect_is_never_repeated_by_recovery(t
     assert (intent.state, intent.steps) == ("done", UPDATE_STEPS)
 
 
+def test_recovery_keeps_an_assignee_a_human_set_since_the_crash(tmp_path):
+    lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
+    bug = _human_mir_bug(lp)
+    writer, store, update, _ = _update_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+    lp._fail_after.clear()
+    task = bug.task("ubuntu/+source/paramiko")
+    task.assignee = "~someone-else"
+    task.lp_save()
+    calls_before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert recovery.outcome == "finished"
+    assert task.assignee == "~someone-else"
+    assert "assign" not in [name for name, _ in lp.calls[calls_before:]]
+    # The team still hears of it, as when Launchpad refuses the assignment.
+    assert "~debcrafters-packages" in bug.subscribers
+    [intent] = store.intents()
+    assert "assign-fallback:paramiko:debcrafters-packages" in intent.steps
+
+
 def test_a_comment_by_someone_else_does_not_count_as_ours(tmp_path):
     lp = FakeWriteLaunchpad(fail={"comment": Crash()})
     bug = _human_mir_bug(lp)

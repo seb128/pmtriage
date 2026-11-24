@@ -169,6 +169,12 @@ def _tasks_on(bug: Any, target: str) -> list[Any]:
     return [t for t in entries(bug.bug_tasks) if marker in str(t.self_link)]
 
 
+def _person_name(person: Any) -> str:
+    """A person's Launchpad name, without the ``~``: from launchpadlib's
+    entry, or the ``~name`` string the tests' fake gives."""
+    return str(getattr(person, "name", person)).removeprefix("~")
+
+
 def _own_task(bug: Any, target: str) -> Any:
     """The bug's task on ``target``: the task pmtriage filed on, wherever a
     human added others."""
@@ -784,9 +790,28 @@ class Writer:
         steps: tuple[str, str] | None = None,
     ) -> None:
         """Assign pmtriage's task to ``name``; if Launchpad refuses (no
-        right to assign), subscribe them instead (ticket 01)."""
+        right to assign), subscribe them instead (ticket 01). Checked on
+        the task first (ticket 03): an assignment Launchpad made before a
+        crash is recorded, not sent again, and someone a human assigned
+        since is kept, ``name`` subscribed instead."""
         lp = self._client()
         person = lp.people[name]
+        step = steps[0] if steps else assign_step(name)
+        fallback = steps[1] if steps else assign_fallback_step(name)
+        current = task.assignee
+        if current is not None and _person_name(current) == name:
+            self.store.add_intent_step(intent, step, done_at=self._now())
+            return
+        if current is not None:
+            log.warning(
+                "bug %s: %s is assigned already; subscribing %s instead",
+                bug.id,
+                _person_name(current),
+                name,
+            )
+            bug.subscribe(person=person)
+            self.store.add_intent_step(intent, fallback, done_at=self._now())
+            return
         task.assignee = person
         try:
             task.lp_save()
@@ -797,12 +822,9 @@ class Writer:
                 "bug %s: assigning %s refused (%s); subscribing instead", bug.id, name, exc
             )
             bug.subscribe(person=person)
-            fallback = steps[1] if steps else assign_fallback_step(name)
             self.store.add_intent_step(intent, fallback, done_at=self._now())
             return
-        self.store.add_intent_step(
-            intent, steps[0] if steps else assign_step(name), done_at=self._now()
-        )
+        self.store.add_intent_step(intent, step, done_at=self._now())
 
     def recover(self) -> list[Recovery]:
         """Look at every pending intent, at run start (ticket 03): filings,
