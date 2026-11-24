@@ -273,6 +273,9 @@ def _task_steps_left(task: TaskProposal, done: list[str]) -> list[str]:
     return left
 
 
+#: The status Launchpad gives a task it creates.
+NEW_TASK_STATUS = "New"
+
 #: The intent steps of an ``update-other`` besides its task and subscriptions.
 TAGS_STEP = "tags"
 COMMENT_STEP = "comment"
@@ -822,7 +825,9 @@ class Writer:
             self.store.add_intent_step(intent, add_task_step(task), done_at=self._now())
         added = _own_task(bug, task.target)
         if task.status is not None and task_status_step(task) not in done:
-            if str(added.status) != task.status:
+            # Launchpad creates a task New: any other status was set since,
+            # by this step before a crash or by a human, and stands.
+            if str(added.status) == NEW_TASK_STATUS:
                 added.status = task.status
                 added.lp_save()
             self.store.add_intent_step(intent, task_status_step(task), done_at=self._now())

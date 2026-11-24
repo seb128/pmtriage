@@ -147,6 +147,27 @@ def test_a_crash_once_a_step_took_effect_is_finished_by_recovery_without_repeati
     assert (intent.state, intent.steps) == ("done", STEPS)
 
 
+def test_recovery_leaves_a_dependency_task_a_human_closed_since_the_crash(tmp_path):
+    lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
+    writer, store, filing = _file_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.file_bug("mir-requirement", FILING, filing, current_age=5.0)
+    lp._fail_after.clear()
+    [bug] = lp.bugs_created
+    task = bug.task("ubuntu/+source/python-invoke")
+    task.status = "Won't Fix"  # the MIR team, meanwhile
+    task.lp_save()
+    calls_before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert recovery.outcome == "finished"
+    assert task.status == "Won't Fix"
+    assert "status" not in [name for name, _ in lp.calls[calls_before:]]
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", STEPS)
+
+
 def test_a_crash_before_the_dependency_task_is_adopted_from_the_blocked_package(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
     writer, store, filing = _file_setup(tmp_path, lp)
