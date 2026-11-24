@@ -4,6 +4,7 @@ dependency across packages, and recovery of an ``update-other``."""
 
 import datetime
 import os
+import re
 
 import pytest
 
@@ -140,6 +141,17 @@ def test_the_summary_shows_both_tasks_and_the_edits_of_an_update(tmp_path):
     assert "add a task on paramiko" in text
     assert "add tags tenacious update-excuse" in text
     assert "comment 'paramiko 5.0.0-1 in tenacious-proposed now needs python-invoke" in text
+
+
+def test_the_summary_counts_would_updates_apart_and_lists_no_search_it_did_not_make(tmp_path):
+    store, run_id = _run(tmp_path)
+    text = summary.render(summary.load(store, run_id))
+    assert "; would-file 3 new, 0 still pending; would-update 1 new, 0 still pending" in text
+    start = text.index("would-update (LP: #2138736")
+    paramiko = re.split(r"\n  (?! )", text[start:])[0]  # up to the next entry
+    # The update path makes no candidate-bug search (ticket 04).
+    assert "candidate bugs" not in paramiko
+    assert "blockage start" in paramiko
 
 
 def test_would_files_and_would_updates_are_new_then_still_pending(tmp_path):

@@ -317,7 +317,8 @@ def _coverage_lines(c: CaseLine) -> list[str]:
                 out.append(f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: not read")
     elif searches_failed:
         out.append("    candidate bugs: unknown (lookup failed)")
-    elif c.blockage_start is not None:
+    elif c.blockage_start is not None and c.update is None:
+        # An update makes no candidate search (ticket 04): nothing to say.
         out.append("    candidate bugs: none")
     for hit in c.coverage.measure_only:
         out.append(f"    measure-only: LP: #{hit.bug} [{', '.join(hit.found_by)}] {hit.title}")
@@ -451,11 +452,13 @@ def render(s: RunSummary) -> str:
             and not (c.outcome == "report-only" and c.reason in DEPENDENCY_GROUPS)
         ]
         header = f"{case}: {len(shown)} matched"
-        pending = Counter(c.pending for c in shown if c.pending)
-        if pending:
-            header += (
-                f"; would-file {pending['new']} new, {pending['still pending']} still pending"
-            )
+        for outcome in ("would-file", "would-update"):
+            pending = Counter(c.pending for c in shown if c.pending and c.outcome == outcome)
+            if pending:
+                header += (
+                    f"; {outcome} {pending['new']} new, "
+                    f"{pending['still pending']} still pending"
+                )
         capped = sum(1 for c in shown if c.reason == "cap-exceeded")
         if capped:
             header += f"; CAP EXCEEDED for {capped}"
