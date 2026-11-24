@@ -227,7 +227,7 @@ def _check_reported(
 
     def key_held(start: datetime.datetime) -> bool:
         # pmtriage's own record, before any search: the package's own bug,
-        # or another package's for the same shared key (ticket 04).
+        # or any bug for the same shared key (ticket 04).
         return (
             writer.own_record_hold(OwnBugKey(facts.source, result.case, start), result.condition)
             is not None

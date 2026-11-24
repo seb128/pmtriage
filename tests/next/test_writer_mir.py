@@ -2,6 +2,8 @@
 task on another package, and ``update-other`` on a bug pmtriage did not
 file (tickets 01, 03, 05)."""
 
+import datetime
+
 import pytest
 from pydantic import ValidationError
 
@@ -159,6 +161,26 @@ def test_the_writer_holds_a_second_package_needing_the_same_dependency(tmp_path)
     )
     proposal = FILING.model_copy(update={"target": "ubuntu/+source/python-fabric"})
     second = writer.file_bug("mir-requirement", proposal, other, current_age=5.0)
+    assert (second.outcome, second.reason, second.bug) == (
+        "report-only",
+        "own-mir-bug",
+        decision.bug,
+    )
+    assert len(lp.bugs_created) == 1
+
+
+def test_the_packages_own_mir_bug_from_an_earlier_blockage_holds_a_new_filing(tmp_path):
+    # Not closed yet (pmtriage closes nothing before slice 13a), and maybe
+    # missed by the search: still the one MIR bug for python-invoke.
+    lp = FakeWriteLaunchpad()
+    decision, writer, store = _file(tmp_path, lp)
+    later = Filing(
+        run_id=store.latest_run_id(),
+        key=OwnBugKey(KEY.source, KEY.case, START + datetime.timedelta(days=30)),
+        version="5.1.0-1",
+        condition=CONDITION,
+    )
+    second = writer.file_bug("mir-requirement", FILING, later, current_age=5.0)
     assert (second.outcome, second.reason, second.bug) == (
         "report-only",
         "own-mir-bug",

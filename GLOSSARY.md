@@ -41,7 +41,7 @@ _Avoid_: Component mismatch (britney's name for the line, which also covers mult
 An open bug on a source whose title starts with `[MIR]` (the MIR team's convention, case ignored); a closed one does not count.
 
 **Shared key**:
-What one bug is filed for across packages of a case (new MIR requirement: the dependency source). A second package with the same key is held by the first one's own bug or pending filing, reason `own-mir-bug` (`own-mir-bug-closed` once a person has closed the first package's task), until it can join that bug.
+What one bug is filed for across packages of a case (new MIR requirement: the dependency source). A second package with the same key, or the same package after a new blockage start, is held by the open own bug or pending filing for that key, reason `own-mir-bug` (`own-mir-bug-closed` once a person has closed that bug's package task), until it can join that bug.
 
 **Partial architecture**:
 An architecture that builds only the sources on its allowlist (in Ubuntu today, `i386` only); a config list in pmtriage.

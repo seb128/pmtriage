@@ -494,21 +494,20 @@ class Writer:
         self, key: OwnBugKey, condition: BaseModel | None
     ) -> WriteDecision | None:
         """What pmtriage's own record says before any search or write: the
-        package's own bug (``key_hold``), then another package's for the
-        same shared key (``shared_hold``)."""
-        return self.key_hold(key) or self.shared_hold(key.case, key.source, condition)
+        package's own bug (``key_hold``), then any bug for the same shared
+        key (``shared_hold``)."""
+        return self.key_hold(key) or self.shared_hold(key.case, condition)
 
-    def shared_hold(
-        self, case: str, source: str, condition: BaseModel | None
-    ) -> WriteDecision | None:
-        """A bug pmtriage filed, or is filing, for another package of
-        ``case`` with the same shared key (``Condition.shared_key``; None
+    def shared_hold(self, case: str, condition: BaseModel | None) -> WriteDecision | None:
+        """A bug pmtriage filed, or is filing, for any package of ``case``
+        with the same shared key (``Condition.shared_key``; None
         when the case shares no bug): one bug per key, joined by
         ``update-own`` in slice 13a. From the store, since Launchpad's
         search may not list a bug just filed, or one whose filing is still
         pending; and from a dry run's would-files, so a dry run shows what a
-        live run would do. ``source`` is left out: its own bug is
-        ``key_hold``'s."""
+        live run would do. The package's own bugs count too: one from an
+        earlier blockage start is not ``key_hold``'s, and still the one bug
+        for the key."""
         if not isinstance(condition, Condition):
             return None
         shared_key = condition.shared_key()
@@ -519,7 +518,6 @@ class Writer:
             return (
                 key is not None
                 and key.case == case
-                and key.source != source
                 and isinstance(condition, Condition)
                 and condition.shared_key() == shared_key
             )
