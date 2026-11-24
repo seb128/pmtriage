@@ -237,6 +237,30 @@ def test_a_mir_bug_pmtriage_filed_in_an_earlier_run_is_its_own(tmp_path):
     )
 
 
+def test_an_own_mir_bug_the_search_misses_holds_an_update_of_a_human_one(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    store, _ = _run(tmp_path, writer=_unattended(tmp_path, lp))
+    [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
+    # Search lag: Launchpad lists a human's MIR bug on the dependency,
+    # not the one pmtriage filed.
+    human = _bug(2190009, "[MIR] libparams-someutil-perl", ("libparams-someutil-perl",))
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), reader=_reader([*BUGS, human])
+    )
+    cases = _cases(store, run_id)
+    # The package pmtriage filed for, and another one needing the same
+    # dependency: neither is added to the human's bug.
+    assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].bug) == (
+        "covered",
+        own.id,
+    )
+    assert (cases["libsub-exporter-perl"].reason, cases["libsub-exporter-perl"].bug) == (
+        "own-mir-bug",
+        own.id,
+    )
+
+
 def test_a_mir_bug_pmtriage_filed_that_a_human_closed_holds_no_other_package(tmp_path):
     lp = FakeWriteLaunchpad()
     _human_mir_bug(lp)

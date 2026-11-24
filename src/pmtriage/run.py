@@ -168,6 +168,16 @@ def _decide_update(
         return Decision("report-only", "no-blockage-start")
     if update.bug in writer.store.known_bugs():
         return Decision("report-only", "own-mir-bug", bug=update.bug)
+    # pmtriage's own bug, or one it is filing, wins over another bug the
+    # search found (it may not list a bug just filed): the package's own,
+    # then another package's for the same dependency.
+    key = OwnBugKey(facts.source, result.case, found.coverage.blockage_start)
+    hold = writer.key_hold(key)
+    if hold is not None:
+        return _from_writer(hold)
+    shared = _shared_hold(result, facts, writer)
+    if shared is not None:
+        return shared
     return _from_writer(
         writer.update_other(
             result.row,
