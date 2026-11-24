@@ -98,6 +98,18 @@ def test_the_bug_is_filed_on_the_blocked_package_with_the_dependency_task_added(
     assert (intent.state, intent.steps) == ("done", STEPS)
 
 
+def test_the_own_bug_records_each_task_and_which_blocked_package_it_is_for(tmp_path):
+    """Per-task records (ticket 04, amended 2026-11-23): the blocked
+    package's task with its blockage start, the dependency's blocking
+    nothing."""
+    decision, _, store = _file(tmp_path, FakeWriteLaunchpad())
+    tasks = [(t.package, t.task_link, t.blockage_start) for t in store.open_own_bug(KEY).tasks]
+    assert tasks == [
+        ("paramiko", task_link(3000001, "ubuntu/+source/paramiko"), START),
+        ("python-invoke", task_link(3000001, "ubuntu/+source/python-invoke"), None),
+    ]
+
+
 def _intents(state_dir):
     other = Store.open(state_dir)
     try:

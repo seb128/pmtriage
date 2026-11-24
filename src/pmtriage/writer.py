@@ -870,19 +870,23 @@ class Writer:
             if assignee is not None:
                 self._assign(intent, bug, task, assignee)
             task_link = str(task.self_link)
-            for other in proposal.other_tasks:
-                self._add_task(intent, bug, other, done)
+            others = [
+                (_package(other.target), str(self._add_task(intent, bug, other, done).self_link))
+                for other in proposal.other_tasks
+            ]
         except Exception as exc:
             # A failed follow-up is a failed step, not a warning: the intent
             # stays pending with its bug number, for recovery to finish.
             log.warning("bug %s: a follow-up write failed: %s", bug.id, exc)
             return False
-        self.store.finish_filing(intent, task_link=task_link, finished_at=self._now())
+        self.store.finish_filing(
+            intent, task_link=task_link, finished_at=self._now(), other_tasks=others
+        )
         return True
 
-    def _add_task(self, intent: int, bug: Any, task: TaskProposal, done: list[str]) -> None:
+    def _add_task(self, intent: int, bug: Any, task: TaskProposal, done: list[str]) -> Any:
         """Add ``task`` to ``bug``, then its status and assignee, each step
-        committed as it returns. Each is checked on the bug first (ticket
+        committed as it returns; return the task. Each is checked on the bug first (ticket
         03): a step Launchpad made before a crash kept it from the store is
         recorded, not made twice."""
         lp = self._client()
@@ -910,6 +914,7 @@ class Writer:
                 task.assignee,
                 steps=(task_assign_step(task), task_assign_fallback_step(task)),
             )
+        return added
 
     def _assign(
         self,
@@ -1089,8 +1094,17 @@ class Writer:
         if str(ours[0].status) not in OPEN_STATUSES:
             # The bug is filed: on record as the key's own, closed by a
             # person, with no follow-up after their decision (ticket 05).
+            # The other tasks added before the crash are on record too.
+            others = [
+                (_package(t.target), str(added[0].self_link))
+                for t in proposal.other_tasks
+                if (added := _tasks_in(tasks, t.target))
+            ]
             self.store.finish_filing(
-                intent.id, task_link=str(ours[0].self_link), finished_at=self._now()
+                intent.id,
+                task_link=str(ours[0].self_link),
+                finished_at=self._now(),
+                other_tasks=others,
             )
             return result(done, "task-closed", **found)
         # Last, right before the writes: it may have appeared while the

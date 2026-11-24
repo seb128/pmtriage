@@ -424,7 +424,7 @@ def _old_file(store, run_id, key, bug, proposal=None, condition=None):
         "condition_hash, filed_in_run, intent_id, filed_at) "
         "SELECT source, case_name, blockage_start, bug, ?, filed_version, condition_hash, "
         "run_id, id, ? FROM intent WHERE id = ?",
-        (f"link/{bug}", NOW.isoformat(), intent),
+        (f"https://api/ubuntu/+source/{key.source}/+bug/{bug}", NOW.isoformat(), intent),
     )
     return cur.lastrowid
 
@@ -441,7 +441,12 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
     old = Store.open(state, migrations=MIGRATIONS[:14])
     run_id = _old_run(old, NOW)
     _old_file(old, run_id, KEY, 1)
-    _old_file(old, run_id, MIR_KEY, 2, FILING, CONDITION)
+    mir = _old_file(old, run_id, MIR_KEY, 2, FILING, CONDITION)
+    old._conn.execute(
+        "INSERT INTO intent_step (intent_id, step, done_at) "
+        "SELECT intent_id, 'add-task:python-invoke', filed_at FROM own_bug WHERE id = ?",
+        (mir,),
+    )
     pending = _old_intent(old, run_id, MIR_KEY, FILING, CONDITION, NOW)
     old.close()
 
@@ -455,3 +460,10 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
     assert store.own_bug(2).key == shared
     assert store.pending_filing(shared).id == pending
     assert store.intent(pending).key == shared
+    # Each task a row: the filing package's with its blockage start, a
+    # MIR's dependency task from its recorded step, blocking nothing.
+    assert [(t.package, t.task_link, t.blockage_start) for t in store.own_bug(2).tasks] == [
+        ("paramiko", "https://api/ubuntu/+source/paramiko/+bug/2", MIR_KEY.blockage_start),
+        ("python-invoke", "https://api/ubuntu/+source/python-invoke/+bug/2", None),
+    ]
+    assert [t.package for t in store.own_bug(1).tasks] == [KEY.source]

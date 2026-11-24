@@ -5,6 +5,9 @@
 --   ["package", case, source, blockage start]   one bug per package
 --   ["shared", case, shared key]                one bug per subject (a MIR's
 --                                               dependency source)
+-- Its tasks are rows of their own: one per package, the filing package's
+-- with its blockage start, a later blocked package's with its own, a task
+-- that blocks nothing (a MIR's dependency) with none.
 -- SQLite cannot add a NOT NULL column without a default: own_bug is
 -- rebuilt, its rows kept.
 
@@ -16,8 +19,6 @@ CREATE TABLE own_bug_new (
     case_name TEXT NOT NULL,
     blockage_start TEXT NOT NULL,
     bug INTEGER NOT NULL UNIQUE,
-    -- Launchpad gives a task no id: its API link (target and bug) is it.
-    task_link TEXT NOT NULL,
     filed_version TEXT NOT NULL,
     condition_hash TEXT NOT NULL REFERENCES snapshot(hash),
     filed_in_run INTEGER NOT NULL REFERENCES run(id),
@@ -34,7 +35,7 @@ CREATE TABLE own_bug_new (
 -- New MIR requirement's bugs were one per dependency source already
 -- (slice 13, Condition.shared_key), from the filed condition.
 INSERT INTO own_bug_new (
-    id, own_key, source, case_name, blockage_start, bug, task_link, filed_version,
+    id, own_key, source, case_name, blockage_start, bug, filed_version,
     condition_hash, filed_in_run, intent_id, filed_at, last_commented_hash, closed_at,
     closed_status, human_reopened, management_ended
 )
@@ -42,10 +43,40 @@ SELECT b.id,
        CASE WHEN b.case_name = 'mir-requirement'
             THEN json_array('shared', b.case_name, json_extract(s.payload, '$.dependency_source'))
             ELSE json_array('package', b.case_name, b.source, b.blockage_start) END,
-       b.source, b.case_name, b.blockage_start, b.bug, b.task_link, b.filed_version,
+       b.source, b.case_name, b.blockage_start, b.bug, b.filed_version,
        b.condition_hash, b.filed_in_run, b.intent_id, b.filed_at, b.last_commented_hash,
        b.closed_at, b.closed_status, b.human_reopened, b.management_ended
 FROM own_bug b JOIN snapshot s ON s.hash = b.condition_hash;
+
+CREATE TABLE own_bug_task (
+    id INTEGER PRIMARY KEY,
+    own_bug_id INTEGER NOT NULL REFERENCES own_bug_new(id),
+    package TEXT NOT NULL,
+    -- Launchpad gives a task no id: its API link (target and bug) is it.
+    task_link TEXT NOT NULL,
+    -- The blockage start of the package the task is for; NULL for a task
+    -- that blocks nothing.
+    blockage_start TEXT,
+    -- The intent that added it: the filing, or a later update-own.
+    intent_id INTEGER NOT NULL REFERENCES intent(id),
+    added_at TEXT NOT NULL,
+    UNIQUE (own_bug_id, package)
+);
+INSERT INTO own_bug_task (own_bug_id, package, task_link, blockage_start, intent_id, added_at)
+    SELECT id, source, task_link, blockage_start, intent_id, filed_at FROM own_bug;
+-- A MIR bug's dependency task, from its recorded step: Launchpad links a
+-- task by its target, so it is the filed task's link with the package
+-- changed.
+INSERT INTO own_bug_task (own_bug_id, package, task_link, blockage_start, intent_id, added_at)
+    SELECT b.id, json_extract(s.payload, '$.dependency_source'),
+           replace(b.task_link, '/+source/' || b.source || '/+bug/',
+                   '/+source/' || json_extract(s.payload, '$.dependency_source') || '/+bug/'),
+           NULL, b.intent_id, b.filed_at
+    FROM own_bug b JOIN snapshot s ON s.hash = b.condition_hash
+    WHERE b.case_name = 'mir-requirement' AND EXISTS (
+        SELECT 1 FROM intent_step st WHERE st.intent_id = b.intent_id
+          AND st.step = 'add-task:' || json_extract(s.payload, '$.dependency_source')
+    );
 
 DROP INDEX own_bug_open_key;
 DROP TABLE own_bug;

@@ -25,7 +25,7 @@ import sqlite3
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Iterator, Literal, ParamSpec, TypeVar
+from typing import Any, Callable, Iterator, Literal, ParamSpec, Sequence, TypeVar
 
 from pydantic import BaseModel
 
@@ -315,12 +315,25 @@ class ObservationRow:
 
 
 @dataclass(frozen=True)
+class OwnTaskRow:
+    """One task of an own bug (ticket 04, amended 2026-11-23)."""
+
+    id: int
+    package: str
+    #: Its API link: Launchpad gives tasks no id.
+    task_link: str
+    #: The blockage start of the package it is for; None for a task that
+    #: blocks nothing (a MIR's dependency).
+    blockage_start: datetime.datetime | None
+
+
+@dataclass(frozen=True)
 class OwnBugRow:
     id: int
     key: OwnBugKey
     bug: int
-    #: The API link of the task pmtriage filed on (Launchpad gives tasks no id).
-    task_link: str
+    #: Every task on record, oldest first: the filing package's first.
+    tasks: list[OwnTaskRow]
     filed_version: str
     condition: BaseModel
     filed_in_run: int
@@ -333,9 +346,14 @@ class OwnBugRow:
     human_reopened: bool
     management_ended: bool
 
+    @property
+    def task_link(self) -> str:
+        """The link of the task pmtriage filed on."""
+        return self.tasks[0].task_link
+
 
 _OWN_BUG_COLUMNS = (
-    "id, source, case_name, blockage_start, bug, task_link, filed_version, condition_hash, "
+    "id, source, case_name, blockage_start, bug, filed_version, condition_hash, "
     "filed_in_run, intent_id, filed_at, last_commented_hash, closed_at, closed_status, "
     "human_reopened, management_ended, own_key"
 )
@@ -824,10 +842,17 @@ class Store:
 
     @_translated
     def finish_filing(
-        self, intent_id: int, *, task_link: str, finished_at: datetime.datetime
+        self,
+        intent_id: int,
+        *,
+        task_link: str,
+        finished_at: datetime.datetime,
+        other_tasks: Sequence[tuple[str, str]] = (),
     ) -> int:
         """Write the own-bug row from the intent and mark the intent ``done``,
-        in one transaction; return the own-bug row's id."""
+        in one transaction; return the own-bug row's id. ``task_link`` is
+        the filing package's task, for its blockage start; ``other_tasks``
+        are (package, link) of tasks that block nothing."""
         with self._conn:
             self._conn.execute("BEGIN")
             row = self._conn.execute(
@@ -840,15 +865,14 @@ class Store:
                 raise StoreError(f"intent {intent_id} is not a pending filing with a bug")
             cur = self._conn.execute(
                 "INSERT INTO own_bug (own_key, source, case_name, blockage_start, bug, "
-                "task_link, filed_version, condition_hash, filed_in_run, intent_id, filed_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "filed_version, condition_hash, filed_in_run, intent_id, filed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     row[7],
                     row[1],
                     row[2],
                     row[3],
                     row[6],
-                    task_link,
                     row[4],
                     row[5],
                     row[0],
@@ -856,11 +880,18 @@ class Store:
                     finished_at.isoformat(),
                 ),
             )
+            own_id = _row_id(cur)
+            tasks = [(row[1], task_link, row[3])] + [(p, link, None) for p, link in other_tasks]
+            self._conn.executemany(
+                "INSERT INTO own_bug_task (own_bug_id, package, task_link, blockage_start, "
+                "intent_id, added_at) VALUES (?, ?, ?, ?, ?, ?)",
+                [(own_id, *t, intent_id, finished_at.isoformat()) for t in tasks],
+            )
             self._conn.execute(
                 "UPDATE intent SET state = 'done', finished_at = ? WHERE id = ?",
                 (finished_at.isoformat(), intent_id),
             )
-        return _row_id(cur)
+        return own_id
 
     @_translated
     def intent(self, intent_id: int) -> IntentRow:
@@ -1049,21 +1080,29 @@ class Store:
         return [self.intent(i) for i in ids]
 
     def _own_bug_row(self, row: tuple[Any, ...]) -> OwnBugRow:
+        tasks = [
+            OwnTaskRow(id=t[0], package=t[1], task_link=t[2], blockage_start=_ts(t[3]))
+            for t in self._conn.execute(
+                "SELECT id, package, task_link, blockage_start FROM own_bug_task "
+                "WHERE own_bug_id = ? ORDER BY id",
+                (row[0],),
+            )
+        ]
         return OwnBugRow(
             id=row[0],
-            key=_key(row[1], row[2], row[3], row[16]),
+            key=_key(row[1], row[2], row[3], row[15]),
             bug=row[4],
-            task_link=row[5],
-            filed_version=row[6],
-            condition=self.snapshot(row[7]),
-            filed_in_run=row[8],
-            intent_id=row[9],
-            filed_at=datetime.datetime.fromisoformat(row[10]),
-            last_commented=self._get(row[11]),
-            closed_at=_ts(row[12]),
-            closed_status=row[13],
-            human_reopened=bool(row[14]),
-            management_ended=bool(row[15]),
+            tasks=tasks,
+            filed_version=row[5],
+            condition=self.snapshot(row[6]),
+            filed_in_run=row[7],
+            intent_id=row[8],
+            filed_at=datetime.datetime.fromisoformat(row[9]),
+            last_commented=self._get(row[10]),
+            closed_at=_ts(row[11]),
+            closed_status=row[12],
+            human_reopened=bool(row[13]),
+            management_ended=bool(row[14]),
         )
 
     @_translated
