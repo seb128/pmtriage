@@ -181,3 +181,26 @@ def test_a_crash_once_a_join_step_took_effect_is_never_repeated_by_recovery(tmp_
     assert [t.package for t in store.own_bug(bug_id).tasks][-1] == "python-fabric"
     joined = store.intents()[-1]
     assert (joined.kind, joined.state) == ("update-own", "done")
+
+
+def test_a_pending_filing_for_a_dependency_holds_only_packages_needing_it(tmp_path):
+    """A filing whose create may or may not have reached Launchpad has no
+    bug to join: another package needing the same dependency is held; one
+    needing another dependency is not (slice 13a)."""
+    from pmtriage.store import OwnBugKey
+    from pmtriage.writer import Filing
+
+    lp = FakeWriteLaunchpad(fail={"createBug": LaunchpadWriteError()})
+    filed, writer, store = _file(tmp_path, lp, text=_policy())
+    assert (filed.outcome, filed.reason) == ("report-only", "write-failed")
+    run_id = store.latest_run_id()
+
+    def filing(source, dependency):
+        condition = CONDITION.model_copy(update={"dependency_source": dependency})
+        key = OwnBugKey(source, "mir-requirement", LATER)
+        return Filing(run_id=run_id, key=key, version="1", condition=condition)
+
+    same = writer.own_record_hold(filing("python-fabric", "python-invoke").key, FABRIC)
+    assert (same.outcome, same.reason, same.bug) == ("report-only", "intent-pending", None)
+    other = filing("python-fabric", "python-decorator")
+    assert writer.own_record_hold(other.key, other.condition) is None

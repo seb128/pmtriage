@@ -531,3 +531,21 @@ def test_a_second_mir_proposed_later_is_new_beside_the_first_still_pending(tmp_p
         ("[MIR] dotnet-host", "new"),
         ("[MIR] dotnet11", "still pending"),
     ]
+
+
+def test_each_mir_of_one_package_is_asked_and_annotated_on_its_own(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOGNAME", "sebastien")
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    prompter = ScriptedPrompter(["y", "y"])
+    writer = _writer(
+        tmp_path, mode="interactive", mapping=MAPPING, connect=lambda: lp, prompter=prompter
+    )
+    store, run_id = _run(tmp_path, writer=writer, reader=_two_mirs_reader(), packages=["dotnet10"])
+    cases = [c for c in store.case_evaluations(run_id) if c.case == "mir-requirement"]
+    assert [c.outcome for c in cases] == ["filed", "filed"]
+    assert [(a.case_evaluation_id, a.assessment) for a in store.annotations(run_id)] == [
+        (cases[0].id, "right"),
+        (cases[1].id, "right"),
+    ]
+    assert sorted(b.title for b in lp.bugs_created) == ["[MIR] dotnet-host", "[MIR] dotnet11"]
