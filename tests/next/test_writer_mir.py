@@ -362,6 +362,29 @@ def test_a_mir_task_closed_since_the_evaluation_is_left_alone(tmp_path):
     assert (bug.added, bug.comments, store.intents()) == ([], [], [])
 
 
+def test_a_failed_read_of_the_bugs_tasks_is_a_failed_lookup_before_any_write(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"bug_tasks": LaunchpadWriteError("404")})
+    bug = _human_mir_bug(lp)
+    decision, _, store, _ = _update(tmp_path, lp)
+    assert (decision.outcome, decision.failed_lookup) == ("lookup-failed", "write-target")
+    assert (bug.added, bug.comments, store.intents()) == ([], [], [])
+
+
+def test_recovery_with_a_failed_read_of_the_bugs_tasks_is_blocked(tmp_path):
+    lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
+    _human_mir_bug(lp)
+    writer, store, update, _ = _update_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+    lp._fail_after.clear()
+    lp._fail["bug_tasks"] = LaunchpadWriteError("404")
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("blocked", "bug-read-failed")
+    assert store.intents()[0].state == "pending"
+
+
 def test_tags_added_since_the_evaluation_are_not_saved_again(tmp_path):
     lp = FakeWriteLaunchpad()
     bug = _human_mir_bug(lp, tags=("tenacious", "update-excuse"))

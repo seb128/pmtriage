@@ -166,23 +166,44 @@ class WriteDecision(Model):
 def _tasks_on(bug: Any, target: str) -> list[Any]:
     """The bug's tasks on ``target`` (``ubuntu/+source/<pkg>``), series
     tasks left out: their links name the series."""
+    return _tasks_in(entries(bug.bug_tasks), target)
+
+
+def _tasks_in(tasks: list[Any], target: str) -> list[Any]:
+    """``_tasks_on`` over a task list read already."""
     marker = f"/{target}/+bug/"
-    return [t for t in entries(bug.bug_tasks) if marker in str(t.self_link)]
+    return [t for t in tasks if marker in str(t.self_link)]
 
 
-def _closed_since(bug: Any, proposal: UpdateOtherProposal) -> str | None:
+def _read_bug(lp: Any, number: int) -> tuple[Any, list[Any]]:
+    """The bug and its tasks, in one retried read: launchpadlib reads the
+    task collection lazily, so a failure there is a failed read too."""
+
+    def read() -> tuple[Any, list[Any]]:
+        bug = lp.bugs[number]
+        return bug, list(entries(bug.bug_tasks))
+
+    return retrying_read(read, what=f"bug {number}")
+
+
+def _open_task_closed(tasks: list[Any], proposal: UpdateOtherProposal) -> bool:
+    """Whether the task the update needs open (``open_task``) is closed,
+    or gone: a closed MIR bug does not count (ticket 01)."""
+    if proposal.open_task is None:
+        return False
+    needed = _tasks_in(tasks, proposal.open_task)
+    return not needed or str(needed[0].status) not in OPEN_STATUSES
+
+
+def _closed_since(tasks: list[Any], proposal: UpdateOtherProposal) -> str | None:
     """Why an ``update-other`` started before a crash must make no further
     edit: the package's task a human closed (``task-closed``), or the
     task that had to stay open (``bug-closed``)."""
     if proposal.add_task is not None:
-        ours = _tasks_on(bug, proposal.add_task.target)
+        ours = _tasks_in(tasks, proposal.add_task.target)
         if ours and str(ours[0].status) not in OPEN_STATUSES:
             return "task-closed"
-    if proposal.open_task is not None:
-        needed = _tasks_on(bug, proposal.open_task)
-        if not needed or str(needed[0].status) not in OPEN_STATUSES:
-            return "bug-closed"
-    return None
+    return "bug-closed" if _open_task_closed(tasks, proposal) else None
 
 
 def _person_name(person: Any) -> str:
@@ -638,24 +659,22 @@ class Writer:
         lp = self._client()
         number = proposal.bug
         try:
-            bug = retrying_read(lambda: lp.bugs[number], what=f"bug {number}")
-            target = proposal.add_task.target if proposal.add_task else None
-            tasks = _tasks_on(bug, target) if target else []
+            bug, all_tasks = _read_bug(lp, number)
         except LookupFailedError as exc:
             log.warning("cannot read bug %s: %s", number, exc)
             return WriteDecision(
                 outcome="lookup-failed", reason=None, failed_lookup=WRITE_TARGET_LOOKUP
             )
+        target = proposal.add_task.target if proposal.add_task else None
+        tasks = _tasks_in(all_tasks, target) if target else []
         # A human may have acted since the evaluation (ticket 05).
         if tasks:
             status = str(tasks[0].status)
             if status in OPEN_STATUSES:
                 return WriteDecision(outcome="covered", reason="mir-bug", bug=number)
             return WriteDecision(outcome="report-only", reason="task-closed", bug=number)
-        if proposal.open_task is not None:
-            needed = _tasks_on(bug, proposal.open_task)
-            if not needed or str(needed[0].status) not in OPEN_STATUSES:
-                return WriteDecision(outcome="report-only", reason="bug-closed", bug=number)
+        if _open_task_closed(all_tasks, proposal):
+            return WriteDecision(outcome="report-only", reason="bug-closed", bug=number)
         if self.check_stop_file():
             return WriteDecision(outcome="would-update", reason="stopped", bug=number)
         self.counts[(row, "update-other")] += 1
@@ -940,13 +959,13 @@ class Writer:
             return result("blocked", "stopped")
         lp = self._client()
         try:
-            bug = retrying_read(lambda: lp.bugs[number], what=f"bug {number}")
+            bug, tasks = _read_bug(lp, number)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
         # A human closed the package's task, or the MIR bug's, since the
         # crash: their decision stands, no further edit (ticket 05).
-        closed = _closed_since(bug, proposal)
+        closed = _closed_since(tasks, proposal)
         if closed is not None:
             self.store.finish_update(intent.id, finished_at=self._now())
             return result("finished", closed)
