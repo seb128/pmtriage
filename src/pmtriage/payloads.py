@@ -34,7 +34,7 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "MissingFromUbuntuCondition": (MissingFromUbuntuCondition, 1),
     "MirRequirementCondition": (MirRequirementCondition, 1),
     "FileBugProposal": (FileBugProposal, 3),
-    "UpdateOtherProposal": (UpdateOtherProposal, 1),
+    "UpdateOtherProposal": (UpdateOtherProposal, 2),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
@@ -114,6 +114,11 @@ def _file_bug_proposal_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "other_tasks": []}
 
 
+def _update_other_proposal_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
+    """v2 names a task that must stay open; v1 updates checked none."""
+    return {**data, "open_task": None}
+
+
 def _bug_coverage_input_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 records each task's Ubuntu package, which v1's target names hold."""
     tasks = [{**t, "package": parse_target(t["target"])[0]} for t in data["bug"]["tasks"]]
@@ -138,6 +143,7 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
     ("FileBugProposal", 1): _file_bug_proposal_v1_to_v2,
     ("FileBugProposal", 2): _file_bug_proposal_v2_to_v3,
+    ("UpdateOtherProposal", 1): _update_other_proposal_v1_to_v2,
     ("Coverage", 1): _coverage_v1_to_v2,
 }
 

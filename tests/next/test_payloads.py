@@ -14,6 +14,7 @@ from pmtriage import payloads
 from pmtriage.cases.leftover_binary import Leftover, LeftoverCondition
 from pmtriage.facts import PackageFacts
 from pmtriage.model import Model
+from pmtriage.proposals import UpdateOtherProposal
 from pmtriage.store import DB_NAME, Store, StoreError
 
 from .fakes import package_facts
@@ -127,6 +128,13 @@ FILE_BUG_PROPOSAL_V2 = (
     'tenacious-proposed.\\n","subscribers":[],"tags":["tenacious","update-excuse","ftbfs"],'
     '"target":"ubuntu/+source/klepto","title":"klepto 0.2.8-2 FTBFS"}'
 )
+#: As run 44 stored it, before ``open_task``.
+UPDATE_OTHER_PROPOSAL_V1 = (
+    '{"add_tags":["tenacious","update-excuse"],"add_task":{"assignee":"debcrafters-packages",'
+    '"status":null,"target":"ubuntu/+source/paramiko"},"bug":2138736,"comment":"paramiko '
+    '5.0.0-1 in tenacious-proposed now needs python-invoke in main.","subscribers":[]}'
+)
+
 
 #: One stored example per old payload version: (class name, version) -> JSON.
 OLD_EXAMPLES = {
@@ -140,6 +148,7 @@ OLD_EXAMPLES = {
     ("PackageFacts", 7): PACKAGE_FACTS_V7,
     ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
     ("FileBugProposal", 2): FILE_BUG_PROPOSAL_V2,
+    ("UpdateOtherProposal", 1): UPDATE_OTHER_PROPOSAL_V1,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("Coverage", 1): COVERAGE_V1,
 }
@@ -196,6 +205,18 @@ def test_package_facts_before_v8_read_as_mismatch_lines_not_recorded(version):
 def test_file_bug_proposals_before_v3_read_as_one_task(version):
     loaded = payloads.load("FileBugProposal", version, OLD_EXAMPLES[("FileBugProposal", version)])
     assert loaded.other_tasks == []
+
+
+def test_an_update_other_proposal_v1_reads_as_needing_no_task_open():
+    # Recovery of a run 44 intent makes no "bug-closed" check it never had.
+    loaded = payloads.load("UpdateOtherProposal", 1, UPDATE_OTHER_PROPOSAL_V1)
+    assert loaded.open_task is None
+    assert loaded.bug == 2138736
+
+
+def test_an_open_task_is_a_source_package_target():
+    with pytest.raises(ValidationError):
+        UpdateOtherProposal(bug=1, open_task="python-invoke")
 
 
 def test_file_bug_proposal_v1_reads_as_assigning_nobody():

@@ -70,4 +70,4 @@ class UpdateOtherProposal(Model):
     #: The task that must still be open for the edits to make sense (a
     #: MIR bug's task on the dependency), checked before the first write:
     #: a closed MIR bug does not count (ticket 01).
-    open_task: str | None = None
+    open_task: str | None = Field(default=None, pattern=TARGET_PATTERN)
