@@ -21,7 +21,7 @@ built there is building only with a build record there.
 
 A relation missing on its architecture but in an index of another is not
 built there (``dependency-not-built``, report-only until allowlist needed,
-slice 13a, sorts it); missing from Ubuntu files only for what no index
+slice 13b, sorts it); missing from Ubuntu files only for what no index
 holds.
 """
 

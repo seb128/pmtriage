@@ -169,14 +169,16 @@ def _decide_update(
     if found.coverage.blockage_start is None:
         return Decision("report-only", "no-blockage-start")
     # pmtriage's own record first, whether or not the search found the bug
-    # (it may not list a bug just filed): the package's own bug, then
-    # another package's for the same dependency, under its own reason.
+    # (it may not list a bug just filed): its own bug for the key, held or
+    # joined by update-own.
     start = found.coverage.blockage_start
     hold = writer.own_record_hold(OwnBugKey(facts.source, result.case, start), result.condition)
     if hold is not None:
         return _held(hold, result, facts, start, writer, run_id)
     if update.bug in writer.store.known_bugs():
-        return Decision("report-only", "own-mir-bug", bug=update.bug)
+        # pmtriage's, on record under another key (a person retitled or
+        # retargeted it): never update-other, and not joined on a guess.
+        return Decision("report-only", "own-bug-other-key", bug=update.bug)
     return _from_writer(
         writer.update_other(
             result.row,

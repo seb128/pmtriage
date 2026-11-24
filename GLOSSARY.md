@@ -41,7 +41,7 @@ _Avoid_: Component mismatch (britney's name for the line, which also covers mult
 An open bug on a source whose title starts with `[MIR]` (the MIR team's convention, case ignored); a closed one does not count.
 
 **Shared key**:
-What one bug is filed for across packages of a case (new MIR requirement: the dependency source). A second package with the same key, or the same package after a new blockage start, is held by the open own bug or pending filing for that key, reason `own-mir-bug` (`own-mir-bug-closed` once a person has closed that bug's package task), until it can join that bug.
+What one bug is filed for across packages of a case (new MIR requirement: the dependency source); a package gets one result per shared key, each with its own bug. A second package with the same key joins the open own bug by `update-own`, or a dry run's would-file for it; a pending filing for the key holds it (`intent-pending`), and so does a closed task that blocks nothing, such as the MIR's (`shared-task-closed`). The same package after a new blockage start has its task there already (`own-bug`).
 
 **Partial architecture**:
 An architecture that builds only the sources on its allowlist (in Ubuntu today, `i386` only); a config list in pmtriage.
@@ -113,7 +113,7 @@ _Avoid_: Flag, propose-only
 A case outcome where pmtriage built a full bug proposal but held it back (dry-run, cap reached, writes stopped, or declined in an interactive run); the proposal is recorded.
 
 **Would-update**:
-A case outcome where pmtriage built a full edit of a bug it did not file (a task, tags, a comment) but held it back, for the same reasons as a would-file. The proposal is recorded.
+A case outcome where pmtriage built a full edit of an existing bug (a task, tags, a comment) but held it back, for the same reasons as a would-file: of its own bug (`update-own`) or of one it did not file (`update-other`), the write kind telling them apart. The proposal is recorded; joining a would-file of the same run has no bug number.
 
 **Team mapping**:
 The `package-team-mapping.json` file from static-reports.ubuntu.com, read each run, giving each team's source packages; a team opts in to a case by its key there. `unsubscribed` is never a team.
@@ -146,10 +146,10 @@ A person judging a sample of earlier interpretation answers and case evaluations
 _Avoid_: Audit, labelling
 
 **Own bug**:
-A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key (source, case, blockage start), at most one open per key.
+A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key, at most one open per key: per package (source, case, blockage start), or per shared key (case and subject, whichever package filed it). Each of its tasks is recorded and read back on its own, with the blockage start of the package it is for; a task that blocks nothing (a MIR's dependency task) has none.
 
 **Intent**:
-The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row; for an update of another's bug, `pending` with the bug number and the full proposal, each edit as a step, then `done`. A pending intent is what recovery looks at.
+The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row; for an update, `pending` with the bug number and the full proposal, each edit as a step, then `done` (with the task it added, for an update of an own bug). A pending intent is what recovery looks at.
 _Avoid_: Journal, transaction
 
 **Recovery**:
