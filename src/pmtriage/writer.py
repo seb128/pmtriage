@@ -444,6 +444,15 @@ class Writer:
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
 
+    def condition_hold(
+        self, case: str, source: str, condition: BaseModel | None
+    ) -> WriteDecision | None:
+        """``shared_hold`` for a condition, if its case shares bugs."""
+        if not isinstance(condition, Condition):
+            return None
+        shared = condition.shared_key()
+        return None if shared is None else self.shared_hold(case, source, shared)
+
     def shared_hold(self, case: str, source: str, shared_key: str) -> WriteDecision | None:
         """A bug pmtriage filed, or is filing, for another package of
         ``case`` with the same shared key (``Condition.shared_key``): one
@@ -512,7 +521,7 @@ class Writer:
         hold: Callable[[], WriteDecision | None] | None = None,
     ) -> WriteDecision | None:
         """The decision, or None when the write is to be made now. A filing
-        is held by its key; an ``update-other`` by ``hold``."""
+        is held by its key, then ``hold``; an ``update-other`` by ``hold``."""
         would: WriteOutcome = "would-update" if kind == "update-other" else "would-file"
         # The pipeline asks precheck before its bug lookups, and the own-bug
         # record before "is it already reported"; asked again here so that
@@ -522,7 +531,9 @@ class Writer:
         held = self.precheck(row_name, kind, name)
         if held is not None:
             return held
-        held = self.key_hold(key) if key is not None else hold() if hold else None
+        held = self.key_hold(key) if key is not None else None
+        if held is None and hold is not None:
+            held = hold()
         if held is not None:
             return held
         row = self.policy.cases[row_name]
@@ -595,9 +606,11 @@ class Writer:
 
         def hold() -> WriteDecision | None:
             pending = self.store.pending_update(proposal.bug, update.source)
-            if pending is None:
-                return None
-            return WriteDecision(outcome="report-only", reason="intent-pending", bug=proposal.bug)
+            if pending is not None:
+                return WriteDecision(
+                    outcome="report-only", reason="intent-pending", bug=proposal.bug
+                )
+            return self.condition_hold(ROW_CASES[row], update.source, update.condition)
 
         decision = self._decide(
             row, "update-other", None, current_age, source=update.source, hold=hold
@@ -718,7 +731,13 @@ class Writer:
         current_age: float | None,
     ) -> WriteDecision:
         self._check_type("file_bug", proposal, FileBugProposal)
-        decision = self._decide(row, "file", filing.key, current_age)
+        decision = self._decide(
+            row,
+            "file",
+            filing.key,
+            current_age,
+            hold=lambda: self.condition_hold(filing.key.case, filing.key.source, filing.condition),
+        )
         if decision is not None:
             if decision.outcome == "would-file" and decision.reason == "dry-run":
                 self.dry_run_filings.append(filing)

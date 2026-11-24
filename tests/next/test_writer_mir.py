@@ -147,6 +147,26 @@ def test_a_crash_once_a_step_took_effect_is_finished_by_recovery_without_repeati
     assert (intent.state, intent.steps) == ("done", STEPS)
 
 
+def test_the_writer_holds_a_second_package_needing_the_same_dependency(tmp_path):
+    lp = FakeWriteLaunchpad()
+    decision, writer, store = _file(tmp_path, lp)
+    assert decision.outcome == "filed"
+    other = Filing(
+        run_id=store.latest_run_id(),
+        key=OwnBugKey(source="python-fabric", case="mir-requirement", blockage_start=START),
+        version="3.2-1",
+        condition=CONDITION,
+    )
+    proposal = FILING.model_copy(update={"target": "ubuntu/+source/python-fabric"})
+    second = writer.file_bug("mir-requirement", proposal, other, current_age=5.0)
+    assert (second.outcome, second.reason, second.bug) == (
+        "report-only",
+        "own-mir-bug",
+        decision.bug,
+    )
+    assert len(lp.bugs_created) == 1
+
+
 def test_recovery_leaves_a_dependency_task_a_human_closed_since_the_crash(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
     writer, store, filing = _file_setup(tmp_path, lp)

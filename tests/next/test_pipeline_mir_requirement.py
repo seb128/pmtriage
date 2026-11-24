@@ -154,6 +154,15 @@ def test_the_summary_counts_would_updates_apart_and_lists_no_search_it_did_not_m
     assert "blockage start" in paramiko
 
 
+def test_a_package_held_by_another_ones_mir_bug_makes_no_candidate_search(tmp_path):
+    reader = _reader()
+    store, run_id = _run(tmp_path, reader=reader)
+    assert _cases(store, run_id)["libsub-exporter-perl"].reason == "own-mir-bug"
+    searched = {c[1] for c in reader.calls if c[0] == "search"}
+    assert "libdata-optlist-perl" in searched  # the first package's coverage
+    assert "libsub-exporter-perl" not in searched
+
+
 def test_would_files_and_would_updates_are_new_then_still_pending(tmp_path):
     store, first = _run(tmp_path)
     store, second = _run(tmp_path)

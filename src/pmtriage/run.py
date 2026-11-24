@@ -119,12 +119,10 @@ def _decide(
     if found.key_held:
         assert start is not None  # the key needs it
         hold = writer.key_hold(OwnBugKey(facts.source, result.case, start))
+        hold = hold or writer.condition_hold(result.case, facts.source, result.condition)
         if hold is None:
             raise AssertionError(f"{result.case}: the key was held, and is no longer")
         return _from_writer(hold)
-    own = _shared_hold(result, facts, writer)
-    if own is not None:
-        return own
     held = _coverage(found)
     if held is not None:
         return held
@@ -175,9 +173,9 @@ def _decide_update(
     hold = writer.key_hold(key)
     if hold is not None:
         return _from_writer(hold)
-    shared = _shared_hold(result, facts, writer)
+    shared = writer.condition_hold(result.case, facts.source, result.condition)
     if shared is not None:
-        return shared
+        return _from_writer(shared)
     return _from_writer(
         writer.update_other(
             result.row,
@@ -191,16 +189,6 @@ def _decide_update(
             current_age=facts.current_age,
         )
     )
-
-
-def _shared_hold(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
-    """What pmtriage's record says about a bug shared across packages
-    (``Condition.shared_key``), if the case has one."""
-    key = result.condition.shared_key() if result.condition is not None else None
-    if key is None:
-        return None
-    held = writer.shared_hold(result.case, facts.source, key)
-    return None if held is None else _from_writer(held)
 
 
 def _from_writer(decision: WriteDecision) -> Decision:
@@ -239,7 +227,12 @@ def _check_reported(
         return dedupe.blockage_only(facts, reader, series=series)
 
     def key_held(start: datetime.datetime) -> bool:
-        return writer.key_hold(OwnBugKey(facts.source, result.case, start)) is not None
+        # pmtriage's own record, before any search: the package's own bug,
+        # or another package's for the same shared key (ticket 04).
+        return (
+            writer.key_hold(OwnBugKey(facts.source, result.case, start)) is not None
+            or writer.condition_hold(result.case, facts.source, result.condition) is not None
+        )
 
     return dedupe.check(facts, problem, reader, series=series, key_held=key_held)
 
