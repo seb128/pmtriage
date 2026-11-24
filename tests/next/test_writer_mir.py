@@ -365,6 +365,24 @@ def test_a_crash_before_the_dependency_task_is_adopted_from_the_blocked_package(
     assert store.open_own_bug(KEY).bug == 3000001
 
 
+def test_recovery_adopts_a_bug_filed_on_a_target_other_than_the_keys_source(tmp_path):
+    """The bug is searched where it was created: the proposal's target,
+    which a shared bug need not have on the key's source (slice 13a)."""
+    lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
+    writer, store, filing = _file_setup(tmp_path, lp)
+    on_dependency = FILING.model_copy(
+        update={"target": "ubuntu/+source/python-invoke", "other_tasks": [], "assignee": None}
+    )
+    with pytest.raises(Crash):
+        writer.file_bug("mir-requirement", on_dependency, filing, current_age=5.0)
+    lp._fail_after.clear()
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.bug) == ("adopted", 3000001)
+    assert store.open_own_bug(KEY).task_link == task_link(3000001, "ubuntu/+source/python-invoke")
+
+
 # --- update-other: an existing MIR bug pmtriage did not file --------------
 
 HUMAN = _Person("~mir-reviewer")

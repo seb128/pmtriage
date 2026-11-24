@@ -857,12 +857,15 @@ class Store:
         *,
         task_link: str,
         finished_at: datetime.datetime,
+        package: str | None = None,
         other_tasks: Sequence[tuple[str, str]] = (),
     ) -> int:
         """Write the own-bug row from the intent and mark the intent ``done``,
         in one transaction; return the own-bug row's id. ``task_link`` is
-        the filing package's task, for its blockage start; ``other_tasks``
-        are (package, link) of tasks that block nothing."""
+        the task the bug was created with, on ``package`` (the intent's
+        source by default); ``other_tasks`` are (package, link) of the
+        tasks added. The task on the intent's source carries its blockage
+        start; the others block nothing."""
         with self._conn:
             self._conn.execute("BEGIN")
             row = self._conn.execute(
@@ -891,10 +894,9 @@ class Store:
                 ),
             )
             own_id = _row_id(cur)
-            # One row per package: a task on the filed package is that task.
-            tasks = [(row[1], task_link, row[3])] + [
-                (p, link, None) for p, link in other_tasks if p != row[1]
-            ]
+            # One row per package: a task listed twice is one task.
+            links = dict([(package or row[1], task_link), *other_tasks])
+            tasks = [(p, link, row[3] if p == row[1] else None) for p, link in links.items()]
             self._conn.executemany(
                 "INSERT INTO own_bug_task (own_bug_id, package, task_link, blockage_start, "
                 "intent_id, added_at) VALUES (?, ?, ?, ?, ?, ?)",

@@ -947,7 +947,11 @@ class Writer:
             log.warning("bug %s: a follow-up write failed: %s", bug.id, exc)
             return False
         self.store.finish_filing(
-            intent, task_link=task_link, finished_at=self._now(), other_tasks=others
+            intent,
+            task_link=task_link,
+            finished_at=self._now(),
+            package=_package(proposal.target),
+            other_tasks=others,
         )
         return True
 
@@ -1172,6 +1176,7 @@ class Writer:
                 intent.id,
                 task_link=str(ours[0].self_link),
                 finished_at=self._now(),
+                package=_package(proposal.target),
                 other_tasks=others,
             )
             return result(done, "task-closed", **found)
@@ -1188,7 +1193,8 @@ class Writer:
         by pmtriage's account on the source since the intent, put on record
         (the store only), so the next recovery finishes it whatever happens
         to this one. Raises ``_NoSingleMatchError`` if none, or several."""
-        found = self._search(lp, key, intent.created_at)
+        assert isinstance(intent.proposal, FileBugProposal)
+        found = self._search(lp, _package(intent.proposal.target), intent.created_at)
         known = self.store.known_bugs()
         # Launchpad filters on the task's creation, which can follow the
         # bug's: the bug itself must be newer than the intent.
@@ -1205,15 +1211,16 @@ class Writer:
 
     @staticmethod
     def _search(
-        lp: Any, key: OwnBugKey, since: datetime.datetime
+        lp: Any, package: str, since: datetime.datetime
     ) -> list[tuple[int, datetime.datetime, Any]]:
-        """Bugs on the source reported by pmtriage's account since ``since``,
+        """Bugs on ``package``, where the bug was created, reported by
+        pmtriage's account since ``since``,
         whatever their status: ``(number, creation, bug)``. Each bug's
         fields are read inside the retried read, since launchpadlib fetches
         a linked bug only when it is first used."""
 
         def read() -> list[tuple[int, datetime.datetime, Any]]:
-            target = lp.distributions["ubuntu"].getSourcePackage(name=key.source)
+            target = lp.distributions["ubuntu"].getSourcePackage(name=package)
             tasks = target.searchTasks(
                 bug_reporter=lp.me,
                 created_since=since,
@@ -1226,4 +1233,4 @@ class Writer:
                 found.append((int(bug.id), aware(bug.date_created), bug))
             return found
 
-        return retrying_read(read, what=f"bugs pmtriage reported on {key.source}")
+        return retrying_read(read, what=f"bugs pmtriage reported on {package}")
