@@ -95,3 +95,36 @@ UPDATE intent SET own_key = (
     FROM snapshot s WHERE s.hash = intent.condition_hash
 ) WHERE kind = 'file';
 CREATE INDEX intent_own_key ON intent(own_key, state);
+
+-- Each run's read-back of an own bug's tasks, one row per task on record:
+-- its status, NULL if the bug has no such task any more. Nothing is
+-- recorded for a failed read. The bug-level row keeps the tags and the
+-- sticky flag; its single task status moves here, on the filed task.
+CREATE TABLE own_bug_task_observation (
+    run_id INTEGER NOT NULL REFERENCES run(id),
+    own_bug_task_id INTEGER NOT NULL REFERENCES own_bug_task(id),
+    status TEXT,
+    PRIMARY KEY (run_id, own_bug_task_id)
+);
+INSERT INTO own_bug_task_observation (run_id, own_bug_task_id, status)
+    SELECT o.run_id, t.id, o.task_status
+    FROM own_bug_observation o
+    JOIN own_bug b ON b.id = o.own_bug_id
+    JOIN own_bug_task t ON t.own_bug_id = b.id AND t.package = b.source
+    WHERE o.read_failed = 0;
+
+CREATE TABLE own_bug_observation_new (
+    run_id INTEGER NOT NULL REFERENCES run(id),
+    own_bug_id INTEGER NOT NULL REFERENCES own_bug(id),
+    read_failed INTEGER NOT NULL CHECK (read_failed IN (0, 1)),
+    -- The bug's tags, as a JSON list.
+    tags TEXT CHECK (tags IS NULL OR (json_valid(tags) AND json_type(tags) = 'array')),
+    management_ended INTEGER NOT NULL DEFAULT 0 CHECK (management_ended IN (0, 1)),
+    CHECK (read_failed = 0 OR tags IS NULL),
+    CHECK (read_failed = 1 OR tags IS NOT NULL),
+    PRIMARY KEY (run_id, own_bug_id)
+);
+INSERT INTO own_bug_observation_new (run_id, own_bug_id, read_failed, tags, management_ended)
+    SELECT run_id, own_bug_id, read_failed, tags, management_ended FROM own_bug_observation;
+DROP TABLE own_bug_observation;
+ALTER TABLE own_bug_observation_new RENAME TO own_bug_observation;

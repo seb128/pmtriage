@@ -28,7 +28,7 @@ def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
                 run_id,
                 own.id,
                 read_failed=True,
-                task_status=None,
+                statuses=None,
                 tags=None,
                 management_ended=own.management_ended,
             )
@@ -37,16 +37,14 @@ def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
         # Sticky: once a human removed the case tag, putting it back does
         # not hand the bug back to pmtriage.
         ended = own.management_ended or tags.CASE_TAG[own.key.case] not in bug.tags
-        # The task pmtriage filed on: the source's Ubuntu task, not a
-        # series task.
-        task = next(
-            (t for t in bug.tasks if t.package == own.key.source and t.series is None), None
-        )
+        # Each task's Ubuntu task, not a series task: every task on record
+        # is read on its own (ticket 04, amended 2026-11-23).
+        statuses = {t.package: t.status for t in bug.tasks if t.series is None and t.package}
         store.add_observation(
             run_id,
             own.id,
             read_failed=False,
-            task_status=None if task is None else task.status,
+            statuses=statuses,
             tags=bug.tags,
             management_ended=ended,
         )

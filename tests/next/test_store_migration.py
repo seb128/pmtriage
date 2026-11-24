@@ -448,6 +448,11 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
         (mir,),
     )
     pending = _old_intent(old, run_id, MIR_KEY, FILING, CONDITION, NOW)
+    old._conn.execute(
+        "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, task_status, tags) "
+        "VALUES (?, ?, 0, 'Invalid', '[]'), (?, 1, 1, NULL, NULL)",
+        (run_id, mir, run_id),
+    )
     old.close()
 
     store = Store.open(state)
@@ -467,3 +472,7 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
         ("python-invoke", "https://api/ubuntu/+source/python-invoke/+bug/2", None),
     ]
     assert [t.package for t in store.own_bug(1).tasks] == [KEY.source]
+    # A read-back's single status is the filed task's; a failed one has none.
+    failed, read = store.observations(run_id)
+    assert (read.bug, read.tasks, read.task_status) == (2, {"paramiko": "Invalid"}, "Invalid")
+    assert (failed.bug, failed.read_failed, failed.tasks) == (1, True, {})

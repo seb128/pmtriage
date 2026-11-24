@@ -91,3 +91,42 @@ def test_one_package_holds_an_open_bug_per_shared_key(tmp_path):
     _file(store, run_id, b, 2)
     assert (store.open_own_bug(a).bug, store.open_own_bug(b).bug) == (1, 2)
     assert store.open_own_bug(KEY) is None
+
+
+def test_each_task_of_an_own_bug_is_read_back_on_its_own(tmp_path):
+    """A person closing one task is told from a close of another (ticket
+    04, amended 2026-11-23); a task gone from the bug reads as None."""
+    from pmtriage import own_bugs
+    from pmtriage.lp_read import Bug, BugTask
+
+    from .fakes import FakeReader
+
+    store, run_id = _store(tmp_path)
+    key = OwnBugKey("paramiko", "mir-requirement", KEY.blockage_start, "python-invoke")
+    intent = store.add_filing_intent(
+        run_id, key, proposal=PROPOSAL, filed_version="1", condition=_condition(), created_at=NOW
+    )
+    store.set_intent_bug(intent, 7)
+    store.finish_filing(
+        intent,
+        task_link="link/paramiko",
+        finished_at=NOW,
+        other_tasks=[("python-invoke", "link/python-invoke"), ("dotnet10", "link/dotnet10")],
+    )
+
+    def task(package, status):
+        return BugTask(target=f"{package} (Ubuntu)", package=package, series=None, status=status)
+
+    bug = Bug(
+        id=7,
+        title="[MIR] python-invoke",
+        description="",
+        tags=["mir-requirement"],
+        created=NOW,
+        tasks=[task("paramiko", "New"), task("python-invoke", "Won't Fix")],
+    )
+    assert own_bugs.observe(store, FakeReader(bugs=[bug]), run_id) == []
+    [seen] = store.observations(run_id)
+    assert seen.tasks == {"paramiko": "New", "python-invoke": "Won't Fix", "dotnet10": None}
+    # The filing package's task, as before.
+    assert seen.task_status == "New"

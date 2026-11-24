@@ -307,11 +307,17 @@ class ObservationRow:
     key: OwnBugKey
     bug: int
     read_failed: bool
-    #: The status of the task pmtriage filed on; None if it has none any more.
-    task_status: str | None
+    #: Each task on record by package, with the status read; None if the
+    #: bug has no such task any more. Empty for a failed read.
+    tasks: dict[str, str | None]
     tags: list[str] | None
     #: The sticky flag as it stood after this read, not as it stands now.
     management_ended: bool
+
+    @property
+    def task_status(self) -> str | None:
+        """The status of the task pmtriage filed on (the key's source)."""
+        return self.tasks.get(self.key.source)
 
 
 @dataclass(frozen=True)
@@ -1136,23 +1142,35 @@ class Store:
         own_bug_id: int,
         *,
         read_failed: bool,
-        task_status: str | None,
+        statuses: dict[str, str] | None,
         tags: list[str] | None,
         management_ended: bool,
     ) -> None:
-        """``management_ended``: the sticky flag as it stands after this read."""
-        self._conn.execute(
-            "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, task_status, "
-            "tags, management_ended) VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                run_id,
-                own_bug_id,
-                int(read_failed),
-                task_status,
-                None if tags is None else json.dumps(tags),
-                int(management_ended),
-            ),
-        )
+        """``statuses``: the status of each task read, by package (None for
+        a failed read); a task on record and not read is gone.
+        ``management_ended``: the sticky flag as it stands after this read."""
+        with self._conn:
+            self._conn.execute("BEGIN")
+            self._conn.execute(
+                "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, "
+                "tags, management_ended) VALUES (?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    own_bug_id,
+                    int(read_failed),
+                    None if tags is None else json.dumps(tags),
+                    int(management_ended),
+                ),
+            )
+            if statuses is not None:
+                tasks = self._conn.execute(
+                    "SELECT id, package FROM own_bug_task WHERE own_bug_id = ?", (own_bug_id,)
+                ).fetchall()
+                self._conn.executemany(
+                    "INSERT INTO own_bug_task_observation (run_id, own_bug_task_id, status) "
+                    "VALUES (?, ?, ?)",
+                    [(run_id, t[0], statuses.get(t[1])) for t in tasks],
+                )
 
     @_translated
     def end_management(self, own_bug_id: int) -> None:
@@ -1161,20 +1179,29 @@ class Store:
 
     _OBSERVATION_SQL = (
         "SELECT o.run_id, o.own_bug_id, b.source, b.case_name, b.blockage_start, b.bug, "
-        "o.read_failed, o.task_status, o.tags, o.management_ended, b.own_key "
+        "o.read_failed, o.tags, o.management_ended, b.own_key "
         "FROM own_bug_observation o JOIN own_bug b ON b.id = o.own_bug_id "
     )
 
     def _observation_row(self, r: tuple[Any, ...]) -> ObservationRow:
+        tasks = {
+            t[0]: t[1]
+            for t in self._conn.execute(
+                "SELECT t.package, o.status FROM own_bug_task_observation o "
+                "JOIN own_bug_task t ON t.id = o.own_bug_task_id "
+                "WHERE o.run_id = ? AND t.own_bug_id = ? ORDER BY t.id",
+                (r[0], r[1]),
+            )
+        }
         return ObservationRow(
             run_id=r[0],
             own_bug_id=r[1],
-            key=_key(r[2], r[3], r[4], r[10]),
+            key=_key(r[2], r[3], r[4], r[9]),
             bug=r[5],
             read_failed=bool(r[6]),
-            task_status=r[7],
-            tags=None if r[8] is None else json.loads(r[8]),
-            management_ended=bool(r[9]),
+            tasks=tasks,
+            tags=None if r[7] is None else json.loads(r[7]),
+            management_ended=bool(r[8]),
         )
 
     @_translated
