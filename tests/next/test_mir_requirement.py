@@ -244,6 +244,20 @@ def test_a_new_source_only_in_proposed_is_judged_by_its_proposed_component():
     assert result.status == "source-in-main"
 
 
+def test_a_source_promoted_in_proposed_only_is_in_main():
+    # Promoted, its new version not migrated yet: no MIR to ask for.
+    result = _dotnet(
+        {"dotnet10": {"Release": "main"}, "dotnet11": {"Release": "universe", "Proposed": "main"}}
+    )
+    assert result.status == "source-in-main"
+
+
+def test_a_source_with_no_component_read_is_not_confirmed():
+    result = _evaluate(reader=_reader(components={"python3.15": {}}))
+    assert (result.status, result.proposal, result.update) == ("not-confirmed", None, None)
+    assert "python3.15 (no component)" in result.detail
+
+
 def test_several_sources_needing_a_mir_are_report_only_until_slice_13a():
     result = _dotnet({"dotnet10": {"Release": "universe"}, "dotnet11": {"Release": "universe"}})
     assert (result.status, result.proposal) == ("several-dependency-sources", None)

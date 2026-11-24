@@ -83,9 +83,15 @@ def evaluate(
     try:
         for source in list(by_source):
             components = reader.source_components(series, source)
-            if components.get("Release", components.get("Proposed")) == "main":
+            # In main in either pocket: promoted already, its new version
+            # perhaps not migrated; no MIR to ask for.
+            if "main" in components.values():
                 deps = dict.fromkeys(n.dependency for n in by_source.pop(source))
                 in_main += [f"{d} ({source})" for d in deps]
+            elif not components:
+                # No evidence it is in universe: never a write.
+                by_source.pop(source)
+                unconfirmed.append(f"{source} (no component)")
     except LookupFailedError as exc:
         return _lookup_failed(exc, DEPENDENCY_COMPONENT_LOOKUP)
     notes = []
