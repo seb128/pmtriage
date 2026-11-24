@@ -181,6 +181,31 @@ def test_the_writer_holds_an_update_for_a_package_with_its_own_bug(tmp_path):
     assert (bug.added, bug.comments) == ([], [])
 
 
+def test_an_update_held_by_another_packages_filing_names_no_bug_of_its_own(tmp_path):
+    # python-fabric would file the MIR bug in this dry run: paramiko's edit
+    # of a human's MIR bug is held by it, and that bug is not pmtriage's.
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    writer, store, update, _ = _update_setup(tmp_path, lp, mode="dry-run")
+    other = Filing(
+        run_id=update.run_id,
+        key=OwnBugKey(source="python-fabric", case="mir-requirement", blockage_start=START),
+        version="3.2-1",
+        condition=CONDITION,
+    )
+    proposal = FILING.model_copy(update={"target": "ubuntu/+source/python-fabric"})
+    filed = writer.file_bug("mir-requirement", proposal, other, current_age=5.0)
+    assert (filed.outcome, filed.reason) == ("would-file", "dry-run")
+
+    decision = writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "report-only",
+        "own-mir-bug",
+        None,
+    )
+
+
 def test_recovery_leaves_a_dependency_task_a_human_closed_since_the_crash(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
     writer, store, filing = _file_setup(tmp_path, lp)

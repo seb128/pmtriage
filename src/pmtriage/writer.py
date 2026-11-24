@@ -569,12 +569,14 @@ class Writer:
         row_name: str,
         kind: WriteKind,
         key: OwnBugKey,
+        condition: BaseModel | None,
         current_age: float | None,
         *,
         hold: Callable[[], WriteDecision | None] | None = None,
     ) -> WriteDecision | None:
         """The decision, or None when the write is to be made now: held by
-        the package's own-bug key, then by ``hold``."""
+        pmtriage's own record (``own_record_hold``, in the pipeline's
+        order), then by the write's own ``hold``."""
         would: WriteOutcome = "would-update" if kind == "update-other" else "would-file"
         # The pipeline asks precheck before its bug lookups, and the own-bug
         # record before "is it already reported"; asked again here so that
@@ -582,7 +584,7 @@ class Writer:
         held = self.precheck(row_name, kind, key.source)
         if held is not None:
             return held
-        held = self.key_hold(key)
+        held = self.own_record_hold(key, condition)
         if held is None and hold is not None:
             held = hold()
         if held is not None:
@@ -657,17 +659,18 @@ class Writer:
 
         def hold() -> WriteDecision | None:
             pending = self.store.pending_update(proposal.bug, update.source)
-            if pending is not None:
-                return WriteDecision(
-                    outcome="report-only", reason="intent-pending", bug=proposal.bug
-                )
-            return self.shared_hold(ROW_CASES[row], update.source, update.condition)
+            if pending is None:
+                return None
+            return WriteDecision(outcome="report-only", reason="intent-pending", bug=proposal.bug)
 
         # The package's own bug holds an edit of another's too (ticket 04).
         key = OwnBugKey(update.source, ROW_CASES[row], update.blockage_start)
-        decision = self._decide(row, "update-other", key, current_age, hold=hold)
+        decision = self._decide(row, "update-other", key, update.condition, current_age, hold=hold)
         if decision is not None:
-            return decision.model_copy(update={"bug": decision.bug or proposal.bug})
+            if decision.reason in OWN_RECORD_REASONS:
+                # pmtriage's own bug, or none yet: never the one to edit.
+                return decision
+            return decision.model_copy(update={"bug": proposal.bug})
         if self.prompter is None:
             return self._update(row, proposal, update)
         context = f"{update.source} {update.version}: {ROW_CASES[row]} (policy row {row})"
@@ -775,13 +778,7 @@ class Writer:
         current_age: float | None,
     ) -> WriteDecision:
         self._check_type("file_bug", proposal, FileBugProposal)
-        decision = self._decide(
-            row,
-            "file",
-            filing.key,
-            current_age,
-            hold=lambda: self.shared_hold(filing.key.case, filing.key.source, filing.condition),
-        )
+        decision = self._decide(row, "file", filing.key, filing.condition, current_age)
         if decision is not None:
             if decision.outcome == "would-file" and decision.reason == "dry-run":
                 self.dry_run_filings.append(filing)
