@@ -19,7 +19,7 @@ from .cases import (
     missing_from_ubuntu,
 )
 from .facts import PackageFacts
-from .lp_read import LookupFailedError, Reader
+from .lp_read import OPEN_STATUSES, LookupFailedError, Reader
 from .model import Outcome
 from .points import bug_coverage, failure_extraction
 from .store import AnswerRecord, OwnBugKey, Store
@@ -205,6 +205,13 @@ def _own_on_dependency(result: RuleResult, facts: PackageFacts, writer: Writer) 
         )
 
     for own in store.own_bugs_not_closed():
+        # Not closed by pmtriage, but maybe by a human: a closed MIR bug
+        # does not count (ticket 01). From the latest read that succeeded,
+        # of the blocked package's task; the dependency's task alone
+        # waits for slice 13a's per-task observations.
+        seen = store.last_read(own.id)
+        if seen is not None and seen.task_status not in (None, *OPEN_STATUSES):
+            continue
         if same(own.key, own.condition):
             return Decision("report-only", "own-mir-bug", bug=own.bug)
     for intent in store.pending_filings():
