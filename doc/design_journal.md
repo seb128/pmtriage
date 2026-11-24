@@ -1736,3 +1736,19 @@ bug, its task closed by a person, is `task-closed` while the search finds
 it and `human-closed` once renamed. Same outcome, report-only with no
 write; making the label agree means asking `key_hold` before every rule,
 and slice 13a revisits own MIR bugs.
+
+**Fifth review round** (`since 64c7b49`, the check of round 4's fixes;
+Kimi and Gemini). Both confirm every write path now asks, reads and
+checks, checks the stop file, then writes. Kimi found a P1 the writer
+tests could not see: the `recovery` table allowed a reason on `blocked`
+rows only, so a recovery finished because a person closed a task
+(`task-closed`, `bug-closed`, possible since round 2 for updates) marked
+its intent done and then aborted the whole run with an `IntegrityError`
+(reproduced through `run_pipeline`). Migration 0014 lets a finished or
+adopted recovery give a reason; pipeline tests now cover a person's close
+in both recoveries (a4e07b6). Lesson: a new reason on a stored outcome
+needs a test through the store, not only the writer. Gemini's two
+notes, taken: filing recovery with no task on the package (moved by a
+person) is `blocked (no-own-task)` before any write, where it used to
+subscribe then fail; and it connects only once the search or the read
+needs it (d24716c).
