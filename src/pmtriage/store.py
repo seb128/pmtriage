@@ -239,11 +239,25 @@ class CaseRow:
 
 @dataclass(frozen=True)
 class OwnBugKey:
-    """At most one open pmtriage bug per key (ticket 04)."""
+    """At most one open pmtriage bug per key (ticket 04): per package and
+    blockage start, or, with ``shared``, per subject whichever package
+    files it (amended 2026-11-23; a MIR's dependency source). ``source``
+    and ``blockage_start`` are the filing package's either way."""
 
     source: str
     case: str
     blockage_start: datetime.datetime
+    #: ``Condition.shared_key``: what one bug is filed for across packages.
+    shared: str | None = None
+
+    @property
+    def text(self) -> str:
+        """The key as stored, one non-null text per shape (migration 15)."""
+        if self.shared is not None:
+            parts = ["shared", self.case, self.shared]
+        else:
+            parts = ["package", self.case, self.source, self.blockage_start.isoformat()]
+        return json.dumps(parts, separators=(",", ":"))
 
 
 @dataclass(frozen=True)
@@ -323,8 +337,15 @@ class OwnBugRow:
 _OWN_BUG_COLUMNS = (
     "id, source, case_name, blockage_start, bug, task_link, filed_version, condition_hash, "
     "filed_in_run, intent_id, filed_at, last_commented_hash, closed_at, closed_status, "
-    "human_reopened, management_ended"
+    "human_reopened, management_ended, own_key"
 )
+
+
+def _key(source: str, case: str, start: str, own_key: str | None) -> OwnBugKey:
+    """The key read back: its shared subject from the stored text."""
+    parts = json.loads(own_key) if own_key else []
+    shared = parts[2] if parts and parts[0] == "shared" else None
+    return OwnBugKey(source, case, datetime.datetime.fromisoformat(start), shared)
 
 
 def _ts(value: str | None) -> datetime.datetime | None:
@@ -765,11 +786,12 @@ class Store:
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
-                "INSERT INTO intent (run_id, kind, state, source, case_name, blockage_start, "
-                "proposal_hash, filed_version, condition_hash, created_at) "
-                "VALUES (?, 'file', 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO intent (run_id, kind, state, own_key, source, case_name, "
+                "blockage_start, proposal_hash, filed_version, condition_hash, created_at) "
+                "VALUES (?, 'file', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
+                    key.text,
                     key.source,
                     key.case,
                     key.blockage_start.isoformat(),
@@ -810,17 +832,18 @@ class Store:
             self._conn.execute("BEGIN")
             row = self._conn.execute(
                 "SELECT run_id, source, case_name, blockage_start, filed_version, "
-                "condition_hash, bug FROM intent "
+                "condition_hash, bug, own_key FROM intent "
                 "WHERE id = ? AND kind = 'file' AND state = 'pending' AND bug IS NOT NULL",
                 (intent_id,),
             ).fetchone()
             if row is None:
                 raise StoreError(f"intent {intent_id} is not a pending filing with a bug")
             cur = self._conn.execute(
-                "INSERT INTO own_bug (source, case_name, blockage_start, bug, task_link, "
-                "filed_version, condition_hash, filed_in_run, intent_id, filed_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO own_bug (own_key, source, case_name, blockage_start, bug, "
+                "task_link, filed_version, condition_hash, filed_in_run, intent_id, filed_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
+                    row[7],
                     row[1],
                     row[2],
                     row[3],
@@ -843,8 +866,8 @@ class Store:
     def intent(self, intent_id: int) -> IntentRow:
         row = self._conn.execute(
             "SELECT id, run_id, kind, state, source, case_name, blockage_start, "
-            "proposal_hash, filed_version, condition_hash, created_at, bug, finished_at "
-            "FROM intent WHERE id = ?",
+            "proposal_hash, filed_version, condition_hash, created_at, bug, finished_at, "
+            "own_key FROM intent WHERE id = ?",
             (intent_id,),
         ).fetchone()
         if row is None:
@@ -860,9 +883,7 @@ class Store:
             run_id=row[1],
             kind=row[2],
             state=row[3],
-            key=None
-            if row[6] is None
-            else OwnBugKey(row[4], row[5], datetime.datetime.fromisoformat(row[6])),
+            key=None if row[13] is None else _key(row[4], row[5], row[6], row[13]),
             source=row[4],
             case=row[5],
             proposal=self.snapshot(row[7]),
@@ -958,8 +979,8 @@ class Store:
         """The filing intent not ``done`` for ``key``, if any: it blocks the key."""
         row = self._conn.execute(
             "SELECT id FROM intent WHERE kind = 'file' AND state = 'pending' "
-            "AND source = ? AND case_name = ? AND blockage_start = ? ORDER BY id LIMIT 1",
-            (key.source, key.case, key.blockage_start.isoformat()),
+            "AND own_key = ? ORDER BY id LIMIT 1",
+            (key.text,),
         ).fetchone()
         return None if row is None else self.intent(row[0])
 
@@ -1001,7 +1022,7 @@ class Store:
     def recoveries(self, run_id: int) -> list[RecoveryRow]:
         rows = self._conn.execute(
             "SELECT r.intent_id, i.source, i.case_name, i.blockage_start, r.outcome, "
-            "r.reason, r.bug, r.matches, i.kind FROM recovery r "
+            "r.reason, r.bug, r.matches, i.kind, i.own_key FROM recovery r "
             "JOIN intent i ON i.id = r.intent_id "
             "WHERE r.run_id = ? ORDER BY r.id",
             (run_id,),
@@ -1009,9 +1030,7 @@ class Store:
         return [
             RecoveryRow(
                 intent_id=r[0],
-                key=None
-                if r[3] is None
-                else OwnBugKey(r[1], r[2], datetime.datetime.fromisoformat(r[3])),
+                key=None if r[9] is None else _key(r[1], r[2], r[3], r[9]),
                 outcome=r[4],
                 reason=r[5],
                 bug=r[6],
@@ -1032,7 +1051,7 @@ class Store:
     def _own_bug_row(self, row: tuple[Any, ...]) -> OwnBugRow:
         return OwnBugRow(
             id=row[0],
-            key=OwnBugKey(row[1], row[2], datetime.datetime.fromisoformat(row[3])),
+            key=_key(row[1], row[2], row[3], row[16]),
             bug=row[4],
             task_link=row[5],
             filed_version=row[6],
@@ -1051,9 +1070,8 @@ class Store:
     def open_own_bug(self, key: OwnBugKey) -> OwnBugRow | None:
         """The own bug pmtriage has not closed for ``key``, if any."""
         row = self._conn.execute(
-            f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE source = ? AND case_name = ? "
-            "AND blockage_start = ? AND closed_at IS NULL",
-            (key.source, key.case, key.blockage_start.isoformat()),
+            f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE own_key = ? AND closed_at IS NULL",
+            (key.text,),
         ).fetchone()
         return None if row is None else self._own_bug_row(row)
 
@@ -1104,7 +1122,7 @@ class Store:
 
     _OBSERVATION_SQL = (
         "SELECT o.run_id, o.own_bug_id, b.source, b.case_name, b.blockage_start, b.bug, "
-        "o.read_failed, o.task_status, o.tags, o.management_ended "
+        "o.read_failed, o.task_status, o.tags, o.management_ended, b.own_key "
         "FROM own_bug_observation o JOIN own_bug b ON b.id = o.own_bug_id "
     )
 
@@ -1112,7 +1130,7 @@ class Store:
         return ObservationRow(
             run_id=r[0],
             own_bug_id=r[1],
-            key=OwnBugKey(r[2], r[3], datetime.datetime.fromisoformat(r[4])),
+            key=_key(r[2], r[3], r[4], r[10]),
             bug=r[5],
             read_failed=bool(r[6]),
             task_status=r[7],

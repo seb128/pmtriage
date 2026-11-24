@@ -68,3 +68,26 @@ def test_a_bug_pmtriage_closed_frees_its_key(tmp_path):
     assert store.open_own_bug(KEY) is None
     _file(store, run_id, KEY, 2)
     assert store.open_own_bug(KEY).bug == 2
+
+
+def test_a_shared_key_holds_one_open_bug_whichever_package_files(tmp_path):
+    """A MIR bug is one per dependency source, not per blocked package
+    (ticket 04, amended 2026-11-23)."""
+    store, run_id = _store(tmp_path)
+    first = OwnBugKey("python3-defaults", "mir-requirement", KEY.blockage_start, "python3.15")
+    other = OwnBugKey("dotnet10", "mir-requirement", NOW, "python3.15")
+    _file(store, run_id, first, 1)
+    with pytest.raises(sqlite3.IntegrityError):
+        _file(store, run_id, other, 2)
+    assert store.open_own_bug(other).bug == 1
+
+
+def test_one_package_holds_an_open_bug_per_shared_key(tmp_path):
+    """Two MIRs for one blocked package: one bug each, not one key."""
+    store, run_id = _store(tmp_path)
+    a = OwnBugKey("harfbuzz", "mir-requirement", KEY.blockage_start, "glew")
+    b = OwnBugKey("harfbuzz", "mir-requirement", KEY.blockage_start, "glfw3")
+    _file(store, run_id, a, 1)
+    _file(store, run_id, b, 2)
+    assert (store.open_own_bug(a).bug, store.open_own_bug(b).bug) == (1, 2)
+    assert store.open_own_bug(KEY) is None

@@ -7,7 +7,7 @@ import sqlite3
 import pytest
 
 from pmtriage import store as store_mod
-from pmtriage.store import DB_NAME, Store, StoreError
+from pmtriage.store import DB_NAME, OwnBugKey, Store, StoreError
 
 MIGRATIONS = store_mod.migrations()
 
@@ -305,13 +305,12 @@ def test_a_successful_migration_ends_in_wal_mode(tmp_path):
 def test_migration_0011_carries_a_removed_case_tag_forward_through_older_reads(tmp_path):
     """Read-backs recorded before 0011 get the sticky flag from their own
     history: removed in one run, put back in the next, still ended."""
-    from .test_own_bug import _file
     from .test_writer_filing import KEY, NOW
 
     state = str(tmp_path)
     old = Store.open(state, migrations=MIGRATIONS[:10])
     runs = [_old_run(old, NOW) for _ in range(4)]
-    own_id = _file(old, runs[0], KEY, 1)
+    own_id = _old_file(old, runs[0], KEY, 1)
     present = '["tenacious", "update-excuse", "nbs", "leftover-binary"]'
     removed = '["tenacious", "update-excuse", "nbs"]'
     for run_id, failed, tags in [
@@ -369,9 +368,7 @@ def test_migration_0014_keeps_recoveries_and_lets_a_finished_one_say_why(tmp_pat
     state = str(tmp_path)
     old = Store.open(state, migrations=MIGRATIONS[:13])
     run_id = _old_run(old, NOW)
-    intent = old.add_filing_intent(
-        run_id, KEY, proposal=FILING, filed_version="5.0.0-1", condition=CONDITION, created_at=NOW
-    )
+    intent = _old_intent(old, run_id, KEY, FILING, CONDITION, NOW)
     old.add_recovery(
         run_id, intent, outcome="blocked", reason="no-match", bug=None, matches=[]
     )
@@ -389,3 +386,72 @@ def test_migration_0014_keeps_recoveries_and_lets_a_finished_one_say_why(tmp_pat
     assert rows == [("blocked", "no-match"), ("finished", "task-closed")]
     with pytest.raises(sqlite3.IntegrityError):
         store.add_recovery(run_id, intent, outcome="blocked", reason=None, bug=1, matches=None)
+
+
+def _old_intent(store, run_id, key, proposal, condition, when, bug=None):
+    """A pending filing intent as migrations 9 to 14 hold it."""
+    added = []
+    cur = store._conn.execute(
+        "INSERT INTO intent (run_id, kind, state, source, case_name, blockage_start, "
+        "proposal_hash, filed_version, condition_hash, created_at, bug) "
+        "VALUES (?, 'file', 'pending', ?, ?, ?, ?, '1', ?, ?, ?)",
+        (
+            run_id,
+            key.source,
+            key.case,
+            key.blockage_start.isoformat(),
+            store._put(proposal, added),
+            store._put(condition, added),
+            when.isoformat(),
+            bug,
+        ),
+    )
+    return cur.lastrowid
+
+
+def _old_file(store, run_id, key, bug, proposal=None, condition=None):
+    """An own bug and its done intent as migrations 9 to 14 hold them."""
+    from .test_writer_filing import NOW, PROPOSAL, _condition
+
+    intent = _old_intent(
+        store, run_id, key, proposal or PROPOSAL, condition or _condition(), NOW, bug
+    )
+    store._conn.execute(
+        "UPDATE intent SET state = 'done', finished_at = ? WHERE id = ?", (NOW.isoformat(), intent)
+    )
+    cur = store._conn.execute(
+        "INSERT INTO own_bug (source, case_name, blockage_start, bug, task_link, filed_version, "
+        "condition_hash, filed_in_run, intent_id, filed_at) "
+        "SELECT source, case_name, blockage_start, bug, ?, filed_version, condition_hash, "
+        "run_id, id, ? FROM intent WHERE id = ?",
+        (f"link/{bug}", NOW.isoformat(), intent),
+    )
+    return cur.lastrowid
+
+
+def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package(tmp_path):
+    """Own bugs and filing intents of slices 5 to 13 read back with their
+    key: a MIR's is shared by its dependency source (ticket 04, amended
+    2026-11-23), every other case's is per package and blockage start."""
+    from .test_writer_filing import KEY, NOW
+    from .test_writer_mir import CONDITION, FILING
+    from .test_writer_mir import KEY as MIR_KEY
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:14])
+    run_id = _old_run(old, NOW)
+    _old_file(old, run_id, KEY, 1)
+    _old_file(old, run_id, MIR_KEY, 2, FILING, CONDITION)
+    pending = _old_intent(old, run_id, MIR_KEY, FILING, CONDITION, NOW)
+    old.close()
+
+    store = Store.open(state)
+    shared = OwnBugKey(
+        MIR_KEY.source, MIR_KEY.case, MIR_KEY.blockage_start, CONDITION.dependency_source
+    )
+    assert store.open_own_bug(KEY).bug == 1
+    assert store.open_own_bug(shared).bug == 2
+    assert store.open_own_bug(MIR_KEY) is None
+    assert store.own_bug(2).key == shared
+    assert store.pending_filing(shared).id == pending
+    assert store.intent(pending).key == shared

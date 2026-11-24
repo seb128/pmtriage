@@ -1,0 +1,66 @@
+-- Slice 13a (ticket 04, amended 2026-11-23): an own bug may be shared by
+-- several blocked packages. Its key is one non-null text, so that the
+-- unique index on open own bugs holds whatever the shape (SQLite lets
+-- NULLs through a unique index), as store.OwnBugKey.text writes it:
+--   ["package", case, source, blockage start]   one bug per package
+--   ["shared", case, shared key]                one bug per subject (a MIR's
+--                                               dependency source)
+-- SQLite cannot add a NOT NULL column without a default: own_bug is
+-- rebuilt, its rows kept.
+
+CREATE TABLE own_bug_new (
+    id INTEGER PRIMARY KEY,
+    own_key TEXT NOT NULL CHECK (json_valid(own_key) AND json_type(own_key) = 'array'),
+    -- The package filed on, and its blockage start, whatever the key.
+    source TEXT NOT NULL,
+    case_name TEXT NOT NULL,
+    blockage_start TEXT NOT NULL,
+    bug INTEGER NOT NULL UNIQUE,
+    -- Launchpad gives a task no id: its API link (target and bug) is it.
+    task_link TEXT NOT NULL,
+    filed_version TEXT NOT NULL,
+    condition_hash TEXT NOT NULL REFERENCES snapshot(hash),
+    filed_in_run INTEGER NOT NULL REFERENCES run(id),
+    intent_id INTEGER NOT NULL UNIQUE REFERENCES intent(id),
+    filed_at TEXT NOT NULL,
+    last_commented_hash TEXT REFERENCES snapshot(hash),
+    closed_at TEXT,
+    closed_status TEXT,
+    human_reopened INTEGER NOT NULL DEFAULT 0 CHECK (human_reopened IN (0, 1)),
+    management_ended INTEGER NOT NULL DEFAULT 0 CHECK (management_ended IN (0, 1)),
+    CHECK ((closed_at IS NULL) = (closed_status IS NULL))
+);
+
+-- New MIR requirement's bugs were one per dependency source already
+-- (slice 13, Condition.shared_key), from the filed condition.
+INSERT INTO own_bug_new (
+    id, own_key, source, case_name, blockage_start, bug, task_link, filed_version,
+    condition_hash, filed_in_run, intent_id, filed_at, last_commented_hash, closed_at,
+    closed_status, human_reopened, management_ended
+)
+SELECT b.id,
+       CASE WHEN b.case_name = 'mir-requirement'
+            THEN json_array('shared', b.case_name, json_extract(s.payload, '$.dependency_source'))
+            ELSE json_array('package', b.case_name, b.source, b.blockage_start) END,
+       b.source, b.case_name, b.blockage_start, b.bug, b.task_link, b.filed_version,
+       b.condition_hash, b.filed_in_run, b.intent_id, b.filed_at, b.last_commented_hash,
+       b.closed_at, b.closed_status, b.human_reopened, b.management_ended
+FROM own_bug b JOIN snapshot s ON s.hash = b.condition_hash;
+
+DROP INDEX own_bug_open_key;
+DROP TABLE own_bug;
+ALTER TABLE own_bug_new RENAME TO own_bug;
+CREATE UNIQUE INDEX own_bug_open_key ON own_bug(own_key) WHERE closed_at IS NULL;
+
+-- A filing intent carries the key it is filed for; an update-other has none.
+ALTER TABLE intent ADD COLUMN own_key TEXT
+    CHECK (own_key IS NULL OR (json_valid(own_key) AND json_type(own_key) = 'array'));
+UPDATE intent SET own_key = (
+    SELECT CASE WHEN intent.case_name = 'mir-requirement'
+                THEN json_array('shared', intent.case_name,
+                                json_extract(s.payload, '$.dependency_source'))
+                ELSE json_array('package', intent.case_name, intent.source,
+                                intent.blockage_start) END
+    FROM snapshot s WHERE s.hash = intent.condition_hash
+) WHERE kind = 'file';
+CREATE INDEX intent_own_key ON intent(own_key, state);
