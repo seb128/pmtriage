@@ -171,6 +171,7 @@ UPDATE = UpdateOtherProposal(
     add_task=TaskProposal(target="ubuntu/+source/paramiko", assignee="debcrafters-packages"),
     add_tags=["tenacious", "update-excuse"],
     comment="paramiko 5.0.0-1 in tenacious-proposed now needs python-invoke in main.",
+    open_task="ubuntu/+source/python-invoke",
 )
 UPDATE_STEPS = [
     "add-task:paramiko",
@@ -304,6 +305,20 @@ def test_a_bug_whose_package_task_was_closed_since_is_report_only(tmp_path):
     decision, _, store, _ = _update(tmp_path, lp)
     assert (decision.outcome, decision.reason) == ("report-only", "task-closed")
     assert (bug.comments, store.intents()) == ([], [])
+
+
+def test_a_mir_task_closed_since_the_evaluation_is_left_alone(tmp_path):
+    # An interactive prompt may wait for hours between the two.
+    lp = FakeWriteLaunchpad()
+    bug = _human_mir_bug(lp)
+    bug.status = "Won't Fix"  # the MIR task, on python-invoke
+    decision, _, store, _ = _update(tmp_path, lp)
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "report-only",
+        "bug-closed",
+        MIR_BUG,
+    )
+    assert (bug.added, bug.comments, store.intents()) == ([], [], [])
 
 
 def test_tags_added_since_the_evaluation_are_not_saved_again(tmp_path):

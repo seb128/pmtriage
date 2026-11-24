@@ -67,3 +67,7 @@ class UpdateOtherProposal(Model):
     subscribers: list[str] = []
     add_tags: list[str] = []
     comment: str | None = None
+    #: The task that must still be open for the edits to make sense (a
+    #: MIR bug's task on the dependency), checked before the first write:
+    #: a closed MIR bug does not count (ticket 01).
+    open_task: str | None = None

@@ -148,6 +148,7 @@ def evaluate(
             subscribers=subscribers,
             add_tags=[t for t in wanted if t not in bug.tags],
             comment=text.comment(facts, series, condition),
+            open_task=f"ubuntu/+source/{dependency}",
         )
         return RuleResult(
             case=CASE,

@@ -620,6 +620,10 @@ class Writer:
             if status in OPEN_STATUSES:
                 return WriteDecision(outcome="covered", reason="mir-bug", bug=number)
             return WriteDecision(outcome="report-only", reason="task-closed", bug=number)
+        if proposal.open_task is not None:
+            needed = _tasks_on(bug, proposal.open_task)
+            if not needed or str(needed[0].status) not in OPEN_STATUSES:
+                return WriteDecision(outcome="report-only", reason="bug-closed", bug=number)
         if self.check_stop_file():
             return WriteDecision(outcome="would-update", reason="stopped", bug=number)
         self.counts[(row, "update-other")] += 1
