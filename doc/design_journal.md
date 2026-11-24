@@ -1588,3 +1588,97 @@ another package in -proposed (422; other excuses, not comparable).
 - **Loading every architecture costs little.** Eight architectures'
   indexes add a minute or two; the run took 34 minutes, as run 37 did
   (run 39: 72 min). Run 40's 4 h 39 min (#26) stays unexplained.
+
+## #28 — New MIR requirement on live data
+
+**Date:** 2026-11-24
+
+Run 44: `--dry-run --package` over the nine sources of the 2026-11-23
+12:07 excuses with a "cannot depend on ... in universe" line, at commit
+165ca9e (slice 13 before its commit as f173e5a). All nine matched
+`mir-requirement`: 7 would-file, 2 would-update (paramiko on LP: #2138736,
+`[MIR] python-invoke`; libgweather on LP: #2174989), no failed lookup.
+Run 45, the same nine at f173e5a plus bb960bc: 5 would-file, 2
+report-only `own-mir-bug`, 2 would-update. Run 46: python3-defaults
+alone, to read its body after 9ac5c6e.
+
+- **A dry run did not dedupe on the dependency.** Run 44 had two
+  `[MIR] python3.15` (mod-wsgi, python3-defaults) and two
+  `[MIR] libparams-someutil-perl` (libdata-optlist-perl,
+  libsub-exporter-perl) would-files, where a live run files one bug per
+  dependency: the second package finds the first's pending intent in the
+  store. A dry run returned would-file before writing any intent, so the
+  summary read to decide whether a row goes automatic overstated its
+  filings and hid the dedupe the slice built. The writer now keeps a dry
+  run's would-files in memory and the dependency check reads them
+  (bb960bc); nothing reaches the store, so recovery never sees them.
+- **The first package in the excuses carries the bug.** python3.15's bug
+  is filed from mod-wsgi, the bigger blocker python3-defaults reports
+  `own-mir-bug`, and its six binaries to promote reach no bug until
+  slice 13a joins it (`update-own`). As decided; worth watching when
+  13a lands.
+- **The excuse quote was one line per architecture.** python3-defaults'
+  body quoted 48 lines for six binaries on eight architectures. It now
+  lists one line per (binary in main, universe binary) with its
+  architectures, as the comment on an existing MIR bug already did
+  (9ac5c6e); run 46 shows six lines.
+- **`[MIR] python3.15` and `[MIR] dotnet11` are right.** A new version of
+  a source in main needs a MIR: the MIR re-review page ("Renamed or
+  reorganized sources") ended the old fast-path promotion, and the MIR
+  team now applies it (Sebastien). It qualifies for a fast approval when
+  the request names the predecessor in main and its original MIR bug
+  (LP: #2166864, `[MIR] golang-1.27`, approved and promoted the day it
+  was filed). No code change; build plan backlog, "the lighter MIR
+  routes", with fonts.
+- **Fonts have a lighter route.** sphinx-rtd-theme's
+  `[MIR] fonts-roboto-slab` is valid, but the MIR fonts exception page
+  makes the bug optional and asks only for a spot check and a team
+  subscriber, so the body's "a Main Inclusion Review" and the Incomplete
+  task overstate what is needed. Same backlog item.
+- **Measure-only sources: one noise hit, one real way out.** The keyword
+  search listed LP: #1982108 (a python3.10 SRU) for python3-defaults:
+  noise. For amavisd-new it listed LP: #2175041, "demote amavisd-new from
+  main to universe", filed since the blockage start: the third way out
+  the body names, in progress. Measure-only, so the would-file stands; a
+  case for reading the recent-bugs hits before filing in interactive
+  mode.
+
+**Two review rounds** (Gemini and Kimi, `since e3d8085`, then
+`since c0dcc7f`). Live runs 47 (413ac9e) and 48 (2189536) on the same
+nine: outcomes as run 45; run 48 makes 136 Launchpad requests, not 152,
+the held packages making no candidate search.
+
+- **Fixed, first round**: recovery overwrote an assignee set since a
+  crash (87f56b8; the fake sent only changed fields, launchpadlib sends
+  any field set); a MIR bug a human closed held other packages (e2ba881,
+  reversed in the second round); main in either pocket, no component is
+  no MIR (8ab1c7e); the dedupe out of `run.py` into the writer,
+  `Condition.shared_key()` (6af4100); the update path asks `key_hold`
+  and the shared hold (a150eb0); the MIR task rechecked before an update
+  (3e452c2) and by recovery, with the package's task (f271cbb); the
+  summary's counts and candidate line (413ac9e).
+- **Fixed, second round**: a task status set only on a `New` task, so
+  recovery never reopens a person's close (cf05642); e2ba881 could file
+  a duplicate MIR bug when only the first package's task was closed and
+  the search missed the bug (a rename is enough): held again, flagged
+  `own-mir-bug-closed` (4d7029c); any unconfirmed dependency holds the
+  package (e1fd1d7); the shared hold before any search and in the writer
+  (d696430); `UpdateOtherProposal` v2 (77393f8); a bug's tasks in its
+  retried read (2189536); no candidate line for an own-record hold
+  (fcd37b1).
+- **Left, noted (0)**: the case searches for MIR bugs before `precheck`,
+  so the package pmtriage filed for shows `covered (mir-bug)`, not
+  `covered (own-bug)`: a label, no wrong write. A binary built by two
+  sources on different architectures fails safe as `not-confirmed`.
+  Recovery reads the bug even when no step is left. Two near-identical
+  `_task` formatters (`interactive`, `summary`); `team_mapping` on every
+  case's `evaluate`, as `read_log` before it.
+- **Rejected (-1)**: no team-mapping lookup on the case row (counted once
+  on the run, by design); a stop-file check between an intent's steps
+  (ticket 05 amended: an intent is one write); series-only tasks on a MIR
+  bug (Launchpad keeps a distribution task under every series task, so a
+  bug cannot have a series task alone).
+- **Known gap**: the store records the status of the blocked package's
+  task only. A person closing the MIR's own task while the first
+  package's stays open is seen only through the search, until slice 13a's
+  per-task observations.

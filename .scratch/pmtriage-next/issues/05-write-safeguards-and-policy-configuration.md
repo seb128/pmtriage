@@ -141,6 +141,14 @@ With no human in front of each write, what stops a classifier bug from filing wr
   `stop-writes` / `resume-writes` actions (mechanism to Deployment). Caps
   bound damage without a human; the stop file is what a human reaches for
   once they notice.
+- 2026-11-24, amended (slice 13 review, from Kimi's finding): **the stop
+  file is checked before every intent, not between its steps.** A
+  filing's create and follow-ups, and an `update-other`'s task,
+  assignment, subscriptions, tags and comment, count as one write.
+  Stopping between them would leave a half-edited bug on Launchpad (a task
+  added with no comment saying why); finishing them limits the damage to
+  that one bug. Recovery checks the stop file again before it finishes a
+  pending intent.
 - 2026-11-11, decided: **promotion to `automatic` is Sebastien's
   judgement, backed by figures**. A read-only report shows each case and
   write kind's interactive record (yes/no counts, recent `wrong` reasons,
@@ -188,7 +196,7 @@ Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.
 | Team opt-in | teams from `package-team-mapping.json`; list per case; any of a package's teams counts; unknown team stops the run |
 | Policy file | `policy.toml` in the repo ([draft](../assets/05-policy-example.toml)), `tomllib`, strict class; charm selects the file only |
 | Writer | sole holder of the write token; enforces policy; takes validated proposal objects; other reads anonymous |
-| Stop | `STOP-WRITES` file checked before every write; removed only by a human |
+| Stop | `STOP-WRITES` file checked before every write, an intent's steps being one write (amended 2026-11-24); removed only by a human |
 
 **Handed on**: crash resumption to the Deployment fog; the promotion
 report to the Evaluation set fog (stage-1 part); the stop actions'

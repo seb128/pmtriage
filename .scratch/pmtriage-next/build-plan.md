@@ -1031,7 +1031,7 @@ these further.
 
 ### Slice 13: new MIR requirement
 
-Status: in progress, from e3d8085
+Status: in progress, from e3d8085; code f173e5a; run 44 fixes bb960bc, 9ac5c6e; first review fixes 87f56b8..413ac9e; second review fixes cf05642..2189536, fcd37b1. Live runs 44-48 (design journal #28)
 
 **Risky**: yes (`update-other`: the first write to a bug pmtriage did not
 file; multi-task bugs).
@@ -1050,7 +1050,8 @@ file; multi-task bugs).
   the package-to-MIR set to Incomplete; the task on the blocked package
   assigned to its owning team (or the team subscribed); `ubuntu-mir`
   subscribed; tags `<series> update-excuse mir-requirement`; the body
-  quotes the excuse lines and the ways out.
+  lists the excuse lines, one per (binary in main, universe binary) with
+  its architectures (amended 2026-11-24, run 44), and the ways out.
 - Existing open bug → `update-other`: add a task for the blocked package,
   add the `update-excuse` and series tags, add a one-line comment. With
   its own proposal class, intent row, mode and cap.
@@ -1463,7 +1464,7 @@ None was asked as a question; object to any of them and the plan changes.
 | Old matcher labels: `unmet-build-dependency` is dropped (`Fail-Stage` covers it); `missing-library-or-header` becomes `compiler-error` | 11 | neither is in 02's label list |
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
 | Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12). Built with no URL at all: the target is `distributions["ubuntu"].getSourcePackage(name=…)` on the authenticated client |
-| `--unattended` with an `automatic` row was refused by the CLI after slice 5; slice 6 lifts it for `file` rows only, and an `automatic` `close`, `update-own` or `update-other` row still stops the run ("not built yet") until its writer exists | 5, 6 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; the other kinds have neither writer nor recovery yet |
+| `--unattended` with an `automatic` row was refused by the CLI after slice 5; slice 6 lifts it for `file` rows only, and an `automatic` `close`, `update-own` or `update-other` row still stops the run ("not built yet") until its writer exists; slice 13 lifts it for `update-other` | 5, 6, 13 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; the other kinds have neither writer nor recovery yet |
 | The own-bug row stores the task's API link (`task_link`), not a task id | 5 | Launchpad gives a bug task no id (probe 2026-11-19); the link (target and bug) identifies it |
 | Write credential path: `--credentials FILE`, else `$PMTRIAGE_LP_CREDENTIALS`, else `~/.cache/pmtriage/credentials`; loaded with `Credentials.load` and `Launchpad(…, authorization_engine=None)` | 5 | 05 says "path is configuration"; with no authorization engine a refused token fails the request instead of starting a browser login |
 | The running cap counts dry-run would-files too, so a dry run shows where the cap would bite once the row is automatic; report-only and `stopped` do not count | 4 | 05 says "counts its writes"; counting only real writes would make `cap-exceeded` unobservable until promotion |
@@ -1517,6 +1518,16 @@ None was asked as a question; object to any of them and the plan changes.
 | Nothing to file: every relation judged is met, one in -proposed or the excuse blocked by britney items (`blocked-by`, `PackageFacts` v7, in -proposed by definition): `waiting-in-proposed`. `migrate-after` is stored but not read: it is an order, and the sources carrying it alone in run 40 were blocked by their autopkgtests (`migrate-after: perl`); on run 40's facts the group is 422, not 1,365; all in the release pocket: `dependency-present`, a dependency itself not installable. Both are report-only and listed in the summary's "Dependencies, nothing to file" group, not among the case's matches. Any relation missing on any architecture is a match, its body naming each architecture's unmet relations | 12, 12 (review) | ticket 01's "recognised, nothing to file"; the old `dependencies` handling |
 | The measure-only keyword search for missing from Ubuntu is `unsatisfiable` only | 12 | ticket 04 lists none for this case; Launchpad matches words, not phrases: `not in Ubuntu` listed 22 unrelated sqlite3 bugs in run 39 |
 | The rule reads the archive for every package with an unsatisfiable line or dependency wait, whatever its team, as FTBFS reads every failed log | 12 | the scope is the writer's, after the rule (slice 4) |
+| A MIR body lists the excuse lines one per (binary in main, universe binary) with its architectures, not verbatim | 13 | run 44: python3-defaults quoted 48 near-identical lines for six binaries (journal #28) |
+| A dry run keeps its would-files in memory (`Writer.dry_run_filings`) and the shared hold reads them; never the store | 13 | a dry run must show the dedupe a live run makes, and recovery must never see a filing that was not made |
+| `Condition.shared_key()` names what one bug is filed for across packages (None by default; a MIR's dependency source). `Writer.condition_hold` / `shared_hold` is asked with `key_hold`, before any search, and again by `file_bug` and `update_other`; on the update path `key_hold` is asked too | 13 (reviews) | slice 1's rule that a case changes nothing in `run.py` beyond `CASES`; the writer enforces the whole policy on its own; slice 13a keys allowlist needed the same way |
+| Report-only `own-mir-bug-closed`: the first package's task of a shared-key bug closed by a person holds the others, flagged, rather than refiling; until slice 13a records each task's status | 13 (second review) | a duplicate MIR bug costs the MIR team more than a held package listed in the summary |
+| `UpdateOtherProposal.open_task` (payload v2): the task that must stay open (a MIR bug's, on the dependency), checked before the first write (report-only `bug-closed`) | 13 (review) | a closed MIR bug does not count; an interactive prompt can wait hours between evaluation and write |
+| Recovery of an update reads the package's task and `open_task` first; either closed, the intent is `finished` with reason `task-closed` or `bug-closed` and no further edit | 13 (review) | a person's close after a crash stands, as on the first attempt |
+| Every step is checked on the task first: an assignee already the one wanted is recorded, someone else is kept and the team subscribed (the fallback step); a status is set only on a task still `New` | 13 (reviews) | launchpadlib sends any attribute set, so an unchecked step repeats after a crash and overwrites a person's change |
+| A dependency source in main in either pocket is `source-in-main`; one with no component read, or any unconfirmed dependency of the package, makes it `not-confirmed` | 13 (reviews) | promoted with its new version still in -proposed needs no MIR; partial evidence never writes, and a second source would find the package's key taken |
+| A bug and its tasks are one retried read (`_read_bug`) before an update or its recovery | 13 (second review) | launchpadlib reads collections lazily: a failure there must be a failed read, not an escape |
+| The stop file is checked before every intent, never between its steps (ticket 05 amended 2026-11-24) | 13 (review) | a half-edited bug is worse than finishing one bug's steps; recovery checks again |
 
 ## Items the tickets left "to verify at implementation"
 

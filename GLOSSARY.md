@@ -33,6 +33,16 @@ A binary in the release pocket that its source no longer builds; cleared by arch
 A case where the candidate needs, at runtime or to build, something that neither the release pocket nor -proposed holds on any architecture, as a package or through Provides, at a version that meets the relation.
 _Avoid_: Unsatisfiable dependency (britney's line, which also covers a dependency present but not installable)
 
+**New MIR requirement**:
+A case where binaries of the candidate in main now depend on binaries of a source in universe. One bug per dependency source, titled `[MIR] <source>`: filed on the blocked package with an Incomplete task on the dependency, or the package is added to an existing MIR bug.
+_Avoid_: Component mismatch (britney's name for the line, which also covers multiverse)
+
+**MIR bug**:
+An open bug on a source whose title starts with `[MIR]` (the MIR team's convention, case ignored); a closed one does not count.
+
+**Shared key**:
+What one bug is filed for across packages of a case (new MIR requirement: the dependency source). A second package with the same key is held by the first one's own bug or pending filing, reason `own-mir-bug` (`own-mir-bug-closed` once a person has closed the first package's task), until it can join that bug.
+
 **Partial architecture**:
 An architecture that builds only the sources on its allowlist (in Ubuntu today, `i386` only); a config list in pmtriage.
 
@@ -102,6 +112,9 @@ _Avoid_: Flag, propose-only
 **Would-file**:
 A case outcome where pmtriage built a full bug proposal but held it back (dry-run, cap reached, writes stopped, or declined in an interactive run); the proposal is recorded.
 
+**Would-update**:
+A case outcome where pmtriage built a full edit of a bug it did not file (a task, tags, a comment) but held it back, for the same reasons as a would-file. The proposal is recorded.
+
 **Team mapping**:
 The `package-team-mapping.json` file from static-reports.ubuntu.com, read each run, giving each team's source packages; a team opts in to a case by its key there. `unsubscribed` is never a team.
 
@@ -115,7 +128,7 @@ How long a policy row lets a version sit in -proposed (the excuse's `current-age
 The most writes per run for one policy row and write kind (at least 10); dry-run would-files count too, and matches beyond it are would-file, reason `cap-exceeded`.
 
 **Stop file**:
-`STOP-WRITES` in the state directory, checked before every write; while it exists every write is would-file, reason `stopped`. Only a human removes it.
+`STOP-WRITES` in the state directory, checked before every write, an intent's steps being one write; while it exists every write is would-file, reason `stopped`. Only a human removes it.
 _Avoid_: Kill switch
 
 **Lookup failed**:
@@ -136,11 +149,11 @@ _Avoid_: Audit, labelling
 A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key (source, case, blockage start), at most one open per key.
 
 **Intent**:
-The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row. A pending intent is what recovery looks at.
+The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row; for an update of another's bug, `pending` with the bug number and the full proposal, each edit as a step, then `done`. A pending intent is what recovery looks at.
 _Avoid_: Journal, transaction
 
 **Recovery**:
-The step at run start that looks at every pending filing intent: one with no bug number is matched against the bugs pmtriage's account reported on the package since the intent, and adopted only if exactly one matches; otherwise its key stays blocked (report-only, reason `intent-pending`) and the run summary lists it.
+The step at run start that looks at every pending intent. A filing with no bug number is matched against the bugs pmtriage's account reported on the package since the intent, and adopted only if exactly one matches; otherwise its key stays blocked (report-only, reason `intent-pending`) and the run summary lists it. Any other intent has its remaining steps made, each checked on the bug first so none is made twice. An update stops with no further edit once a person has closed the package's task or the MIR's.
 
 **Human close**:
 An own bug whose task a person closed: its status, read back each run, is closed and pmtriage did not set it. Nothing is refiled for its key (report-only, reason `human-closed`) until the blockage start changes; a reopen ends it.

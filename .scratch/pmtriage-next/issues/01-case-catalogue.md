@@ -229,6 +229,25 @@ Starting candidates: NBS, arch-restriction NBS, new MIR requirement, regressing 
     `several-mir-bugs`. Recovery and the writer re-check the bug's state
     before each step (ticket 03), the comment last.
 
+- 2026-11-24, amended at slice 13 (Sebastien, run 44 and two reviews,
+  design journal #28):
+  - **the body lists the excuse lines**, one per (binary in main,
+    universe binary) with its architectures, instead of quoting them:
+    python3-defaults' body quoted 48 near-identical lines.
+  - **`[MIR] <source>` is right for a new version of a source in main**
+    (python3.15, dotnet11): the MIR re-review page ("Renamed or
+    reorganized sources") ended the old fast-path promotion; such a MIR
+    gets a fast approval (LP: #2166864). Fonts have a lighter route too.
+    Both to grill: build plan backlog.
+  - **main in either pocket** is `source-in-main`; a dependency with no
+    component read, or any unconfirmed dependency beside a confirmed one,
+    makes the package `not-confirmed`: partial evidence never writes.
+  - **a closed MIR bug**, rechecked before writing: an `update-other`
+    whose MIR task closed since the evaluation is report-only
+    `bug-closed`. A pmtriage MIR bug whose first package's task a person
+    closed still holds the next package, as `own-mir-bug-closed`, until
+    slice 13a records the MIR task's own status.
+
 ## Answer
 
 Resolved 2026-11-10 with Sebastien. The Comments above hold the detail of
