@@ -290,6 +290,55 @@ def test_filing_recovery_makes_no_follow_up_once_a_human_closed_the_packages_tas
     assert store.open_own_bug(KEY).bug == bug.id  # no refiling for the key
 
 
+def _crashed_after_create(tmp_path):
+    lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
+    writer, store, filing = _file_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.file_bug("mir-requirement", FILING, filing, current_age=5.0)
+    lp._fail_after.clear()
+    [bug] = lp.bugs_created
+    store.set_intent_bug(store.intents()[0].id, bug.id)
+    return lp, writer, store, bug
+
+
+def test_filing_recovery_with_no_task_on_the_package_writes_nothing(tmp_path):
+    # A person moved the task to another package since the crash.
+    lp, writer, store, bug = _crashed_after_create(tmp_path)
+    bug._target = "ubuntu/+source/python-paramiko"
+    calls_before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason, recovery.bug) == ("blocked", "no-own-task", bug.id)
+    writes = {"subscribe", "assign", "addTask", "status"}
+    assert not writes & {name for name, _ in lp.calls[calls_before:]}
+    assert store.intents()[0].state == "pending"
+
+
+def test_filing_recovery_declined_does_not_connect(tmp_path):
+    lp, writer, store, bug = _crashed_after_create(tmp_path)
+    connects = []
+
+    def connect():
+        connects.append(1)
+        return lp
+
+    nxt = Writer(
+        "interactive",
+        writer.policy,
+        state_dir=str(tmp_path / "state"),
+        team_mapping=None,
+        store=store,
+        connect=connect,
+        prompter=ScriptedPrompter(["n"]),
+    )
+
+    [recovery] = nxt.recover()
+
+    assert (recovery.outcome, recovery.reason) == ("blocked", "declined")
+    assert connects == []
+
+
 def test_a_crash_before_the_dependency_task_is_adopted_from_the_blocked_package(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
     writer, store, filing = _file_setup(tmp_path, lp)

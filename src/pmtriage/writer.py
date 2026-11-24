@@ -1049,14 +1049,13 @@ class Writer:
             return result("blocked", "dry-run")
         if self.check_stop_file():
             return result("blocked", "stopped")
-        lp = self._client()
         adopted = intent.bug is None
         if intent.bug is not None:
             number = intent.bug
             found: dict[str, Any] = {}
         else:
             try:
-                number = self._adopt(lp, intent, key)
+                number = self._adopt(self._client(), intent, key)
             except LookupFailedError as exc:
                 log.warning("recovery of intent %d: %s", intent.id, exc)
                 return result("blocked", "search-failed", failed_lookup=RECOVERY_SEARCH_LOOKUP)
@@ -1076,14 +1075,18 @@ class Writer:
             ):
                 return result("blocked", "declined", **found)
         try:
-            bug, tasks = _read_bug(lp, number)
+            bug, tasks = _read_bug(self._client(), number)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result(
                 "blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP, **found
             )
         ours = _tasks_in(tasks, proposal.target)
-        if len(ours) == 1 and str(ours[0].status) not in OPEN_STATUSES:
+        if len(ours) != 1:
+            # Moved or removed by a person: the follow-ups need it, and no
+            # write is made on a guess; listed for a person each run.
+            return result("blocked", "no-own-task", **found)
+        if str(ours[0].status) not in OPEN_STATUSES:
             # The bug is filed: on record as the key's own, closed by a
             # person, with no follow-up after their decision (ticket 05).
             self.store.finish_filing(
