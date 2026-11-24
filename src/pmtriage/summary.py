@@ -15,7 +15,7 @@ from .lp_read import OPEN_STATUSES
 from .model import Outcome, RunMode
 from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
-from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
+from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from .store import AnswerRow, ObservationRow, RecoveryRow, Store, StoreError
 from .writer import OWN_RECORD_REASONS, TEAM_MAPPING_LOOKUP, update_steps_left
 
@@ -65,7 +65,7 @@ class CaseLine:
     #: Every lookup that failed for this case: rule, dedupe and policy.
     failed_lookups: list[str]
     #: An edit of a bug pmtriage did not file, instead of ``proposal``.
-    update: UpdateOtherProposal | None = None
+    update: UpdateOtherProposal | UpdateOwnProposal | None = None
 
 
 @dataclass(frozen=True)
@@ -142,7 +142,9 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             reason=c.reason,
             detail=c.detail,
             proposal=c.proposal if isinstance(c.proposal, FileBugProposal) else None,
-            update=c.proposal if isinstance(c.proposal, UpdateOtherProposal) else None,
+            update=c.proposal
+            if isinstance(c.proposal, (UpdateOtherProposal, UpdateOwnProposal))
+            else None,
             pending=_pending(c.outcome, c.seen_before),
             blockage_start=c.blockage_start,
             bug=c.bug,
@@ -266,8 +268,12 @@ def _task(task: TaskProposal) -> str:
     return f"{task.target}{status}{who}"
 
 
-def _update_lines(u: UpdateOtherProposal) -> list[str]:
-    lines = [f"    would update LP: #{u.bug}  {BUG_URL.format(u.bug)}"]
+def _update_lines(u: UpdateOtherProposal | UpdateOwnProposal) -> list[str]:
+    if u.bug is None:
+        # An update-own of a bug a would-file of this run proposes.
+        lines = [f"    would join the bug this run's would-file for {u.shared_key} proposes"]
+    else:
+        lines = [f"    would update LP: #{u.bug}  {BUG_URL.format(u.bug)}"]
     return lines + [f"      {w}" for w in update_steps_left(u, [])]
 
 
@@ -333,12 +339,14 @@ def _recovery_lines(s: RunSummary) -> list[str]:
     for r in s.recoveries:
         label = r.outcome if r.reason is None else f"{r.outcome} ({r.reason})"
         bug = f", LP: #{r.bug}" if r.bug is not None else ""
-        if r.key is None:
-            # An update-other: the bug is someone else's, for this package.
+        if r.kind in ("update-other", "update-own"):
+            # An edit made for this package: of someone else's bug, or of
+            # pmtriage's own it joins.
             out.append(
-                f"  {label}: update-other for {r.source} {r.case}, intent {r.intent_id}{bug}"
+                f"  {label}: {r.kind} for {r.source} {r.case}, intent {r.intent_id}{bug}"
             )
             continue
+        assert r.key is not None
         out.append(
             f"  {label}: {r.key.source} {r.key.case}, blockage start "
             f"{r.key.blockage_start.isoformat(' ', 'seconds')}, intent {r.intent_id}{bug}"

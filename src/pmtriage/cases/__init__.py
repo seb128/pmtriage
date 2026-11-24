@@ -21,7 +21,7 @@ from pydantic import model_validator
 from .. import policy
 from ..model import Model, WriteKind
 from ..points.failure_extraction import Extraction
-from ..proposals import FileBugProposal, UpdateOtherProposal
+from ..proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
@@ -79,6 +79,11 @@ class RuleResult(Model):
     #: A match proposes either a new bug or an edit of another's bug.
     proposal: FileBugProposal | None = None
     update: UpdateOtherProposal | None = None
+    #: For a case whose bug is shared across packages: the edit that joins
+    #: pmtriage's own bug for the same shared key, if the record holds
+    #: one, instead of the write above (``update-own``, with no bug number
+    #: until the pipeline gives it the record's).
+    join: UpdateOwnProposal | None = None
     #: The bug the result is about: the covering one, or the one closed
     #: for the package.
     bug: int | None = None

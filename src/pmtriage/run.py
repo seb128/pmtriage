@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime
 import subprocess
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -22,8 +22,9 @@ from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
 from .points import bug_coverage, failure_extraction
+from .proposals import UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
-from .writer import Filing, Update, WriteDecision, Writer
+from .writer import JOIN_REASON, Filing, Update, WriteDecision, Writer
 
 CASES = [leftover_binary, dropped_architecture, ftbfs, missing_from_ubuntu, mir_requirement]
 
@@ -73,6 +74,9 @@ class Decision:
     failed_lookup: str | None = None
     #: In an interactive run, the person's answer to the proposal.
     response: annotation_writer.ProposalResponse | None = None
+    #: The write proposed, when not the rule result's own: the join of an
+    #: own bug (``update-own``).
+    proposal: UpdateOwnProposal | None = None
 
 
 def _coverage(found: dedupe.DedupeResult) -> Decision | None:
@@ -123,7 +127,7 @@ def _decide(
         )
         if hold is None:
             raise AssertionError(f"{result.case}: the key was held, and is no longer")
-        return _from_writer(hold)
+        return _held(hold, result, facts, start, writer, run_id)
     held = _coverage(found)
     if held is not None:
         return held
@@ -171,7 +175,7 @@ def _decide_update(
     start = found.coverage.blockage_start
     hold = writer.own_record_hold(OwnBugKey(facts.source, result.case, start), result.condition)
     if hold is not None:
-        return _from_writer(hold)
+        return _held(hold, result, facts, start, writer, run_id)
     if update.bug in writer.store.known_bugs():
         return Decision("report-only", "own-mir-bug", bug=update.bug)
     return _from_writer(
@@ -188,6 +192,31 @@ def _decide_update(
             current_age=facts.current_age,
         )
     )
+
+
+def _held(
+    hold: WriteDecision,
+    result: RuleResult,
+    facts: PackageFacts,
+    start: datetime.datetime,
+    writer: Writer,
+    run_id: int,
+) -> Decision:
+    """What pmtriage's own record decides: a hold, or joining its own bug
+    for the same shared key by ``update-own`` (slice 13a), on the bug the
+    record names (None: a would-file of this run's)."""
+    if hold.reason != JOIN_REASON or result.join is None:
+        return _from_writer(hold)
+    join = UpdateOwnProposal.model_validate({**result.join.model_dump(), "bug": hold.bug})
+    update = Update(
+        run_id=run_id,
+        source=facts.source,
+        version=facts.new_version,
+        condition=result.condition,
+        blockage_start=start,
+    )
+    decision = writer.update_own(result.row, join, update, current_age=facts.current_age)
+    return replace(_from_writer(decision), proposal=join)
 
 
 def _from_writer(decision: WriteDecision) -> Decision:
@@ -350,7 +379,7 @@ def run_pipeline(
                 reason=decision.reason,
                 detail=result.detail,
                 condition=result.condition,
-                proposal=result.proposal or result.update,
+                proposal=decision.proposal or result.proposal or result.update,
                 blockage_start=found.coverage.blockage_start if found else None,
                 coverage=found.coverage if found else None,
                 failed_lookups=result.failed_lookups

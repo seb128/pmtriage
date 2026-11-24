@@ -32,8 +32,24 @@ def test_close_is_refused_on_a_bug_pmtriage_did_not_file(tmp_path):
 
 def test_update_own_is_refused_on_a_bug_pmtriage_did_not_file(tmp_path):
     writer = _with_own_bug(tmp_path)
+    update = Update(
+        run_id=1, source="hello", version="2.0-1", condition=None, blockage_start=START
+    )
+    proposal = UpdateOwnProposal(bug=42, shared_key="hello", comment="new version")
     with pytest.raises(WriteRefusedError, match="not an own bug"):
-        writer.update_own("leftover-binary", UpdateOwnProposal(bug=42, comment="new version"))
+        writer.update_own("leftover-binary", proposal, update, current_age=5.0)
+
+
+def test_update_own_is_refused_on_an_own_bug_filed_for_another_key(tmp_path):
+    """The shared key is checked against the record before any write: a
+    wrong bug number never edits another subject's bug."""
+    writer = _with_own_bug(tmp_path)
+    update = Update(
+        run_id=1, source="hello", version="2.0-1", condition=None, blockage_start=START
+    )
+    proposal = UpdateOwnProposal(bug=OWN, shared_key="python-invoke", comment="joins")
+    with pytest.raises(WriteRefusedError, match="not leftover-binary python-invoke"):
+        writer.update_own("leftover-binary", proposal, update, current_age=5.0)
 
 
 @pytest.mark.parametrize("status", ["Fix Released", "Invalid", "Won't Fix", "Expired"])
@@ -55,7 +71,7 @@ def test_update_other_never_closes(tmp_path, status):
 def test_a_proposal_that_is_a_dict_is_refused(tmp_path, method):
     writer = _with_own_bug(tmp_path)
     args = ({"bug": OWN, "target": "ubuntu/+source/hello"},)
-    takes_age = method in ("file_bug", "update_other")
+    takes_age = method in ("file_bug", "update_own", "update_other")
     if takes_age:
         args += (None,)
     with pytest.raises(TypeError, match="not dict"):

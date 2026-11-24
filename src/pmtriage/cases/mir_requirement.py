@@ -13,7 +13,7 @@ from __future__ import annotations
 from .. import tags
 from ..facts import ComponentMismatch, PackageFacts
 from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
-from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
+from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import mir_requirement as text
 from . import Condition, ReadLog, RuleResult
@@ -153,6 +153,15 @@ def _evaluate(
     assignee = owners[0] if len(owners) == 1 else None
     subscribers = owners if len(owners) > 1 else []
     own_task = TaskProposal(target=f"ubuntu/+source/{facts.source}", assignee=assignee)
+    # Joining pmtriage's own MIR bug for the dependency, if the record
+    # holds one: what the pipeline proposes instead of either write.
+    join = UpdateOwnProposal(
+        shared_key=condition.shared_key(),
+        add_task=own_task,
+        subscribers=subscribers,
+        comment=text.comment(facts, series, condition),
+        open_task=f"ubuntu/+source/{dependency}",
+    )
     if mir_bugs:
         [bug] = mir_bugs
         wanted = [series, tags.UPDATE_EXCUSE]
@@ -170,6 +179,7 @@ def _evaluate(
             detail="; ".join([f"needs {dependency} in main; MIR bug {bug.id}", *notes]),
             condition=condition,
             update=update,
+            join=join,
             bug=bug.id,
         )
     proposal = FileBugProposal(
@@ -187,6 +197,7 @@ def _evaluate(
         detail="; ".join([f"needs {dependency} in main", *notes]),
         condition=condition,
         proposal=proposal,
+        join=join,
     )
 
 

@@ -121,8 +121,9 @@ def test_every_package_gets_its_mir_outcome_in_a_dry_run(tmp_path):
         "paramiko": ("would-update", "dry-run", PYTHON_INVOKE_MIR),
         "libgweather": ("covered", "mir-bug", GWEATHER_MIR),
         "libdata-optlist-perl": ("would-file", "dry-run", None),
-        # As in a live run: one bug per dependency, the first package's.
-        "libsub-exporter-perl": ("report-only", "own-mir-bug", None),
+        # As in a live run: one bug per dependency, the first package's,
+        # joined by update-own; it has no number in a dry run (slice 13a).
+        "libsub-exporter-perl": ("would-update", "dry-run", None),
         "dotnet10": ("would-file", "dry-run", None),
         # A new filing still goes through "is it already reported".
         "amavisd-new": ("report-only", "unsure-coverage", 2190002),
@@ -146,23 +147,24 @@ def test_the_summary_shows_both_tasks_and_the_edits_of_an_update(tmp_path):
 def test_the_summary_counts_would_updates_apart_and_lists_no_search_it_did_not_make(tmp_path):
     store, run_id = _run(tmp_path)
     text = summary.render(summary.load(store, run_id))
-    assert "; would-file 3 new, 0 still pending; would-update 1 new, 0 still pending" in text
+    assert "; would-file 3 new, 0 still pending; would-update 2 new, 0 still pending" in text
     start = text.index("would-update (LP: #2138736")
     paramiko = re.split(r"\n  (?! )", text[start:])[0]  # up to the next entry
     # The update path makes no candidate-bug search (ticket 04).
     assert "candidate bugs" not in paramiko
     assert "blockage start" in paramiko
     # Nor does a package held by pmtriage's own record (ticket 04).
-    start = text.index("report-only (own-mir-bug): libsub-exporter-perl")
+    start = text.index("would-update (dry-run, new): libsub-exporter-perl")
     held = re.split(r"\n  (?! )", text[start:])[0]
     assert "candidate bugs" not in held
     assert "blockage start" in held
+    assert "would join the bug this run's would-file for libparams-someutil-perl" in held
 
 
 def test_a_package_held_by_another_ones_mir_bug_makes_no_candidate_search(tmp_path):
     reader = _reader()
     store, run_id = _run(tmp_path, reader=reader)
-    assert _cases(store, run_id)["libsub-exporter-perl"].reason == "own-mir-bug"
+    assert _cases(store, run_id)["libsub-exporter-perl"].outcome == "would-update"
     searched = {c[1] for c in reader.calls if c[0] == "search"}
     assert "libdata-optlist-perl" in searched  # the first package's coverage
     assert "libsub-exporter-perl" not in searched
@@ -183,6 +185,7 @@ schema-version = 1
 scope = "all"
 wait  = "0h"
 file         = { mode = "automatic", cap = 10 }
+update-own   = { mode = "automatic", cap = 10 }
 update-other = { mode = "automatic", cap = 10 }
 """
 
@@ -223,12 +226,17 @@ def test_two_packages_needing_one_dependency_file_one_bug_in_one_run(tmp_path):
         "filed",
         filed[0].id,
     )
-    # Joining pmtriage's own bug is update-own, slice 13a.
-    assert (cases["libsub-exporter-perl"].outcome, cases["libsub-exporter-perl"].reason) == (
-        "report-only",
-        "own-mir-bug",
+    # The second joins pmtriage's own bug by update-own (slice 13a).
+    joined = cases["libsub-exporter-perl"]
+    assert (joined.outcome, joined.reason, joined.bug) == ("updated", None, filed[0].id)
+    assert filed[0].added == [
+        "ubuntu/+source/libparams-someutil-perl",
+        "ubuntu/+source/libsub-exporter-perl",
+    ]
+    assert filed[0].comments == [joined.update.comment]
+    assert store.run(run_id).launchpad_writes == sum(
+        c.outcome in ("filed", "updated") for c in summary.load(store, run_id).cases
     )
-    assert cases["libsub-exporter-perl"].bug == filed[0].id
 
 
 def test_an_update_is_a_launchpad_write_of_the_run(tmp_path):
@@ -237,8 +245,8 @@ def test_an_update_is_a_launchpad_write_of_the_run(tmp_path):
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp))
     assert _cases(store, run_id)["paramiko"].outcome == "updated"
     assert bug.added == ["ubuntu/+source/paramiko"]
-    filings = sum(c.outcome == "filed" for c in summary.load(store, run_id).cases)
-    assert store.run(run_id).launchpad_writes == filings + 1
+    writes = sum(c.outcome in ("filed", "updated") for c in summary.load(store, run_id).cases)
+    assert store.run(run_id).launchpad_writes == writes
 
 
 def test_a_mir_bug_pmtriage_filed_in_an_earlier_run_is_its_own(tmp_path):
@@ -246,10 +254,16 @@ def test_a_mir_bug_pmtriage_filed_in_an_earlier_run_is_its_own(tmp_path):
     _human_mir_bug(lp)
     store, _ = _run(tmp_path, writer=_unattended(tmp_path, lp))
     [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
-    # The next run's search finds it, with the first package's task only.
+    # The next run's search finds it, with both packages' tasks.
     bugs = [
         *BUGS,
-        _bug(own.id, own.title, ("libdata-optlist-perl",), ("libparams-someutil-perl",)),
+        _bug(
+            own.id,
+            own.title,
+            ("libdata-optlist-perl",),
+            ("libparams-someutil-perl",),
+            ("libsub-exporter-perl",),
+        ),
     ]
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
     cases = _cases(store, run_id)
@@ -257,8 +271,9 @@ def test_a_mir_bug_pmtriage_filed_in_an_earlier_run_is_its_own(tmp_path):
         "covered",
         own.id,
     )
+    # Its task is on the bug the search found: covered, as by any MIR bug.
     assert (cases["libsub-exporter-perl"].reason, cases["libsub-exporter-perl"].bug) == (
-        "own-mir-bug",
+        "mir-bug",
         own.id,
     )
 
@@ -275,58 +290,32 @@ def test_an_own_mir_bug_the_search_misses_holds_an_update_of_a_human_one(tmp_pat
         tmp_path, writer=_unattended(tmp_path, lp), reader=_reader([*BUGS, human])
     )
     cases = _cases(store, run_id)
-    # The package pmtriage filed for, and another one needing the same
-    # dependency: neither is added to the human's bug.
+    # The package pmtriage filed for, and the one that joined its bug:
+    # neither is added to the human's bug.
     assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].bug) == (
         "covered",
         own.id,
     )
     assert (cases["libsub-exporter-perl"].reason, cases["libsub-exporter-perl"].bug) == (
-        "own-mir-bug",
+        "own-bug",
         own.id,
     )
 
 
-def test_an_own_mir_bug_whose_task_a_human_closed_still_holds_another_package(tmp_path):
-    lp = FakeWriteLaunchpad()
+def _first_package_filed(tmp_path, lp):
+    """A run for the first package only: the second has not joined yet."""
     _human_mir_bug(lp)
-    store, _ = _run(tmp_path, writer=_unattended(tmp_path, lp))
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["libdata-optlist-perl"])
     [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
-    # A human closed the blocked package's task only, and renamed the bug:
-    # the MIR is open, the search no longer lists it as a MIR bug.
-    bugs = [
-        *BUGS,
-        _bug(
-            own.id,
-            "libparams-someutil-perl: needed in main by Perl modules",
-            ("libdata-optlist-perl", "Won't Fix"),
-            ("libparams-someutil-perl", "New"),
-        ),
-    ]
-    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
-    cases = _cases(store, run_id)
-    assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].reason) == (
-        "report-only",
-        "human-closed",
-    )
-    # Whether the MIR task is closed too is not recorded until slice 13a:
-    # held under its own reason for a human to look at, not a second MIR bug.
-    assert (
-        cases["libsub-exporter-perl"].outcome,
-        cases["libsub-exporter-perl"].reason,
-        cases["libsub-exporter-perl"].bug,
-    ) == ("report-only", "own-mir-bug-closed", own.id)
-    assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
+    return own
 
 
 @pytest.mark.parametrize("renamed", [False, True])
-def test_an_own_mir_bug_whose_task_a_human_closed_is_named_closed_found_or_not(
-    tmp_path, renamed
-):
+def test_a_person_closing_the_first_packages_task_does_not_hold_the_next(tmp_path, renamed):
+    """Per-task read-back (slice 13a): the first package's task closed,
+    the MIR still open, a later package joins; found by the search or not."""
     lp = FakeWriteLaunchpad()
-    _human_mir_bug(lp)
-    _run(tmp_path, writer=_unattended(tmp_path, lp))
-    [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
+    own = _first_package_filed(tmp_path, lp)
     title = "libparams-someutil-perl: needed by Perl modules" if renamed else own.title
     bugs = [
         *BUGS,
@@ -338,8 +327,38 @@ def test_an_own_mir_bug_whose_task_a_human_closed_is_named_closed_found_or_not(
         ),
     ]
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
+    cases = _cases(store, run_id)
+    # From the search's bug, else from the record's read-back.
+    assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].reason) == (
+        "report-only",
+        "human-closed" if renamed else "task-closed",
+    )
+    joined = cases["libsub-exporter-perl"]
+    assert (joined.outcome, joined.bug) == ("updated", own.id)
+    assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_closed_mir_task_on_an_own_bug_holds_the_next_package(tmp_path, renamed):
+    """The MIR itself settled: a person decides what the next package
+    gets, never a second bug, found by the search or not."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    title = "libparams-someutil-perl: needed by Perl modules" if renamed else own.title
+    bugs = [
+        *BUGS,
+        _bug(
+            own.id,
+            title,
+            ("libdata-optlist-perl", "New"),
+            ("libparams-someutil-perl", "Won't Fix"),
+        ),
+    ]
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
     case = _cases(store, run_id)["libsub-exporter-perl"]
-    assert (case.outcome, case.reason, case.bug) == ("report-only", "own-mir-bug-closed", own.id)
+    assert (case.outcome, case.reason, case.bug) == ("report-only", "shared-task-closed", own.id)
+    assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
+    assert own.added == ["ubuntu/+source/libparams-someutil-perl"]
 
 
 def test_a_crashed_update_is_finished_at_the_next_run_and_listed(tmp_path):

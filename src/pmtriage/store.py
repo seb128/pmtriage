@@ -944,18 +944,24 @@ class Store:
         version: str,
         condition: BaseModel | None,
         created_at: datetime.datetime,
+        joins: OwnBugKey | None = None,
     ) -> int:
-        """Commit a ``pending`` ``update-other`` intent on ``bug`` for
-        ``source``, before its first write. It has no own-bug key."""
+        """Commit a ``pending`` update intent on ``bug`` for ``source``,
+        before its first write: an ``update-other``, or with ``joins`` (the
+        own bug's key, ``source``'s blockage start) an ``update-own``."""
         added: list[str] = []
+        kind = "update-other" if joins is None else "update-own"
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
-                "INSERT INTO intent (run_id, kind, state, source, case_name, proposal_hash, "
-                "filed_version, condition_hash, created_at, bug) "
-                "VALUES (?, 'update-other', 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO intent (run_id, kind, state, own_key, blockage_start, source, "
+                "case_name, proposal_hash, filed_version, condition_hash, created_at, bug) "
+                "VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
+                    kind,
+                    None if joins is None else joins.text,
+                    None if joins is None else joins.blockage_start.isoformat(),
                     source,
                     case,
                     self._put(proposal, added),
@@ -969,22 +975,40 @@ class Store:
         return _row_id(cur)
 
     @_translated
-    def finish_update(self, intent_id: int, *, finished_at: datetime.datetime) -> None:
-        cur = self._conn.execute(
-            "UPDATE intent SET state = 'done', finished_at = ? "
-            "WHERE id = ? AND kind = 'update-other' AND state = 'pending'",
-            (finished_at.isoformat(), intent_id),
-        )
-        if cur.rowcount != 1:
-            raise StoreError(f"intent {intent_id} is not a pending update-other intent")
+    def finish_update(
+        self, intent_id: int, *, finished_at: datetime.datetime, task_link: str | None = None
+    ) -> None:
+        """Mark an update intent ``done``; for an ``update-own``, record the
+        task it added (``task_link``, None if it has none), for its package
+        and blockage start, in the same transaction."""
+        with self._conn:
+            self._conn.execute("BEGIN")
+            cur = self._conn.execute(
+                "UPDATE intent SET state = 'done', finished_at = ? "
+                "WHERE id = ? AND kind IN ('update-other', 'update-own') AND state = 'pending'",
+                (finished_at.isoformat(), intent_id),
+            )
+            if cur.rowcount != 1:
+                raise StoreError(f"intent {intent_id} is not a pending update intent")
+            if task_link is not None:
+                cur = self._conn.execute(
+                    "INSERT INTO own_bug_task (own_bug_id, package, task_link, blockage_start, "
+                    "intent_id, added_at) "
+                    "SELECT b.id, i.source, ?, i.blockage_start, i.id, ? FROM intent i "
+                    "JOIN own_bug b ON b.bug = i.bug WHERE i.id = ? AND i.kind = 'update-own'",
+                    (task_link, finished_at.isoformat(), intent_id),
+                )
+                if cur.rowcount != 1:
+                    raise StoreError(f"intent {intent_id} is not an update-own of an own bug")
 
     @_translated
     def pending_updates(self) -> list[IntentRow]:
-        """Every ``update-other`` intent not ``done``, oldest first."""
+        """Every update intent not ``done``, of either kind, oldest first."""
         ids = [
             r[0]
             for r in self._conn.execute(
-                "SELECT id FROM intent WHERE kind = 'update-other' AND state = 'pending' "
+                "SELECT id FROM intent WHERE kind IN ('update-other', 'update-own') "
+                "AND state = 'pending' "
                 "ORDER BY id"
             )
         ]
@@ -992,9 +1016,11 @@ class Store:
 
     @_translated
     def pending_update(self, bug: int, source: str) -> IntentRow | None:
-        """The ``update-other`` intent not ``done`` on ``bug`` for ``source``."""
+        """The update intent not ``done`` on ``bug`` for ``source``, of
+        either kind."""
         row = self._conn.execute(
-            "SELECT id FROM intent WHERE kind = 'update-other' AND state = 'pending' "
+            "SELECT id FROM intent WHERE kind IN ('update-other', 'update-own') "
+            "AND state = 'pending' "
             "AND bug = ? AND source = ? ORDER BY id LIMIT 1",
             (bug, source),
         ).fetchone()

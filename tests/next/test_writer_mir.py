@@ -40,7 +40,10 @@ def _policy(file="automatic", update="automatic"):
     return POLICY.replace("{file}", file).replace("{update}", update)
 
 
-KEY = OwnBugKey(source="paramiko", case="mir-requirement", blockage_start=START)
+#: One MIR bug per dependency source: the key is shared (slice 13a).
+KEY = OwnBugKey(
+    source="paramiko", case="mir-requirement", blockage_start=START, shared="python-invoke"
+)
 CONDITION = MirRequirementCondition(
     new_version="5.0.0-1",
     dependency_source="python-invoke",
@@ -161,7 +164,7 @@ def test_a_crash_once_a_step_took_effect_is_finished_by_recovery_without_repeati
     assert (intent.state, intent.steps) == ("done", STEPS)
 
 
-def test_the_writer_holds_a_second_package_needing_the_same_dependency(tmp_path):
+def test_a_second_package_needing_the_same_dependency_files_nothing_and_joins(tmp_path):
     lp = FakeWriteLaunchpad()
     decision, writer, store = _file(tmp_path, lp)
     assert decision.outcome == "filed"
@@ -173,17 +176,19 @@ def test_the_writer_holds_a_second_package_needing_the_same_dependency(tmp_path)
     )
     proposal = FILING.model_copy(update={"target": "ubuntu/+source/python-fabric"})
     second = writer.file_bug("mir-requirement", proposal, other, current_age=5.0)
+    # The pipeline joins it by update-own instead (slice 13a).
     assert (second.outcome, second.reason, second.bug) == (
         "report-only",
-        "own-mir-bug",
+        "joins-own-bug",
         decision.bug,
     )
     assert len(lp.bugs_created) == 1
 
 
-def test_the_packages_own_mir_bug_from_an_earlier_blockage_holds_a_new_filing(tmp_path):
-    # Not closed yet (pmtriage closes nothing before slice 13a), and maybe
-    # missed by the search: still the one MIR bug for python-invoke.
+def test_the_packages_own_mir_bug_from_an_earlier_blockage_covers_a_new_filing(tmp_path):
+    # Not closed yet (pmtriage closes nothing before slice 17), and maybe
+    # missed by the search: still the one MIR bug for python-invoke, with
+    # the package's task on it.
     lp = FakeWriteLaunchpad()
     decision, writer, store = _file(tmp_path, lp)
     later = Filing(
@@ -193,11 +198,7 @@ def test_the_packages_own_mir_bug_from_an_earlier_blockage_holds_a_new_filing(tm
         condition=CONDITION,
     )
     second = writer.file_bug("mir-requirement", FILING, later, current_age=5.0)
-    assert (second.outcome, second.reason, second.bug) == (
-        "report-only",
-        "own-mir-bug",
-        decision.bug,
-    )
+    assert (second.outcome, second.reason, second.bug) == ("covered", "own-bug", decision.bug)
     assert len(lp.bugs_created) == 1
 
 
@@ -235,7 +236,7 @@ def test_an_update_held_by_another_packages_filing_names_no_bug_of_its_own(tmp_p
 
     assert (decision.outcome, decision.reason, decision.bug) == (
         "report-only",
-        "own-mir-bug",
+        "joins-own-bug",
         None,
     )
 

@@ -51,18 +51,10 @@ class CloseBugProposal(Model):
     comment: str = Field(min_length=1)
 
 
-class UpdateOwnProposal(Model):
-    """``update-own``: a condition-changed comment on an own bug."""
+class BugEdit(Model):
+    """Edits to an existing bug, made in this order, the comment last;
+    never a close (ticket 05)."""
 
-    bug: int = Field(gt=0)
-    comment: str = Field(min_length=1)
-
-
-class UpdateOtherProposal(Model):
-    """``update-other``: edits to a bug pmtriage did not file, made in this
-    order, the comment last; never a close (ticket 05)."""
-
-    bug: int = Field(gt=0)
     add_task: TaskProposal | None = None
     subscribers: list[str] = []
     add_tags: list[str] = []
@@ -71,3 +63,22 @@ class UpdateOtherProposal(Model):
     #: MIR bug's task on the dependency), checked before the first write:
     #: a closed MIR bug does not count (ticket 01).
     open_task: str | None = Field(default=None, pattern=TARGET_PATTERN)
+
+
+class UpdateOwnProposal(BugEdit):
+    """``update-own``: a later blocked package joins a bug pmtriage filed
+    for the same shared key, with its task and a comment (slice 13a).
+    Slice 18 adds the condition-changed comment."""
+
+    #: None: the bug a would-file of this run proposes, which has no
+    #: number; the writer never writes such an edit.
+    bug: int | None = Field(default=None, gt=0)
+    #: ``Condition.shared_key`` of the bug joined: checked against the
+    #: own bug's record before any write.
+    shared_key: str = Field(min_length=1)
+
+
+class UpdateOtherProposal(BugEdit):
+    """``update-other``: edits to a bug pmtriage did not file."""
+
+    bug: int = Field(gt=0)

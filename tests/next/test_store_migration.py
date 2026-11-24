@@ -433,21 +433,24 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
     """Own bugs and filing intents of slices 5 to 13 read back with their
     key: a MIR's is shared by its dependency source (ticket 04, amended
     2026-11-23), every other case's is per package and blockage start."""
-    from .test_writer_filing import KEY, NOW
-    from .test_writer_mir import CONDITION, FILING
-    from .test_writer_mir import KEY as MIR_KEY
+    from .test_writer_filing import KEY as LEFTOVER
+    from .test_writer_filing import NOW
+    from .test_writer_mir import CONDITION, FILING, KEY
+
+    # As slice 13 keyed it: per package.
+    mir_key = OwnBugKey(KEY.source, KEY.case, KEY.blockage_start)
 
     state = str(tmp_path)
     old = Store.open(state, migrations=MIGRATIONS[:14])
     run_id = _old_run(old, NOW)
-    _old_file(old, run_id, KEY, 1)
-    mir = _old_file(old, run_id, MIR_KEY, 2, FILING, CONDITION)
+    _old_file(old, run_id, LEFTOVER, 1)
+    mir = _old_file(old, run_id, mir_key, 2, FILING, CONDITION)
     old._conn.execute(
         "INSERT INTO intent_step (intent_id, step, done_at) "
         "SELECT intent_id, 'add-task:python-invoke', filed_at FROM own_bug WHERE id = ?",
         (mir,),
     )
-    pending = _old_intent(old, run_id, MIR_KEY, FILING, CONDITION, NOW)
+    pending = _old_intent(old, run_id, mir_key, FILING, CONDITION, NOW)
     old._conn.execute(
         "INSERT INTO own_bug_observation (run_id, own_bug_id, read_failed, task_status, tags) "
         "VALUES (?, ?, 0, 'Invalid', '[]'), (?, 1, 1, NULL, NULL)",
@@ -457,21 +460,21 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
 
     store = Store.open(state)
     shared = OwnBugKey(
-        MIR_KEY.source, MIR_KEY.case, MIR_KEY.blockage_start, CONDITION.dependency_source
+        mir_key.source, mir_key.case, mir_key.blockage_start, CONDITION.dependency_source
     )
-    assert store.open_own_bug(KEY).bug == 1
+    assert store.open_own_bug(LEFTOVER).bug == 1
     assert store.open_own_bug(shared).bug == 2
-    assert store.open_own_bug(MIR_KEY) is None
+    assert store.open_own_bug(mir_key) is None
     assert store.own_bug(2).key == shared
     assert store.pending_filing(shared).id == pending
     assert store.intent(pending).key == shared
     # Each task a row: the filing package's with its blockage start, a
     # MIR's dependency task from its recorded step, blocking nothing.
     assert [(t.package, t.task_link, t.blockage_start) for t in store.own_bug(2).tasks] == [
-        ("paramiko", "https://api/ubuntu/+source/paramiko/+bug/2", MIR_KEY.blockage_start),
+        ("paramiko", "https://api/ubuntu/+source/paramiko/+bug/2", mir_key.blockage_start),
         ("python-invoke", "https://api/ubuntu/+source/python-invoke/+bug/2", None),
     ]
-    assert [t.package for t in store.own_bug(1).tasks] == [KEY.source]
+    assert [t.package for t in store.own_bug(1).tasks] == [LEFTOVER.source]
     # A read-back's single status is the filed task's; a failed one has none.
     failed, read = store.observations(run_id)
     assert (read.bug, read.tasks, read.task_status) == (2, {"paramiko": "Invalid"}, "Invalid")

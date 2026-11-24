@@ -23,7 +23,7 @@ from .facts import PackageFacts
 from .lp_read import parse_target
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
 from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
-from .proposals import FileBugProposal, UpdateOtherProposal
+from .proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
@@ -35,6 +35,7 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "MirRequirementCondition": (MirRequirementCondition, 1),
     "FileBugProposal": (FileBugProposal, 3),
     "UpdateOtherProposal": (UpdateOtherProposal, 2),
+    "UpdateOwnProposal": (UpdateOwnProposal, 1),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 2),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),

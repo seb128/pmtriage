@@ -20,7 +20,7 @@ import logging
 import os
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Literal, NoReturn, get_args
 
 from pydantic import BaseModel
@@ -40,6 +40,7 @@ from .lp_read import (
 from .model import Model, RunMode, WriteKind, WriteOutcome
 from .policy import ROW_CASES, Policy
 from .proposals import (
+    BugEdit,
     CloseBugProposal,
     FileBugProposal,
     TaskProposal,
@@ -197,7 +198,7 @@ def _read_bug(lp: Any, number: int) -> tuple[Any, list[Any]]:
     return retrying_read(read, what=f"bug {number}")
 
 
-def _open_task_closed(tasks: list[Any], proposal: UpdateOtherProposal) -> bool:
+def _open_task_closed(tasks: list[Any], proposal: BugEdit) -> bool:
     """Whether the task the update needs open (``open_task``) is closed,
     or gone: a closed MIR bug does not count (ticket 01)."""
     if proposal.open_task is None:
@@ -207,7 +208,7 @@ def _open_task_closed(tasks: list[Any], proposal: UpdateOtherProposal) -> bool:
 
 
 def _read_for_update(
-    lp: Any, proposal: UpdateOtherProposal, *, started: bool
+    lp: Any, proposal: UpdateOtherProposal | UpdateOwnProposal, *, started: bool
 ) -> tuple[Any, str | None]:
     """The one read and recheck before an ``update-other`` writes, on the
     first attempt and in recovery alike, always after any prompt so what a
@@ -218,6 +219,8 @@ def _read_for_update(
     must stay open is closed). ``started``: steps were made before a
     crash, so an open task on the package may be this update's own. A
     closed bug covers nothing, so it is checked before ``covered``."""
+    if proposal.bug is None:
+        raise WriteRefusedError("an edit with no bug number: a would-file's bug")
     bug, tasks = _read_bug(lp, proposal.bug)
     ours = _tasks_in(tasks, proposal.add_task.target) if proposal.add_task else []
     if ours and str(ours[0].status) not in OPEN_STATUSES:
@@ -270,7 +273,7 @@ ASSIGN_FALLBACK = "(or subscribe them if Launchpad refuses)"
 
 
 def subscriptions_left(
-    proposal: FileBugProposal | UpdateOtherProposal, done: list[str]
+    proposal: FileBugProposal | BugEdit, done: list[str]
 ) -> list[str]:
     """The proposal's subscribers, once each, whose step is not in ``done``."""
     names = dict.fromkeys(proposal.subscribers)
@@ -317,15 +320,29 @@ def _task_steps_left(task: TaskProposal, done: list[str]) -> list[str]:
     return left
 
 
+def keyed(key: OwnBugKey, condition: BaseModel | None) -> OwnBugKey:
+    """``key`` with the condition's shared key: a bug filed for a shared
+    key is on record under it, whoever builds the key."""
+    if isinstance(condition, Condition):
+        shared = condition.shared_key()
+        if shared is not None and key.shared != shared:
+            return replace(key, shared=shared)
+    return key
+
+
 #: The reasons pmtriage's own record holds a package by, before any search
 #: (``own_record_hold``): its own bug's key, or another package's bug for
 #: the same shared key.
+#: The record's answer for a package that joins an own bug for the same
+#: shared key by ``update-own``; a filing it holds is never made.
+JOIN_REASON = "joins-own-bug"
+
 OWN_RECORD_REASONS = (
     "own-bug",
     "human-closed",
     "intent-pending",
-    "own-mir-bug",
-    "own-mir-bug-closed",
+    "shared-task-closed",
+    JOIN_REASON,
 )
 
 #: The status Launchpad gives a task it creates.
@@ -336,7 +353,7 @@ TAGS_STEP = "tags"
 COMMENT_STEP = "comment"
 
 
-def update_steps_left(proposal: UpdateOtherProposal, done: list[str]) -> list[str]:
+def update_steps_left(proposal: BugEdit, done: list[str]) -> list[str]:
     """The writes of an ``update-other`` not in ``done``, as a person reads
     them, in the order they are made."""
     left = _task_steps_left(proposal.add_task, done) if proposal.add_task else []
@@ -460,15 +477,15 @@ class Writer:
     def check_mode(mode: RunMode, policy: Policy) -> None:
         """Refuse a run mode this build must not run; cheap, so the run calls
         it before reading anything. Unattended runs may file and make
-        ``update-other`` edits (recovery at run start keeps a crash from
-        repeating either); an automatic row of a write kind with no writer
-        yet (close, update-own) stops the run rather than being silently
+        ``update-own`` and ``update-other`` edits (recovery at run start
+        keeps a crash from repeating any); an automatic row of a write kind
+        with no writer yet (close) stops the run rather than being silently
         ignored. An interactive run never writes such a kind: no case
         proposes one yet."""
         unbuilt = [
             (row, kind)
             for row, kind in policy.automatic_rules()
-            if kind not in ("file", "update-other")
+            if kind not in ("file", "update-own", "update-other")
         ]
         if mode == "unattended" and unbuilt:
             names = ", ".join(f"{row} {kind}" for row, kind in unbuilt)
@@ -502,74 +519,48 @@ class Writer:
     def own_record_hold(
         self, key: OwnBugKey, condition: BaseModel | None
     ) -> WriteDecision | None:
-        """What pmtriage's own record says before any search or write: the
-        package's own bug (``key_hold``), then any bug for the same shared
-        key (``shared_hold``)."""
-        return self.key_hold(key) or self.shared_hold(key.case, condition)
-
-    def shared_hold(self, case: str, condition: BaseModel | None) -> WriteDecision | None:
-        """A bug pmtriage filed, or is filing, for any package of ``case``
-        with the same shared key (``Condition.shared_key``; None
-        when the case shares no bug): one bug per key, joined by
-        ``update-own`` in slice 13a. From the store, since Launchpad's
-        search may not list a bug just filed, or one whose filing is still
-        pending; and from a dry run's would-files, so a dry run shows what a
-        live run would do. The package's own bugs count too: one from an
-        earlier blockage start is not ``key_hold``'s, and still the one bug
-        for the key."""
-        if not isinstance(condition, Condition):
-            return None
-        shared_key = condition.shared_key()
-        if shared_key is None:
-            return None
-
-        def same(key: OwnBugKey | None, condition: object) -> bool:
-            return (
-                key is not None
-                and key.case == case
-                and isinstance(condition, Condition)
-                and condition.shared_key() == shared_key
-            )
-
-        held = WriteDecision(outcome="report-only", reason="own-mir-bug")
-        for own in self.store.own_bugs_not_closed():
-            if not same(own.key, own.condition):
-                continue
-            # Not closed by pmtriage, but its package's task maybe by a
-            # human. Whether the shared task (the MIR's) is closed too is
-            # not recorded until slice 13a's per-task observations: held,
-            # under its own reason for a human to look at, rather than risk
-            # a second bug.
-            seen = self.store.last_read(own.id)
-            if seen is not None and seen.task_status not in (None, *OPEN_STATUSES):
-                return held.model_copy(update={"reason": "own-mir-bug-closed", "bug": own.bug})
-            return held.model_copy(update={"bug": own.bug})
-        for intent in self.store.pending_filings():
-            if same(intent.key, intent.condition):
-                return held.model_copy(update={"bug": intent.bug})
-        for filing in self.dry_run_filings:
-            if same(filing.key, filing.condition):
-                return held
-        return None
-
-    def key_hold(self, key: OwnBugKey) -> WriteDecision | None:
-        """What pmtriage's own record says about filing for ``key``: a
-        pending filing intent blocks it (ticket 03), an own bug holds it,
-        and one a human closed suppresses refiling (ticket 04)."""
+        """What pmtriage's own record says before any search or write, on
+        the exact key (with the condition's shared key, ``keyed``): a
+        pending filing blocks it (ticket 03); an own bug holds it, one a
+        human closed suppresses refiling (ticket 04). On a shared key, the
+        own bug's tasks decide (slice 13a): the package's task open is
+        ``own-bug``, closed by a person ``human-closed``; with no task, a
+        closed task that blocks nothing (the MIR's) is
+        ``shared-task-closed``, else the package joins the bug
+        (``JOIN_REASON``, by ``update-own``). A dry run's would-files count
+        as pending filings, so a dry run shows what a live run would do.
+        From the store, since Launchpad's search may not list a bug just
+        filed, or one whose filing is still pending."""
+        key = keyed(key, condition)
         intent = self.store.pending_filing(key)
         if intent is not None:
             return WriteDecision(outcome="report-only", reason="intent-pending", bug=intent.bug)
         own = self.store.open_own_bug(key)
         if own is None:
+            if key.shared is not None and any(
+                keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings
+            ):
+                return WriteDecision(outcome="report-only", reason=JOIN_REASON)
             return None
-        # A closed status pmtriage did not set is a human close: no
-        # refiling for the key (a new blockage start is a new key). From
-        # the latest read that succeeded, so a failed read changes nothing.
+        # A closed status pmtriage did not set is a human close. From the
+        # latest read that succeeded, so a failed read changes nothing.
         seen = self.store.last_read(own.id)
-        if seen is not None and seen.task_status is not None:
-            if seen.task_status not in OPEN_STATUSES:
+        statuses = seen.tasks if seen is not None else {}
+
+        def closed(package: str) -> bool:
+            status = statuses.get(package)
+            return status is not None and status not in OPEN_STATUSES
+
+        if key.shared is None or any(t.package == key.source for t in own.tasks):
+            # No refiling for the key: a new blockage start is a new key.
+            if closed(key.source):
                 return WriteDecision(outcome="report-only", reason="human-closed", bug=own.bug)
-        return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
+            return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
+        if any(t.blockage_start is None and closed(t.package) for t in own.tasks):
+            # The request itself was settled (a MIR declined): a person
+            # decides what the next package gets, never a second bug.
+            return WriteDecision(outcome="report-only", reason="shared-task-closed", bug=own.bug)
+        return WriteDecision(outcome="report-only", reason=JOIN_REASON, bug=own.bug)
 
     def _decide(
         self,
@@ -580,18 +571,20 @@ class Writer:
         current_age: float | None,
         *,
         hold: Callable[[], WriteDecision | None] | None = None,
+        record: bool = True,
     ) -> WriteDecision | None:
         """The decision, or None when the write is to be made now: held by
         pmtriage's own record (``own_record_hold``, in the pipeline's
-        order), then by the write's own ``hold``."""
-        would: WriteOutcome = "would-update" if kind == "update-other" else "would-file"
+        order; not with ``record=False``, for an ``update-own``, which the
+        record leads to), then by the write's own ``hold``."""
+        would: WriteOutcome = "would-file" if kind == "file" else "would-update"
         # The pipeline asks precheck before its bug lookups, and the own-bug
         # record before "is it already reported"; asked again here so that
         # the writer enforces the whole policy on its own.
         held = self.precheck(row_name, kind, key.source)
         if held is not None:
             return held
-        held = self.own_record_hold(key, condition)
+        held = self.own_record_hold(key, condition) if record else None
         if held is None and hold is not None:
             held = hold()
         if held is not None:
@@ -639,10 +632,61 @@ class Writer:
         self._check_own("close", proposal.bug)
         raise WriterNotBuiltError("close is not built yet")
 
-    def update_own(self, row: str, proposal: UpdateOwnProposal) -> WriteDecision:
+    def update_own(
+        self,
+        row: str,
+        proposal: UpdateOwnProposal,
+        update: Update,
+        *,
+        current_age: float | None,
+    ) -> WriteDecision:
+        """Join an own bug for the same shared key: add the package's task,
+        its assignee, the subscriptions, then the comment (slice 13a). The
+        bug is read again first, as for ``update-other``."""
         self._check_type("update_own", proposal, UpdateOwnProposal)
-        self._check_own("update-own", proposal.bug)
-        raise WriterNotBuiltError("update-own is not built yet")
+        case = ROW_CASES[row]
+        if proposal.bug is not None:
+            self._check_own("update-own", proposal.bug)
+            own = self.store.own_bug(proposal.bug)
+            assert own is not None
+            if (own.key.case, own.key.shared) != (case, proposal.shared_key):
+                raise WriteRefusedError(
+                    f"update-own on bug {proposal.bug}: filed for {own.key.case} "
+                    f"{own.key.shared}, not {case} {proposal.shared_key}"
+                )
+        key = OwnBugKey(update.source, case, update.blockage_start, proposal.shared_key)
+
+        def hold() -> WriteDecision | None:
+            bug = proposal.bug
+            if bug is None or self.store.pending_update(bug, update.source) is None:
+                return None
+            return WriteDecision(outcome="report-only", reason="intent-pending", bug=proposal.bug)
+
+        decision = self._decide(
+            row, "update-own", key, update.condition, current_age, hold=hold, record=False
+        )
+        if decision is not None:
+            return decision.model_copy(update={"bug": decision.bug or proposal.bug})
+        if proposal.bug is None:
+            # Joining a bug a would-file of this run proposes: there is no
+            # bug to edit until it is filed.
+            return WriteDecision(outcome="would-update", reason="joins-would-file")
+        if self.prompter is None:
+            return self._update(row, proposal, update, joins=key)
+        context = f"{update.source} {update.version}: {case} (policy row {row})"
+        response = interactive.ask_proposal(
+            self.prompter,
+            interactive.render_update(proposal, update_steps_left(proposal, []), context=context),
+            interactive.update_question(proposal, update_steps_left(proposal, [])),
+        )
+        if response.assessment == "wrong":
+            return WriteDecision(
+                outcome="would-update", reason="declined", bug=proposal.bug, response=response
+            )
+        decision = self._update(row, proposal, update, joins=key)
+        if decision.outcome == "updated":
+            self.prompter.show(interactive.updated_line(proposal.bug))
+        return decision.model_copy(update={"response": response})
 
     def update_other(
         self,
@@ -695,9 +739,20 @@ class Writer:
             self.prompter.show(interactive.updated_line(proposal.bug))
         return decision.model_copy(update={"response": response})
 
-    def _update(self, row: str, proposal: UpdateOtherProposal, update: Update) -> WriteDecision:
+    def _update(
+        self,
+        row: str,
+        proposal: UpdateOtherProposal | UpdateOwnProposal,
+        update: Update,
+        *,
+        joins: OwnBugKey | None = None,
+    ) -> WriteDecision:
+        """``joins``: the key of the own bug an ``update-own`` joins."""
         lp = self._client()
         number = proposal.bug
+        if number is None:
+            raise WriteRefusedError("update-own with no bug number: a would-file's bug")
+        kind: WriteKind = "update-other" if joins is None else "update-own"
         try:
             bug, why = _read_for_update(lp, proposal, started=False)
         except LookupFailedError as exc:
@@ -707,12 +762,13 @@ class Writer:
             )
         # A human may have acted since the evaluation (ticket 05).
         if why == "covered":
-            return WriteDecision(outcome="covered", reason="mir-bug", bug=number)
+            reason = "mir-bug" if joins is None else "own-bug"
+            return WriteDecision(outcome="covered", reason=reason, bug=number)
         if why is not None:
             return WriteDecision(outcome="report-only", reason=why, bug=number)
         if self.check_stop_file():
             return WriteDecision(outcome="would-update", reason="stopped", bug=number)
-        self.counts[(row, "update-other")] += 1
+        self.counts[(row, kind)] += 1
         intent = self.store.add_update_intent(
             update.run_id,
             source=update.source,
@@ -722,6 +778,7 @@ class Writer:
             version=update.version,
             condition=update.condition,
             created_at=self._now(),
+            joins=joins,
         )
         if not self._finish_update(intent, bug, proposal, done=[], since=self._now()):
             return WriteDecision(outcome="updated", reason="follow-up-failed", bug=number)
@@ -731,14 +788,14 @@ class Writer:
         self,
         intent: int,
         bug: Any,
-        proposal: UpdateOtherProposal,
+        proposal: BugEdit,
         *,
         done: list[str],
         since: datetime.datetime,
     ) -> bool:
-        """The writes of an ``update-other`` not in ``done``, each checked on
-        the bug first and committed as it returns (ticket 03), the comment
-        last; False if one failed."""
+        """The writes of an update not in ``done``, each checked on the bug
+        first and committed as it returns (ticket 03), the comment last;
+        False if one failed. An ``update-own`` records the task it added."""
         lp = self._client()
         try:
             if proposal.add_task is not None:
@@ -758,10 +815,19 @@ class Writer:
                     bug.newMessage(content=proposal.comment)
                 self.store.add_intent_step(intent, COMMENT_STEP, done_at=self._now())
         except Exception as exc:
-            log.warning("bug %s: an update-other write failed: %s", bug.id, exc)
+            log.warning("bug %s: an update write failed: %s", bug.id, exc)
             return False
-        self.store.finish_update(intent, finished_at=self._now())
+        self._finish_update_record(intent, bug, proposal)
         return True
+
+    def _finish_update_record(self, intent: int, bug: Any, proposal: BugEdit) -> None:
+        """The intent ``done``; an ``update-own``'s task, if on the bug, on
+        record as the own bug's."""
+        link = None
+        if isinstance(proposal, UpdateOwnProposal) and proposal.add_task is not None:
+            found = _tasks_on(bug, proposal.add_task.target)
+            link = str(found[0].self_link) if found else None
+        self.store.finish_update(intent, finished_at=self._now(), task_link=link)
 
     @staticmethod
     def _commented(lp: Any, bug: Any, comment: str, since: datetime.datetime) -> bool:
@@ -785,6 +851,7 @@ class Writer:
         current_age: float | None,
     ) -> WriteDecision:
         self._check_type("file_bug", proposal, FileBugProposal)
+        filing = replace(filing, key=keyed(filing.key, filing.condition))
         decision = self._decide(row, "file", filing.key, filing.condition, current_age)
         if decision is not None:
             if decision.outcome == "would-file" and decision.reason == "dry-run":
@@ -968,12 +1035,12 @@ class Writer:
         return filings + [self._recover_update(i) for i in self.store.pending_updates()]
 
     def _recover_update(self, intent: IntentRow) -> Recovery:
-        """Finish an ``update-other`` from its recorded steps. Each step left
+        """Finish an update of either kind from its recorded steps. Each step left
         is checked on the bug before it is made, so one Launchpad took before
         a crash is never made twice."""
         proposal = intent.proposal
         number = intent.bug
-        if not isinstance(proposal, UpdateOtherProposal) or number is None:
+        if not isinstance(proposal, (UpdateOtherProposal, UpdateOwnProposal)) or number is None:
             raise AssertionError(f"intent {intent.id}: an update without its bug or proposal")
 
         def result(outcome: RecoveryOutcome, reason: str | None = None, **kw: Any) -> Recovery:
@@ -1013,8 +1080,9 @@ class Writer:
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
         if why is not None:
             # A person closed the package's task, or the MIR's, since the
-            # crash: their decision stands, no further edit (ticket 05).
-            self.store.finish_update(intent.id, finished_at=self._now())
+            # crash: their decision stands, no further edit (ticket 05). A
+            # task an update-own added before the crash is on record.
+            self._finish_update_record(intent.id, bug, proposal)
             return result("finished", why)
         # Last, right before the writes: it may have appeared while the
         # prompt waited or during the read.

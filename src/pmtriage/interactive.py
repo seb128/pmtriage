@@ -10,7 +10,7 @@ import sys
 from typing import Protocol
 
 from .annotations import ProposalResponse, WrongPart
-from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
+from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from .store import IntentRow
 
 #: The keys an ``n`` offers, with what each says was wrong (ticket 10).
@@ -63,14 +63,21 @@ def render_file(proposal: FileBugProposal, *, context: str) -> str:
     )
 
 
-def render_update(proposal: UpdateOtherProposal, writes: list[str], *, context: str) -> str:
-    """Everything a ``y`` writes on a bug pmtriage did not file, in full."""
+def render_update(
+    proposal: UpdateOtherProposal | UpdateOwnProposal, writes: list[str], *, context: str
+) -> str:
+    """Everything a ``y`` writes on an existing bug, in full; only an
+    edit with a bug number is ever asked."""
+    assert proposal.bug is not None
     lines = "\n".join(f"    {w}" for w in writes)
     return f"\n{context}\n  update LP: #{proposal.bug}  {bug_url(proposal.bug)}\n{lines}"
 
 
-def update_question(proposal: UpdateOtherProposal, writes: list[str]) -> str:
-    return f"Write this on bug #{proposal.bug}, which pmtriage did not file, now? [y/N] "
+def update_question(proposal: UpdateOtherProposal | UpdateOwnProposal, writes: list[str]) -> str:
+    whose = "which pmtriage did not file" if isinstance(proposal, UpdateOtherProposal) else (
+        f"pmtriage's own for {proposal.shared_key}"
+    )
+    return f"Write this on bug #{proposal.bug}, {whose}, now? [y/N] "
 
 
 def updated_line(bug: int) -> str:
@@ -78,11 +85,11 @@ def updated_line(bug: int) -> str:
 
 
 def render_update_recovery(
-    intent: IntentRow, proposal: UpdateOtherProposal, follow_ups: list[str]
+    intent: IntentRow, proposal: UpdateOtherProposal | UpdateOwnProposal, follow_ups: list[str]
 ) -> str:
     left = "; ".join(follow_ups)
     return (
-        f"\nRecovery of intent {intent.id}: update-other on LP: #{proposal.bug} for "
+        f"\nRecovery of intent {intent.id}: {intent.kind} on LP: #{proposal.bug} for "
         f"{intent.source} {intent.filed_version}, intent of {intent.created_at}\n"
         f"  left to do: {left}"
     )

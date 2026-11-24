@@ -139,19 +139,21 @@ def test_a_run_reports_its_launchpad_requests_and_duration(tmp_path, capsys, mon
     assert "pmtriage: 42 Launchpad HTTP requests after connecting in " in capsys.readouterr().err
 
 
-MIR_ROW = """file         = { mode = "dry-run", cap = 10 }
-update-other = { mode = "dry-run", cap = 10 }"""
+MIR_KINDS = ("file", "update-own", "update-other")
+MIR_ROW = "\n".join(f'{k:<12} = {{ mode = "dry-run", cap = 10 }}' for k in MIR_KINDS)
 
 
-@pytest.mark.parametrize(
-    "file, update", [("dry-run", "automatic"), ("automatic", "dry-run")], ids=["update", "file"]
-)
-def test_unattended_runs_with_either_mir_write_kind_automatic(tmp_path, capsys, file, update):
+@pytest.mark.parametrize("automatic", MIR_KINDS)
+def test_unattended_runs_with_any_one_mir_write_kind_automatic(tmp_path, capsys, automatic):
+    """Every MIR write kind has a writer: an automatic row of any one does
+    not stop an unattended run (update-own from slice 13a)."""
     assert MIR_ROW in POLICY
     text = POLICY.replace(
         MIR_ROW,
-        f'file         = {{ mode = "{file}", cap = 10 }}\n'
-        f'update-other = {{ mode = "{update}", cap = 10 }}',
+        "\n".join(
+            f'{k:<12} = {{ mode = "{"automatic" if k == automatic else "dry-run"}", cap = 10 }}'
+            for k in MIR_KINDS
+        ),
     )
     code, _ = _main(tmp_path, text, "--unattended")
     assert code == 0, capsys.readouterr().err
