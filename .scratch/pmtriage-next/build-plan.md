@@ -254,7 +254,7 @@ follows 04.
 Order: 1 tracer → 2 store → 3 dedupe → 4 policy → 5 writer → 6 recovery →
 7 interactive (**first real filing possible, leftover binary**) → 8 build
 facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
-12 missing from Ubuntu → 13 MIR → 13a allowlist needed → 14 remaining states → 15 review →
+12 missing from Ubuntu → 13 MIR → 13a shared bugs → 13b allowlist needed → 14 remaining states → 15 review →
 16 report and cleanup → 17 closing → 18 update comments.
 
 After slice 12, before slice 13: the backlog item **failure-extraction
@@ -1024,7 +1024,7 @@ some other architecture is report-only, reason "dependency not built on
 missing-from-ubuntu. "Another architecture" is every series architecture,
 loaded for the check. On a partial architecture, an unbuilt source in
 -proposed counts as waiting only if it has a build record there
-(`archive.py` assumes it from `Architecture: any` today). Slice 13a sorts
+(`archive.py` assumes it from `Architecture: any` today). Slice 13b sorts
 these further.
 
 ---
@@ -1124,17 +1124,113 @@ for unattended mode combinations.
 
 ---
 
-### Slice 13a: allowlist needed
+### Slice 13a: shared bugs, `update-own`, and several proposals per package
 
-Status: not started
+Status: started at d8e36bb
+
+Split from the first slice 13a on 2026-11-25 (Sebastien), after a Kimi
+and Gemini review of its test seams: the groundwork allowlist needed
+builds on, proved first on new MIR requirement. Slice 13b is the case
+itself.
+
+**Risky**: yes (a store migration of the own-bug record; a new write
+kind's writer; the pipeline's one-result-per-case assumption).
+
+**Tickets**: 04 (own-bug key, amendment of 2026-11-23), 05
+(`update-own`), 01 (new MIR requirement, comments of 2026-11-23/24), 13
+(amendment points 9 and 10).
+
+**What it builds**:
+
+- Every case's `evaluate` returns a non-empty list of `RuleResult`, in a
+  fixed order, one per subject decided on its own; a case with nothing
+  returns one not-matched result, so every package and case still gets
+  a row (03). Each result goes through precheck, dedupe, the writer and
+  its record before the next. Done first, as its own green commit, while
+  every case returns one result.
+- Store migration: the own-bug key is one non-null text per shape, so
+  that the unique index on open own bugs holds (SQLite lets NULLs
+  through a unique index): *package* (source, case, blockage start),
+  *shared* (case, dependency source, and the architecture for allowlist
+  needed), *declined* (blocked package, dependency source, architecture;
+  used from slice 13b). The own bug records its candidate set; tasks,
+  their links, observations, human closes and close targets are per
+  task. Existing rows are migrated and read back through the store API.
+- Identity per result: intent and own-bug keys, the case evaluation's
+  "still pending" (`seen_before`, today joined on the blockage start) and
+  "is it already reported" tell two results of one package apart (a MIR
+  bug for one dependency does not cover another).
+- `update-own`'s base writer (moved from slice 18): add a task on an own
+  bug, its assignee or subscriptions, and a one-line comment, bracketed
+  by an intent row with a step per write, finished by recovery without
+  repeating a step; refused on a bug not in the record; `check_mode`
+  lets an automatic `update-own` row run. Slice 18 keeps the
+  material-change comment.
+- Read-back per task (`own_bugs.observe`): a person closing one blocked
+  package's task is told from a close of the shared task. Replaces the
+  interim `own-mir-bug-closed`.
+- Recovery adopts a bug by searching the proposal's target, which may
+  not be the key's source.
+- New MIR requirement adopts both: a package needing MIRs for several
+  sources gets one proposal per source (report-only
+  `several-dependency-sources` goes); a blocked package whose dependency
+  has pmtriage's own open MIR bug joins it by `update-own` (report-only
+  `own-mir-bug` goes), also on a filing pending or proposed in the same
+  run. Partial evidence still never writes: an unconfirmed dependency
+  beside a confirmed one keeps the whole package `not-confirmed`.
+- Policy row: `update-own` on `mir-requirement`, dry-run.
+
+**Existing modules**: slice 13's multi-task and `update-other` writer
+steps; `own_bugs.py`; `store.py`.
+
+**Done when**:
+
+```
+workshop run dev pmtriage run --dry-run
+```
+
+lists `mir-requirement` matches with a package needing MIRs for two
+sources as two proposals, if the excuses hold one, and a second blocked
+package on one dependency as a would-update-own of the first one's
+would-file; `workshop run dev check` is green.
+
+**Tests**: an unmatched case still records one row; one package needing
+two MIRs files two real bugs (unattended), the second not held by the
+first's key; a MIR bug for A does not cover B; run 1 proposing A, run 2
+A and B: A still pending, B new; two results of one package each get
+their own cap count, interactive answer and annotation; an unconfirmed
+dependency beside a confirmed one files nothing; migration: rows of
+each slice-5-to-13 shape read back through the store; the unique index
+refuses a second open own bug for each key shape; a second blocked
+package joins the own MIR bug by `update-own` (task, comment), and in a
+dry run joins the first's would-file; `update-own` refused on a bug not
+in the record; the intent row brackets each `update-own` step and a
+crash between steps is finished by recovery without a duplicate
+comment; a person closing the first blocked package's task does not
+hold the next package, a closed MIR task does; recovery adopts a bug
+created on a target other than the key's source; `update-own` in
+`dry-run` while `file` is promoted, and an automatic `update-own` row
+accepted by `check_mode`.
+
+**Test seams**: `Store` (opened through its migrations);
+`cases.mir_requirement.evaluate`; `Writer.file_bug`,
+`Writer.update_own`, `Writer.recover` with `FakeWriteLaunchpad`;
+`own_bugs.observe`; `run_pipeline` with `summary`, and the CLI for
+unattended mode combinations.
+
+---
+
+### Slice 13b: allowlist needed
+
+Status: not started. **After slice 13a.**
 
 **Risky**: yes (multi-task bugs keyed on the dependency; a choice among
-candidate sources; the closure computation; a store migration). Ticket 13's
+candidate sources; the closure computation). Ticket 13's
 amendment of 2026-11-23 holds corrections this list must follow.
 
 **Tickets**: 13 (the whole case), 04 (dedupe, closing), 05 (`update-own`,
-`update-other`). After slice 13, whose multi-task and `update-other`
-writer steps it reuses.
+`update-other`). After slice 13a, whose own-bug model, `update-own`
+writer and several results per package it uses.
 
 **What it builds**:
 
@@ -1157,19 +1253,12 @@ writer steps it reuses.
   dependency source's open bugs go through coverage (`update-other`); after
   a Won't Fix, a new bug `<blocked> should stop using <dep-source> on
   <arch>` on the blocked package only.
-- Several proposals per package evaluation (harfbuzz: glew and glfw3).
-- New MIR requirement adopts both (2026-11-23, slice 13): a package
-  needing MIRs for several sources, report-only
-  `several-dependency-sources` in slice 13, gets one proposal per
-  source, its own bug keyed on the dependency source.
-  A blocked package whose `[MIR]` search finds pmtriage's own bug,
-  report-only `own-mir-bug` in slice 13, joins it by `update-own`.
-- Store migration: own bug keyed on (dependency source, architecture)
-  with its candidate set; per-task links, observations and close
-  targets (ticket 04 amended).
-- `update-own`'s base writer, intent rows and recovery (moved from slice
-  18); a covering bug on the dependency's source leads to `update-other`,
-  not to `covered`.
+- Several proposals per package evaluation (harfbuzz: glew and glfw3),
+  on slice 13a's list of results.
+- The own bug on slice 13a's *shared* key (case, dependency source,
+  architecture) with its candidate set, joined by slice 13a's
+  `update-own`; the *declined* key after a Won't Fix. A covering bug on
+  the dependency's source leads to `update-other`, not to `covered`.
 - Missing from Ubuntu returns not-matched for what this case handles.
 - Ticket 13's decisions 11-14: a `declined` coverage outcome and Won't
   Fix bugs searched on the dependency's source; "dependency building" and
@@ -1181,7 +1270,8 @@ writer steps it reuses.
   with these outcomes. Closing rules go to slice 17.
 
 **Existing modules**: slice 12's "is it in Ubuntu" lookup; slice 13's
-multi-task writer steps; `tags.py` (new case tag).
+multi-task writer steps; slice 13a's own-bug model and `update-own`;
+`tags.py` (new case tag).
 
 **Done when**:
 
@@ -1199,8 +1289,11 @@ above for the rest.
 `update-own`; a dependency with a failed i386 build is report-only; an
 `Architecture: amd64 arm64` dependency is report-only; a blocked package
 with no i386 binaries in release is report-only; alternatives pick the
-smallest closure and the first on a tie; overlapping candidate sets join
-one bug; a Won't Fix dependency task gives the "should stop using" bug;
+smallest closure and the first on a tie, on the closure before the cut
+at 50; a match whose candidates include an open own bug's target joins
+it even if another candidate now has the smaller closure, and one whose
+candidates only overlap that bug's (not its target) does not join;
+a Won't Fix dependency task gives the "should stop using" bug;
 a closure above 50 is cut with a note; a full architecture is never
 matched; a match joins an own bug only when that bug's target is among
 its candidates; an `Architecture: all` binary alone does not pass test 5;
@@ -1212,6 +1305,28 @@ dependency in dependency wait is followed to the source with no build
 record; a new package with an i386 build record passes test 5; an
 unrelated open bug on the dependency's source does not cover, one titled
 "Please add X to the i386 allowlist" covers.
+
+Added 2026-11-25 from the Kimi and Gemini review of the seams: the
+closure takes the amd64 `Packages` index explicitly, keeps
+`Build-Depends-Arch` and `<!nocheck>`, drops `<cross>` and `<stage1>`,
+honours a positive `[i386]` restriction, reads Pre-Depends, ends on a
+dependency cycle, and skips an `A | B` clause already met on i386; tests
+3 and 4 read the newest version meeting the relation, from either
+pocket; the relation is met on a series architecture not yet loaded;
+missing from Ubuntu returns not-matched for a need mixing an
+allowlist-needed relation with relations met in release or -proposed,
+and keeps its full-architecture report-only outcome; the search on the
+dependency's source returns Won't Fix bugs, and a failed one is
+`lookup-failed`; a blocked package already holding a task on a declined
+bug gets nothing new, nothing is posted on it, and a declined own bug
+stops absorbing packages; the proposal shows both remedies, the other
+candidates with their closure counts, no assignee, and the uploader
+subscribed (author and sponsor if sponsored, nobody for a sync).
+
+**To ask at the start of the slice**: whether "declined" (decision 11)
+needs the bug to pass decision 14's coverage rule too, so that an
+unrelated bug whose dependency task is Won't Fix does not count
+(Gemini's finding; recommended: yes).
 
 ---
 

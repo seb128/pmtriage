@@ -20,7 +20,7 @@ variant of dropped architecture), and what does it file?
   dependency in no index on any architecture; one present elsewhere is
   report-only, reason "dependency not built on `<arch>`". Ticket 13's
   amendment, point 8, keeps that report-only outcome for full
-  architectures once allowlist needed is built (slice 13a).
+  architectures once allowlist needed is built (slice 13b).
 - **Live cases** (run 43, design journal #27): 12 of the 18 "not built
   on the architecture" sources are on full architectures. Checked on
   Launchpad, one by one:
@@ -59,7 +59,7 @@ variant of dropped architecture), and what does it file?
 - Detection: telling "deliberately not built" (no build record, the
   `Architecture` field or `Package-List` excludes the architecture) from a
   failed build or a dependency wait, from the same build-record read as
-  slice 13a.
+  slice 13b.
 - The bug: target (the blocked package only, or the dependency too),
   remedies (drop the architecture, or have the dependency built there),
   tags, subscribers, assignment.
