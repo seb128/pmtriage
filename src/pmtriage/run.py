@@ -118,8 +118,9 @@ def _decide(
     start = found.coverage.blockage_start
     if found.key_held:
         assert start is not None  # the key needs it
-        hold = writer.key_hold(OwnBugKey(facts.source, result.case, start))
-        hold = hold or writer.condition_hold(result.case, facts.source, result.condition)
+        hold = writer.own_record_hold(
+            OwnBugKey(facts.source, result.case, start), result.condition
+        )
         if hold is None:
             raise AssertionError(f"{result.case}: the key was held, and is no longer")
         return _from_writer(hold)
@@ -164,18 +165,15 @@ def _decide_update(
         return Decision("lookup-failed")
     if found.coverage.blockage_start is None:
         return Decision("report-only", "no-blockage-start")
-    if update.bug in writer.store.known_bugs():
-        return Decision("report-only", "own-mir-bug", bug=update.bug)
-    # pmtriage's own bug, or one it is filing, wins over another bug the
-    # search found (it may not list a bug just filed): the package's own,
-    # then another package's for the same dependency.
-    key = OwnBugKey(facts.source, result.case, found.coverage.blockage_start)
-    hold = writer.key_hold(key)
+    # pmtriage's own record first, whether or not the search found the bug
+    # (it may not list a bug just filed): the package's own bug, then
+    # another package's for the same dependency, under its own reason.
+    start = found.coverage.blockage_start
+    hold = writer.own_record_hold(OwnBugKey(facts.source, result.case, start), result.condition)
     if hold is not None:
         return _from_writer(hold)
-    shared = writer.condition_hold(result.case, facts.source, result.condition)
-    if shared is not None:
-        return _from_writer(shared)
+    if update.bug in writer.store.known_bugs():
+        return Decision("report-only", "own-mir-bug", bug=update.bug)
     return _from_writer(
         writer.update_other(
             result.row,
@@ -185,6 +183,7 @@ def _decide_update(
                 source=facts.source,
                 version=facts.new_version,
                 condition=result.condition,
+                blockage_start=start,
             ),
             current_age=facts.current_age,
         )
@@ -230,8 +229,8 @@ def _check_reported(
         # pmtriage's own record, before any search: the package's own bug,
         # or another package's for the same shared key (ticket 04).
         return (
-            writer.key_hold(OwnBugKey(facts.source, result.case, start)) is not None
-            or writer.condition_hold(result.case, facts.source, result.condition) is not None
+            writer.own_record_hold(OwnBugKey(facts.source, result.case, start), result.condition)
+            is not None
         )
 
     return dedupe.check(facts, problem, reader, series=series, key_held=key_held)

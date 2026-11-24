@@ -310,13 +310,36 @@ def test_an_own_mir_bug_whose_task_a_human_closed_still_holds_another_package(tm
         "human-closed",
     )
     # Whether the MIR task is closed too is not recorded until slice 13a:
-    # held, and flagged for a human, rather than a second MIR bug.
+    # held under its own reason for a human to look at, not a second MIR bug.
     assert (
         cases["libsub-exporter-perl"].outcome,
         cases["libsub-exporter-perl"].reason,
         cases["libsub-exporter-perl"].bug,
     ) == ("report-only", "own-mir-bug-closed", own.id)
     assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_an_own_mir_bug_whose_task_a_human_closed_is_named_closed_found_or_not(
+    tmp_path, renamed
+):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    _run(tmp_path, writer=_unattended(tmp_path, lp))
+    [own] = [b for b in lp.bugs_created if b.title == "[MIR] libparams-someutil-perl"]
+    title = "libparams-someutil-perl: needed by Perl modules" if renamed else own.title
+    bugs = [
+        *BUGS,
+        _bug(
+            own.id,
+            title,
+            ("libdata-optlist-perl", "Won't Fix"),
+            ("libparams-someutil-perl", "New"),
+        ),
+    ]
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
+    case = _cases(store, run_id)["libsub-exporter-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("report-only", "own-mir-bug-closed", own.id)
 
 
 def test_a_crashed_update_is_finished_at_the_next_run_and_listed(tmp_path):

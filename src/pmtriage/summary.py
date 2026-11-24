@@ -17,7 +17,7 @@ from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal
 from .store import AnswerRow, ObservationRow, RecoveryRow, Store, StoreError
-from .writer import TEAM_MAPPING_LOOKUP, update_steps_left
+from .writer import OWN_RECORD_REASONS, TEAM_MAPPING_LOOKUP, update_steps_left
 
 BUG_URL = "https://bugs.launchpad.net/bugs/{}"
 
@@ -290,11 +290,6 @@ def _failed_lines(c: CaseLine) -> list[str]:
     return ["    lookups failed: " + ", ".join(f"{k} {v}" for k, v in sorted(counted.items()))]
 
 
-#: Reasons pmtriage's own record gives before any candidate search: the
-#: package's own bug (key) or another package's (shared key).
-OWN_RECORD = ("own-bug", "human-closed", "intent-pending", "own-mir-bug", "own-mir-bug-closed")
-
-
 def _coverage_lines(c: CaseLine) -> list[str]:
     if c.coverage is None:
         return []
@@ -322,7 +317,7 @@ def _coverage_lines(c: CaseLine) -> list[str]:
                 out.append(f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: not read")
     elif searches_failed:
         out.append("    candidate bugs: unknown (lookup failed)")
-    elif c.blockage_start is not None and c.update is None and c.reason not in OWN_RECORD:
+    elif c.blockage_start is not None and c.update is None and c.reason not in OWN_RECORD_REASONS:
         # An update, or a package held by pmtriage's own record, makes no
         # candidate search (ticket 04): nothing to say.
         out.append("    candidate bugs: none")

@@ -167,6 +167,20 @@ def test_the_writer_holds_a_second_package_needing_the_same_dependency(tmp_path)
     assert len(lp.bugs_created) == 1
 
 
+def test_the_writer_holds_an_update_for_a_package_with_its_own_bug(tmp_path):
+    # paramiko has pmtriage's own MIR bug: no task on a human's MIR bug too.
+    lp = FakeWriteLaunchpad()
+    filed, _, _ = _file(tmp_path, lp)
+    bug = _human_mir_bug(lp)
+    decision, _, store, _ = _update(tmp_path, lp)
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "covered",
+        "own-bug",
+        filed.bug,
+    )
+    assert (bug.added, bug.comments) == ([], [])
+
+
 def test_recovery_leaves_a_dependency_task_a_human_closed_since_the_crash(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
     writer, store, filing = _file_setup(tmp_path, lp)
@@ -238,7 +252,11 @@ def _human_mir_bug(lp, tags=("tenacious",)):
 def _update_setup(tmp_path, lp, text=None, **kwargs):
     writer, store, filing, connects = _setup(tmp_path, lp, text=text or _policy(), **kwargs)
     update = Update(
-        run_id=filing.run_id, source="paramiko", version="5.0.0-1", condition=CONDITION
+        run_id=filing.run_id,
+        source="paramiko",
+        version="5.0.0-1",
+        condition=CONDITION,
+        blockage_start=START,
     )
     return writer, store, update, connects
 

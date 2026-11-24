@@ -151,6 +151,8 @@ class Update:
     source: str
     version: str
     condition: BaseModel | None
+    #: The package's blockage start: its own-bug key, which holds the edit.
+    blockage_start: datetime.datetime
 
 
 class WriteDecision(Model):
@@ -305,6 +307,17 @@ def _task_steps_left(task: TaskProposal, done: list[str]) -> list[str]:
         left.append(f"assign ~{task.assignee} on {_package(task.target)} {ASSIGN_FALLBACK}")
     return left
 
+
+#: The reasons pmtriage's own record holds a package by, before any search
+#: (``own_record_hold``): its own bug's key, or another package's bug for
+#: the same shared key.
+OWN_RECORD_REASONS = (
+    "own-bug",
+    "human-closed",
+    "intent-pending",
+    "own-mir-bug",
+    "own-mir-bug-closed",
+)
 
 #: The status Launchpad gives a task it creates.
 NEW_TASK_STATUS = "New"
@@ -477,23 +490,30 @@ class Writer:
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
 
-    def condition_hold(
+    def own_record_hold(
+        self, key: OwnBugKey, condition: BaseModel | None
+    ) -> WriteDecision | None:
+        """What pmtriage's own record says before any search or write: the
+        package's own bug (``key_hold``), then another package's for the
+        same shared key (``shared_hold``)."""
+        return self.key_hold(key) or self.shared_hold(key.case, key.source, condition)
+
+    def shared_hold(
         self, case: str, source: str, condition: BaseModel | None
     ) -> WriteDecision | None:
-        """``shared_hold`` for a condition, if its case shares bugs."""
+        """A bug pmtriage filed, or is filing, for another package of
+        ``case`` with the same shared key (``Condition.shared_key``; None
+        when the case shares no bug): one bug per key, joined by
+        ``update-own`` in slice 13a. From the store, since Launchpad's
+        search may not list a bug just filed, or one whose filing is still
+        pending; and from a dry run's would-files, so a dry run shows what a
+        live run would do. ``source`` is left out: its own bug is
+        ``key_hold``'s."""
         if not isinstance(condition, Condition):
             return None
-        shared = condition.shared_key()
-        return None if shared is None else self.shared_hold(case, source, shared)
-
-    def shared_hold(self, case: str, source: str, shared_key: str) -> WriteDecision | None:
-        """A bug pmtriage filed, or is filing, for another package of
-        ``case`` with the same shared key (``Condition.shared_key``): one
-        bug per key, joined by ``update-own`` in slice 13a. From the store,
-        since Launchpad's search may not list a bug just filed, or one whose
-        filing is still pending; and from a dry run's would-files, so a dry
-        run shows what a live run would do. ``source`` is left out: its own
-        bug is ``key_hold``'s."""
+        shared_key = condition.shared_key()
+        if shared_key is None:
+            return None
 
         def same(key: OwnBugKey | None, condition: object) -> bool:
             return (
@@ -511,7 +531,8 @@ class Writer:
             # Not closed by pmtriage, but its package's task maybe by a
             # human. Whether the shared task (the MIR's) is closed too is
             # not recorded until slice 13a's per-task observations: held,
-            # flagged for a human, rather than risk a second bug.
+            # under its own reason for a human to look at, rather than risk
+            # a second bug.
             seen = self.store.last_read(own.id)
             if seen is not None and seen.task_status not in (None, *OPEN_STATUSES):
                 return held.model_copy(update={"reason": "own-mir-bug-closed", "bug": own.bug})
@@ -547,24 +568,21 @@ class Writer:
         self,
         row_name: str,
         kind: WriteKind,
-        key: OwnBugKey | None,
+        key: OwnBugKey,
         current_age: float | None,
         *,
-        source: str | None = None,
         hold: Callable[[], WriteDecision | None] | None = None,
     ) -> WriteDecision | None:
-        """The decision, or None when the write is to be made now. A filing
-        is held by its key, then ``hold``; an ``update-other`` by ``hold``."""
+        """The decision, or None when the write is to be made now: held by
+        the package's own-bug key, then by ``hold``."""
         would: WriteOutcome = "would-update" if kind == "update-other" else "would-file"
         # The pipeline asks precheck before its bug lookups, and the own-bug
         # record before "is it already reported"; asked again here so that
         # the writer enforces the whole policy on its own.
-        name = key.source if key is not None else source
-        assert name is not None
-        held = self.precheck(row_name, kind, name)
+        held = self.precheck(row_name, kind, key.source)
         if held is not None:
             return held
-        held = self.key_hold(key) if key is not None else None
+        held = self.key_hold(key)
         if held is None and hold is not None:
             held = hold()
         if held is not None:
@@ -643,11 +661,11 @@ class Writer:
                 return WriteDecision(
                     outcome="report-only", reason="intent-pending", bug=proposal.bug
                 )
-            return self.condition_hold(ROW_CASES[row], update.source, update.condition)
+            return self.shared_hold(ROW_CASES[row], update.source, update.condition)
 
-        decision = self._decide(
-            row, "update-other", None, current_age, source=update.source, hold=hold
-        )
+        # The package's own bug holds an edit of another's too (ticket 04).
+        key = OwnBugKey(update.source, ROW_CASES[row], update.blockage_start)
+        decision = self._decide(row, "update-other", key, current_age, hold=hold)
         if decision is not None:
             return decision.model_copy(update={"bug": decision.bug or proposal.bug})
         if self.prompter is None:
@@ -762,7 +780,7 @@ class Writer:
             "file",
             filing.key,
             current_age,
-            hold=lambda: self.condition_hold(filing.key.case, filing.key.source, filing.condition),
+            hold=lambda: self.shared_hold(filing.key.case, filing.key.source, filing.condition),
         )
         if decision is not None:
             if decision.outcome == "would-file" and decision.reason == "dry-run":

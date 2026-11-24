@@ -11,7 +11,7 @@ from pmtriage.proposals import (
 from pmtriage.writer import Update, WriteRefusedError
 
 from .fakes import FakeWriteLaunchpad
-from .test_writer_filing import PROPOSAL, _setup
+from .test_writer_filing import PROPOSAL, START, _setup
 
 OWN = 3000001
 
@@ -42,7 +42,9 @@ def test_update_other_never_closes(tmp_path, status):
     task = TaskProposal.model_construct(
         target="ubuntu/+source/hello", status=status, assignee=None
     )
-    update = Update(run_id=1, source="hello", version="2.0-1", condition=None)
+    update = Update(
+        run_id=1, source="hello", version="2.0-1", condition=None, blockage_start=START
+    )
     with pytest.raises(WriteRefusedError, match="never closes"):
         writer.update_other(
             "leftover-binary", UpdateOtherProposal(bug=42, add_task=task), update, current_age=5.0
