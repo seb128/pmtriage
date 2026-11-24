@@ -1551,6 +1551,27 @@ an item when it lands, naming the commit in its slice's Status line.
   To decide: the bug's tasks and status, its own-bug key, and how the
   source's (usually closed, maybe untitled) MIR bug is found. Its own
   policy row, as the dropped-architecture variants.
+- **Grill: the MIR fast path for a new version of a source in main**
+  (2026-11-24, Sebastien, at slice 13; run 44). A new versioned source
+  whose predecessor is in main (python3.15 after python3.14, dotnet11
+  after dotnet10) needs a MIR, as `[MIR] <source>` is right
+  (MIR re-review docs, "Renamed or reorganized sources"), but qualifies
+  for a fast approval when the request names the predecessor in main and
+  its original MIR bug (LP: #2166864, `[MIR] golang-1.27`: approved and
+  promoted the day it was filed, the reviewer asking for the original
+  bug). To grill: should pmtriage's body say so; can a predecessor be
+  found generically, or from a list of known versioned families
+  (`rustc-<n>`, `golang-<n>`, `gcc-<n>`, `llvm-toolchain-<n>`,
+  `python<n>`, `dotnet<n>`, ...); how the predecessor's MIR bug is found
+  (often closed, maybe untitled, shared with the promotion request above).
+  Same question for **fonts** (run 44: `[MIR] fonts-roboto-slab` for
+  sphinx-rtd-theme): the MIR fonts exception page makes a MIR bug
+  optional, asks only for a spot check and a valid team subscriber
+  (ideally the depending package's team), so the body's "a Main
+  Inclusion Review" and the Incomplete task overstate what is needed.
+  The bug stays a valid route; to grill with the above as one mechanism:
+  a known family (`fonts-*`) and a body line pointing at its exception
+  page.
 - **`--newest N`: a quick run on late entries** (2026-11-20, Sebastien,
   during slice 9). A full dry run takes about half an hour; for "try the
   current state of the tool" a run on a sample is enough. `pmtriage run
