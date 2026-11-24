@@ -285,7 +285,38 @@ def test_one_dependency_unconfirmed_beside_one_needing_a_mir_writes_nothing(
     result = _evaluate(reader=_reader(publications=publications, components=components))
     assert (result.status, result.proposal, result.update) == ("not-confirmed", None, None)
     assert unconfirmed in result.detail
-    assert "needs python3.15 in main" in result.detail
+    assert "needs in main: python3.15" in result.detail
+
+
+@pytest.mark.parametrize(
+    "components",
+    [
+        # dotnet10 in main beside dotnet11 unread: not "source in main".
+        {"dotnet10": {"Release": "main"}, "dotnet11": {}},
+        # Two sources in universe beside an unknown one: not "several".
+        {"dotnet10": {"Release": "universe"}, "dotnet11": {"Release": "universe"}},
+    ],
+)
+def test_an_unconfirmed_dependency_makes_the_package_not_confirmed_whatever_else(components):
+    facts = _facts(
+        "dotnet10",
+        "10.0.115-10.0.15-0ubuntu1",
+        needs=[
+            ("dotnet-hostfxr-10.0", "dotnet-host-10.0", ["amd64"]),
+            ("dotnet-hostfxr-10.0", "dotnet-host-11.0", ["amd64"]),
+            ("dotnet-hostfxr-10.0", "dotnet-host-12.0", ["amd64"]),
+        ],
+    )
+    reader = _reader(
+        publications={
+            **_universe("dotnet-host-10.0", source="dotnet10"),
+            **_universe("dotnet-host-11.0", source="dotnet11"),
+        },
+        components=components,
+    )
+    result = _evaluate(facts, reader)
+    assert (result.status, result.proposal) == ("not-confirmed", None)
+    assert "dotnet-host-12.0 (no publication)" in result.detail
 
 
 def test_a_dependency_with_no_publication_is_not_confirmed():

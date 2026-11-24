@@ -10,8 +10,6 @@ number of binaries and architectures.
 
 from __future__ import annotations
 
-from typing import Literal
-
 from .. import tags
 from ..facts import ComponentMismatch, PackageFacts
 from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
@@ -103,6 +101,11 @@ def evaluate(
         notes.append(f"in main already: {', '.join(in_main)}")
     if unconfirmed:
         notes.append(f"not confirmed: {', '.join(unconfirmed)}")
+    if unconfirmed:
+        # Partial evidence never writes, and decides before anything else:
+        # an unknown source may be one more needing a MIR, or one in main.
+        wanted = [f"needs in main: {', '.join(sorted(by_source))}"] if by_source else []
+        return RuleResult(case=CASE, status="not-confirmed", detail="; ".join([*wanted, *notes]))
     if len(by_source) > 1:
         return RuleResult(
             case=CASE,
@@ -111,19 +114,8 @@ def evaluate(
         )
     if not by_source:
         # A promotion by the archive admins, not a MIR (backlog).
-        status: Literal["source-in-main", "not-confirmed"] = (
-            "source-in-main" if in_main else "not-confirmed"
-        )
-        return RuleResult(case=CASE, status=status, detail="; ".join(notes))
+        return RuleResult(case=CASE, status="source-in-main", detail="; ".join(notes))
     [(dependency, dep_needs)] = by_source.items()
-    if unconfirmed:
-        # Maybe a second source needing a MIR: a bug for the first would
-        # take the package's key, and the second could never be filed.
-        return RuleResult(
-            case=CASE,
-            status="not-confirmed",
-            detail="; ".join([f"needs {dependency} in main", *notes]),
-        )
     condition = MirRequirementCondition(
         new_version=facts.new_version, dependency_source=dependency, needs=dep_needs
     )
