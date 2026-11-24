@@ -1708,3 +1708,31 @@ sphinx-rtd-theme are `unsure-coverage`, each on a bug filed since run 48
 since the blockage start is unsure, and holds the filing. Not a
 regression; libsub-exporter-perl is no longer `own-mir-bug` because
 libdata-optlist-perl no longer proposes a filing.
+
+**Fourth review round** (`since 2189536`, the targeted check of the
+update path; Kimi and Gemini). One P1 from both, in f176057 itself: the
+single sequence moved the stop-file check before the read, so a stop file
+created during the read let update recovery write (Kimi, reproduced);
+one check now runs right before the writes (e428290). The same pattern in
+the last path that did not have it yet: filing recovery read the bug
+before its prompt and never checked the package's task, so after a crash
+past `createBug` a person's close was followed by the MIR team's
+subscription, the assignment and an open task on the dependency. Filing
+recovery now runs the update's sequence: find the bug, ask from the
+record, read and check, the stop file last, then write; a closed task is
+recorded as the key's own bug, `finished (task-closed)` (21fc628). Every
+write path now has that order. Also: `_decide` asks `own_record_hold`
+itself, and a hold keeps its own bug, so a pending or dry-run filing of
+another package no longer reports the human's MIR bug as pmtriage's
+(595c62c); a closed MIR bug is checked before `covered` (d94ed3a);
+`shared_hold` counts the package's own bugs too, since one from an
+earlier blockage start is not `key_hold`'s and, missed by the search,
+let a second MIR bug be filed for the same dependency (e7cd9e3).
+
+Rated 0, not fixed: a precheck hold on an update names the bug it would
+edit where the pipeline's precheck names none (the pipeline's runs before
+any proposal; the bug helps the reader); and the first package's own MIR
+bug, its task closed by a person, is `task-closed` while the search finds
+it and `human-closed` once renamed. Same outcome, report-only with no
+write; making the label agree means asking `key_hold` before every rule,
+and slice 13a revisits own MIR bugs.

@@ -1031,7 +1031,7 @@ these further.
 
 ### Slice 13: new MIR requirement
 
-Status: in progress, from e3d8085; code f173e5a; run 44 fixes bb960bc, 9ac5c6e; first review fixes 87f56b8..413ac9e; second review fixes cf05642..2189536, fcd37b1; third review fixes f176057..89a3363. Live runs 44-49 (design journal #28)
+Status: in progress, from e3d8085; code f173e5a; run 44 fixes bb960bc, 9ac5c6e; first review fixes 87f56b8..413ac9e; second review fixes cf05642..2189536, fcd37b1; third review fixes f176057..89a3363; fourth review fixes e428290..21fc628. Live runs 44-49 (design journal #28)
 
 **Risky**: yes (`update-other`: the first write to a bug pmtriage did not
 file; multi-task bugs).
@@ -1524,6 +1524,7 @@ None was asked as a question; object to any of them and the plan changes.
 | Report-only `own-mir-bug-closed`: the first package's task of a shared-key bug closed by a person holds the others under that reason, for a person to look at, rather than refiling; until slice 13a records each task's status | 13 (second review) | a duplicate MIR bug costs the MIR team more than a held package listed in the summary |
 | `UpdateOtherProposal.open_task` (payload v2): the task that must stay open (a MIR bug's, on the dependency), checked before the first write (report-only `bug-closed`) | 13 (review) | a closed MIR bug does not count; an interactive prompt can wait hours between evaluation and write |
 | Recovery of an update reads the package's task and `open_task` first; either closed, the intent is `finished` with reason `task-closed` or `bug-closed` and no further edit | 13 (review) | a person's close after a crash stands, as on the first attempt |
+| Every write path runs one order: any prompt, answered from the record; one retried read of the bug and its tasks, and every check; the stop file last; then the writes. Filing recovery too: a task a person closed since the crash is recorded as the key's own bug, `finished (task-closed)`, with no follow-up | 13 (fourth review) | each review round had found a check made in one path and missing from its sibling |
 | Every step is checked on the task first: an assignee already the one wanted is recorded, someone else is kept and the team subscribed (the fallback step); a status is set only on a task still `New` | 13 (reviews) | launchpadlib sends any attribute set, so an unchecked step repeats after a crash and overwrites a person's change |
 | A dependency source in main in either pocket is `source-in-main`; one with no component read, or any unconfirmed dependency of the package, makes it `not-confirmed` | 13 (reviews) | promoted with its new version still in -proposed needs no MIR; partial evidence never writes, and a second source would find the package's key taken |
 | A bug and its tasks are one retried read (`_read_bug`) before an update or its recovery | 13 (second review) | launchpadlib reads collections lazily: a failure there must be a failed read, not an escape |

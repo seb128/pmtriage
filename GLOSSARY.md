@@ -153,7 +153,7 @@ The row committed before a Launchpad write and completed as the write goes: for 
 _Avoid_: Journal, transaction
 
 **Recovery**:
-The step at run start that looks at every pending intent. A filing with no bug number is matched against the bugs pmtriage's account reported on the package since the intent, and adopted only if exactly one matches; otherwise its key stays blocked (report-only, reason `intent-pending`) and the run summary lists it. Any other intent has its remaining steps made, each checked on the bug first so none is made twice. An update stops with no further edit once a person has closed the package's task or the MIR's.
+The step at run start that looks at every pending intent. A filing with no bug number is matched against the bugs pmtriage's account reported on the package since the intent, and adopted only if exactly one matches; otherwise its key stays blocked (report-only, reason `intent-pending`) and the run summary lists it. Any other intent has its remaining steps made, each checked on the bug first so none is made twice. Each finishes with no further edit once a person has closed the package's task (or, for an update, the MIR's); in an interactive run the person is asked first, and the bug read and checked after their answer.
 
 **Human close**:
 An own bug whose task a person closed: its status, read back each run, is closed and pmtriage did not set it. Nothing is refiled for its key (report-only, reason `human-closed`) until the blockage start changes; a reopen ends it.
