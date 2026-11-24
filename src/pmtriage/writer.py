@@ -360,6 +360,10 @@ class Writer:
         self.store = store
         self.stop_path = os.path.join(state_dir, STOP_FILE)
         self.counts: Counter[tuple[str, WriteKind]] = Counter()
+        #: The filings a dry run proposed: a live run would have recorded each
+        #: as a pending intent, which later packages of the run dedupe against.
+        #: Kept here, never in the store, so a dry run leaves nothing behind.
+        self.dry_run_filings: list[Filing] = []
         #: The stop file was seen at least once this run.
         self.writes_stopped = False
         path = credentials or default_credentials_path()
@@ -649,6 +653,8 @@ class Writer:
         self._check_type("file_bug", proposal, FileBugProposal)
         decision = self._decide(row, "file", filing.key, current_age)
         if decision is not None:
+            if decision.outcome == "would-file" and decision.reason == "dry-run":
+                self.dry_run_filings.append(filing)
             return decision
         if self.prompter is None:
             return self._file(row, proposal, filing)

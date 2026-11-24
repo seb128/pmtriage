@@ -120,7 +120,8 @@ def test_every_package_gets_its_mir_outcome_in_a_dry_run(tmp_path):
         "paramiko": ("would-update", "dry-run", PYTHON_INVOKE_MIR),
         "libgweather": ("covered", "mir-bug", GWEATHER_MIR),
         "libdata-optlist-perl": ("would-file", "dry-run", None),
-        "libsub-exporter-perl": ("would-file", "dry-run", None),
+        # As in a live run: one bug per dependency, the first package's.
+        "libsub-exporter-perl": ("report-only", "own-mir-bug", None),
         "dotnet10": ("would-file", "dry-run", None),
         # A new filing still goes through "is it already reported".
         "amavisd-new": ("report-only", "unsure-coverage", 2190002),

@@ -122,7 +122,7 @@ def _decide(
         if hold is None:
             raise AssertionError(f"{result.case}: the key was held, and is no longer")
         return _from_writer(hold)
-    own = _own_on_dependency(result, facts, writer.store)
+    own = _own_on_dependency(result, facts, writer)
     if own is not None:
         return own
     held = _coverage(found)
@@ -183,12 +183,14 @@ def _decide_update(
     )
 
 
-def _own_on_dependency(result: RuleResult, facts: PackageFacts, store: Store) -> Decision | None:
+def _own_on_dependency(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
     """A new MIR requirement on a dependency source pmtriage already filed a
     bug for, for another package, in this run or an earlier one: one bug
     per dependency, joined by ``update-own`` in slice 13a. From the store,
     since Launchpad's search may not list a bug just filed, or one whose
-    filing is still pending."""
+    filing is still pending; and from the dry run's would-files, so a dry
+    run shows what a live run would do."""
+    store = writer.store
     condition = result.condition
     if not isinstance(condition, mir_requirement.MirRequirementCondition):
         return None
@@ -208,6 +210,9 @@ def _own_on_dependency(result: RuleResult, facts: PackageFacts, store: Store) ->
     for intent in store.pending_filings():
         if same(intent.key, intent.condition):
             return Decision("report-only", "own-mir-bug", bug=intent.bug)
+    for filing in writer.dry_run_filings:
+        if same(filing.key, filing.condition):
+            return Decision("report-only", "own-mir-bug")
     return None
 
 
