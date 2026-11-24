@@ -214,6 +214,13 @@ def test_an_update_other_proposal_v1_reads_as_needing_no_task_open():
     assert loaded.bug == 2138736
 
 
+def test_an_update_other_proposal_v1_keeps_an_open_task_it_already_had():
+    # Run 47 at 413ac9e stored open_task under v1, before 77393f8's bump.
+    run_47 = UPDATE_OTHER_PROPOSAL_V1[:-1] + ',"open_task":"ubuntu/+source/python-invoke"}'
+    loaded = payloads.load("UpdateOtherProposal", 1, run_47)
+    assert loaded.open_task == "ubuntu/+source/python-invoke"
+
+
 def test_an_open_task_is_a_source_package_target():
     with pytest.raises(ValidationError):
         UpdateOtherProposal(bug=1, open_task="python-invoke")

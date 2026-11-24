@@ -115,8 +115,9 @@ def _file_bug_proposal_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def _update_other_proposal_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
-    """v2 names a task that must stay open; v1 updates checked none."""
-    return {**data, "open_task": None}
+    """v2 names a task that must stay open; most v1 updates checked none,
+    but those stored between 3e452c2 and 77393f8 have it already."""
+    return {"open_task": None, **data}
 
 
 def _bug_coverage_input_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
