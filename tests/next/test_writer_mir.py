@@ -604,6 +604,43 @@ def test_an_interactive_filing_shows_the_dependency_task(tmp_path):
     assert "adding a task on ubuntu/+source/python-invoke set Incomplete" in prompter.asked[0]
 
 
+@pytest.mark.parametrize(
+    "closed, reason",
+    [("ubuntu/+source/python-invoke", "bug-closed"), ("ubuntu/+source/paramiko", "task-closed")],
+)
+def test_a_task_closed_while_the_recovery_prompt_waits_stops_the_update(
+    tmp_path, closed, reason
+):
+    lp = FakeWriteLaunchpad(fail={"comment": Crash()})
+    bug = _human_mir_bug(lp)
+    writer, store, update, _ = _update_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+    lp._fail.clear()
+
+    def a_reviewer_closes_it(question):
+        task = bug.task(closed)
+        task.status = "Won't Fix"
+        task.lp_save()
+
+    nxt = Writer(
+        "interactive",
+        writer.policy,
+        state_dir=str(tmp_path / "state"),
+        team_mapping=None,
+        store=store,
+        connect=lambda: lp,
+        prompter=ScriptedPrompter(["y"], on_ask=a_reviewer_closes_it),
+    )
+
+    [recovery] = nxt.recover()
+
+    # The "y" answered what was shown before the close: the bug is read after it.
+    assert (recovery.outcome, recovery.reason) == ("finished", reason)
+    assert bug.comments == []
+    assert store.intents()[0].state == "done"
+
+
 def test_an_interactive_recovery_of_an_update_asks_first(tmp_path):
     lp = FakeWriteLaunchpad(fail={"comment": Crash()})
     bug = _human_mir_bug(lp)

@@ -195,15 +195,27 @@ def _open_task_closed(tasks: list[Any], proposal: UpdateOtherProposal) -> bool:
     return not needed or str(needed[0].status) not in OPEN_STATUSES
 
 
-def _closed_since(tasks: list[Any], proposal: UpdateOtherProposal) -> str | None:
-    """Why an ``update-other`` started before a crash must make no further
-    edit: the package's task a human closed (``task-closed``), or the
-    task that had to stay open (``bug-closed``)."""
+def _read_for_update(
+    lp: Any, proposal: UpdateOtherProposal, *, started: bool
+) -> tuple[Any, str | None]:
+    """The one read and recheck before an ``update-other`` writes, on the
+    first attempt and in recovery alike, always after any prompt so what a
+    person or the MIR team did meanwhile counts (ticket 05). The bug, and
+    why no edit may be made, if so: ``covered`` (the package's task is
+    there, open, and this update made none of it yet), ``task-closed``
+    (a person closed the package's task), ``bug-closed`` (the task that
+    must stay open is closed). ``started``: steps were made before a
+    crash, so an open task on the package may be this update's own."""
+    bug, tasks = _read_bug(lp, proposal.bug)
     if proposal.add_task is not None:
         ours = _tasks_in(tasks, proposal.add_task.target)
         if ours and str(ours[0].status) not in OPEN_STATUSES:
-            return "task-closed"
-    return "bug-closed" if _open_task_closed(tasks, proposal) else None
+            return bug, "task-closed"
+        if ours and not started:
+            return bug, "covered"
+    if _open_task_closed(tasks, proposal):
+        return bug, "bug-closed"
+    return bug, None
 
 
 def _person_name(person: Any) -> str:
@@ -659,22 +671,17 @@ class Writer:
         lp = self._client()
         number = proposal.bug
         try:
-            bug, all_tasks = _read_bug(lp, number)
+            bug, why = _read_for_update(lp, proposal, started=False)
         except LookupFailedError as exc:
             log.warning("cannot read bug %s: %s", number, exc)
             return WriteDecision(
                 outcome="lookup-failed", reason=None, failed_lookup=WRITE_TARGET_LOOKUP
             )
-        target = proposal.add_task.target if proposal.add_task else None
-        tasks = _tasks_in(all_tasks, target) if target else []
         # A human may have acted since the evaluation (ticket 05).
-        if tasks:
-            status = str(tasks[0].status)
-            if status in OPEN_STATUSES:
-                return WriteDecision(outcome="covered", reason="mir-bug", bug=number)
-            return WriteDecision(outcome="report-only", reason="task-closed", bug=number)
-        if _open_task_closed(all_tasks, proposal):
-            return WriteDecision(outcome="report-only", reason="bug-closed", bug=number)
+        if why == "covered":
+            return WriteDecision(outcome="covered", reason="mir-bug", bug=number)
+        if why is not None:
+            return WriteDecision(outcome="report-only", reason=why, bug=number)
         if self.check_stop_file():
             return WriteDecision(outcome="would-update", reason="stopped", bug=number)
         self.counts[(row, "update-other")] += 1
@@ -957,20 +964,15 @@ class Writer:
             return result("blocked", "dry-run")
         if self.check_stop_file():
             return result("blocked", "stopped")
-        lp = self._client()
-        try:
-            bug, tasks = _read_bug(lp, number)
-        except LookupFailedError as exc:
-            log.warning("recovery of intent %d: %s", intent.id, exc)
-            return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
-        # A human closed the package's task, or the MIR bug's, since the
-        # crash: their decision stands, no further edit (ticket 05).
-        closed = _closed_since(tasks, proposal)
-        if closed is not None:
-            self.store.finish_update(intent.id, finished_at=self._now())
-            return result("finished", closed)
         left = update_steps_left(proposal, intent.steps)
-        if self.prompter is not None and left:
+        if not left:
+            # Every step was made and recorded: nothing to read or write.
+            self.store.finish_update(intent.id, finished_at=self._now())
+            return result("finished")
+        # The same order as the first attempt: the person answers from the
+        # record, then the bug is read, so a close while the prompt waits
+        # counts.
+        if self.prompter is not None:
             self.prompter.show(interactive.render_update_recovery(intent, proposal, left))
             if not interactive.confirmed(
                 self.prompter, interactive.recovery_question(number, left)
@@ -978,6 +980,17 @@ class Writer:
                 return result("blocked", "declined")
             if self.check_stop_file():
                 return result("blocked", "stopped")
+        lp = self._client()
+        try:
+            bug, why = _read_for_update(lp, proposal, started=True)
+        except LookupFailedError as exc:
+            log.warning("recovery of intent %d: %s", intent.id, exc)
+            return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
+        if why is not None:
+            # A person closed the package's task, or the MIR's, since the
+            # crash: their decision stands, no further edit (ticket 05).
+            self.store.finish_update(intent.id, finished_at=self._now())
+            return result("finished", why)
         if not self._finish_update(
             intent.id, bug, proposal, done=intent.steps, since=intent.created_at
         ):
