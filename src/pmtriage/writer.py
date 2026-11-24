@@ -996,8 +996,6 @@ class Writer:
                 self.prompter, interactive.recovery_question(number, left)
             ):
                 return result("blocked", "declined")
-            if self.check_stop_file():
-                return result("blocked", "stopped")
         lp = self._client()
         try:
             bug, why = _read_for_update(lp, proposal, started=True)
@@ -1009,6 +1007,10 @@ class Writer:
             # crash: their decision stands, no further edit (ticket 05).
             self.store.finish_update(intent.id, finished_at=self._now())
             return result("finished", why)
+        # Last, right before the writes: it may have appeared while the
+        # prompt waited or during the read.
+        if self.check_stop_file():
+            return result("blocked", "stopped")
         if not self._finish_update(
             intent.id, bug, proposal, done=intent.steps, since=intent.created_at
         ):

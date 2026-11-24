@@ -682,3 +682,35 @@ def test_an_interactive_recovery_of_an_update_asks_first(tmp_path):
     assert (recovery.outcome, recovery.reason) == ("blocked", "declined")
     assert "left to do: comment" in prompter.shown[0]
     assert bug.comments == []
+
+
+@pytest.mark.parametrize("mode", ["automatic", "interactive"])
+def test_the_stop_file_appearing_during_the_recovery_read_stops_the_update(tmp_path, mode):
+    lp = FakeWriteLaunchpad(fail={"comment": Crash()})
+    bug = _human_mir_bug(lp)
+    writer, store, update, _ = _update_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+    lp._fail.clear()
+
+    def on_call(name, arg):
+        if name == "bug":
+            open(tmp_path / "state" / STOP_FILE, "w").close()
+
+    lp._on_call = on_call
+    nxt = Writer(
+        mode,
+        writer.policy,
+        state_dir=str(tmp_path / "state"),
+        team_mapping=None,
+        store=store,
+        connect=lambda: lp,
+        prompter=ScriptedPrompter(["y"]) if mode == "interactive" else None,
+    )
+
+    [recovery] = nxt.recover()
+
+    assert (recovery.outcome, recovery.reason) == ("blocked", "stopped")
+    assert bug.comments == []
+    assert store.intents()[0].state == "pending"
+    assert nxt.writes_stopped
