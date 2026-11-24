@@ -170,6 +170,21 @@ def _tasks_on(bug: Any, target: str) -> list[Any]:
     return [t for t in entries(bug.bug_tasks) if marker in str(t.self_link)]
 
 
+def _closed_since(bug: Any, proposal: UpdateOtherProposal) -> str | None:
+    """Why an ``update-other`` started before a crash must make no further
+    edit: the package's task a human closed (``task-closed``), or the
+    task that had to stay open (``bug-closed``)."""
+    if proposal.add_task is not None:
+        ours = _tasks_on(bug, proposal.add_task.target)
+        if ours and str(ours[0].status) not in OPEN_STATUSES:
+            return "task-closed"
+    if proposal.open_task is not None:
+        needed = _tasks_on(bug, proposal.open_task)
+        if not needed or str(needed[0].status) not in OPEN_STATUSES:
+            return "bug-closed"
+    return None
+
+
 def _person_name(person: Any) -> str:
     """A person's Launchpad name, without the ``~``: from launchpadlib's
     entry, or the ``~name`` string the tests' fake gives."""
@@ -904,6 +919,12 @@ class Writer:
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
+        # A human closed the package's task, or the MIR bug's, since the
+        # crash: their decision stands, no further edit (ticket 05).
+        closed = _closed_since(bug, proposal)
+        if closed is not None:
+            self.store.finish_update(intent.id, finished_at=self._now())
+            return result("finished", closed)
         left = update_steps_left(proposal, intent.steps)
         if self.prompter is not None and left:
             self.prompter.show(interactive.render_update_recovery(intent, proposal, left))

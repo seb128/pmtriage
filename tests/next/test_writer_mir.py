@@ -385,6 +385,35 @@ def test_a_crash_once_an_update_step_took_effect_is_never_repeated_by_recovery(t
     assert (intent.state, intent.steps) == ("done", UPDATE_STEPS)
 
 
+@pytest.mark.parametrize(
+    "closed, reason",
+    [("ubuntu/+source/paramiko", "task-closed"), ("ubuntu/+source/python-invoke", "bug-closed")],
+)
+def test_recovery_makes_no_edit_once_a_human_closed_a_task_since_the_crash(
+    tmp_path, closed, reason
+):
+    lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
+    bug = _human_mir_bug(lp)
+    writer, store, update, _ = _update_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+    lp._fail_after.clear()
+    task = bug.task(closed)
+    task.status = "Won't Fix"
+    task.lp_save()
+    calls_before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", reason)
+    redone = [name for name, _ in lp.calls[calls_before:]]
+    assert not {"assign", "tags", "comment"} & set(redone)
+    assert bug.comments == []
+    # The task was added, the crash came before its step was recorded.
+    [intent] = store.intents()
+    assert (intent.state, intent.steps) == ("done", [])
+
+
 def test_recovery_keeps_an_assignee_a_human_set_since_the_crash(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"addTask": Crash()})
     bug = _human_mir_bug(lp)
