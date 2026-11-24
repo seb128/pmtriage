@@ -152,6 +152,11 @@ def test_the_summary_counts_would_updates_apart_and_lists_no_search_it_did_not_m
     # The update path makes no candidate-bug search (ticket 04).
     assert "candidate bugs" not in paramiko
     assert "blockage start" in paramiko
+    # Nor does a package held by pmtriage's own record (ticket 04).
+    start = text.index("report-only (own-mir-bug): libsub-exporter-perl")
+    held = re.split(r"\n  (?! )", text[start:])[0]
+    assert "candidate bugs" not in held
+    assert "blockage start" in held
 
 
 def test_a_package_held_by_another_ones_mir_bug_makes_no_candidate_search(tmp_path):
