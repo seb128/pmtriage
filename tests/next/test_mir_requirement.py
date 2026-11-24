@@ -264,6 +264,30 @@ def test_several_sources_needing_a_mir_are_report_only_until_slice_13a():
     assert "dotnet10" in result.detail and "dotnet11" in result.detail
 
 
+@pytest.mark.parametrize(
+    "publications, components, unconfirmed",
+    [
+        # python3.15-dev has no publication: its source is unknown.
+        (_universe("python3.15"), None, "python3.15-dev (no publication)"),
+        # python3.15-dev's source has no component read.
+        (
+            {**_universe("python3.15"), **_universe("python3.15-dev", source="python3.15-x")},
+            {"python3.15": {"Release": "universe"}, "python3.15-x": {}},
+            "python3.15-x (no component)",
+        ),
+    ],
+)
+def test_one_dependency_unconfirmed_beside_one_needing_a_mir_writes_nothing(
+    publications, components, unconfirmed
+):
+    # It may be a second source needing a MIR: one bug for the first would
+    # take the package's key, and the second could never be filed.
+    result = _evaluate(reader=_reader(publications=publications, components=components))
+    assert (result.status, result.proposal, result.update) == ("not-confirmed", None, None)
+    assert unconfirmed in result.detail
+    assert "needs python3.15 in main" in result.detail
+
+
 def test_a_dependency_with_no_publication_is_not_confirmed():
     reader = _reader(publications={})
     result = _evaluate(reader=reader)

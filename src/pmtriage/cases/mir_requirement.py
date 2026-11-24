@@ -116,6 +116,14 @@ def evaluate(
         )
         return RuleResult(case=CASE, status=status, detail="; ".join(notes))
     [(dependency, dep_needs)] = by_source.items()
+    if unconfirmed:
+        # Maybe a second source needing a MIR: a bug for the first would
+        # take the package's key, and the second could never be filed.
+        return RuleResult(
+            case=CASE,
+            status="not-confirmed",
+            detail="; ".join([f"needs {dependency} in main", *notes]),
+        )
     condition = MirRequirementCondition(
         new_version=facts.new_version, dependency_source=dependency, needs=dep_needs
     )
