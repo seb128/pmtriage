@@ -1682,3 +1682,29 @@ the held packages making no candidate search.
   task only. A person closing the MIR's own task while the first
   package's stays open is seen only through the search, until slice 13a's
   per-task observations.
+
+**Third review round** (`since 413ac9e`). Two P1s, both in the review
+fixes: the v1 upgrade dropped an `open_task` run 47 had already stored
+under v1 (ac82413; bump a payload version in the commit that changes its
+shape), and interactive recovery checked for closed tasks before its
+prompt, not after, so a MIR closed while the prompt waited still got the
+comment (Kimi, reproduced). Each round had found a check made in one
+path and missing from its sibling, so the fix was structural (Sebastien's
+call): one sequence for an update, first attempt and recovery alike,
+`_read_for_update`: any prompt first, answered from the record, then one
+retried read of the bug and its tasks and every check, then the writes
+(f176057). Also: an unconfirmed dependency decides before `source-in-main`
+and `several-dependency-sources` (a70f66b); one `own_record_hold`
+(`key_hold` then `shared_hold`) asked the same on every path, so
+`own-mir-bug-closed` shows whether or not the search finds the bug, and
+`update_other` holds by the package's own bug itself through the
+blockage start on `Update` (89a3363).
+
+Run 49 (89a3363, 20:21): libdata-optlist-perl, libsub-exporter-perl and
+sphinx-rtd-theme are `unsure-coverage`, each on a bug filed since run 48
+(15:42) by someone else: LP: #2175788, #2175789, #2175791, "<source>
+<version>: component mismatch", tagged `update-excuse` but not
+`mir-requirement`. Coverage did what it should: an untagged bug filed
+since the blockage start is unsure, and holds the filing. Not a
+regression; libsub-exporter-perl is no longer `own-mir-bug` because
+libdata-optlist-perl no longer proposes a filing.
