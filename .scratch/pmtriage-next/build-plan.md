@@ -1126,7 +1126,7 @@ for unattended mode combinations.
 
 ### Slice 13a: shared bugs, `update-own`, and several proposals per package
 
-Status: started at d8e36bb
+Status: code done, d8e36bb..64029a4 (plan split c916e13); tests and `check` green; the done-when's live dry run is still to do (the first attempt, 2026-11-25, was stopped before it finished)
 
 Split from the first slice 13a on 2026-11-25 (Sebastien), after a Kimi
 and Gemini review of its test seams: the groundwork allowlist needed
