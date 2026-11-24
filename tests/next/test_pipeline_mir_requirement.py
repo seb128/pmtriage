@@ -394,3 +394,44 @@ def test_an_interactive_answer_on_an_update_is_an_annotation(
     assert [(a.case_evaluation_id, a.assessment) for a in store.annotations(run_id)] == [
         (case.id, assessment)
     ]
+
+
+def test_a_crashed_update_whose_task_a_person_closed_is_finished_and_listed(tmp_path):
+    # A finished recovery with a reason is stored and the run goes on.
+    lp = FakeWriteLaunchpad(fail={"comment": Crash()})
+    bug = _human_mir_bug(lp)
+    try:
+        _run(tmp_path, writer=_unattended(tmp_path, lp))
+    except Crash:
+        pass
+    lp._fail.clear()
+    task = bug.task("ubuntu/+source/paramiko")
+    task.status = "Won't Fix"
+    task.lp_save()
+
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp))
+
+    assert bug.comments == []
+    text = summary.render(summary.load(store, run_id))
+    [line] = [x for x in text.splitlines() if "update-other for paramiko" in x]
+    assert line.strip().startswith("finished (task-closed): update-other for paramiko")
+
+
+def test_a_crashed_filing_whose_task_a_person_closed_is_adopted_and_listed(tmp_path):
+    lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
+    _human_mir_bug(lp)
+    try:
+        _run(tmp_path, writer=_unattended(tmp_path, lp))
+    except Crash:
+        pass
+    lp._fail_after.clear()
+    [filed] = lp.bugs_created
+    filed.status = "Won't Fix"  # the task on the blocked package
+    filed.lp_save()
+
+    store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp))
+
+    assert filed.subscribers == []
+    text = summary.render(summary.load(store, run_id))
+    [line] = [x for x in text.splitlines() if f"LP: #{filed.id}" in x and "intent" in x]
+    assert line.strip().startswith("adopted (task-closed): ")

@@ -360,3 +360,32 @@ def test_migration_0013_refuses_an_empty_package_list(tmp_path):
     run_id = _old_run(store, datetime.datetime(2026, 11, 20, tzinfo=datetime.timezone.utc))
     with pytest.raises(sqlite3.IntegrityError):
         store._conn.execute("UPDATE run SET packages = '[]' WHERE id = ?", (run_id,))
+
+
+def test_migration_0014_keeps_recoveries_and_lets_a_finished_one_say_why(tmp_path):
+    from .test_writer_filing import NOW
+    from .test_writer_mir import CONDITION, FILING, KEY
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:13])
+    run_id = _old_run(old, NOW)
+    intent = old.add_filing_intent(
+        run_id, KEY, proposal=FILING, filed_version="5.0.0-1", condition=CONDITION, created_at=NOW
+    )
+    old.add_recovery(
+        run_id, intent, outcome="blocked", reason="no-match", bug=None, matches=[]
+    )
+    with pytest.raises(sqlite3.IntegrityError):
+        old.add_recovery(
+            run_id, intent, outcome="finished", reason="task-closed", bug=1, matches=None
+        )
+    old.close()
+
+    store = Store.open(state)
+    store.add_recovery(
+        run_id, intent, outcome="finished", reason="task-closed", bug=1, matches=None
+    )
+    rows = [(r.outcome, r.reason) for r in store.recoveries(run_id)]
+    assert rows == [("blocked", "no-match"), ("finished", "task-closed")]
+    with pytest.raises(sqlite3.IntegrityError):
+        store.add_recovery(run_id, intent, outcome="blocked", reason=None, bug=1, matches=None)
