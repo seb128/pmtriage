@@ -1031,7 +1031,7 @@ these further.
 
 ### Slice 13: new MIR requirement
 
-Status: in progress, from e3d8085; code f173e5a; run 44 fixes bb960bc, 9ac5c6e; first review fixes 87f56b8..413ac9e; second review fixes cf05642..2189536, fcd37b1; third review fixes f176057..89a3363; fourth review fixes e428290..21fc628; fifth review fixes a4e07b6, d24716c. Live runs 44-49 (design journal #28)
+Status: done, e3d8085..6270c9a; code f173e5a; run 44 fixes bb960bc, 9ac5c6e; first review fixes 87f56b8..413ac9e; second review fixes cf05642..2189536, fcd37b1; third review fixes f176057..89a3363; fourth review fixes e428290..21fc628; fifth review fixes a4e07b6, d24716c. Live runs 2026-11-23/24 (runs 44-49): run 49 at 89a3363, 3 would-file and 2 would-update, both tasks or the MIR bug and its edits shown (design journal #28)
 
 **Risky**: yes (`update-other`: the first write to a bug pmtriage did not
 file; multi-task bugs).
