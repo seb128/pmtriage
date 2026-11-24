@@ -512,8 +512,7 @@ def test_the_writer_is_asked_with_the_policy_row_and_the_case_is_kept(tmp_path, 
     class AsVariant:
         @staticmethod
         def evaluate(*args, **kwargs):
-            r = real(*args, **kwargs)
-            return r.model_copy(update=variant)
+            return [r.model_copy(update=variant) for r in real(*args, **kwargs)]
 
     from pmtriage import dedupe
 

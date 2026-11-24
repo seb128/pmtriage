@@ -36,7 +36,8 @@ def evaluate(facts, reader):
     """Gather the build facts as the pipeline does, then run the rule."""
     found = builds.gather(facts, reader, save_log=keep_log)
     facts = facts.model_copy(update={"builds": found})
-    return dropped_architecture.evaluate(facts, reader, series="tenacious")
+    [result] = dropped_architecture.evaluate(facts, reader, series="tenacious")
+    return result
 
 
 def virtual_reader(**kwargs):

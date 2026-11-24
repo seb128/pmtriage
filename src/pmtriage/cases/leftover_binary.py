@@ -93,6 +93,20 @@ def evaluate(
     series: str,
     read_log: ReadLog | None = None,
     team_mapping: TeamMapping | None = None,
+) -> list[RuleResult]:
+    """One result: the case decides the package as a whole."""
+    return [
+        _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
+    ]
+
+
+def _evaluate(
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
 ) -> RuleResult:
     """Read every leftover binary, then decide: any failed read makes the case
     lookup-failed; any binary published from the candidate or a newer version,

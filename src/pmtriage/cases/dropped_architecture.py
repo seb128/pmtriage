@@ -139,6 +139,20 @@ def evaluate(
     series: str,
     read_log: ReadLog | None = None,
     team_mapping: TeamMapping | None = None,
+) -> list[RuleResult]:
+    """One result: the case decides the package as a whole."""
+    return [
+        _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
+    ]
+
+
+def _evaluate(
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
 ) -> RuleResult:
     """``read_log`` is unused: this case reads no build log."""
     # Old binaries left without a build: no-binaries (a new source) has none.

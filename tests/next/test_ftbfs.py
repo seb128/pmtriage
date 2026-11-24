@@ -53,7 +53,8 @@ def evaluate(facts, reader):
 
     found = builds.gather(facts, reader, save_log=save_log)
     facts = facts.model_copy(update={"builds": found})
-    return ftbfs.evaluate(facts, reader, series="tenacious", read_log=kept.__getitem__)
+    [result] = ftbfs.evaluate(facts, reader, series="tenacious", read_log=kept.__getitem__)
+    return result
 
 
 def test_a_failure_where_the_release_version_built_is_a_regression():

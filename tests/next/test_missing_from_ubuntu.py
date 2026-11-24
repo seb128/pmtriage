@@ -47,9 +47,10 @@ def evaluate(facts, reader=None, archive=None):
         reader.archive = archive
     found = builds.gather(facts, reader, save_log=lambda data: "log")
     facts = facts.model_copy(update={"builds": found})
-    return missing_from_ubuntu.evaluate(
+    [result] = missing_from_ubuntu.evaluate(
         facts, reader, series="tenacious", read_log=lambda name: b""
     )
+    return result
 
 
 def depwait(arch, dependencies):

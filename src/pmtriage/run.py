@@ -324,14 +324,19 @@ def run_pipeline(
         found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
         facts = excuse_facts.model_copy(update={"builds": found_builds})
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
-        for case in CASES:
-            result = case.evaluate(
+        for result in (
+            r
+            for case in CASES
+            # Each result in full, record included, before the next: a
+            # later one dedupes against what an earlier one filed.
+            for r in case.evaluate(
                 facts,
                 reader,
                 series=series,
                 read_log=store.read_file,
                 team_mapping=writer.team_mapping,
             )
+        ):
             decision = _precheck(result, facts, writer)
             found = None
             if decision is None:

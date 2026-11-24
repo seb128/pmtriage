@@ -54,9 +54,10 @@ def _reader(publications=None, components=None, bugs=(), failing=()):
 
 
 def _evaluate(facts=PYTHON3_DEFAULTS, reader=None, team_mapping=MAPPING):
-    return mir_requirement.evaluate(
+    [result] = mir_requirement.evaluate(
         facts, reader or _reader(), series="tenacious", team_mapping=team_mapping
     )
+    return result
 
 
 def test_two_binaries_needing_one_universe_source_give_one_bug_with_both_tasks():

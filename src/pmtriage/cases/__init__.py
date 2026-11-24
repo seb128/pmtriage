@@ -1,7 +1,11 @@
 """One rule per case: facts in, match and proposal out.
 
 Every case module has ``CASE`` and ``evaluate(facts, reader, *, series,
-read_log, team_mapping)`` returning a ``RuleResult``; ``read_log`` gives a
+read_log, team_mapping)`` returning a non-empty list of ``RuleResult``, in
+a fixed order, one per subject the case decides on its own (new MIR
+requirement: one per dependency source); a case with nothing to say
+returns one not-matched result, so that every case gets a row (ticket
+03). ``read_log`` gives a
 build log kept in the store by its SHA-256 name, ``team_mapping`` the
 package-team mapping (None when it could not be read). Adding a case to
 ``run.CASES`` is the only change the pipeline needs.

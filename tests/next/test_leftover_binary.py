@@ -11,7 +11,8 @@ FACTS = {f.source: f for f in excuses.parse(os.path.join(FIXTURES, "excuses_cruf
 
 
 def _evaluate(source, reader):
-    return leftover_binary.evaluate(FACTS[source], reader, series="tenacious")
+    [result] = leftover_binary.evaluate(FACTS[source], reader, series="tenacious")
+    return result
 
 
 def test_missing_build_alone_is_not_a_match_and_reads_nothing():
@@ -114,7 +115,7 @@ def test_a_failed_read_is_reported_even_after_a_binary_found_gone():
         }
     )
     reader = FakeReader({}, failing={"libbrial3"})
-    result = leftover_binary.evaluate(facts, reader, series="tenacious")
+    [result] = leftover_binary.evaluate(facts, reader, series="tenacious")
     assert [binary for _, binary in reader.calls] == ["python3-brial", "libbrial3"]
     assert result.status == "lookup-failed"
     assert "libbrial3" in result.detail
@@ -157,7 +158,9 @@ def test_each_failed_publication_read_is_counted():
             OldBinariesLeft(architecture="amd64", binaries=["a", "b", "c"], from_version="1")
         ],
     )
-    result = leftover_binary.evaluate(facts, FakeReader(failing={"a", "c"}), series="tenacious")
+    [result] = leftover_binary.evaluate(
+        facts, FakeReader(failing={"a", "c"}), series="tenacious"
+    )
     assert result.failed_lookups == ["binary-publications", "binary-publications"]
 
 
