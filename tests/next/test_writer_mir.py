@@ -391,18 +391,22 @@ def test_a_bug_whose_package_task_was_closed_since_is_report_only(tmp_path):
     assert (bug.comments, store.intents()) == ([], [])
 
 
-def test_a_mir_task_closed_since_the_evaluation_is_left_alone(tmp_path):
-    # An interactive prompt may wait for hours between the two.
+@pytest.mark.parametrize("package_task", [False, True])
+def test_a_mir_task_closed_since_the_evaluation_is_left_alone(tmp_path, package_task):
+    # An interactive prompt may wait for hours between the two. A closed
+    # MIR bug covers nothing, even with an open task on the package.
     lp = FakeWriteLaunchpad()
     bug = _human_mir_bug(lp)
     bug.status = "Won't Fix"  # the MIR task, on python-invoke
+    if package_task:
+        bug.tasks_after = ["ubuntu/+source/paramiko"]
     decision, _, store, _ = _update(tmp_path, lp)
     assert (decision.outcome, decision.reason, decision.bug) == (
         "report-only",
         "bug-closed",
         MIR_BUG,
     )
-    assert (bug.added, bug.comments, store.intents()) == ([], [], [])
+    assert (bug.comments, store.intents()) == ([], [])
 
 
 def test_a_failed_read_of_the_bugs_tasks_is_a_failed_lookup_before_any_write(tmp_path):

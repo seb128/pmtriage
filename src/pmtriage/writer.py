@@ -207,16 +207,16 @@ def _read_for_update(
     there, open, and this update made none of it yet), ``task-closed``
     (a person closed the package's task), ``bug-closed`` (the task that
     must stay open is closed). ``started``: steps were made before a
-    crash, so an open task on the package may be this update's own."""
+    crash, so an open task on the package may be this update's own. A
+    closed bug covers nothing, so it is checked before ``covered``."""
     bug, tasks = _read_bug(lp, proposal.bug)
-    if proposal.add_task is not None:
-        ours = _tasks_in(tasks, proposal.add_task.target)
-        if ours and str(ours[0].status) not in OPEN_STATUSES:
-            return bug, "task-closed"
-        if ours and not started:
-            return bug, "covered"
+    ours = _tasks_in(tasks, proposal.add_task.target) if proposal.add_task else []
+    if ours and str(ours[0].status) not in OPEN_STATUSES:
+        return bug, "task-closed"
     if _open_task_closed(tasks, proposal):
         return bug, "bug-closed"
+    if ours and not started:
+        return bug, "covered"
     return bug, None
 
 
