@@ -87,6 +87,15 @@ class WriteRefusedError(RuntimeError):
     """A write the writer never makes, whatever the policy says (ticket 05)."""
 
 
+class _NoSingleMatchError(Exception):
+    """Recovery's search found no bug to adopt, or several."""
+
+    def __init__(self, reason: str, matches: list[int]) -> None:
+        super().__init__(reason)
+        self.reason = reason
+        self.matches = matches
+
+
 class WriterError(RuntimeError):
     """The write credential is missing or cannot be used."""
 
@@ -1013,6 +1022,11 @@ class Writer:
         return result("finished")
 
     def _recover(self, intent: IntentRow) -> Recovery:
+        """Finish a filing the store records as pending, in the same order
+        as an update's recovery: find the bug (from the store, else
+        Launchpad's search), ask the person from the record, then read the
+        bug and check it, the stop file last, then write what is left. A
+        task a person closed since the crash stands: no follow-up."""
         key = intent.key
         proposal = intent.proposal
         if key is None or not isinstance(proposal, FileBugProposal):
@@ -1036,69 +1050,73 @@ class Writer:
         if self.check_stop_file():
             return result("blocked", "stopped")
         lp = self._client()
+        adopted = intent.bug is None
         if intent.bug is not None:
             number = intent.bug
+            found: dict[str, Any] = {}
+        else:
             try:
-                bug = retrying_read(lambda: lp.bugs[number], what=f"bug {number}")
+                number = self._adopt(lp, intent, key)
             except LookupFailedError as exc:
                 log.warning("recovery of intent %d: %s", intent.id, exc)
-                return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
-            held = self._held_before_finish(intent, number, adopted=False)
-            if held is not None:
-                return result("blocked", held)
-            if not self._finish(intent.id, bug, proposal, done=intent.steps):
-                return result("blocked", "follow-up-failed")
-            return result("finished")
+                return result("blocked", "search-failed", failed_lookup=RECOVERY_SEARCH_LOOKUP)
+            except _NoSingleMatchError as exc:
+                return result("blocked", exc.reason, matches=exc.matches)
+            found = {"bug": number, "matches": [number]}
+        done: RecoveryOutcome = "adopted" if adopted else "finished"
+        left = follow_ups_left(proposal, intent.steps)
+        if self.prompter is not None and left:
+            # A no is not annotated: it judges no answer and no case
+            # evaluation.
+            self.prompter.show(
+                interactive.render_recovery(intent, proposal, number, left, adopted=adopted)
+            )
+            if not interactive.confirmed(
+                self.prompter, interactive.recovery_question(number, left)
+            ):
+                return result("blocked", "declined", **found)
         try:
-            found = self._search(lp, key, intent.created_at)
+            bug, tasks = _read_bug(lp, number)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
-            return result("blocked", "search-failed", failed_lookup=RECOVERY_SEARCH_LOOKUP)
+            return result(
+                "blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP, **found
+            )
+        ours = _tasks_in(tasks, proposal.target)
+        if len(ours) == 1 and str(ours[0].status) not in OPEN_STATUSES:
+            # The bug is filed: on record as the key's own, closed by a
+            # person, with no follow-up after their decision (ticket 05).
+            self.store.finish_filing(
+                intent.id, task_link=str(ours[0].self_link), finished_at=self._now()
+            )
+            return result(done, "task-closed", **found)
+        # Last, right before the writes: it may have appeared while the
+        # prompt waited or during the reads.
+        if self.check_stop_file():
+            return result("blocked", "stopped", **found)
+        if not self._finish(intent.id, bug, proposal, done=intent.steps):
+            return result("blocked", "follow-up-failed", **found)
+        return result(done, **found)
+
+    def _adopt(self, lp: Any, intent: IntentRow, key: OwnBugKey) -> int:
+        """The bug a crash after ``createBug`` left unrecorded: the one bug
+        by pmtriage's account on the source since the intent, put on record
+        (the store only), so the next recovery finishes it whatever happens
+        to this one. Raises ``_NoSingleMatchError`` if none, or several."""
+        found = self._search(lp, key, intent.created_at)
         known = self.store.known_bugs()
         # Launchpad filters on the task's creation, which can follow the
         # bug's: the bug itself must be newer than the intent.
-        matches = {
-            bug_id: bug
-            for bug_id, created, bug in found
+        matches = sorted(
+            bug_id
+            for bug_id, created, _ in found
             if bug_id not in known and created >= intent.created_at
-        }
-        if len(matches) != 1:
-            reason = "no-match" if not matches else "several-matches"
-            return result("blocked", reason, matches=sorted(matches))
-        [(bug_id, bug)] = matches.items()
-        # The match goes on record (the store only) even if the stop file
-        # holds the follow-ups back: the next recovery finishes it.
-        self.store.set_intent_bug(intent.id, bug_id)
-        held = self._held_before_finish(intent, bug_id, adopted=True)
-        if held is not None:
-            return result("blocked", held, bug=bug_id, matches=[bug_id])
-        if not self._finish(intent.id, bug, proposal, done=intent.steps):
-            return result("blocked", "follow-up-failed", bug=bug_id, matches=[bug_id])
-        return result("adopted", bug=bug_id, matches=[bug_id])
-
-    def _held_before_finish(self, intent: IntentRow, bug: int, *, adopted: bool) -> str | None:
-        """Why recovery must not finish the filing now, or None.
-
-        The stop file, checked again now that the reads are done; then, in
-        an interactive run with a follow-up left to write, the ``[y/N]``
-        prompt, and the stop file once more, since it may have appeared
-        while the prompt waited. A no is not annotated: it judges no
-        answer and no case evaluation."""
-        if self.check_stop_file():
-            return "stopped"
-        proposal = intent.proposal
-        assert isinstance(proposal, FileBugProposal)
-        left = follow_ups_left(proposal, intent.steps)
-        if self.prompter is None or not left:
-            return None
-        self.prompter.show(
-            interactive.render_recovery(intent, proposal, bug, left, adopted=adopted)
         )
-        if not interactive.confirmed(self.prompter, interactive.recovery_question(bug, left)):
-            return "declined"
-        if self.check_stop_file():
-            return "stopped"
-        return None
+        if len(matches) != 1:
+            raise _NoSingleMatchError("no-match" if not matches else "several-matches", matches)
+        [bug_id] = matches
+        self.store.set_intent_bug(intent.id, bug_id)
+        return bug_id
 
     @staticmethod
     def _search(

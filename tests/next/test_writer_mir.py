@@ -249,6 +249,47 @@ def test_recovery_leaves_a_dependency_task_a_human_closed_since_the_crash(tmp_pa
     assert (intent.state, intent.steps) == ("done", STEPS)
 
 
+@pytest.mark.parametrize("when", ["before-recovery", "while-the-prompt-waits"])
+def test_filing_recovery_makes_no_follow_up_once_a_human_closed_the_packages_task(
+    tmp_path, when
+):
+    # A crash after createBug: the MIR team's subscription, the assignment
+    # and the dependency's open task are left. A person closed the bug since.
+    lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
+    writer, store, filing = _file_setup(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.file_bug("mir-requirement", FILING, filing, current_age=5.0)
+    lp._fail_after.clear()
+    [bug] = lp.bugs_created
+    store.set_intent_bug(store.intents()[0].id, bug.id)
+
+    def a_person_closes_it(question=None):
+        bug.status = "Won't Fix"  # the task on paramiko
+
+    if when == "before-recovery":
+        a_person_closes_it()
+    calls_before = len(lp.calls)
+    nxt = Writer(
+        "interactive",
+        writer.policy,
+        state_dir=str(tmp_path / "state"),
+        team_mapping=None,
+        store=store,
+        connect=lambda: lp,
+        prompter=ScriptedPrompter(["y"], on_ask=a_person_closes_it),
+    )
+
+    [recovery] = nxt.recover()
+
+    assert (recovery.outcome, recovery.reason, recovery.bug) == ("finished", "task-closed", bug.id)
+    writes = {"subscribe", "assign", "addTask", "status"}
+    assert not writes & {name for name, _ in lp.calls[calls_before:]}
+    assert (bug.subscribers, bug.added) == ([], [])
+    [intent] = store.intents()
+    assert intent.state == "done"
+    assert store.open_own_bug(KEY).bug == bug.id  # no refiling for the key
+
+
 def test_a_crash_before_the_dependency_task_is_adopted_from_the_blocked_package(tmp_path):
     lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
     writer, store, filing = _file_setup(tmp_path, lp)

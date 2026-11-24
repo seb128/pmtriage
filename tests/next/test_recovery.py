@@ -55,6 +55,8 @@ def test_the_one_bug_reported_since_the_intent_is_adopted_and_finished(tmp_path)
         "getSourcePackage",
         "searchTasks",
         "search-bug",
+        "bug",  # read again after any prompt, then checked
+        "bug_tasks",
         "people",
         "subscribe",
         "bug_tasks",
@@ -168,7 +170,8 @@ def test_an_intent_with_its_bug_number_has_only_the_missing_follow_ups_made(tmp_
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason, recovery.bug) == ("finished", None, bug.id)
-    assert [name for name, _ in lp.calls[calls_before:]] == ["bug", "bug_tasks"]
+    # The read and check, then the follow-ups: only the task is left.
+    assert [name for name, _ in lp.calls[calls_before:]] == ["bug", "bug_tasks", "bug_tasks"]
     assert bug.subscribers == ["~ubuntu-archive"]  # once, from the first run
     assert store.open_own_bug(KEY).bug == bug.id
 
