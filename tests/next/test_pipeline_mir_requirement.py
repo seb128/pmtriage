@@ -454,3 +454,80 @@ def test_a_crashed_filing_whose_task_a_person_closed_is_adopted_and_listed(tmp_p
     text = summary.render(summary.load(store, run_id))
     [line] = [x for x in text.splitlines() if f"LP: #{filed.id}" in x and "intent" in x]
     assert line.strip().startswith("adopted (task-closed): ")
+
+
+# --- several MIRs for one package (slice 13a) -------------------------------
+
+
+def _two_mirs_reader(bugs=BUGS, host="universe"):
+    """dotnet10 needs dotnet11 in main, and dotnet-host-10.0's source too
+    while that is in universe (made up: built by dotnet10 itself, in main,
+    in the live excuses)."""
+    reader = _reader(bugs)
+    reader.publications["dotnet-host-10.0"] = [
+        pub("amd64", "dotnet-host", "1-1", pocket="Release")
+    ]
+    reader.components["dotnet-host"] = {"Release": host}
+    return reader
+
+
+def test_one_package_needing_two_mirs_files_two_bugs(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_two_mirs_reader(),
+        packages=["dotnet10"],
+    )
+    rows = [c for c in summary.load(store, run_id).cases if c.case == "mir-requirement"]
+    assert [(c.outcome, c.proposal.title) for c in rows] == [
+        ("filed", "[MIR] dotnet-host"),
+        ("filed", "[MIR] dotnet11"),
+    ]
+    assert sorted(b.title for b in lp.bugs_created) == ["[MIR] dotnet-host", "[MIR] dotnet11"]
+    assert {o.key.shared for o in store.own_bugs_not_closed()} == {"dotnet-host", "dotnet11"}
+
+
+def test_the_mir_bug_for_one_dependency_does_not_cover_another(tmp_path):
+    """pmtriage's own bugs are matched from the record, by key (ticket 04):
+    its MIR bug for dotnet11, carrying the case tag on dotnet10, says
+    nothing about dotnet-host."""
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    writer = _unattended(tmp_path, lp)
+    _run(tmp_path, writer=writer, reader=_two_mirs_reader(host="main"), packages=["dotnet10"])
+    [first] = lp.bugs_created
+    listed = Bug(
+        id=first.id,
+        title=first.title,
+        description="",
+        tags=["tenacious", "update-excuse", "mir-requirement"],
+        created=AFTER,
+        tasks=[_task("dotnet10"), _task("dotnet11")],
+    )
+
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_two_mirs_reader([*BUGS, listed]),
+        packages=["dotnet10"],
+    )
+
+    rows = {
+        c.proposal.title if c.proposal else c.bug: (c.outcome, c.reason)
+        for c in summary.load(store, run_id).cases
+        if c.case == "mir-requirement"
+    }
+    # dotnet11's: its search finds the bug, with an open task on dotnet10.
+    assert rows == {"[MIR] dotnet-host": ("filed", None), first.id: ("covered", "mir-bug")}
+
+
+def test_a_second_mir_proposed_later_is_new_beside_the_first_still_pending(tmp_path):
+    store, _ = _run(tmp_path, reader=_two_mirs_reader(host="main"), packages=["dotnet10"])
+    store, run_id = _run(tmp_path, reader=_two_mirs_reader(), packages=["dotnet10"])
+    rows = [c for c in summary.load(store, run_id).cases if c.case == "mir-requirement"]
+    assert [(c.proposal.title, c.pending) for c in rows] == [
+        ("[MIR] dotnet-host", "new"),
+        ("[MIR] dotnet11", "still pending"),
+    ]

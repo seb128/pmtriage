@@ -128,3 +128,13 @@ INSERT INTO own_bug_observation_new (run_id, own_bug_id, read_failed, tags, mana
     SELECT run_id, own_bug_id, read_failed, tags, management_ended FROM own_bug_observation;
 DROP TABLE own_bug_observation;
 ALTER TABLE own_bug_observation_new RENAME TO own_bug_observation;
+
+-- What a case evaluation is about when its case gives a package several
+-- results (Condition.shared_key: a MIR's dependency source); NULL for one
+-- result per package. "Still pending" compares it, so a second MIR
+-- proposed later is new beside the first.
+ALTER TABLE case_evaluation ADD COLUMN subject TEXT;
+UPDATE case_evaluation SET subject = (
+    SELECT json_extract(s.payload, '$.dependency_source') FROM snapshot s
+    WHERE s.hash = case_evaluation.condition_hash
+) WHERE case_name = 'mir-requirement' AND condition_hash IS NOT NULL;

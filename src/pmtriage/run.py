@@ -36,7 +36,6 @@ REPORT_ONLY_STATUSES = (
     "dependency-present",
     "dependency-not-built",
     "source-in-main",
-    "several-dependency-sources",
     "several-mir-bugs",
     "task-closed",
 )
@@ -262,7 +261,11 @@ def _check_reported(
             is not None
         )
 
-    return dedupe.check(facts, problem, reader, series=series, key_held=key_held)
+    # A case whose bugs are shared by key: its own bugs are the record's
+    # to match, by key, never the coverage point's to ask about.
+    shared = result.condition.shared_key() is not None
+    own = frozenset(writer.store.known_bugs()) if shared else frozenset()
+    return dedupe.check(facts, problem, reader, series=series, key_held=key_held, own_bugs=own)
 
 
 def _answer_records(result: RuleResult, found: dedupe.DedupeResult | None) -> list[AnswerRecord]:
@@ -388,6 +391,7 @@ def run_pipeline(
                 bug=decision.bug,
                 answers=_answer_records(result, found),
                 created_at=now(),
+                subject=result.condition.shared_key() if result.condition else None,
             )
             if decision.response is not None:
                 # Once the records judged exist (ticket 10).

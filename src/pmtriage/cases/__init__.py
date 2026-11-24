@@ -53,7 +53,7 @@ class RuleResult(Model):
     #: recognised, nothing to file). ``dependency-not-built``: what the
     #: package needs on one architecture is in an index of another (ticket
     #: 13: report-only until allowlist needed sorts it).
-    #: ``source-in-main``, ``several-dependency-sources``,
+    #: ``source-in-main``,
     #: ``several-mir-bugs`` and ``task-closed``: new MIR requirement's
     #: report-only states; ``covered``: an existing MIR bug already has an
     #: open task on the package (``bug``), nothing to write (slice 13).
@@ -67,7 +67,6 @@ class RuleResult(Model):
         "dependency-present",
         "dependency-not-built",
         "source-in-main",
-        "several-dependency-sources",
         "several-mir-bugs",
         "task-closed",
         "covered",

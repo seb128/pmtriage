@@ -64,21 +64,25 @@ def evaluate(
     read_log: ReadLog | None = None,
     team_mapping: TeamMapping | None = None,
 ) -> list[RuleResult]:
-    """One result: the case decides the package as a whole."""
+    """One result per dependency source needing a MIR, in source order
+    (slice 13a), each with its own bug; one result when the package as a
+    whole decides (nothing needed, partial evidence, all in main, a failed
+    read). ``read_log`` is unused: this case reads no build log."""
+    decided = _sources(facts, reader, series=series)
+    if isinstance(decided, RuleResult):
+        return [decided]
+    by_source, notes = decided
     return [
-        _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
+        _for_source(facts, reader, series, team_mapping, dependency, dep_needs, notes)
+        for dependency, dep_needs in sorted(by_source.items())
     ]
 
 
-def _evaluate(
-    facts: PackageFacts,
-    reader: Reader,
-    *,
-    series: str,
-    read_log: ReadLog | None = None,
-    team_mapping: TeamMapping | None = None,
-) -> RuleResult:
-    """``read_log`` is unused: this case reads no build log."""
+def _sources(
+    facts: PackageFacts, reader: Reader, *, series: str
+) -> RuleResult | tuple[dict[str, list[ComponentMismatch]], list[str]]:
+    """The dependency sources needing a MIR, with notes for every result,
+    or what the package as a whole gets."""
     needs = facts.component_mismatches or []
     if not needs:
         return RuleResult(case=CASE, status="not-matched")
@@ -120,16 +124,23 @@ def _evaluate(
         # an unknown source may be one more needing a MIR, or one in main.
         wanted = [f"needs in main: {', '.join(sorted(by_source))}"] if by_source else []
         return RuleResult(case=CASE, status="not-confirmed", detail="; ".join([*wanted, *notes]))
-    if len(by_source) > 1:
-        return RuleResult(
-            case=CASE,
-            status="several-dependency-sources",
-            detail="; ".join([f"needs in main: {', '.join(sorted(by_source))}", *notes]),
-        )
     if not by_source:
         # A promotion by the archive admins, not a MIR (backlog).
         return RuleResult(case=CASE, status="source-in-main", detail="; ".join(notes))
-    [(dependency, dep_needs)] = by_source.items()
+    return by_source, notes
+
+
+def _for_source(
+    facts: PackageFacts,
+    reader: Reader,
+    series: str,
+    team_mapping: TeamMapping | None,
+    dependency: str,
+    dep_needs: list[ComponentMismatch],
+    notes: list[str],
+) -> RuleResult:
+    """The result for one dependency source: its MIR bugs, then a filing
+    or an edit."""
     condition = MirRequirementCondition(
         new_version=facts.new_version, dependency_source=dependency, needs=dep_needs
     )

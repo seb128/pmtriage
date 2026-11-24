@@ -399,7 +399,7 @@ SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail,
            JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id
            WHERE p2.source = p.source AND p2.run_id < p.run_id
              AND c2.case_name = c.case_name AND c2.outcome = c.outcome
-             AND c2.blockage_start = c.blockage_start
+             AND c2.blockage_start = c.blockage_start AND c2.subject IS c.subject
        ) ELSE 0 END,
        c.id, c.blockage_start, c.coverage_hash, c.failed_lookups, c.bug
 FROM case_evaluation c
@@ -713,9 +713,11 @@ class Store:
         bug: int | None = None,
         answers: list[AnswerRecord] | None = None,
         created_at: datetime.datetime | None = None,
+        subject: str | None = None,
     ) -> int:
         """Record one case evaluation and its interpretation answers, in one
-        transaction. ``created_at`` stamps the answers."""
+        transaction. ``created_at`` stamps the answers; ``subject`` tells
+        apart several results of one case for a package."""
         if answers and created_at is None:
             raise StoreError("answers need created_at")
         added: list[str] = []
@@ -724,7 +726,8 @@ class Store:
             cur = self._conn.execute(
                 "INSERT INTO case_evaluation (package_evaluation_id, case_name, outcome, "
                 "reason, detail, condition_hash, proposal_hash, blockage_start, "
-                "coverage_hash, failed_lookups, bug) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "coverage_hash, failed_lookups, bug, subject) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     package_evaluation_id,
                     case,
@@ -737,6 +740,7 @@ class Store:
                     self._put(coverage, added),
                     json.dumps(failed_lookups) if failed_lookups else None,
                     bug,
+                    subject,
                 ),
             )
             case_id = _row_id(cur)
@@ -887,7 +891,10 @@ class Store:
                 ),
             )
             own_id = _row_id(cur)
-            tasks = [(row[1], task_link, row[3])] + [(p, link, None) for p, link in other_tasks]
+            # One row per package: a task on the filed package is that task.
+            tasks = [(row[1], task_link, row[3])] + [
+                (p, link, None) for p, link in other_tasks if p != row[1]
+            ]
             self._conn.executemany(
                 "INSERT INTO own_bug_task (own_bug_id, package, task_link, blockage_start, "
                 "intent_id, added_at) VALUES (?, ?, ?, ?, ?, ?)",

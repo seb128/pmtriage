@@ -259,10 +259,27 @@ def test_a_source_with_no_component_read_is_not_confirmed():
     assert "python3.15 (no component)" in result.detail
 
 
-def test_several_sources_needing_a_mir_are_report_only_until_slice_13a():
-    result = _dotnet({"dotnet10": {"Release": "universe"}, "dotnet11": {"Release": "universe"}})
-    assert (result.status, result.proposal) == ("several-dependency-sources", None)
-    assert "dotnet10" in result.detail and "dotnet11" in result.detail
+def test_several_sources_needing_a_mir_give_one_proposal_each_in_source_order():
+    """One bug per dependency source (slice 13a): each its own result,
+    keyed on its source, with the binaries that need it."""
+    reader = _reader(
+        publications={
+            **_universe("dotnet-host-11.0", source="dotnet11"),
+            **_universe("dotnet-host-10.0", source="dotnet10"),
+        },
+        components={"dotnet10": {"Release": "universe"}, "dotnet11": {"Release": "universe"}},
+    )
+    results = mir_requirement.evaluate(DOTNET10, reader, series="tenacious", team_mapping=MAPPING)
+    assert [(r.status, r.proposal.title) for r in results] == [
+        ("matched", "[MIR] dotnet10"),
+        ("matched", "[MIR] dotnet11"),
+    ]
+    assert [r.condition.shared_key() for r in results] == ["dotnet10", "dotnet11"]
+    assert [[n.dependency for n in r.condition.needs] for r in results] == [
+        ["dotnet-host-10.0"],
+        ["dotnet-host-11.0"],
+    ]
+    assert [r.join.shared_key for r in results] == ["dotnet10", "dotnet11"]
 
 
 @pytest.mark.parametrize(

@@ -265,6 +265,7 @@ def check(
     *,
     series: str,
     key_held: Callable[[datetime.datetime], bool],
+    own_bugs: frozenset[int] = frozenset(),
 ) -> DedupeResult:
     """Read everything "is it already reported" needs for one matched case,
     and answer the bug-coverage point once per candidate.
@@ -273,7 +274,9 @@ def check(
     record holds the key for that blockage start (an own bug, or a pending
     filing intent), matched exactly and outside the coverage point (ticket
     04), so a key it holds makes no candidate lookup and asks nothing; then
-    the candidates.
+    the candidates. ``own_bugs``: pmtriage's own bugs, matched from the
+    record by key and never asked about, for a case whose bugs are shared
+    by key (one MIR bug's case tag says nothing of another dependency).
     """
     try:
         start = _read_blockage_start(facts, reader, series=series)
@@ -285,7 +288,9 @@ def check(
         return DedupeResult(coverage=_no_candidates(start, []), answers=[], key_held=True)
     lookups = _Lookups()
 
-    candidates = _candidates(facts, problem.case, reader, lookups)
+    candidates = [
+        c for c in _candidates(facts, problem.case, reader, lookups) if c.bug not in own_bugs
+    ]
     answers = []
     linked_closed = []
     for candidate in candidates:
@@ -301,7 +306,7 @@ def check(
         inp = BugCoverageInput(problem=problem, bug=bug, blockage_start=start, devel_series=series)
         answers.append(Asked(input=inp, answer=heuristic(inp)))
     measure = _measure_only(
-        facts, problem.case, start, reader, lookups, {c.bug for c in candidates}
+        facts, problem.case, start, reader, lookups, {c.bug for c in candidates} | own_bugs
     )
     coverage = Coverage(
         blockage_start=start,

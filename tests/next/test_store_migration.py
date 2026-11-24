@@ -369,9 +369,7 @@ def test_migration_0014_keeps_recoveries_and_lets_a_finished_one_say_why(tmp_pat
     old = Store.open(state, migrations=MIGRATIONS[:13])
     run_id = _old_run(old, NOW)
     intent = _old_intent(old, run_id, KEY, FILING, CONDITION, NOW)
-    old.add_recovery(
-        run_id, intent, outcome="blocked", reason="no-match", bug=None, matches=[]
-    )
+    old.add_recovery(run_id, intent, outcome="blocked", reason="no-match", bug=None, matches=[])
     with pytest.raises(sqlite3.IntegrityError):
         old.add_recovery(
             run_id, intent, outcome="finished", reason="task-closed", bug=1, matches=None
@@ -479,3 +477,28 @@ def test_migration_0015_keys_mir_bugs_on_their_dependency_and_others_per_package
     failed, read = store.observations(run_id)
     assert (read.bug, read.tasks, read.task_status) == (2, {"paramiko": "Invalid"}, "Invalid")
     assert (failed.bug, failed.read_failed, failed.tasks) == (1, True, {})
+
+
+def test_migration_0015_gives_old_mir_case_evaluations_their_subject(tmp_path):
+    from .test_writer_filing import NOW
+    from .test_writer_mir import CONDITION
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:14])
+    run_id = _old_run(old, NOW)
+    from .fakes import package_facts
+
+    package = old.add_package_evaluation(run_id, "paramiko", "5.0.0-1", package_facts("paramiko"))
+    for case, condition in (("mir-requirement", CONDITION), ("ftbfs", None)):
+        old._conn.execute(
+            "INSERT INTO case_evaluation (package_evaluation_id, case_name, outcome, "
+            "condition_hash) VALUES (?, ?, 'would-file', ?)",
+            (package, case, old._put(condition, [])),
+        )
+    old.close()
+
+    store = Store.open(state)
+    subjects = store._conn.execute(
+        "SELECT case_name, subject FROM case_evaluation ORDER BY id"
+    ).fetchall()
+    assert subjects == [("mir-requirement", "python-invoke"), ("ftbfs", None)]

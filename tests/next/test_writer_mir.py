@@ -263,9 +263,7 @@ def test_recovery_leaves_a_dependency_task_a_human_closed_since_the_crash(tmp_pa
 
 
 @pytest.mark.parametrize("when", ["before-recovery", "while-the-prompt-waits"])
-def test_filing_recovery_makes_no_follow_up_once_a_human_closed_the_packages_task(
-    tmp_path, when
-):
+def test_filing_recovery_makes_no_follow_up_once_a_human_closed_the_packages_task(tmp_path, when):
     # A crash after createBug: the MIR team's subscription, the assignment
     # and the dependency's open task are left. A person closed the bug since.
     lp = FakeWriteLaunchpad(fail_after={"createBug": Crash()})
@@ -780,9 +778,7 @@ def test_an_interactive_filing_shows_the_dependency_task(tmp_path):
     "closed, reason",
     [("ubuntu/+source/python-invoke", "bug-closed"), ("ubuntu/+source/paramiko", "task-closed")],
 )
-def test_a_task_closed_while_the_recovery_prompt_waits_stops_the_update(
-    tmp_path, closed, reason
-):
+def test_a_task_closed_while_the_recovery_prompt_waits_stops_the_update(tmp_path, closed, reason):
     lp = FakeWriteLaunchpad(fail={"comment": Crash()})
     bug = _human_mir_bug(lp)
     writer, store, update, _ = _update_setup(tmp_path, lp)

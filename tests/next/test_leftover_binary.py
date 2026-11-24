@@ -158,9 +158,7 @@ def test_each_failed_publication_read_is_counted():
             OldBinariesLeft(architecture="amd64", binaries=["a", "b", "c"], from_version="1")
         ],
     )
-    [result] = leftover_binary.evaluate(
-        facts, FakeReader(failing={"a", "c"}), series="tenacious"
-    )
+    [result] = leftover_binary.evaluate(facts, FakeReader(failing={"a", "c"}), series="tenacious")
     assert result.failed_lookups == ["binary-publications", "binary-publications"]
 
 

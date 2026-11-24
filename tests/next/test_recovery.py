@@ -350,6 +350,6 @@ def test_an_interactive_recovery_asks_about_the_assignment_left(tmp_path):
         f"Finish bug #{bug.id} on Launchpad now: assign ~peb "
         "(or subscribe them if Launchpad refuses)? [y/N] "
     ]
-    assert "left to do: assign ~peb (or subscribe them if Launchpad refuses)" in (
-        prompter.shown[-1]
+    assert (
+        "left to do: assign ~peb (or subscribe them if Launchpad refuses)" in (prompter.shown[-1])
     )
