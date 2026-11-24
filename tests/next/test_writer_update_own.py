@@ -4,10 +4,13 @@ the same shared key, with its own task and a one-line comment (tickets
 
 import datetime
 
+import pytest
+
 from pmtriage.proposals import TaskProposal, UpdateOwnProposal
 from pmtriage.writer import Update
 
-from .fakes import FakeWriteLaunchpad, task_link
+from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, task_link
+from .test_recovery import _next_writer
 from .test_writer_filing import START
 from .test_writer_mir import CONDITION, _file
 
@@ -76,3 +79,105 @@ def test_a_second_blocked_package_joins_the_own_bug_with_its_task_and_a_comment(
         "python-fabric",
         ["add-task:python-fabric", "assign:python-fabric:debcrafters", "comment"],
     )
+
+
+def _filed(tmp_path, lp, **kwargs):
+    filed, writer, store = _file(tmp_path, lp, **kwargs)
+    return filed.bug, writer, store
+
+
+def test_update_own_in_dry_run_while_file_is_automatic_writes_nothing(tmp_path):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy(own="dry-run"))
+    [bug] = lp.bugs_created
+    decision = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (decision.outcome, decision.reason, decision.bug) == ("would-update", "dry-run", bug_id)
+    assert (bug.added, bug.comments) == (["ubuntu/+source/python-invoke"], [])
+    assert [i.kind for i in store.intents()] == ["file"]
+
+
+def test_joining_a_would_file_is_never_written_even_when_update_own_is_automatic(tmp_path):
+    """The would-file has no bug number: there is nothing to edit."""
+    lp = FakeWriteLaunchpad()
+    _, writer, store = _filed(tmp_path, lp, text=_policy(file="dry-run"))
+    decision = writer.update_own(
+        "mir-requirement", _join(None), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "would-update",
+        "joins-would-file",
+        None,
+    )
+    assert lp.calls == []
+
+
+@pytest.mark.parametrize(
+    "closed, reason",
+    [
+        ("ubuntu/+source/python-fabric", "task-closed"),
+        ("ubuntu/+source/python-invoke", "bug-closed"),
+    ],
+)
+def test_a_task_closed_since_the_evaluation_stops_the_join(tmp_path, closed, reason):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    if closed.endswith("python-fabric"):
+        bug.addTask(target=lp.distributions["ubuntu"].getSourcePackage(name="python-fabric"))
+    bug.task(closed).status = "Won't Fix"
+    decision = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (decision.outcome, decision.reason, decision.bug) == ("report-only", reason, bug_id)
+    assert bug.comments == []
+
+
+def test_a_bug_that_gained_the_packages_task_since_is_covered(tmp_path):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    bug.addTask(target=lp.distributions["ubuntu"].getSourcePackage(name="python-fabric"))
+    decision = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (decision.outcome, decision.reason, decision.bug) == ("covered", "own-bug", bug_id)
+    assert bug.comments == []
+
+
+def test_a_pending_join_of_the_bug_for_the_package_holds_a_second_one(tmp_path):
+    lp = FakeWriteLaunchpad(fail_after={"comment": LaunchpadWriteError()})
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    first = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (first.outcome, first.reason) == ("updated", "follow-up-failed")
+    second = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (second.outcome, second.reason, second.bug) == ("report-only", "intent-pending", bug_id)
+
+
+@pytest.mark.parametrize("step", ["addTask", "assign", "comment"])
+def test_a_crash_once_a_join_step_took_effect_is_never_repeated_by_recovery(tmp_path, step):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    lp._fail_after[step] = Crash()
+    with pytest.raises(Crash):
+        writer.update_own(
+            "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+        )
+    lp._fail_after.clear()
+    calls_before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.bug) == ("finished", bug_id)
+    assert bug.added == ["ubuntu/+source/python-invoke", "ubuntu/+source/python-fabric"]
+    assert bug.comments == [_join(bug_id).comment]  # once
+    assert step not in [name for name, _ in lp.calls[calls_before:]]
+    assert [t.package for t in store.own_bug(bug_id).tasks][-1] == "python-fabric"
+    joined = store.intents()[-1]
+    assert (joined.kind, joined.state) == ("update-own", "done")
