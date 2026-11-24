@@ -19,7 +19,7 @@ from .cases import (
     missing_from_ubuntu,
 )
 from .facts import PackageFacts
-from .lp_read import OPEN_STATUSES, LookupFailedError, Reader
+from .lp_read import LookupFailedError, Reader
 from .model import Outcome
 from .points import bug_coverage, failure_extraction
 from .store import AnswerRecord, OwnBugKey, Store
@@ -122,7 +122,7 @@ def _decide(
         if hold is None:
             raise AssertionError(f"{result.case}: the key was held, and is no longer")
         return _from_writer(hold)
-    own = _own_on_dependency(result, facts, writer)
+    own = _shared_hold(result, facts, writer)
     if own is not None:
         return own
     held = _coverage(found)
@@ -183,44 +183,14 @@ def _decide_update(
     )
 
 
-def _own_on_dependency(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
-    """A new MIR requirement on a dependency source pmtriage already filed a
-    bug for, for another package, in this run or an earlier one: one bug
-    per dependency, joined by ``update-own`` in slice 13a. From the store,
-    since Launchpad's search may not list a bug just filed, or one whose
-    filing is still pending; and from the dry run's would-files, so a dry
-    run shows what a live run would do."""
-    store = writer.store
-    condition = result.condition
-    if not isinstance(condition, mir_requirement.MirRequirementCondition):
+def _shared_hold(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
+    """What pmtriage's record says about a bug shared across packages
+    (``Condition.shared_key``), if the case has one."""
+    key = result.condition.shared_key() if result.condition is not None else None
+    if key is None:
         return None
-
-    def same(key: OwnBugKey | None, other: object) -> bool:
-        return (
-            key is not None
-            and key.case == result.case
-            and key.source != facts.source
-            and isinstance(other, mir_requirement.MirRequirementCondition)
-            and other.dependency_source == condition.dependency_source
-        )
-
-    for own in store.own_bugs_not_closed():
-        # Not closed by pmtriage, but maybe by a human: a closed MIR bug
-        # does not count (ticket 01). From the latest read that succeeded,
-        # of the blocked package's task; the dependency's task alone
-        # waits for slice 13a's per-task observations.
-        seen = store.last_read(own.id)
-        if seen is not None and seen.task_status not in (None, *OPEN_STATUSES):
-            continue
-        if same(own.key, own.condition):
-            return Decision("report-only", "own-mir-bug", bug=own.bug)
-    for intent in store.pending_filings():
-        if same(intent.key, intent.condition):
-            return Decision("report-only", "own-mir-bug", bug=intent.bug)
-    for filing in writer.dry_run_filings:
-        if same(filing.key, filing.condition):
-            return Decision("report-only", "own-mir-bug")
-    return None
+    held = writer.shared_hold(result.case, facts.source, key)
+    return None if held is None else _from_writer(held)
 
 
 def _from_writer(decision: WriteDecision) -> Decision:

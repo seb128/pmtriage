@@ -27,6 +27,7 @@ from pydantic import BaseModel
 
 from . import interactive
 from .annotations import ProposalResponse
+from .cases import Condition
 from .lp_read import (
     OPEN_STATUSES,
     SERVICE_ROOT,
@@ -424,6 +425,43 @@ class Writer:
         if self.team_mapping.teams_of(source) & set(row.scope.teams):
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
+
+    def shared_hold(self, case: str, source: str, shared_key: str) -> WriteDecision | None:
+        """A bug pmtriage filed, or is filing, for another package of
+        ``case`` with the same shared key (``Condition.shared_key``): one
+        bug per key, joined by ``update-own`` in slice 13a. From the store,
+        since Launchpad's search may not list a bug just filed, or one whose
+        filing is still pending; and from a dry run's would-files, so a dry
+        run shows what a live run would do. ``source`` is left out: its own
+        bug is ``key_hold``'s."""
+
+        def same(key: OwnBugKey | None, condition: object) -> bool:
+            return (
+                key is not None
+                and key.case == case
+                and key.source != source
+                and isinstance(condition, Condition)
+                and condition.shared_key() == shared_key
+            )
+
+        held = WriteDecision(outcome="report-only", reason="own-mir-bug")
+        for own in self.store.own_bugs_not_closed():
+            # Not closed by pmtriage, but maybe by a human: a closed bug
+            # does not count (ticket 01). From the latest read that
+            # succeeded, of the blocked package's task; the dependency's
+            # task alone waits for slice 13a's per-task observations.
+            seen = self.store.last_read(own.id)
+            if seen is not None and seen.task_status not in (None, *OPEN_STATUSES):
+                continue
+            if same(own.key, own.condition):
+                return held.model_copy(update={"bug": own.bug})
+        for intent in self.store.pending_filings():
+            if same(intent.key, intent.condition):
+                return held.model_copy(update={"bug": intent.bug})
+        for filing in self.dry_run_filings:
+            if same(filing.key, filing.condition):
+                return held
+        return None
 
     def key_hold(self, key: OwnBugKey) -> WriteDecision | None:
         """What pmtriage's own record says about filing for ``key``: a

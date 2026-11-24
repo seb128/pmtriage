@@ -30,6 +30,12 @@ class Condition(Model):
         """The architectures the problem is on, for the bug-coverage point."""
         raise NotImplementedError
 
+    def shared_key(self) -> str | None:
+        """What one bug is filed for across packages, if anything: two
+        packages of the case with the same key share a bug (new MIR
+        requirement: the dependency source). None: one bug per package."""
+        return None
+
 
 class RuleResult(Model):
     case: str

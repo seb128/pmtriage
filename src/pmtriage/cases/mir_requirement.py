@@ -53,6 +53,10 @@ class MirRequirementCondition(Condition):
     def architectures(self) -> list[str]:
         return sorted({a for n in self.needs for a in n.architectures})
 
+    def shared_key(self) -> str:
+        """One MIR bug per dependency source (ticket 01)."""
+        return self.dependency_source
+
 
 def evaluate(
     facts: PackageFacts,
