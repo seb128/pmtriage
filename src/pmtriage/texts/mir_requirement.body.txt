@@ -3,12 +3,12 @@
 # series: tenacious
 # dependency: python3.15
 # binaries: python3.15, python3.15-dev
-# lines:   > python3-all/amd64 in main cannot depend on python3.15 in universe\n  > python3-all/s390x in main cannot depend on python3.15 in universe
+# lines: - python3-all depends on python3.15 (amd64, s390x)\n- python3-all-dev depends on python3.15-dev (amd64)
 $source $version in $series-proposed cannot migrate: binaries of it in main now depend on binaries of $dependency, which is in universe.
 
 Binaries of $dependency needed in main: $binaries
 
-From the proposed-migration excuse:
+From the proposed-migration excuse, binaries in main that depend on universe:
 $lines
 
 Ways out:

@@ -72,10 +72,12 @@ def test_two_binaries_needing_one_universe_source_give_one_bug_with_both_tasks()
     assert p.other_tasks == [
         TaskProposal(target="ubuntu/+source/python3.15", status="Incomplete", assignee=None)
     ]
-    # The binaries to promote, and the excuse lines it was read from.
+    # The binaries to promote, and the excuse lines it was read from, one
+    # line per (binary, dependency) with its architectures.
     assert "python3.15, python3.15-dev" in p.body
-    assert "python3-all/amd64 in main cannot depend on python3.15 in universe" in p.body
-    assert "python3-all-dev/amd64 in main cannot depend on python3.15-dev in universe" in p.body
+    assert "- python3-all depends on python3.15 (amd64, s390x)\n" in p.body
+    assert "- python3-all-dev depends on python3.15-dev (amd64)\n" in p.body
+    assert "cannot depend on" not in p.body
     assert result.condition.dependency_source == "python3.15"
     assert result.condition.architectures() == ["amd64", "s390x"]
 

@@ -22,10 +22,11 @@ def title(condition: MirRequirementCondition) -> str:
 
 
 def body(facts: PackageFacts, series: str, condition: MirRequirementCondition) -> str:
+    # One line per (binary, dependency), not per architecture: python3-defaults'
+    # six binaries on eight architectures were 48 near-identical lines.
     lines = [
-        f"  > {n.binary}/{a} in main cannot depend on {n.dependency} in universe"
+        f"- {n.binary} depends on {n.dependency} ({', '.join(sorted(n.architectures))})"
         for n in condition.needs
-        for a in n.architectures
     ]
     return render(
         "mir_requirement.body",
