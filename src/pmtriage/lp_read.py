@@ -51,6 +51,9 @@ OPEN_STATUSES = [
     "Fix Committed",
 ]
 
+#: The closed status that declines a request (ticket 13, decision 11).
+WONT_FIX = "Won't Fix"
+
 T = TypeVar("T")
 
 _TARGET_RE = re.compile(r"^(?P<pkg>\S+)\s*\((?P<context>[^)]+)\)\s*$")

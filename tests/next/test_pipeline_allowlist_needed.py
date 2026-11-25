@@ -255,3 +255,25 @@ def test_a_second_declined_dependency_of_one_package_is_a_new_proposal(tmp_path)
         "harfbuzz should stop using glew on i386": "still pending",
         "harfbuzz should stop using glfw3 on i386": "new",
     }
+
+
+def test_an_own_request_closed_otherwise_than_wont_fix_is_not_a_decline(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3"])
+    [filed] = lp.bugs_created
+    reader = _reader([_as_read(filed, ("sqlite3", "New"), ("tcl9.1", "Invalid"))])
+    _, new, _ = VERSIONS["expect"]
+    reader.builds[("expect", new)] = [
+        build("i386", "Dependency wait", dependencies="tcl9.1-dev | tcl9.0-dev")
+    ]
+    reader.archive.indexes["amd64"]["release"].append(
+        deb_stanza("tcl9.0-dev", "9.0.2-1", Source="tcl9.0", Architecture="amd64")
+    )
+    reader.archive.release_sources.append(source_stanza("tcl9.0", "9.0.2-1", ["tcl9.0-dev"]))
+
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), reader=reader, packages=["expect"]
+    )
+    [row] = _rows(store, run_id)
+    assert (row.outcome, row.reason, row.bug) == ("report-only", "shared-task-closed", filed.id)
+    assert len(lp.bugs_created) == 1

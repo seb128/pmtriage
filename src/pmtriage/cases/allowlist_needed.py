@@ -47,7 +47,7 @@ from ..builds import (
     BuildsReadFailed,
 )
 from ..facts import PackageFacts
-from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader, Upload
+from ..lp_read import OPEN_STATUSES, WONT_FIX, Bug, LookupFailedError, Reader, Upload
 from ..model import Model
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
@@ -182,8 +182,16 @@ class _Choice:
         return len({s for p in self.picks for s in (p.candidate.source, *p.candidate.closure)})
 
 
-#: What pmtriage's record holds for a candidate on the architecture.
-_Held = Callable[[CandidateSource], Literal["open", "declined"] | None]
+@dataclass(frozen=True)
+class _Held:
+    """What is known of a candidate's request on the architecture:
+    ``joined``, pmtriage's record holds an open own bug for it;
+    ``declined``, its request was declined, on an own bug or a person's
+    (read only when another alternative could take its place)."""
+
+    joined: Callable[[CandidateSource], bool]
+    declined: Callable[[CandidateSource], bool]
+
 
 #: The states that file nothing because the dependency is on its way.
 _ON_ITS_WAY = ("dependency-building", "dependency-built-not-published")
@@ -353,8 +361,28 @@ def _on(
     merged: set[str] = set()
     #: status -> details, for the needs no candidate can meet.
     unmatched: dict[str, list[str]] = {}
-    for need, outcomes in decided:
-        choice = _settle(need.relation, outcomes, lambda c: held(f"{c.source}/{architecture}"))
+    searched: dict[str, tuple[list[Bug], list[Bug]]] = {}
+
+    def requests(target: str) -> tuple[list[Bug], list[Bug]]:
+        """The covering and the declined requests on ``target``, searched once."""
+        if target not in searched:
+            searched[target] = _requests(reader, target, architecture)
+        return searched[target]
+
+    def declined(c: CandidateSource) -> bool:
+        if held(f"{c.source}/{architecture}") == "declined":
+            return True
+        covering, declined = requests(c.source)
+        return not covering and bool(declined)
+
+    judged = _Held(
+        joined=lambda c: held(f"{c.source}/{architecture}") == "open", declined=declined
+    )
+    try:
+        choices = [(need, _settle(need.relation, outcomes, judged)) for need, outcomes in decided]
+    except LookupFailedError as exc:
+        return [_lookup_failed(exc, SEARCH_LOOKUP)]
+    for need, choice in choices:
         if choice.status != "usable":
             unmatched.setdefault(choice.status, []).append(choice.detail)
             continue
@@ -386,7 +414,7 @@ def _on(
     return [
         _match(
             facts,
-            reader,
+            requests,
             series,
             architecture,
             target,
@@ -431,8 +459,11 @@ def _settle(relation: str, outcomes: list[_Outcome], held: _Held) -> _Choice:
             return _Choice(choices[0].status, f"{relation}: {choices[0].detail}")
         reasons = "; ".join(c.detail for c in choices)
         return _Choice("no-candidate", f"{relation}: no source can be enabled ({reasons})")
-    usable = [c for c in usable if all(held(p.candidate) != "declined" for p in c.picks)] or usable
-    joined = [c for c in usable if any(held(p.candidate) == "open" for p in c.picks)]
+    if len(usable) > 1:
+        usable = [
+            c for c in usable if not any(held.declined(p.candidate) for p in c.picks)
+        ] or usable
+    joined = [c for c in usable if any(held.joined(p.candidate) for p in c.picks)]
     chosen = joined[0] if joined else min(usable, key=_Choice.cost)
     # A pick settled further down keeps the alternatives found there.
     alone = [c.picks[0].candidate for c in usable if len(c.picks) == 1]
@@ -572,8 +603,6 @@ def _uploaders(upload: Upload) -> list[str]:
 #: when its title or description names the architecture and one of these.
 REQUEST_WORDS = ("allowlist", "whitelist", "seed", "enable", "build on")
 
-WONT_FIX = "Won't Fix"
-
 
 def requests_enabling(bug: Bug, architecture: str) -> bool:
     """Ticket 13, decision 14: never unsure, no age rule."""
@@ -600,7 +629,7 @@ def _requests(reader: Reader, target: str, architecture: str) -> tuple[list[Bug]
 
 def _match(
     facts: PackageFacts,
-    reader: Reader,
+    requests: Callable[[str], tuple[list[Bug], list[Bug]]],
     series: str,
     architecture: str,
     target: str,
@@ -616,7 +645,7 @@ def _match(
         candidates=candidates,
     )
     try:
-        covering, declined = _requests(reader, target, architecture)
+        covering, declined = requests(target)
     except LookupFailedError as exc:
         return _lookup_failed(exc, SEARCH_LOOKUP)
     count = len(condition.chosen().closure)
@@ -636,8 +665,10 @@ def _match(
         on = [b for b in declined if _task_status(b, facts.source) is not None]
         return _declined(facts, series, condition, (on or declined)[0], subscribers)
     if covering:
+        # The one with the package's open task, else any task, else the first.
+        open_ = [b for b in covering if _task_status(b, facts.source) in OPEN_STATUSES]
         on = [b for b in covering if _task_status(b, facts.source) is not None]
-        bug = (on or covering)[0]
+        bug = (open_ or on or covering)[0]
         status = _task_status(bug, facts.source)
         if status in OPEN_STATUSES:
             return RuleResult(case=CASE, status="covered", bug=bug.id, detail=detail)

@@ -732,3 +732,23 @@ def test_needs_on_two_versions_of_one_source_are_not_mixed():
         ("9.1.0-1", ["libtcl9.1"]),
         ("9.2.0-1", ["tcl9.1-dev"]),
     ]
+
+
+def test_a_human_declined_request_steers_the_choice_to_another_alternative():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 0, "a"), candidate("tcl9.0", "tcl9.0-dev", 0, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    reader.bugs = {702: declined_request()}
+    [result] = evaluate(excuse(), reader)
+    assert result.proposal.title == "tcl9.0 is not built on i386, needed by sqlite3"
+
+
+def test_an_open_task_on_a_later_request_wins_over_a_closed_one_on_an_earlier():
+    def asking(number, status):
+        b = make_bug(number, "tcl9.1", title="Please add tcl9.1 to the i386 allowlist")
+        task = BugTask(target="sqlite3 (Ubuntu)", package=SOURCE, series=None, status=status)
+        return b.model_copy(update={"tasks": [*b.tasks, task]})
+
+    [result] = evaluate(excuse(), with_bugs(asking(701, "Fix Released"), asking(705, "New")))
+    assert (result.status, result.bug) == ("covered", 705)

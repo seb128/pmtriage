@@ -32,6 +32,7 @@ from .lp_read import (
     OPEN_STATUSES,
     SERVICE_ROOT,
     TIMEOUT_S,
+    WONT_FIX,
     LookupFailedError,
     aware,
     entries,
@@ -536,10 +537,11 @@ class Writer:
 
     def shared_key_held(self, case: str, shared: str) -> Literal["open", "declined"] | None:
         """What pmtriage's record holds for the shared key (allowlist
-        needed, ticket 13): ``"open"`` for a pending filing, a dry run's
-        would-file, or an own bug whose request is open; ``"declined"`` for
-        an own bug whose request a person closed (the task with no
-        blockage start, as ``own_record_hold`` reads it). A shared key's
+        needed, ticket 13): ``"declined"`` for an own bug whose request a
+        person set Won't Fix (the task with no blockage start, decision
+        11); ``"open"`` for a pending filing, a dry run's would-file, or any
+        other own bug (one closed otherwise is ``own_record_hold``'s
+        ``shared-task-closed``). A shared key's
         text names neither the package nor the blockage start, so neither
         is needed."""
         key = OwnBugKey(source="", case=case, blockage_start=_EPOCH, shared=shared)
@@ -553,10 +555,7 @@ class Writer:
         seen = self.store.last_read(own.id)
         statuses = seen.tasks if seen is not None else {}
         if any(
-            t.blockage_start is None
-            and statuses.get(t.package) is not None
-            and statuses[t.package] not in OPEN_STATUSES
-            for t in own.tasks
+            t.blockage_start is None and statuses.get(t.package) == WONT_FIX for t in own.tasks
         ):
             return "declined"
         return "open"
