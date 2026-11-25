@@ -219,7 +219,8 @@ class Reader(Protocol):
         ...
 
     def failed_archive_indexes(self) -> list[str]:
-        """The architectures whose archive indexes could not be read."""
+        """The architectures whose archive indexes could not be read, and
+        ``sources`` for the ``Sources`` indexes."""
         ...
 
     def source_index(self) -> SourceIndex:

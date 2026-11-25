@@ -136,3 +136,5 @@ def test_a_failed_sources_download_is_a_failed_lookup_every_time():
     for _ in range(2):
         with pytest.raises(ArchiveLookupFailedError):
             a.sources()
+    # Counted once on the run, as a failed index is.
+    assert a.failed() == ["sources"]

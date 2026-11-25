@@ -820,4 +820,4 @@ class FakeArchive:
         return self._built[architecture]
 
     def failed(self):
-        return sorted(a for a in self.failing if a in self.calls and a != "sources")
+        return sorted(a for a in self.failing if a in self.calls)

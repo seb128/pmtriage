@@ -69,7 +69,6 @@ CLOSURE_ARCHITECTURE = "amd64"
 
 #: Failed reads, by lookup name.
 DEPENDENCY_BUILDS_LOOKUP = "dependency-builds"
-SOURCES_LOOKUP = "sources-index"
 SERIES_ARCHITECTURES_LOOKUP = "series-architectures"
 UPLOAD_LOOKUP = "upload"
 CANDIDATE_BUILDS_LOOKUP = "candidate-builds"

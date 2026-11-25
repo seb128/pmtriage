@@ -485,10 +485,15 @@ class Archive:
         return found
 
     def failed(self) -> list[str]:
-        """The architectures whose indexes could not be read."""
-        return sorted(
+        """The architectures whose indexes could not be read, and
+        ``sources`` if the ``Sources`` indexes could not: each is one failed
+        read on the run."""
+        failed = sorted(
             a for a, i in self._indexes.items() if isinstance(i, ArchiveLookupFailedError)
         )
+        if isinstance(self._source_index, ArchiveLookupFailedError):
+            failed.append("sources")
+        return failed
 
     def _read(self, architecture: str) -> ArchiveIndex:
         base = ARCHIVE_URL if architecture in _ON_ARCHIVE else PORTS_URL
