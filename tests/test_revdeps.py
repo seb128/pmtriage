@@ -158,7 +158,6 @@ def test_no_arch_flag_when_arch_is_none(monkeypatch):
 
 def _fixture_output(which):
     import os
-
     path = os.path.join(os.path.dirname(__file__), "fixtures", "debian", "rdepends_emoslib.txt")
     runtime, build = open(path).read().split("=====BUILD\n")
     return runtime if which == "runtime" else build
@@ -186,25 +185,21 @@ def test_failed_lookup_is_never_clean(monkeypatch):
 
 def test_emoslib_real_output_is_clean_with_recommends(monkeypatch):
     monkeypatch.setattr(
-        revdeps,
-        "_run",
+        revdeps, "_run",
         lambda cmd: _fixture_output("build" if "-b" in cmd else "runtime"),
     )
     data = revdeps.fetch_reverse_depends("emoslib", "stonking")
     assert data["clean"] is True
     assert data["runtime"]["recommends"] == [
-        "gis-devel",
-        "science-meteorology",
-        "science-meteorology-dev",
+        "gis-devel", "science-meteorology", "science-meteorology-dev"
     ]
     assert "Reverse-Recommends" in data["runtime"]["raw"]
 
 
 def test_not_in_release_is_recorded_not_clean(monkeypatch):
     """m2crypto: only in -proposed; reverse-depends says so on stderr."""
-    monkeypatch.setattr(
-        revdeps, "_run", lambda cmd: "b'<p>Package not published in specified release</p>'"
-    )
+    monkeypatch.setattr(revdeps, "_run",
+                        lambda cmd: "b'<p>Package not published in specified release</p>'")
     data = revdeps.fetch_reverse_depends("m2crypto", "stonking")
     assert data["not-in-release"] is True
     assert data["clean"] is False

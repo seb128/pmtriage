@@ -64,16 +64,10 @@ def test_write_builds_code_failure_on_one_arch_outweighs_unmet_dep(tmp_path):
         "confidence": 0.9,
         "evidence": "Depends: gfortran but it is not going to be installed",
         "per-arch": {
-            "amd64": {
-                "label": "configure-error",
-                "confidence": 0.8,
-                "evidence": "CMake Error at CMakeLists.txt:1",
-            },
-            "arm64": {
-                "label": "unmet-build-dependency",
-                "confidence": 0.9,
-                "evidence": "Depends: gfortran but it is not going to be installed",
-            },
+            "amd64": {"label": "configure-error", "confidence": 0.8,
+                      "evidence": "CMake Error at CMakeLists.txt:1"},
+            "arm64": {"label": "unmet-build-dependency", "confidence": 0.9,
+                      "evidence": "Depends: gfortran but it is not going to be installed"},
         },
     }
     out = prep.write_builds(
@@ -187,23 +181,15 @@ def test_debian_facts_add_reverse_depends_only_for_removals():
         return {"clean": True}
 
     facts = {"package": "emoslib"}
-    prep.add_debian_facts(
-        facts,
-        "stonking",
-        bugs_of=lambda p: {},
-        status_of=lambda p: {"status": "removed-from-debian"},
-        reverse_depends=rdeps,
-    )
+    prep.add_debian_facts(facts, "stonking", bugs_of=lambda p: {},
+                          status_of=lambda p: {"status": "removed-from-debian"},
+                          reverse_depends=rdeps)
     assert facts["debian-status"]["status"] == "removed-from-debian"
     assert facts["reverse-depends"] == {"clean": True}
     assert calls == [("emoslib", "stonking")]
 
     facts = {"package": "gprbuild"}
-    prep.add_debian_facts(
-        facts,
-        "stonking",
-        bugs_of=lambda p: {},
-        status_of=lambda p: {"status": "in-testing"},
-        reverse_depends=rdeps,
-    )
+    prep.add_debian_facts(facts, "stonking", bugs_of=lambda p: {},
+                          status_of=lambda p: {"status": "in-testing"},
+                          reverse_depends=rdeps)
     assert "reverse-depends" not in facts and len(calls) == 1
