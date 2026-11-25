@@ -594,32 +594,36 @@ def closure(
     build-dependencies, and the Pre-Depends and Depends of ``binaries``
     read from ``other`` (amd64), recursively. A clause met in the release
     or -proposed pocket of ``partial`` needs nothing; another is followed
-    to the source of its first binary on ``other``. A cycle ends where it
-    started; a clause nothing on ``other`` meets is not followed."""
+    to the source of its first binary on ``other``, each version of a
+    source read once. A cycle ends where it started; a clause nothing on
+    ``other`` meets is not followed."""
     found: set[str] = set()
-    built: set[str] = set()
-    read: set[tuple[str, str]] = set()
+    built: set[tuple[str, str]] = set()
+    read: set[tuple[str, str, str]] = set()
     todo = [(source, version, list(binaries))]
     while todo:
         src, ver, bins = todo.pop()
         clauses = []
-        if src not in built:
-            built.add(src)
+        if (src, ver) not in built:
+            built.add((src, ver))
             stanza = sources.get(src, ver)
             if stanza is not None:
                 clauses += clauses_on(stanza.build_depends, architecture)
         for b in bins:
-            if (src, b) in read:
+            if (src, ver, b) in read:
                 continue
-            read.add((src, b))
+            read.add((src, ver, b))
             clauses += clauses_on(other.binary_depends(b, src, ver) or "", architecture)
         for clause in clauses:
             if any(r.where in ("release", "proposed") for r in partial.resolve(clause)):
                 continue
             providers = other.providers(clause)
-            if not providers or providers[0].source == source:
+            if not providers:
                 continue
             p = providers[0]
-            found.add(p.source)
+            # A binary of the source itself is built with it: only its
+            # runtime dependencies are read.
+            if p.source != source:
+                found.add(p.source)
             todo.append((p.source, p.source_version, [p.binary]))
     return sorted(found)

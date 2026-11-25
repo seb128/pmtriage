@@ -151,3 +151,46 @@ def test_only_the_needed_binaries_runtime_dependencies_are_read():
         amd64("libjs", "js"),
     ]
     assert closure_of(sources, binaries) == []
+
+
+def test_a_binary_of_the_same_source_has_its_runtime_dependencies_read():
+    sources = [source("tcl", binaries=["tcl-dev", "libtcl"])]
+    binaries = [
+        amd64("tcl-dev", "tcl", Depends="libtcl"),
+        amd64("libtcl", "tcl", Depends="libtommath1"),
+        amd64("libtommath1", "libtommath"),
+    ]
+    assert closure_of(sources, binaries) == ["libtommath"]
+
+
+def test_each_version_of_a_source_reached_is_read():
+    sources = [
+        source("tcl", binaries=["tcl-dev"], Build_Depends="cc-dev (>= 2), cc-dev"),
+        source("cc", "1", binaries=["cc-dev"]),
+    ]
+    archive = FakeArchive(
+        {
+            "amd64": {
+                "release": [
+                    amd64("tcl-dev", "tcl"),
+                    amd64("cc-dev", "cc"),
+                    amd64("libnew-dev", "new"),
+                ],
+                "proposed": [
+                    deb_stanza("cc-dev", "2", Source="cc", Architecture="amd64"),
+                ],
+                "sources": [source("cc", "2", binaries=["cc-dev"], Build_Depends="libnew-dev")],
+            },
+        },
+        release_sources=sources,
+    )
+    found = closure(
+        "tcl",
+        "1",
+        ["tcl-dev"],
+        architecture="i386",
+        partial=archive.index("i386"),
+        other=archive.index("amd64"),
+        sources=archive.sources(),
+    )
+    assert found == ["cc", "new"]
