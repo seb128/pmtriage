@@ -124,8 +124,11 @@ def test_outputs_with_unparsed_reply_are_never_fresh(tmp_path):
     later = os.path.getmtime(pkg_dir / "facts.yaml") + 10
     for name in ("report.md", "action.yaml"):
         os.utime(pkg_dir / name, (later, later))
-    kwargs = {"reports_dir": str(reports), "skills_dir": str(tmp_path / "none"),
-              "agents_path": str(agents)}
+    kwargs = {
+        "reports_dir": str(reports),
+        "skills_dir": str(tmp_path / "none"),
+        "agents_path": str(agents),
+    }
     assert prep.outputs_up_to_date("widget", **kwargs) is False
 
     (pkg_dir / "action.yaml").write_text("actions:\n- op: skip\n")

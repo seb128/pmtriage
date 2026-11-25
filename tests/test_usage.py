@@ -20,17 +20,25 @@ def _db(tmp_path, rows):
 
 
 def test_sums_the_session_and_its_sub_agents(tmp_path):
-    path = _db(tmp_path, [
-        ("root", None, "pmtriage gprbuild s abc", 0.5, 10, 100, 5, 1000, 50),
-        ("child", "root", "sub-agent", 0.25, 1, 20, 0, 200, 10),
-        ("grandchild", "child", "sub-sub", 0.05, 0, 5, 0, 10, 0),
-        ("other", None, "unrelated", 9.0, 9, 9, 9, 9, 9),
-    ])
+    path = _db(
+        tmp_path,
+        [
+            ("root", None, "pmtriage gprbuild s abc", 0.5, 10, 100, 5, 1000, 50),
+            ("child", "root", "sub-agent", 0.25, 1, 20, 0, 200, 10),
+            ("grandchild", "child", "sub-sub", 0.05, 0, 5, 0, 10, 0),
+            ("other", None, "unrelated", 9.0, 9, 9, 9, 9, 9),
+        ],
+    )
     u = usage.session_usage("pmtriage gprbuild s abc", path)
     assert u["sessions"] == 3
     assert u["cost"] == 0.8
-    assert u["tokens"] == {"input": 11, "output": 125, "reasoning": 5,
-                           "cache-read": 1210, "cache-write": 60}
+    assert u["tokens"] == {
+        "input": 11,
+        "output": 125,
+        "reasoning": 5,
+        "cache-read": 1210,
+        "cache-write": 60,
+    }
 
 
 def test_unknown_title_is_empty(tmp_path):

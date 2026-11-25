@@ -64,9 +64,7 @@ def test_extract_action_from_fenced_block():
 
 
 def test_extract_action_from_unlabelled_fence():
-    action, _, parse, source = orchestrator.extract_action(
-        "text\n```\nop: nothing-to-do\n```\n"
-    )
+    action, _, parse, source = orchestrator.extract_action("text\n```\nop: nothing-to-do\n```\n")
     assert action["op"] == "nothing-to-do"
     assert (parse, source) == ("ok", "bare-block")
 
@@ -89,7 +87,7 @@ def test_extract_action_skips_quoted_log_before_verdict():
         "```\n2307s # FAIL: gtk+/treeview.test (Child process killed by signal 6)\n```\n"
         "Chronic s390x flake.\n\n"
         "```yaml\nop: nothing-to-do\nreason: >\n  pre-existing flake\n"
-        "notes:\n  - \"consider a gtk+3.0 bug\"\n```\n"
+        'notes:\n  - "consider a gtk+3.0 bug"\n```\n'
     )
     action, report, parse, source = orchestrator.extract_action(text)
     assert action["op"] == "nothing-to-do"
@@ -117,9 +115,7 @@ def test_extract_action_tagged_beats_later_bare_block():
 
 
 def test_extract_action_prose_is_not_a_verdict():
-    action, report, parse, source = orchestrator.extract_action(
-        "I could not determine anything."
-    )
+    action, report, parse, source = orchestrator.extract_action("I could not determine anything.")
     assert action is None
     assert (parse, source) == ("no-yaml", "none")
     assert report == "I could not determine anything."
@@ -409,7 +405,9 @@ def test_run_orchestrator_aggregates_actions_and_report(pkg_paths, monkeypatch):
             }
         )
     )
-    monkeypatch.setattr(orchestrator, "_run_agent",
+    monkeypatch.setattr(
+        orchestrator,
+        "_run_agent",
         _fake_run("Because reasons.\n```yaml\nop: nothing-to-do\nreason: flake\n```"),
     )
     orchestrator.run_orchestrator("widget")
@@ -441,7 +439,9 @@ def test_run_orchestrator_tolerates_failure_when_check_is_false(pkg_paths, monke
 
 def test_run_orchestrator_records_parse_and_source(pkg_paths, monkeypatch):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
-    monkeypatch.setattr(orchestrator, "_run_agent",
+    monkeypatch.setattr(
+        orchestrator,
+        "_run_agent",
         _fake_run("```\nlog line\n```\n```yaml\nop: nothing-to-do\n```"),
     )
     records = orchestrator.run_orchestrator("widget")
@@ -469,7 +469,9 @@ def test_run_orchestrator_reads_builds_yaml_for_routing(pkg_paths, monkeypatch):
         yaml.safe_dump({"classification": {"sub-verdict": "nbs"}})
     )
     captured: list[list[str]] = []
-    monkeypatch.setattr(orchestrator, "_run_agent",
+    monkeypatch.setattr(
+        orchestrator,
+        "_run_agent",
         _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured),
     )
     orchestrator.run_orchestrator("widget")
@@ -520,7 +522,9 @@ def test_models_are_pinned_by_default():
 
 def _one_task_run(pkg_paths, monkeypatch, captured):
     (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({"reasons": ["missingbuild"]}))
-    monkeypatch.setattr(orchestrator, "_run_agent",
+    monkeypatch.setattr(
+        orchestrator,
+        "_run_agent",
         _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured),
     )
 
@@ -547,11 +551,17 @@ def test_run_with_opted_out_model_records_opencode_default(pkg_paths, monkeypatc
 def test_shared_failure_becomes_one_agent_call():
     facts = {
         "reasons": ["autopkgtest"],
-        "autopkgtest": {"regressions": [
-            {"trigger": t, "arch": "s390x", "latest_result": "fail",
-             "failure-fingerprint": ["a1b2c3d4e5f6"]}
-            for t in ("ada-bar-codes/1", "gprconfig-kb/1", "libtemplates-parser/1")
-        ]},
+        "autopkgtest": {
+            "regressions": [
+                {
+                    "trigger": t,
+                    "arch": "s390x",
+                    "latest_result": "fail",
+                    "failure-fingerprint": ["a1b2c3d4e5f6"],
+                }
+                for t in ("ada-bar-codes/1", "gprconfig-kb/1", "libtemplates-parser/1")
+            ]
+        },
     }
     tasks = orchestrator.build_dispatcher_tasks("gprbuild", facts, None)
     assert len(tasks) == 1
@@ -564,8 +574,12 @@ def test_shared_failure_becomes_one_agent_call():
 def test_duplicate_bug_targets_are_flagged_not_merged():
     actions = [
         {"op": "file-bug", "target": "ubuntu/+source/gprbuild", "title": "a"},
-        {"op": "file-bug", "target": "ubuntu/+source/gprbuild", "title": "b",
-         "notes": ["existing"]},
+        {
+            "op": "file-bug",
+            "target": "ubuntu/+source/gprbuild",
+            "title": "b",
+            "notes": ["existing"],
+        },
         {"op": "file-bug", "target": "ubuntu/+source/other", "title": "c"},
         {"op": "nothing-to-do"},
     ]
@@ -576,26 +590,29 @@ def test_duplicate_bug_targets_are_flagged_not_merged():
     assert "notes" not in actions[2]
 
 
-
 def test_run_agent_kills_process_group_on_timeout(tmp_path):
     """A child of the agent must not outlive the limit."""
     import time as _t
+
     marker = tmp_path / "survived"
     script = f"(sleep 3; touch {marker}) & sleep 30"
     started = _t.monotonic()
     with pytest.raises(orchestrator.AgentTimeoutError):
-        orchestrator._run_agent(["sh", "-c", script], cwd=str(tmp_path), timeout=1,
-                                capture=True)
+        orchestrator._run_agent(["sh", "-c", script], cwd=str(tmp_path), timeout=1, capture=True)
     assert _t.monotonic() - started < 10
     _t.sleep(3.5)
     assert not marker.exists()
 
 
 def test_timeout_records_placeholder_and_continues(pkg_paths, monkeypatch):
-    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({
-        "reasons": ["autopkgtest"],
-        "autopkgtest": {"regressions": [{"trigger": "a/1"}, {"trigger": "b/2"}]},
-    }))
+    (pkg_paths / "facts.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "reasons": ["autopkgtest"],
+                "autopkgtest": {"regressions": [{"trigger": "a/1"}, {"trigger": "b/2"}]},
+            }
+        )
+    )
     calls = []
 
     def run(cmd, **kwargs):
@@ -626,23 +643,28 @@ def test_run_records_usage_from_session_db(pkg_paths, monkeypatch):
 
     monkeypatch.setattr(orchestrator.usage, "session_usage", fake_usage)
     captured: list[list[str]] = []
-    monkeypatch.setattr(orchestrator, "_run_agent",
-                        _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured))
+    monkeypatch.setattr(
+        orchestrator, "_run_agent", _fake_run("```yaml\nop: nothing-to-do\n```", captured=captured)
+    )
     records = orchestrator.run_orchestrator("widget")
     assert records[0]["cost"] == 0.12 and records[0]["sessions"] == 2
     assert captured[0][captured[0].index("--title") + 1] == seen["title"]
 
 
-
 def test_action_file_carries_package_summary(pkg_paths, monkeypatch):
-    (pkg_paths / "facts.yaml").write_text(yaml.safe_dump({
-        "reasons": ["autopkgtest", "cruft"],
-        "linked-bugs": [{"id": "1"}],
-        "autopkgtest": {"regressions": [{"trigger": "a/1"}]},
-    }))
+    (pkg_paths / "facts.yaml").write_text(
+        yaml.safe_dump(
+            {
+                "reasons": ["autopkgtest", "cruft"],
+                "linked-bugs": [{"id": "1"}],
+                "autopkgtest": {"regressions": [{"trigger": "a/1"}]},
+            }
+        )
+    )
     replies = iter(["```yaml\nop: skip\n```", "```yaml\nop: file-bug\ntarget: t\n```"])
-    monkeypatch.setattr(orchestrator, "_run_agent",
-                        lambda cmd, **k: _fake_run(next(replies))(cmd, **k))
+    monkeypatch.setattr(
+        orchestrator, "_run_agent", lambda cmd, **k: _fake_run(next(replies))(cmd, **k)
+    )
     orchestrator.run_orchestrator("widget")
     written = yaml.safe_load((pkg_paths / "action.yaml").read_text())
     s = written["summary"]
@@ -683,8 +705,11 @@ def test_autopkgtest_waiting_on_build_is_not_dispatched():
 
 
 def test_real_regression_is_still_triaged_beside_a_build_failure():
-    facts = {"reasons": ["autopkgtest", "missingbuild"],
-             "autopkgtest": {"regressions": [{"trigger": "a/1", "arch": "amd64",
-                                              "result": "REGRESSION"}]}}
+    facts = {
+        "reasons": ["autopkgtest", "missingbuild"],
+        "autopkgtest": {
+            "regressions": [{"trigger": "a/1", "arch": "amd64", "result": "REGRESSION"}]
+        },
+    }
     skills = [t["skill"] for t in orchestrator.build_dispatcher_tasks("x", facts, None)]
     assert "investigate-autopkgtest" in skills

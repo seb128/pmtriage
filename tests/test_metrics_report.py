@@ -86,8 +86,12 @@ def test_parse_agent_output_ndjson_sums_tokens_and_text():
         {
             "type": "step_finish",
             "part": {
-                "tokens": {"input": 10, "output": 5, "reasoning": 2,
-                           "cache": {"read": 3, "write": 1}},
+                "tokens": {
+                    "input": 10,
+                    "output": 5,
+                    "reasoning": 2,
+                    "cache": {"read": 3, "write": 1},
+                },
                 "cost": 0.002,
             },
         },
@@ -99,18 +103,24 @@ def test_parse_agent_output_ndjson_sums_tokens_and_text():
     out, usage = parse_agent_output("\n".join(json.dumps(x) for x in lines))
     assert out == "op: skip"
     assert usage["tokens"] == {
-        "input": 11, "output": 6, "reasoning": 2, "cache-read": 3, "cache-write": 1
+        "input": 11,
+        "output": 6,
+        "reasoning": 2,
+        "cache-read": 3,
+        "cache-write": 1,
     }
     assert round(usage["cost"], 4) == 0.003
 
 
 def test_parse_agent_output_ndjson_tolerates_junk_lines():
     """A malformed line must not cost the whole stream."""
-    stream = "\n".join([
-        json.dumps({"type": "text", "part": {"text": "hello"}}),
-        "not json at all",
-        json.dumps({"type": "text", "part": {"text": " world"}}),
-    ])
+    stream = "\n".join(
+        [
+            json.dumps({"type": "text", "part": {"text": "hello"}}),
+            "not json at all",
+            json.dumps({"type": "text", "part": {"text": " world"}}),
+        ]
+    )
     out, _ = parse_agent_output(stream)
     assert out == "hello world"
 
@@ -125,9 +135,16 @@ def _run(**kw):
         "package": "pkg",
         "reasons": ["autopkgtest"],
         "counts": {"tasks": 1, "agent-calls": 1, "deterministic": 0},
-        "tasks": [{"skill": "s", "op": "nothing-to-do", "parse": "ok",
-                   "resolved-without-agent": False, "cost": 0.5,
-                   "tokens": {"input": 100, "output": 50}}],
+        "tasks": [
+            {
+                "skill": "s",
+                "op": "nothing-to-do",
+                "parse": "ok",
+                "resolved-without-agent": False,
+                "cost": 0.5,
+                "tokens": {"input": 100, "output": 50},
+            }
+        ],
     }
     record.update(kw)
     return record
@@ -151,8 +168,11 @@ def test_summarise_excludes_gate_records_from_run_counts():
 
     Counting them would inflate the run total and skew every per-run average.
     """
-    gate = {"kind": "gate", "package": "a",
-            "decisions": [{"op": "file-bug", "decision": "approved"}]}
+    gate = {
+        "kind": "gate",
+        "package": "a",
+        "decisions": [{"op": "file-bug", "decision": "approved"}],
+    }
     out = metrics.summarise([_run(), gate], None)
     assert out["runs"] == 1
     assert out["gate-decisions"] == {"approved": 1}
@@ -173,8 +193,9 @@ def test_summarise_tokens_and_cost_only_from_agent_tasks():
 
 
 def test_summarise_parse_histogram():
-    bad = _run(tasks=[{"op": "unknown", "parse": "backend-error",
-                       "resolved-without-agent": False}])
+    bad = _run(
+        tasks=[{"op": "unknown", "parse": "backend-error", "resolved-without-agent": False}]
+    )
     out = metrics.summarise([_run(), bad], None)
     assert out["parse"] == {"ok": 1, "backend-error": 1}
 
@@ -236,10 +257,17 @@ def test_export_with_nothing_recorded(tmp_path):
 def test_summarise_counts_agent_calls_by_model():
     """Legacy records carry model "" -- they must read as unrecorded, not vanish."""
     runs = [
-        _run(tasks=[{"op": "skip", "parse": "ok", "resolved-without-agent": False,
-                     "model": "github-copilot/claude-sonnet-5"}]),
-        _run(tasks=[{"op": "skip", "parse": "ok", "resolved-without-agent": False,
-                     "model": ""}]),
+        _run(
+            tasks=[
+                {
+                    "op": "skip",
+                    "parse": "ok",
+                    "resolved-without-agent": False,
+                    "model": "github-copilot/claude-sonnet-5",
+                }
+            ]
+        ),
+        _run(tasks=[{"op": "skip", "parse": "ok", "resolved-without-agent": False, "model": ""}]),
         _run(tasks=[{"op": "skip", "resolved-without-agent": True}]),
     ]
     s = metrics.summarise(runs, None)

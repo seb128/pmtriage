@@ -27,10 +27,12 @@ from ..proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
 
-#: Whether pmtriage's record holds an own bug (or a pending or dry-run
-#: filing) for one of the case's shared keys (``Condition.shared_key``):
-#: allowlist needed joins it when its target is among the candidates.
-SharedKeyHeld = Callable[[str], bool]
+#: What pmtriage's record holds for one of the case's shared keys
+#: (``Condition.shared_key``): ``"open"``, an own bug whose request is
+#: still open, or a pending or dry-run filing, which allowlist needed joins
+#: when its target is among the candidates; ``"declined"``, an own bug
+#: whose request a person closed, which it avoids; else None.
+SharedKeyHeld = Callable[[str], Literal["open", "declined"] | None]
 
 
 class Condition(Model):

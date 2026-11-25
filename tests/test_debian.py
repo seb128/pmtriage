@@ -27,12 +27,14 @@ def _fetcher(pages):
 
 
 def test_emoslib_is_removed_from_debian_as_obsolete():
-    fetch, _ = _fetcher({
-        "madison": "madison_emoslib.json",
-        "/pkg/emoslib": "tracker_emoslib.html",
-        "/news/1711600/": "news_1711600.html",
-        "/news/1712283/": "news_1712283.html",
-    })
+    fetch, _ = _fetcher(
+        {
+            "madison": "madison_emoslib.json",
+            "/pkg/emoslib": "tracker_emoslib.html",
+            "/news/1711600/": "news_1711600.html",
+            "/news/1712283/": "news_1712283.html",
+        }
+    )
     s = debian.debian_status("emoslib", fetch=fetch)
     assert s["status"] == "removed-from-debian"
     assert s["unstable-removal"] == {
@@ -45,11 +47,13 @@ def test_emoslib_is_removed_from_debian_as_obsolete():
 
 
 def test_aj_snapshot_is_removed_from_testing_with_bug():
-    fetch, _ = _fetcher({
-        "madison": "madison_aj-snapshot.json",
-        "/pkg/aj-snapshot": "tracker_aj-snapshot.html",
-        "/news/1737156/": "news_1737156.html",
-    })
+    fetch, _ = _fetcher(
+        {
+            "madison": "madison_aj-snapshot.json",
+            "/pkg/aj-snapshot": "tracker_aj-snapshot.html",
+            "/news/1737156/": "news_1737156.html",
+        }
+    )
     s = debian.debian_status("aj-snapshot", fetch=fetch)
     assert s["status"] == "removed-from-testing"
     assert s["testing-removal"]["bugs"] == [1093685]
@@ -92,8 +96,12 @@ def test_comeback_after_testing_removal_is_ignored():
 
 
 def test_binary_only_entries_do_not_count_as_source_presence():
-    madison = [{"libfoo1": {"testing": {"1": {"architectures": ["amd64"]}}},
-                "foo": {"stable": {"1": {"architectures": ["source"]}}}}]
+    madison = [
+        {
+            "libfoo1": {"testing": {"1": {"architectures": ["amd64"]}}},
+            "foo": {"stable": {"1": {"architectures": ["source"]}}},
+        }
+    ]
     assert debian.source_suites(madison, "foo") == {"stable"}
 
 
@@ -120,4 +128,5 @@ def test_source_bugs_include_ftbfs_report():
 def test_bug_lookup_failure_is_marked():
     def down(url):
         raise OSError
+
     assert debian.debian_bugs("x", fetch=down)["lookup-ok"] is False

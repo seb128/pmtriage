@@ -26,9 +26,7 @@ def test_all_quiet_reasons_with_linked_bug_can_skip():
 
 def test_unaddressed_reason_marks_quiet_verdict_incomplete():
     """cruft has no dispatcher branch."""
-    s = summarise(
-        ["autopkgtest", "cruft"], ["investigate-autopkgtest"], [{"op": "nothing-to-do"}]
-    )
+    s = summarise(["autopkgtest", "cruft"], ["investigate-autopkgtest"], [{"op": "nothing-to-do"}])
     assert s["op"] == "nothing-to-do"
     assert s["complete"] is False
     assert s["unaddressed"] == ["cruft"]
@@ -70,8 +68,11 @@ def test_removal_proposal_sets_other_bugs_aside():
     from pmtriage_lib.reduce import apply_removal_precedence
 
     skills = ["investigate-debian-removal", "investigate-autopkgtest", "investigate-ftbfs"]
-    actions = [{"op": "file-bug", "title": "RM: emoslib"}, {"op": "nothing-to-do"},
-               {"op": "file-bug", "title": "FTBFS"}]
+    actions = [
+        {"op": "file-bug", "title": "RM: emoslib"},
+        {"op": "nothing-to-do"},
+        {"op": "file-bug", "title": "FTBFS"},
+    ]
     assert apply_removal_precedence(skills, actions) == 1
     assert actions[2]["op"] == "skip" and actions[2]["proposed-op"] == "file-bug"
     assert actions[0]["op"] == "file-bug"
@@ -90,22 +91,31 @@ def test_no_removal_proposed_leaves_other_bugs_alone():
 
 
 def test_removal_is_reported_separately_from_linked_bug():
-    s = summarise(["missingbuild"], ["investigate-debian-removal", "investigate-ftbfs"],
-                  [{"op": "file-bug"}, {"op": "skip"}])
+    s = summarise(
+        ["missingbuild"],
+        ["investigate-debian-removal", "investigate-ftbfs"],
+        [{"op": "file-bug"}, {"op": "skip"}],
+    )
     assert s["debian-removal"] == ["file-bug"]
     assert "linked-bug" not in s
 
 
 def test_build_skill_answers_no_binaries():
-    s = summarise(["autopkgtest", "no-binaries"],
-                  ["investigate-autopkgtest", "investigate-ftbfs"],
-                  [{"op": "nothing-to-do"}, {"op": "file-bug"}])
+    s = summarise(
+        ["autopkgtest", "no-binaries"],
+        ["investigate-autopkgtest", "investigate-ftbfs"],
+        [{"op": "nothing-to-do"}, {"op": "file-bug"}],
+    )
     assert s["by-reason"]["no-binaries"] == ["file-bug"]
     assert s["complete"] is True and "unaddressed" not in s
 
 
 def test_autopkgtest_following_build_is_addressed_not_triaged():
-    s = summarise(["autopkgtest", "no-binaries"], ["investigate-ftbfs"],
-                  [{"op": "file-bug"}], follows_build=True)
+    s = summarise(
+        ["autopkgtest", "no-binaries"],
+        ["investigate-ftbfs"],
+        [{"op": "file-bug"}],
+        follows_build=True,
+    )
     assert s["by-reason"] == {"autopkgtest": ["follows-build"], "no-binaries": ["file-bug"]}
     assert "unaddressed" not in s

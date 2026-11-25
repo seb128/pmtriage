@@ -194,3 +194,25 @@ def test_a_candidate_with_an_own_bug_is_joined_over_the_first_listed(tmp_path):
     assert (row.outcome, row.bug) == ("updated", filed.id)
     assert len(lp.bugs_created) == 1
     assert filed.added == ["ubuntu/+source/tcl9.1", "ubuntu/+source/expect"]
+
+
+def test_a_declined_own_bug_does_not_draw_a_package_with_another_alternative(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3"])
+    [filed] = lp.bugs_created
+    reader = _reader([_as_read(filed, ("sqlite3", "New"), ("tcl9.1", "Won't Fix"))])
+    _, new, _ = VERSIONS["expect"]
+    reader.builds[("expect", new)] = [
+        build("i386", "Dependency wait", dependencies="tcl9.1-dev | tcl9.0-dev")
+    ]
+    reader.archive.indexes["amd64"]["release"].append(
+        deb_stanza("tcl9.0-dev", "9.0.2-1", Source="tcl9.0", Architecture="amd64")
+    )
+    reader.archive.release_sources.append(_source_stanza("tcl9.0", "9.0.2-1", "tcl9.0-dev"))
+
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), reader=reader, packages=["expect"]
+    )
+    [row] = _rows(store, run_id)
+    assert row.outcome == "filed"
+    assert lp.bugs_created[1].title == "tcl9.0 is not built on i386, needed by expect"

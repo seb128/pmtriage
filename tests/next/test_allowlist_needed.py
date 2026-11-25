@@ -76,7 +76,7 @@ def evaluate(facts, reader, held=()):
         reader,
         series="tenacious",
         read_log=lambda name: b"",
-        shared_key_held=lambda key: key in held,
+        shared_key_held=lambda key: "open" if key in held else None,
     )
 
 

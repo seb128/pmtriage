@@ -166,6 +166,9 @@ class _Choice:
         return sum(1 + len(_candidate(p).closure) for p in self.picks)
 
 
+#: What pmtriage's record holds for a candidate on the architecture.
+_Held = Callable[[CandidateSource], Literal["open", "declined"] | None]
+
 #: The states that file nothing because the dependency is on its way.
 _ON_ITS_WAY = ("dependency-building", "dependency-built-not-published")
 
@@ -184,7 +187,7 @@ def evaluate(
     ``team_mapping`` are unused: nothing is assigned. ``shared_key_held``
     says which candidate already has pmtriage's own bug."""
     try:
-        return _evaluate(facts, reader, series, shared_key_held or (lambda key: False))
+        return _evaluate(facts, reader, series, shared_key_held or (lambda key: None))
     except ArchiveLookupFailedError as exc:
         return [_lookup_failed(exc, ARCHIVE_INDEX_LOOKUP)]
 
@@ -392,12 +395,11 @@ def _closed(reads: _Reads, c: CandidateSource) -> CandidateSource:
     return c.model_copy(update={"closure": found})
 
 
-def _settle(
-    relation: str, outcomes: list[_Outcome], held: Callable[[CandidateSource], bool]
-) -> _Choice:
+def _settle(relation: str, outcomes: list[_Outcome], held: _Held) -> _Choice:
     """What ``relation``'s candidates settle to. One on its way meets it by
     itself: nothing to file, whatever the others. Among the usable ones, a
-    candidate with an own bug is joined whatever its closure, so that a
+    candidate whose own bug a person declined gives way to any other; a
+    candidate with an open own bug is joined whatever its closure, so that a
     changed count never files a second bug; only its target counts, not an
     overlap of candidates (ticket 13, amendment 1); else the smallest
     closure, the first listed on a tie. No usable one: a single
@@ -412,13 +414,16 @@ def _settle(
             return _Choice(choices[0].status, f"{relation}: {choices[0].detail}")
         reasons = "; ".join(c.detail for c in choices)
         return _Choice("no-candidate", f"{relation}: no source can be enabled ({reasons})")
-    joined = [c for c in usable if any(held(_candidate(p)) for p in c.picks)]
+    usable = [
+        c for c in usable if all(held(_candidate(p)) != "declined" for p in c.picks)
+    ] or usable
+    joined = [c for c in usable if any(held(_candidate(p)) == "open" for p in c.picks)]
     chosen = joined[0] if joined else min(usable, key=_Choice.cost)
     alone = [_candidate(c.picks[0]) for c in usable if len(c.picks) == 1]
     return replace(chosen, alternatives=alone)
 
 
-def _one(outcome: _Outcome, held: Callable[[CandidateSource], bool]) -> _Choice:
+def _one(outcome: _Outcome, held: _Held) -> _Choice:
     """One candidate's outcome as a choice: a build that waits needs every
     relation it waits on met; one on its way leaves the others to file."""
     if outcome.status == "usable":
