@@ -1752,3 +1752,33 @@ notes, taken: filing recovery with no task on the package (moved by a
 person) is `blocked (no-own-task)` before any write, where it used to
 subscribe then fail; and it connects only once the search or the read
 needs it (d24716c).
+
+## #29 — Allowlist needed on live data
+
+**Date:** 2026-11-25
+
+Run 52: `--dry-run` over all of proposed at 40f1864 (slice 13b before its
+last fix), excuses of 2026-11-24 16:45; 2,608 packages in 65 min.
+Allowlist needed: 4 would-file, 1 would-update, no report-only reason.
+Run 53: `--dry-run --package` on the six sources of ticket 13 and design
+journal #27 at 289b61f. Run 54, a full run at 289b61f, was cut off when
+the Workshop connection dropped.
+
+- **The shared bug works on live data.** sqlite3 would-file "tcl9.1 is
+  not built on i386, needed by sqlite3"; expect joins it (would-update,
+  `update-own` on this run's would-file). harfbuzz gives two proposals,
+  glew and glfw3. libplacebo: rust-dolby-vision, closure 236.
+- **mypy was missed** in run 52: python3-ast-serialize, in -proposed and
+  built everywhere but i386, counted as met on i386 because the case did
+  not ask for an i386 build record (missing from Ubuntu did, so mypy fell
+  between the two). Fixed in 289b61f with a shared `built_here`; run 53
+  shows mypy on python-ast-serialize, closure 691.
+- **Closures of Rust-built sources are large.** 691 for
+  python-ast-serialize (python-maturin and rust-* crates), 236 for
+  rust-dolby-vision; tcl9.1, glew and glfw3 need nothing more. As ticket
+  13 defines it (`<!nocheck>` build-dependencies kept, recursively): the
+  figure the human choosing a remedy is meant to see.
+- **jpeg-xl is no longer a case**: 0.13.0-1ubuntu3 built on i386.
+- **The `i386` keyword search was noise**: it listed old install failures
+  of sqlite3 and harfbuzz; the measure-only search keeps `allowlist`
+  only (289b61f).
