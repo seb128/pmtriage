@@ -25,7 +25,7 @@ from typing import Any, Callable, Literal, NoReturn, get_args
 
 from pydantic import BaseModel
 
-from . import interactive
+from . import interactive, tags
 from .annotations import ProposalResponse
 from .cases import Condition
 from .lp_read import (
@@ -208,7 +208,11 @@ def _open_task_closed(tasks: list[Any], proposal: BugEdit) -> bool:
 
 
 def _read_for_update(
-    lp: Any, proposal: UpdateOtherProposal | UpdateOwnProposal, *, started: bool
+    lp: Any,
+    proposal: UpdateOtherProposal | UpdateOwnProposal,
+    *,
+    started: bool,
+    case_tag: str | None = None,
 ) -> tuple[Any, str | None]:
     """The one read and recheck before an ``update-other`` writes, on the
     first attempt and in recovery alike, always after any prompt so what a
@@ -218,10 +222,15 @@ def _read_for_update(
     (a person closed the package's task), ``bug-closed`` (the task that
     must stay open is closed). ``started``: steps were made before a
     crash, so an open task on the package may be this update's own. A
-    closed bug covers nothing, so it is checked before ``covered``."""
+    closed bug covers nothing, so it is checked before ``covered``.
+    ``case_tag``: an ``update-own``'s, whose removal by a person ended
+    pmtriage's management of the bug (ticket 04): ``management-ended``,
+    first."""
     if proposal.bug is None:
         raise WriteRefusedError("an edit with no bug number: a would-file's bug")
     bug, tasks = _read_bug(lp, proposal.bug)
+    if case_tag is not None and case_tag not in bug.tags:
+        return bug, "management-ended"
     ours = _tasks_in(tasks, proposal.add_task.target) if proposal.add_task else []
     if ours and str(ours[0].status) not in OPEN_STATUSES:
         return bug, "task-closed"
@@ -342,6 +351,7 @@ OWN_RECORD_REASONS = (
     "human-closed",
     "intent-pending",
     "shared-task-closed",
+    "management-ended",
     JOIN_REASON,
 )
 
@@ -556,6 +566,10 @@ class Writer:
             if closed(key.source):
                 return WriteDecision(outcome="report-only", reason="human-closed", bug=own.bug)
             return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
+        if own.management_ended:
+            # A person removed the case tag (ticket 04): the bug still holds
+            # its key, but pmtriage writes nothing more on it.
+            return WriteDecision(outcome="report-only", reason="management-ended", bug=own.bug)
         if any(t.blockage_start is None and closed(t.package) for t in own.tasks):
             # The request itself was settled (a MIR declined): a person
             # decides what the next package gets, never a second bug.
@@ -658,9 +672,14 @@ class Writer:
 
         def hold() -> WriteDecision | None:
             bug = proposal.bug
-            if bug is None or self.store.pending_update(bug, update.source) is None:
+            if bug is None:
                 return None
-            return WriteDecision(outcome="report-only", reason="intent-pending", bug=proposal.bug)
+            own = self.store.own_bug(bug)
+            if own is not None and own.management_ended:
+                return WriteDecision(outcome="report-only", reason="management-ended", bug=bug)
+            if self.store.pending_update(bug, update.source) is None:
+                return None
+            return WriteDecision(outcome="report-only", reason="intent-pending", bug=bug)
 
         decision = self._decide(
             row, "update-own", key, update.condition, current_age, hold=hold, record=False
@@ -754,7 +773,12 @@ class Writer:
             raise WriteRefusedError("update-own with no bug number: a would-file's bug")
         kind: WriteKind = "update-other" if joins is None else "update-own"
         try:
-            bug, why = _read_for_update(lp, proposal, started=False)
+            bug, why = _read_for_update(
+                lp,
+                proposal,
+                started=False,
+                case_tag=tags.CASE_TAG[ROW_CASES[row]] if joins is not None else None,
+            )
         except LookupFailedError as exc:
             log.warning("cannot read bug %s: %s", number, exc)
             return WriteDecision(
@@ -1064,8 +1088,20 @@ class Writer:
             return result("blocked", "stopped")
         left = update_steps_left(proposal, intent.steps)
         if not left:
-            # Every step was made and recorded: nothing to read or write.
-            self.store.finish_update(intent.id, finished_at=self._now())
+            # Every step was made and recorded: nothing to write. An
+            # update-own's task goes on record, so the bug is read for its
+            # link.
+            if isinstance(proposal, UpdateOwnProposal) and proposal.add_task is not None:
+                try:
+                    bug, _ = _read_bug(self._client(), number)
+                except LookupFailedError as exc:
+                    log.warning("recovery of intent %d: %s", intent.id, exc)
+                    return result(
+                        "blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP
+                    )
+                self._finish_update_record(intent.id, bug, proposal)
+            else:
+                self.store.finish_update(intent.id, finished_at=self._now())
             return result("finished")
         # The same order as the first attempt: the person answers from the
         # record, then the bug is read, so a close while the prompt waits
@@ -1078,13 +1114,19 @@ class Writer:
                 return result("blocked", "declined")
         lp = self._client()
         try:
-            bug, why = _read_for_update(lp, proposal, started=True)
+            case_tag = (
+                tags.CASE_TAG[intent.case]
+                if isinstance(proposal, UpdateOwnProposal) and intent.case is not None
+                else None
+            )
+            bug, why = _read_for_update(lp, proposal, started=True, case_tag=case_tag)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
         if why is not None:
-            # A person closed the package's task, or the MIR's, since the
-            # crash: their decision stands, no further edit (ticket 05). A
+            # A person closed the package's task, or the MIR's, or removed
+            # the case tag, since the crash: their decision stands, no
+            # further edit (tickets 04, 05). A
             # task an update-own added before the crash is on record.
             self._finish_update_record(intent.id, bug, proposal)
             return result("finished", why)

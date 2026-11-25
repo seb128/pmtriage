@@ -204,3 +204,108 @@ def test_a_pending_filing_for_a_dependency_holds_only_packages_needing_it(tmp_pa
     assert (same.outcome, same.reason, same.bug) == ("report-only", "intent-pending", None)
     other = filing("python-fabric", "python-decorator")
     assert writer.own_record_hold(other.key, other.condition) is None
+
+
+def _end_management(store, bug_id):
+    store.end_management(store.own_bug(bug_id).id)
+
+
+def test_a_bug_whose_management_ended_holds_the_key_but_takes_no_join(tmp_path):
+    """A removed case tag ends pmtriage's management (ticket 04): the bug
+    still holds its key against a refiling, but takes no more writes."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    _end_management(store, bug_id)
+    calls_before = len(lp.calls)
+
+    held = writer.own_record_hold(_key(), FABRIC)
+    decision = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+
+    assert (held.outcome, held.reason, held.bug) == ("report-only", "management-ended", bug_id)
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "report-only",
+        "management-ended",
+        bug_id,
+    )
+    assert (bug.added, bug.comments) == (["ubuntu/+source/python-invoke"], [])
+    assert lp.calls[calls_before:] == []
+
+
+def _key():
+    from pmtriage.store import OwnBugKey
+
+    return OwnBugKey("python-fabric", "mir-requirement", LATER)
+
+
+def test_a_case_tag_removed_since_the_read_back_stops_the_join(tmp_path):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    bug.tags = [t for t in bug.tags if t != "mir-requirement"]
+    decision = writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "report-only",
+        "management-ended",
+        bug_id,
+    )
+    assert (bug.added, bug.comments) == (["ubuntu/+source/python-invoke"], [])
+
+
+def test_recovery_of_a_join_makes_no_step_once_the_case_tag_is_removed(tmp_path):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    lp._fail_after["addTask"] = Crash()
+    with pytest.raises(Crash):
+        writer.update_own(
+            "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+        )
+    lp._fail_after.clear()
+    bug.tags = [t for t in bug.tags if t != "mir-requirement"]
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason, recovery.bug) == (
+        "finished",
+        "management-ended",
+        bug_id,
+    )
+    assert bug.comments == []
+    assert bug.task("ubuntu/+source/python-fabric").assignee is None
+    # The task the crash left is on record.
+    assert [t.package for t in store.own_bug(bug_id).tasks][-1] == "python-fabric"
+
+
+def test_recovery_of_a_join_with_every_step_recorded_still_records_its_task(tmp_path, monkeypatch):
+    """A crash after the last step's record, before the intent is done: no
+    step is left to make, but the task the join added goes on record."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+
+    def crash(*args, **kwargs):
+        raise Crash()
+
+    with monkeypatch.context() as m:
+        m.setattr(store, "finish_update", crash)
+        with pytest.raises(Crash):
+            writer.update_own(
+                "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+            )
+    calls_before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", None)
+    assert bug.comments == [_join(bug_id).comment]
+    assert bug.added == ["ubuntu/+source/python-invoke", "ubuntu/+source/python-fabric"]
+    writes = {"addTask", "assign", "status", "subscribe", "tags", "comment"}
+    assert [c for c in lp.calls[calls_before:] if c[0] in writes] == []
+    tasks = [(t.package, t.task_link) for t in store.own_bug(bug_id).tasks]
+    assert tasks[-1] == ("python-fabric", task_link(bug_id, "ubuntu/+source/python-fabric"))
+    assert store.intents()[-1].state == "done"

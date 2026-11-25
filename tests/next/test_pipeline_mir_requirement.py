@@ -63,16 +63,19 @@ def _task(package, status="New"):
     return BugTask(target=f"{package} (Ubuntu)", package=package, series=None, status=status)
 
 
-def _bug(bug_id, title, *tasks, created=AFTER):
+def _bug(bug_id, title, *tasks, created=AFTER, tags=()):
     return Bug(
         id=bug_id,
         title=title,
         description="",
-        tags=[],
+        tags=list(tags),
         created=created,
         tasks=[_task(*t) for t in tasks],
     )
 
+
+#: The tags pmtriage files its MIR bugs with: the read-back finds its case tag.
+OWN_TAGS = ("tenacious", "update-excuse", "mir-requirement")
 
 BUGS = [
     _bug(PYTHON_INVOKE_MIR, "[MIR] python-invoke (paramiko dependency)", ("python-invoke",)),
@@ -324,6 +327,7 @@ def test_a_person_closing_the_first_packages_task_does_not_hold_the_next(tmp_pat
             title,
             ("libdata-optlist-perl", "Won't Fix"),
             ("libparams-someutil-perl", "New"),
+            tags=OWN_TAGS,
         ),
     ]
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
@@ -352,6 +356,7 @@ def test_a_closed_mir_task_on_an_own_bug_holds_the_next_package(tmp_path, rename
             title,
             ("libdata-optlist-perl", "New"),
             ("libparams-someutil-perl", "Won't Fix"),
+            tags=OWN_TAGS,
         ),
     ]
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
