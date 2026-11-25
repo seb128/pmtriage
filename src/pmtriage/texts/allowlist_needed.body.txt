@@ -5,7 +5,7 @@
 # architecture: i386
 # lines: - the build needs tcl9.1-dev: "tcl9.1-dev"
 # closure: Enabling tcl9.1 on i386 needs no other source.
-# others: 
+# others:
 $source $version in $series-proposed cannot migrate: it needs, on $architecture, binaries of $dependency, which is not built on $architecture.
 
 From the proposed-migration excuse and the $architecture build:

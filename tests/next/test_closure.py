@@ -9,18 +9,11 @@ partial architecture's indexes.
 
 from pmtriage.archive import closure
 
-from .fakes import FakeArchive, deb_stanza
+from .fakes import FakeArchive, deb_stanza, source_stanza
 
 
 def source(name, version="1", binaries=None, **fields):
-    lines = [
-        f"Package: {name}",
-        f"Version: {version}",
-        f"Binary: {', '.join(binaries or [name])}",
-        "Architecture: any",
-    ]
-    lines += [f"{k.replace('_', '-')}: {v}" for k, v in fields.items()]
-    return "\n".join(lines) + "\n"
+    return source_stanza(name, version, binaries or [name], **fields)
 
 
 def amd64(name, source_name=None, **fields):

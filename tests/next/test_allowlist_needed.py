@@ -12,7 +12,7 @@ from pmtriage.cases import allowlist_needed
 from pmtriage.facts import from_excuse
 from pmtriage.lp_read import BugTask
 
-from .fakes import FakeArchive, FakeReader, build, deb_stanza, make_bug
+from .fakes import FakeArchive, FakeReader, build, deb_stanza, make_bug, source_stanza
 
 SOURCE, OLD, NEW = "sqlite3", "3.53.0-1", "3.54.1-2"
 
@@ -29,18 +29,6 @@ def excuse(lines=(), reasons=("missingbuild",), missing=("i386",), age=5.0):
     if missing:
         entry["missing-builds"] = {"on-architectures": list(missing)}
     return from_excuse(entry)
-
-
-def source_stanza(name, version, binaries, architecture="any", **fields):
-    """One ``Sources`` stanza; ``Build_Depends`` names ``Build-Depends``."""
-    lines = [
-        f"Package: {name}",
-        f"Version: {version}",
-        f"Binary: {', '.join(binaries)}",
-        f"Architecture: {architecture}",
-    ]
-    lines += [f"{k.replace('_', '-')}: {v}" for k, v in fields.items()]
-    return "\n".join(lines) + "\n"
 
 
 #: sqlite3's release version, built on i386.

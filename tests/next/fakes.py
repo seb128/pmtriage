@@ -756,6 +756,18 @@ def deb_stanza(name, version, **fields):
     return "\n".join(lines) + "\n"
 
 
+def source_stanza(name, version, binaries, architecture="any", **fields):
+    """One ``Sources`` stanza; ``Build_Depends`` names ``Build-Depends``."""
+    lines = [
+        f"Package: {name}",
+        f"Version: {version}",
+        f"Binary: {', '.join(binaries)}",
+        f"Architecture: {architecture}",
+    ]
+    lines += [f"{k.replace('_', '-')}: {v}" for k, v in fields.items()]
+    return "\n".join(lines) + "\n"
+
+
 class FakeArchive:
     """Archive indexes by architecture, from ``Packages`` stanzas:
     ``{arch: {"release": [...], "proposed": [...], "sources": [...]}}``; an

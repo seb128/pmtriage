@@ -9,7 +9,16 @@ import os
 from pmtriage import run, summary
 
 from .conftest import FIXTURES
-from .fakes import UTC, FakeArchive, FakeReader, FakeWriteLaunchpad, build, deb_stanza, spub
+from .fakes import (
+    UTC,
+    FakeArchive,
+    FakeReader,
+    FakeWriteLaunchpad,
+    build,
+    deb_stanza,
+    source_stanza,
+    spub,
+)
 from .test_pipeline import NOW, _writer
 
 EXCUSES = os.path.join(FIXTURES, "excuses_allowlist_needed.yaml")
@@ -29,10 +38,6 @@ DEPENDENCIES = {
 }
 
 
-def _source_stanza(name, version, binary):
-    return f"Package: {name}\nVersion: {version}\nBinary: {binary}\nArchitecture: any\n"
-
-
 def _archive():
     amd64 = [
         deb_stanza(b, v, Source=s, Architecture="amd64") for b, (s, v) in DEPENDENCIES.items()
@@ -43,7 +48,7 @@ def _archive():
     ]
     return FakeArchive(
         {"amd64": {"release": amd64}, "i386": {"release": i386}},
-        release_sources=[_source_stanza(s, v, b) for b, (s, v) in DEPENDENCIES.items()],
+        release_sources=[source_stanza(s, v, [b]) for b, (s, v) in DEPENDENCIES.items()],
     )
 
 
@@ -185,7 +190,7 @@ def test_a_candidate_with_an_own_bug_is_joined_over_the_first_listed(tmp_path):
     reader.archive.indexes["amd64"]["release"].append(
         deb_stanza("tcl9.0-dev", "9.0.2-1", Source="tcl9.0", Architecture="amd64")
     )
-    reader.archive.release_sources.append(_source_stanza("tcl9.0", "9.0.2-1", "tcl9.0-dev"))
+    reader.archive.release_sources.append(source_stanza("tcl9.0", "9.0.2-1", ["tcl9.0-dev"]))
 
     store, run_id = _run(
         tmp_path, writer=_unattended(tmp_path, lp), reader=reader, packages=["expect"]
@@ -208,7 +213,7 @@ def test_a_declined_own_bug_does_not_draw_a_package_with_another_alternative(tmp
     reader.archive.indexes["amd64"]["release"].append(
         deb_stanza("tcl9.0-dev", "9.0.2-1", Source="tcl9.0", Architecture="amd64")
     )
-    reader.archive.release_sources.append(_source_stanza("tcl9.0", "9.0.2-1", "tcl9.0-dev"))
+    reader.archive.release_sources.append(source_stanza("tcl9.0", "9.0.2-1", ["tcl9.0-dev"]))
 
     store, run_id = _run(
         tmp_path, writer=_unattended(tmp_path, lp), reader=reader, packages=["expect"]
