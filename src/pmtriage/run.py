@@ -12,6 +12,7 @@ from typing import Callable
 from . import annotations as annotation_writer
 from . import builds, dedupe, excuses, own_bugs
 from .cases import (
+    REPORT_ONLY_STATUSES,
     RuleResult,
     allowlist_needed,
     dropped_architecture,
@@ -37,31 +38,10 @@ CASES = [
     allowlist_needed,
 ]
 
-#: Rule statuses that file nothing and are listed in the summary (tickets
-#: 01, 02, 13; slice 13's new MIR requirement states; slice 13b's
-#: allowlist-needed states).
-REPORT_ONLY_STATUSES = (
-    "builder-failure",
-    "waiting-in-proposed",
-    "dependency-present",
-    "dependency-not-built",
-    "source-in-main",
-    "several-mir-bugs",
-    "task-closed",
-    "dependency-build-failed",
-    "dependency-architecture-excludes",
-    "not-on-architecture",
-    "no-candidate",
-    "dependency-building",
-    "dependency-built-not-published",
-    "declined",
-)
-
-#: The reason a ``covered`` rule status is recorded with: the existing bug
-#: already has an open task on the package.
-COVERED_REASONS = {
-    mir_requirement.CASE: "mir-bug",
-    allowlist_needed.CASE: "allowlist-request",
+#: The reason a ``covered`` rule status is recorded with, per case: the
+#: existing bug already has an open task on the package.
+COVERED_REASONS: dict[str, str] = {
+    c.CASE: c.COVERED_REASON for c in CASES if hasattr(c, "COVERED_REASON")
 }
 
 
@@ -213,6 +193,7 @@ def _decide_update(
                 version=facts.new_version,
                 condition=result.condition,
                 blockage_start=start,
+                covered_reason=COVERED_REASONS[result.case],
             ),
             current_age=facts.current_age,
         )

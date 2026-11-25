@@ -32,6 +32,9 @@ MIR_SEARCH_LOOKUP = "mir-search"
 #: The failed read of a bug the search found.
 MIR_BUG_LOOKUP = "mir-bug"
 
+#: The reason when a MIR bug already has the package's open task.
+COVERED_REASON = "mir-bug"
+
 #: How the MIR team titles its bugs, case ignored.
 MIR_TITLE = "[mir]"
 

@@ -9,13 +9,14 @@ returns one not-matched result, so that every case gets a row (ticket
 build log kept in the store by its SHA-256 name, ``team_mapping`` the
 package-team mapping (None when it could not be read), ``shared_key_held``
 the record's answer for a shared key (``SharedKeyHeld``). Adding a case to
-``run.CASES`` is the only change the pipeline needs.
+``run.CASES`` is the only change the pipeline needs: a case whose results
+can be ``covered`` names the reason in ``COVERED_REASON``.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import Literal
+from typing import Literal, get_args
 
 from pydantic import model_validator
 
@@ -65,6 +66,27 @@ class Condition(Model):
         return None if declined is None else f"declined {declined}"
 
 
+#: Rule statuses that file nothing and are listed in the summary; see
+#: ``RuleResult.status``.
+ReportOnly = Literal[
+    "builder-failure",
+    "waiting-in-proposed",
+    "dependency-present",
+    "dependency-not-built",
+    "source-in-main",
+    "several-mir-bugs",
+    "task-closed",
+    "dependency-build-failed",
+    "dependency-architecture-excludes",
+    "not-on-architecture",
+    "no-candidate",
+    "dependency-building",
+    "dependency-built-not-published",
+    "declined",
+]
+REPORT_ONLY_STATUSES: tuple[str, ...] = get_args(ReportOnly)
+
+
 class RuleResult(Model):
     case: str
     #: The policy row the writer consults, when it differs from the case:
@@ -87,27 +109,9 @@ class RuleResult(Model):
     #: ``dependency-built-not-published``: its recognised states, nothing
     #: to file (ticket 13); ``declined``: the package already has a task on
     #: a declined request (``bug``), nothing new (decision 11).
-    status: Literal[
-        "not-matched",
-        "matched",
-        "not-confirmed",
-        "lookup-failed",
-        "builder-failure",
-        "waiting-in-proposed",
-        "dependency-present",
-        "dependency-not-built",
-        "source-in-main",
-        "several-mir-bugs",
-        "task-closed",
-        "covered",
-        "dependency-build-failed",
-        "dependency-architecture-excludes",
-        "not-on-architecture",
-        "no-candidate",
-        "dependency-building",
-        "dependency-built-not-published",
-        "declined",
-    ]
+    status: (
+        Literal["not-matched", "matched", "not-confirmed", "lookup-failed", "covered"] | ReportOnly
+    )
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).
     failed_lookups: list[str] = []

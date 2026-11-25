@@ -665,3 +665,19 @@ def test_a_relation_qualified_with_the_partial_architecture_is_not_met_elsewhere
     reader = reader_for("tcl9.1-dev:i386", archive=default_archive())
     [result] = evaluate(excuse(), reader)
     assert result.status == "not-matched"
+
+
+def test_a_task_on_a_later_covering_request_is_found():
+    first = make_bug(701, "tcl9.1", title="Please add tcl9.1 to the i386 allowlist")
+    later = make_bug(705, "tcl9.1", title="tcl9.1: enable on i386")
+    task = BugTask(target="sqlite3 (Ubuntu)", package=SOURCE, series=None, status="New")
+    later = later.model_copy(update={"tasks": [*later.tasks, task]})
+    [result] = evaluate(excuse(), with_bugs(first, later))
+    assert (result.status, result.bug) == ("covered", 705)
+
+
+def test_a_task_on_a_later_declined_request_gets_nothing_new():
+    first = declined_request(702)
+    later = declined_request(706, blocked_task="New")
+    [result] = evaluate(excuse(), with_bugs(first, later))
+    assert (result.status, result.bug) == ("declined", 706)

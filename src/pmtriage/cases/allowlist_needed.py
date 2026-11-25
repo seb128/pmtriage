@@ -57,6 +57,9 @@ from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, built_here, dependency_wa
 
 CASE = "allowlist-needed"
 
+#: The reason when a request already has the package's open task.
+COVERED_REASON = "allowlist-request"
+
 #: The team that settles allowlist requests, subscribed to the bug.
 ARCHIVE_TEAM = "ubuntu-archive"
 
@@ -613,9 +616,12 @@ def _match(
         open_task=f"ubuntu/+source/{target}",
     )
     if not covering and declined:
-        return _declined(facts, series, condition, declined[0], subscribers)
+        # The one the package is already on, else the first.
+        on = [b for b in declined if _task_status(b, facts.source) is not None]
+        return _declined(facts, series, condition, (on or declined)[0], subscribers)
     if covering:
-        bug = covering[0]
+        on = [b for b in covering if _task_status(b, facts.source) is not None]
+        bug = (on or covering)[0]
         status = _task_status(bug, facts.source)
         if status in OPEN_STATUSES:
             return RuleResult(case=CASE, status="covered", bug=bug.id, detail=detail)

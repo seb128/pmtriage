@@ -164,6 +164,9 @@ class Update:
     condition: BaseModel | None
     #: The package's blockage start: its own-bug key, which holds the edit.
     blockage_start: datetime.datetime
+    #: The case's reason when the bug re-read already has the package's
+    #: open task (``COVERED_REASON`` of the case module).
+    covered_reason: str | None = None
 
 
 class WriteDecision(Model):
@@ -816,7 +819,7 @@ class Writer:
             )
         # A human may have acted since the evaluation (ticket 05).
         if why == "covered":
-            reason = "mir-bug" if joins is None else "own-bug"
+            reason = update.covered_reason if joins is None else "own-bug"
             return WriteDecision(outcome="covered", reason=reason, bug=number)
         if why is not None:
             return WriteDecision(outcome="report-only", reason=why, bug=number)

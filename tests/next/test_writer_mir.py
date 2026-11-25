@@ -3,6 +3,7 @@ task on another package, and ``update-other`` on a bug pmtriage did not
 file (tickets 01, 03, 05)."""
 
 import datetime
+from dataclasses import replace
 
 import pytest
 from pydantic import ValidationError
@@ -517,8 +518,14 @@ def test_a_bug_that_gained_the_package_task_since_the_evaluation_is_left_alone(t
     lp = FakeWriteLaunchpad()
     bug = _human_mir_bug(lp)
     bug.tasks_after = ["ubuntu/+source/paramiko"]  # a human, meanwhile
-    decision, _, store, _ = _update(tmp_path, lp)
-    assert (decision.outcome, decision.reason, decision.bug) == ("covered", "mir-bug", MIR_BUG)
+    writer, store, update, _ = _update_setup(tmp_path, lp)
+    update = replace(update, covered_reason="the-case-reason")
+    decision = writer.update_other("mir-requirement", UPDATE, update, current_age=5.0)
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "covered",
+        "the-case-reason",
+        MIR_BUG,
+    )
     assert (bug.comments, store.intents()) == ([], [])
 
 
