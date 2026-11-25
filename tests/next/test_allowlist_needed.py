@@ -669,3 +669,66 @@ def test_a_task_on_a_later_declined_request_gets_nothing_new():
     later = declined_request(706, blocked_task="New")
     [result] = evaluate(excuse(), with_bugs(first, later))
     assert (result.status, result.bug) == ("declined", 706)
+
+
+def test_alternatives_a_waiting_build_has_are_kept_in_the_candidates():
+    reader = waiting_on_two()
+    reader.builds[("tcl9.1", "9.1.0-1")] = [
+        build("i386", "Dependency wait", dependencies="libtommath-dev | libzz-dev")
+    ]
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "libtommath"
+    assert [c.source for c in result.condition.candidates] == ["libtommath", "libzz"]
+
+
+def test_a_waiting_build_needing_two_binaries_of_one_source_counts_it_once():
+    """The wait on liba-dev and liba-extra-dev costs one source, as
+    enabling libx does: a tie, so the first listed wins."""
+    amd64 = [
+        deb_stanza("libw-dev", "1", Source="libw", Architecture="amd64"),
+        deb_stanza("libx-dev", "1", Source="libx", Architecture="amd64"),
+        deb_stanza("liba-dev", "1", Source="liba", Architecture="amd64"),
+        deb_stanza("liba-extra-dev", "1", Source="liba", Architecture="amd64"),
+    ]
+    sources = [
+        source_stanza("libw", "1", ["libw-dev"]),
+        source_stanza("libx", "1", ["libx-dev"]),
+        source_stanza("liba", "1", ["liba-dev", "liba-extra-dev"]),
+    ]
+    archive = default_archive(indexes={"amd64": {"release": amd64}}, release_sources=sources)
+    wait = build("i386", "Dependency wait", dependencies="liba-dev, liba-extra-dev")
+    reader = reader_for("libw-dev | libx-dev", builds_of={("libw", "1"): [wait]}, archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "liba"
+
+
+def test_needs_on_two_versions_of_one_source_are_not_mixed():
+    libtcl_old = deb_stanza("libtcl9.1", "9.1.0-1", Source="tcl9.1", Architecture="amd64")
+    dev_new = deb_stanza("tcl9.1-dev", "9.2.0-1", Source="tcl9.1", Architecture="amd64")
+    sqlite_tcl = deb_stanza(
+        "libsqlite3-tcl",
+        NEW,
+        Source=SOURCE,
+        Architecture="i386",
+        Depends="libc6, libtcl9.1 (<< 9.2)",
+    )
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [TCL_DEV, libtcl_old],
+                "proposed": [dev_new],
+                "sources": [source_stanza("tcl9.1", "9.2.0-1", ["tcl9.1-dev", "libtcl9.1"])],
+            },
+            "i386": {
+                "release": [SQLITE_I386, deb_stanza("libc6", "2.42-1", Architecture="i386")],
+                "proposed": [sqlite_tcl],
+            },
+        }
+    )
+    reader = reader_for("tcl9.1-dev (>= 9.2)", archive=archive)
+    [result] = evaluate(excuse([UNSAT], reasons=["missingbuild", "depends"]), reader)
+    chosen = result.condition.chosen()
+    assert (chosen.version, chosen.binaries) in [
+        ("9.1.0-1", ["libtcl9.1"]),
+        ("9.2.0-1", ["tcl9.1-dev"]),
+    ]

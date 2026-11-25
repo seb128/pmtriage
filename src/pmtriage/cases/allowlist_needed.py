@@ -153,6 +153,20 @@ class _Outcome:
 
 
 @dataclass(frozen=True)
+class _Pick:
+    """A usable outcome to enable, with the usable candidates that each
+    alone would meet the relation it was chosen for, in order (None until
+    that relation is settled)."""
+
+    outcome: _Outcome
+    alternatives: list[CandidateSource] | None = None
+
+    @property
+    def candidate(self) -> CandidateSource:
+        return _candidate(self.outcome)
+
+
+@dataclass(frozen=True)
 class _Choice:
     """What a need, or one relation a build waits on, settles to: the
     sources to enable (``usable``), else the reason nothing is filed."""
@@ -160,13 +174,12 @@ class _Choice:
     status: str
     detail: str = ""
     #: The usable outcomes to enable, one per relation waited on.
-    picks: list[_Outcome] = field(default_factory=list)
-    #: The usable candidates that each alone would meet it, in order.
-    alternatives: list[CandidateSource] = field(default_factory=list)
+    picks: list[_Pick] = field(default_factory=list)
 
     def cost(self) -> int:
-        """The sources enabling it takes, the picks' closures included."""
-        return sum(1 + len(_candidate(p).closure) for p in self.picks)
+        """The sources enabling it takes, each counted once: the picks'
+        and their closures'."""
+        return len({s for p in self.picks for s in (p.candidate.source, *p.candidate.closure)})
 
 
 #: What pmtriage's record holds for a candidate on the architecture.
@@ -346,14 +359,15 @@ def _on(
             unmatched.setdefault(choice.status, []).append(choice.detail)
             continue
         for pick in choice.picks:
-            target = _candidate(pick).source
+            target = pick.candidate.source
             group = matched.setdefault(target, ([], {}))
-            group[0].append(need.model_copy(update={"chain": pick.chain}))
-            for c in [*choice.alternatives, _candidate(pick)]:
+            group[0].append(need.model_copy(update={"chain": pick.outcome.chain}))
+            for c in [*(pick.alternatives or []), pick.candidate]:
                 kept = group[1].get(c.source)
                 if kept is None:
                     group[1][c.source] = c
-                elif not set(c.binaries) <= set(kept.binaries):
+                # Two versions are not mixed: the first need's is kept.
+                elif c.version == kept.version and not set(c.binaries) <= set(kept.binaries):
                     group[1][c.source] = kept.model_copy(
                         update={"binaries": sorted({*kept.binaries, *c.binaries})}
                     )
@@ -417,20 +431,22 @@ def _settle(relation: str, outcomes: list[_Outcome], held: _Held) -> _Choice:
             return _Choice(choices[0].status, f"{relation}: {choices[0].detail}")
         reasons = "; ".join(c.detail for c in choices)
         return _Choice("no-candidate", f"{relation}: no source can be enabled ({reasons})")
-    usable = [
-        c for c in usable if all(held(_candidate(p)) != "declined" for p in c.picks)
-    ] or usable
-    joined = [c for c in usable if any(held(_candidate(p)) == "open" for p in c.picks)]
+    usable = [c for c in usable if all(held(p.candidate) != "declined" for p in c.picks)] or usable
+    joined = [c for c in usable if any(held(p.candidate) == "open" for p in c.picks)]
     chosen = joined[0] if joined else min(usable, key=_Choice.cost)
-    alone = [_candidate(c.picks[0]) for c in usable if len(c.picks) == 1]
-    return replace(chosen, alternatives=alone)
+    # A pick settled further down keeps the alternatives found there.
+    alone = [c.picks[0].candidate for c in usable if len(c.picks) == 1]
+    picks = [
+        p if p.alternatives is not None else replace(p, alternatives=alone) for p in chosen.picks
+    ]
+    return replace(chosen, picks=picks)
 
 
 def _one(outcome: _Outcome, held: _Held) -> _Choice:
     """One candidate's outcome as a choice: a build that waits needs every
     relation it waits on met; one on its way leaves the others to file."""
     if outcome.status == "usable":
-        return _Choice("usable", picks=[outcome])
+        return _Choice("usable", picks=[_Pick(outcome)])
     if outcome.status != "waits":
         return _Choice(outcome.status, outcome.detail)
     parts = [_settle(relation, found, held) for relation, found in outcome.parts]
