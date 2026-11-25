@@ -67,6 +67,7 @@ DEPENDENCY_BUILDS_LOOKUP = "dependency-builds"
 SOURCES_LOOKUP = "sources-index"
 SERIES_ARCHITECTURES_LOOKUP = "series-architectures"
 UPLOAD_LOOKUP = "upload"
+CANDIDATE_BUILDS_LOOKUP = "candidate-builds"
 
 #: How far a dependency wait is followed before giving up.
 MAX_CHAIN = 5
@@ -190,6 +191,21 @@ def _evaluate(facts: PackageFacts, reader: Reader, series: str) -> list[RuleResu
     return results or [RuleResult(case=CASE, status="not-matched")]
 
 
+def _on_partial(facts: PackageFacts, reader: Reader, architecture: str) -> bool:
+    """Test 5 (ticket 13, decision 13): the release version has
+    architecture-specific binaries on ``architecture``, or the candidate a
+    build record there; ``Architecture: all`` binaries are on every
+    architecture."""
+    if reader.archive_index(architecture).has_specific_binaries(facts.source):
+        return True
+    builds = facts.builds
+    if builds is not None and not isinstance(builds, BuildsReadFailed):
+        records = builds.candidate
+    else:
+        records = reader.source_builds(facts.source, facts.new_version, [architecture])
+    return any(r.architecture == architecture for r in records)
+
+
 def _other_architectures(reader: Reader, architecture: str) -> list[str]:
     """Every other architecture of the series, the closure's first."""
     others = set(reader.series_architectures()) - {architecture}
@@ -229,21 +245,39 @@ def _on(
     if not elsewhere:
         # In no index of any architecture: missing from Ubuntu's.
         return [RuleResult(case=CASE, status="not-matched")]
-    sources = reader.source_index()
-    partial = reader.archive_index(architecture)
-    other = reader.archive_index(CLOSURE_ARCHITECTURE)
     try:
-        decided = [
-            (n, _decide(reader, sources, partial, other, architecture, found, [], set()))
-            for n, found in elsewhere
+        on_partial = _on_partial(facts, reader, architecture)
+    except LookupFailedError as exc:
+        return [_lookup_failed(exc, CANDIDATE_BUILDS_LOOKUP)]
+    if not on_partial:
+        return [
+            RuleResult(
+                case=CASE,
+                status="not-on-architecture",
+                detail=f"{facts.source} has no {architecture} binaries or build record",
+            )
         ]
+    reads = _Reads(
+        reader=reader,
+        architecture=architecture,
+        others=others,
+        sources=reader.source_index(),
+        partial=reader.archive_index(architecture),
+        other=reader.archive_index(CLOSURE_ARCHITECTURE),
+    )
+    try:
+        decided = [(n, _decide(reads, found, [])) for n, found in elsewhere]
     except LookupFailedError as exc:
         return [_lookup_failed(exc, DEPENDENCY_BUILDS_LOOKUP)]
 
     matched: dict[str, tuple[list[Need], list[CandidateSource]]] = {}
+    #: status -> details, for the needs no candidate can meet.
+    unmatched: dict[str, list[str]] = {}
     for need, outcomes in decided:
         usable = [o for o in outcomes if o.status == "usable"]
         if not usable:
+            status, detail = _unusable(need, outcomes)
+            unmatched.setdefault(status, []).append(detail)
             continue
         chosen = min(usable, key=lambda o: len(_candidate(o).closure))
         target = _candidate(chosen).source
@@ -253,6 +287,12 @@ def _on(
             if all(c.source != _candidate(o).source for c in group[1]):
                 group[1].append(_candidate(o))
 
+    results = [
+        RuleResult(case=CASE, status=status, detail="; ".join(details))  # type: ignore[arg-type]
+        for status, details in sorted(unmatched.items())
+    ]
+    if not matched:
+        return results
     try:
         upload = reader.upload(facts.source, facts.new_version)
     except LookupFailedError as exc:
@@ -260,7 +300,19 @@ def _on(
     return [
         _match(facts, series, architecture, target, group_needs, candidates, upload)
         for target, (group_needs, candidates) in sorted(matched.items())
-    ]
+    ] + results
+
+
+def _unusable(need: Need, outcomes: list[_Outcome]) -> tuple[str, str]:
+    """The status and detail of a need no candidate can meet: one on its
+    way wins (nothing to file); a single candidate gives its own reason."""
+    on_its_way = [o for o in outcomes if o.status in _ON_ITS_WAY]
+    if on_its_way:
+        return on_its_way[0].status, on_its_way[0].detail
+    if len(outcomes) == 1:
+        return outcomes[0].status, f"{need.relation}: {outcomes[0].detail}"
+    reasons = "; ".join(o.detail for o in outcomes)
+    return "no-candidate", f"{need.relation}: no source can be enabled ({reasons})"
 
 
 def _candidate(outcome: _Outcome) -> CandidateSource:
@@ -268,42 +320,103 @@ def _candidate(outcome: _Outcome) -> CandidateSource:
     return outcome.candidate
 
 
-def _decide(
-    reader: Reader,
-    sources: SourceIndex,
-    partial: ArchiveIndex,
-    other: ArchiveIndex,
-    architecture: str,
-    candidates: list[CandidateSource],
-    chain: list[str],
-    seen: set[str],
-) -> list[_Outcome]:
-    """Tests 3 and 4 on each candidate source."""
+@dataclass(frozen=True)
+class _Reads:
+    """What deciding a candidate reads, for one partial architecture."""
+
+    reader: Reader
+    architecture: str
+    #: The series' other architectures, amd64 first.
+    others: list[str]
+    sources: SourceIndex
+    partial: ArchiveIndex
+    #: amd64's index, the closure's runtime dependencies.
+    other: ArchiveIndex
+
+
+def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) -> list[_Outcome]:
+    """Tests 3 and 4 on each candidate source; a dependency wait on the
+    partial architecture is followed (ticket 13, decision 12)."""
+    architecture = reads.architecture
     outcomes = []
     for c in candidates:
-        records = [
-            r for r in reader.source_builds(c.source, c.version, [architecture])
-            if r.architecture == architecture
-        ]
-        if not records:
-            found = closure(
-                c.source,
-                c.version,
-                c.binaries,
-                architecture=architecture,
-                partial=partial,
-                other=other,
-                sources=sources,
-            )
+        on = f"{c.source} {c.version}"
+        stanza = reads.sources.get(c.source, c.version)
+        if stanza is None:
+            outcomes.append(_Outcome("not-confirmed", f"{on} not in the Sources indexes", chain=chain))
+            continue
+        if not any(stanza.allows(architecture, b) for b in c.binaries):
             outcomes.append(
                 _Outcome(
-                    "usable",
-                    "",
-                    c.model_copy(update={"closure": found}),
-                    chain,
+                    "dependency-architecture-excludes",
+                    f"{on} does not build {', '.join(c.binaries)} on {architecture}",
+                    chain=chain,
                 )
             )
+            continue
+        records = [
+            r
+            for r in reads.reader.source_builds(c.source, c.version, [architecture])
+            if r.architecture == architecture
+        ]
+        if records and records[0].state == DEPENDENCY_WAIT_STATE:
+            outcomes += _follow(reads, c, records[0].dependencies or "", chain)
+            continue
+        if records:
+            outcomes.append(_recorded(c, records[0].state, architecture, chain))
+            continue
+        found = closure(
+            c.source,
+            c.version,
+            c.binaries,
+            architecture=architecture,
+            partial=reads.partial,
+            other=reads.other,
+            sources=reads.sources,
+        )
+        outcomes.append(_Outcome("usable", "", c.model_copy(update={"closure": found}), chain))
     return outcomes
+
+
+def _follow(
+    reads: _Reads, waiting: CandidateSource, dependencies: str, chain: list[str]
+) -> list[_Outcome]:
+    """The candidates of what ``waiting``'s build waits on, decided in
+    turn, up to ``MAX_CHAIN`` steps."""
+    on = f"{waiting.source} {waiting.version} on {reads.architecture}"
+    unmet = [r.relation for r in reads.partial.resolve(dependencies) if r.where == "missing"]
+    if not unmet:
+        # What it waits on is there, or in -proposed: it builds next.
+        return [_Outcome("dependency-building", f"dependency waiting to build: {on}", chain=chain)]
+    if len(chain) >= MAX_CHAIN:
+        return [_Outcome("no-candidate", f"{on}: dependency waits too deep", chain=chain)]
+    outcomes = []
+    for relation in unmet:
+        found = _candidates(reads.reader, relation, reads.others)
+        if not found:
+            outcomes.append(
+                _Outcome("no-candidate", f"{on} waits on {relation}, not in Ubuntu", chain=chain)
+            )
+            continue
+        outcomes += _decide(reads, found, [*chain, relation])
+    return outcomes
+
+
+def _recorded(
+    c: CandidateSource, state: str, architecture: str, chain: list[str]
+) -> _Outcome:
+    """A candidate with a build record on the partial architecture
+    (ticket 13, decision 12)."""
+    on = f"{c.source} {c.version} on {architecture}"
+    if state in BUILDING_STATES:
+        return _Outcome("dependency-building", f"dependency building: {on}", chain=chain)
+    if state == SUCCESS_STATE:
+        return _Outcome(
+            "dependency-built-not-published",
+            f"dependency built, not yet published: {on}",
+            chain=chain,
+        )
+    return _Outcome("dependency-build-failed", f"{on}: {state}", chain=chain)
 
 
 def _uploaders(upload: Upload) -> list[str]:

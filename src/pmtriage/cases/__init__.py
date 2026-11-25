@@ -57,6 +57,11 @@ class RuleResult(Model):
     #: ``several-mir-bugs`` and ``task-closed``: new MIR requirement's
     #: report-only states; ``covered``: an existing MIR bug already has an
     #: open task on the package (``bug``), nothing to write (slice 13).
+    #: ``dependency-build-failed``, ``dependency-architecture-excludes``,
+    #: ``not-on-architecture`` and ``no-candidate``: allowlist needed's
+    #: report-only reasons; ``dependency-building`` and
+    #: ``dependency-built-not-published``: its recognised states, nothing
+    #: to file (ticket 13).
     status: Literal[
         "not-matched",
         "matched",
@@ -70,6 +75,12 @@ class RuleResult(Model):
         "several-mir-bugs",
         "task-closed",
         "covered",
+        "dependency-build-failed",
+        "dependency-architecture-excludes",
+        "not-on-architecture",
+        "no-candidate",
+        "dependency-building",
+        "dependency-built-not-published",
     ]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).

@@ -86,3 +86,279 @@ def test_a_build_dependency_whose_source_has_no_i386_build_record_needs_the_allo
     assert result.proposal.tags == ["tenacious", "update-excuse", "allowlist-needed"]
     assert result.proposal.assignee is None
     assert "ubuntu-archive" in result.proposal.subscribers
+
+
+def test_a_dependency_with_a_failed_i386_build_is_report_only():
+    reader = reader_for(
+        builds_of={("tcl9.1", "9.1.0-1"): [build("i386", "Failed to build")]},
+        archive=default_archive(),
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "dependency-build-failed"
+    assert "tcl9.1" in result.detail
+    assert result.proposal is None
+
+
+def test_a_dependency_building_on_i386_is_recognised_and_files_nothing():
+    reader = reader_for(
+        builds_of={("tcl9.1", "9.1.0-1"): [build("i386", "Needs building")]},
+        archive=default_archive(),
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "dependency-building"
+    assert result.proposal is None
+
+
+def test_a_dependency_built_but_not_yet_published_on_i386_files_nothing():
+    reader = reader_for(
+        builds_of={("tcl9.1", "9.1.0-1"): [build("i386", "Successfully built")]},
+        archive=default_archive(),
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "dependency-built-not-published"
+
+
+def test_a_dependency_in_dependency_wait_is_followed_to_the_source_with_no_build_record():
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [
+                    TCL_DEV,
+                    deb_stanza("libtommath-dev", "1.3-1", Source="libtommath", Architecture="amd64"),
+                ]
+            }
+        },
+        release_sources=[TCL_SOURCE, source_stanza("libtommath", "1.3-1", ["libtommath-dev"])],
+    )
+    reader = reader_for(
+        builds_of={
+            ("tcl9.1", "9.1.0-1"): [
+                build("i386", "Dependency wait", dependencies="libtommath-dev")
+            ]
+        },
+        archive=archive,
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "matched"
+    assert result.condition.dependency_source == "libtommath"
+    assert result.condition.needs[0].relation == "tcl9.1-dev"
+    assert result.condition.needs[0].chain == ["libtommath-dev"]
+    assert result.proposal.title == "libtommath is not built on i386, needed by sqlite3"
+    assert "tcl9.1-dev, whose build waits on libtommath-dev" in result.proposal.body
+    assert [t.target for t in result.proposal.other_tasks] == ["ubuntu/+source/libtommath"]
+
+
+def test_a_dependency_whose_architecture_field_excludes_i386_is_report_only():
+    restricted = source_stanza("tcl9.1", "9.1.0-1", ["tcl9.1-dev"], architecture="amd64 arm64")
+    reader = reader_for(archive=default_archive(release_sources=[restricted]))
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "dependency-architecture-excludes"
+    assert "tcl9.1" in result.detail
+
+
+def test_a_package_list_entry_restricting_the_needed_binary_to_amd64_is_report_only():
+    listed = source_stanza(
+        "tcl9.1",
+        "9.1.0-1",
+        ["tcl9.1-dev", "libtcl9.1"],
+        Package_List=(
+            "\n tcl9.1-dev deb libdevel optional arch=amd64"
+            "\n libtcl9.1 deb libs optional arch=any"
+        ),
+    )
+    reader = reader_for(archive=default_archive(release_sources=[listed]))
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "dependency-architecture-excludes"
+
+
+SQLITE_TCL_I386 = deb_stanza(
+    "libsqlite3-tcl", NEW, Source=SOURCE, Architecture="i386", Depends="libc6, libtcl9.1"
+)
+LIBTCL = deb_stanza("libtcl9.1", "9.1.0-1", Source="tcl9.1", Architecture="amd64")
+UNSAT = "libsqlite3-tcl/i386 has unsatisfiable dependency"
+
+
+def runtime_archive(release_i386):
+    return default_archive(
+        indexes={
+            "amd64": {"release": [TCL_DEV, LIBTCL]},
+            "i386": {
+                "release": [*release_i386, deb_stanza("libc6", "2.42-1", Architecture="i386")],
+                "proposed": [SQLITE_TCL_I386],
+            },
+        }
+    )
+
+
+def test_a_runtime_dependency_on_a_binary_not_built_on_i386_needs_the_allowlist():
+    reader = FakeReader(archive=runtime_archive([SQLITE_I386]))
+    [result] = evaluate(excuse([UNSAT], reasons=["depends"], missing=()), reader)
+    assert result.status == "matched"
+    [need] = result.condition.needs
+    assert (need.path, need.binary, need.relation) == ("runtime", "libsqlite3-tcl", "libtcl9.1")
+    assert result.condition.chosen().binaries == ["libtcl9.1"]
+    assert UNSAT in result.proposal.body
+
+
+def test_a_blocked_package_with_no_i386_binaries_in_release_or_build_record_is_report_only():
+    reader = FakeReader(archive=runtime_archive([]))
+    [result] = evaluate(excuse([UNSAT], reasons=["depends"], missing=()), reader)
+    assert result.status == "not-on-architecture"
+
+
+def test_an_architecture_all_binary_alone_does_not_put_the_blocked_package_on_i386():
+    doc = deb_stanza("sqlite3-doc", OLD, Source=SOURCE, Architecture="all")
+    reader = FakeReader(archive=runtime_archive([doc]))
+    [result] = evaluate(excuse([UNSAT], reasons=["depends"], missing=()), reader)
+    assert result.status == "not-on-architecture"
+
+
+def test_a_new_package_with_an_i386_build_record_is_on_i386():
+    archive = default_archive(
+        indexes={"i386": {"release": [deb_stanza("libc6", "2.42-1", Architecture="i386")]}}
+    )
+    reader = reader_for(archive=archive)
+    facts = excuse().model_copy(update={"old_version": None})
+    [result] = evaluate(facts, reader)
+    assert result.status == "matched"
+
+
+def candidate(name, binary, closure_size, prefix):
+    """A source on amd64 whose closure is ``closure_size`` sources."""
+    deps = [f"{prefix}{i}-dev" for i in range(closure_size)]
+    stanzas = [deb_stanza(binary, "1", Source=name, Architecture="amd64")]
+    stanzas += [deb_stanza(d, "1", Source=d.removesuffix("-dev"), Architecture="amd64") for d in deps]
+    sources = [source_stanza(name, "1", [binary], Build_Depends=", ".join(deps) or "debhelper")]
+    return stanzas, sources
+
+
+def alternatives_archive(*candidates):
+    binaries = [s for stanzas, _ in candidates for s in stanzas]
+    sources = [s for _, srcs in candidates for s in srcs]
+    return default_archive(
+        indexes={"amd64": {"release": binaries}}, release_sources=sources
+    )
+
+
+def test_alternatives_pick_the_source_with_the_smallest_closure():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 2, "a"), candidate("tcl9.0", "tcl9.0-dev", 1, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "tcl9.0"
+    assert [(c.source, len(c.closure)) for c in result.condition.candidates] == [
+        ("tcl9.1", 2),
+        ("tcl9.0", 1),
+    ]
+    assert "tcl9.1 (2)" in result.proposal.body
+
+
+def test_alternatives_with_equal_closures_pick_the_first_listed():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 1, "a"), candidate("tcl9.0", "tcl9.0-dev", 1, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "tcl9.1"
+
+
+def test_closures_are_compared_before_the_cut_at_50():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 52, "a"), candidate("tcl9.0", "tcl9.0-dev", 51, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "tcl9.0"
+
+
+def test_a_closure_above_50_is_cut_with_a_note():
+    archive = alternatives_archive(candidate("tcl9.1", "tcl9.1-dev", 55, "a"))
+    reader = reader_for(archive=archive)
+    [result] = evaluate(excuse(), reader)
+    body = result.proposal.body
+    assert "also needs 55 other sources (the first 50; the list is cut)" in body
+    listed = sorted(f"a{i}" for i in range(55))
+    assert listed[49] in body
+    assert f"{listed[50]}," not in body and not body.rstrip().endswith(listed[54])
+
+
+def test_a_relation_met_only_on_another_architecture_than_amd64_is_found():
+    archive = default_archive(
+        indexes={
+            "amd64": {"release": [deb_stanza("libc6", "2.42-1", Architecture="amd64")]},
+            "arm64": {"release": [TCL_DEV.replace("amd64", "arm64")]},
+        }
+    )
+    reader = reader_for(archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "tcl9.1"
+
+
+def test_tests_3_and_4_read_the_newest_version_meeting_the_relation_from_either_pocket():
+    newer = deb_stanza("tcl9.1-dev", "9.1.0-2", Source="tcl9.1", Architecture="amd64")
+    archive = default_archive(
+        indexes={"amd64": {"release": [TCL_DEV], "proposed": [newer]}},
+        release_sources=[TCL_SOURCE],
+    )
+    archive.indexes["amd64"]["sources"] = [source_stanza("tcl9.1", "9.1.0-2", ["tcl9.1-dev"])]
+    reader = reader_for(
+        builds_of={("tcl9.1", "9.1.0-1"): [build("i386", "Failed to build")]},
+        archive=archive,
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "matched"
+    assert result.condition.chosen().version == "9.1.0-2"
+
+
+def test_a_full_architecture_is_never_matched():
+    archive = default_archive(
+        indexes={"arm64": {"release": [TCL_DEV.replace("amd64", "arm64")]}, "amd64": {}}
+    )
+    reader = FakeReader(
+        builds={(SOURCE, NEW): [build("amd64", "Dependency wait", dependencies="tcl9.1-dev")]},
+        archive=archive,
+    )
+    [result] = evaluate(excuse(missing=("amd64",)), reader)
+    assert result.status == "not-matched"
+
+
+def test_needs_on_two_sources_give_two_results_each_with_its_bug():
+    glew = deb_stanza("libglew-dev", "2.2-1", Source="glew", Architecture="amd64")
+    glfw = deb_stanza("libglfw3-dev", "3.4-1", Source="glfw3", Architecture="amd64")
+    archive = default_archive(
+        indexes={"amd64": {"release": [glew, glfw]}},
+        release_sources=[
+            source_stanza("glew", "2.2-1", ["libglew-dev"]),
+            source_stanza("glfw3", "3.4-1", ["libglfw3-dev"]),
+        ],
+    )
+    reader = reader_for("libglew-dev, libglfw3-dev", archive=archive)
+    results = evaluate(excuse(), reader)
+    assert [(r.status, r.condition.dependency_source) for r in results] == [
+        ("matched", "glew"),
+        ("matched", "glfw3"),
+    ]
+    assert results[0].condition.shared_key() == "glew/i386"
+
+
+def test_the_uploader_is_subscribed_author_and_sponsor_and_nobody_for_a_sync():
+    from pmtriage.lp_read import Upload
+
+    reader = reader_for(archive=default_archive())
+    reader.uploads[(SOURCE, NEW)] = Upload(kind="upload", author="alice", sponsor="bob")
+    [result] = evaluate(excuse(), reader)
+    assert result.proposal.subscribers == ["ubuntu-archive", "alice", "bob"]
+    assert result.proposal.assignee is None
+
+    [synced] = evaluate(excuse(), reader_for(archive=default_archive()))
+    assert synced.proposal.subscribers == ["ubuntu-archive"]
+
+
+def test_the_proposal_gives_both_remedies_and_the_closure():
+    [result] = evaluate(excuse(), reader_for(archive=default_archive()))
+    body = result.proposal.body
+    assert "add tcl9.1 to the i386 allowlist" in body
+    assert "make sqlite3 stop needing it on i386" in body
+    assert "Enabling tcl9.1 on i386 needs no other source." in body
+    assert '"tcl9.1-dev"' in body
