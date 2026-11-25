@@ -601,3 +601,50 @@ def test_on_equal_closures_the_first_listed_wins_whatever_its_architecture():
     [result] = evaluate(excuse(), reader)
     assert result.condition.dependency_source == "alpha"
     assert [c.source for c in result.condition.candidates] == ["alpha", "beta"]
+
+
+def waiting_on_two(builds_of=None):
+    """tcl9.1's i386 build waits on both libtommath-dev and libzz-dev."""
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [
+                    TCL_DEV,
+                    deb_stanza(
+                        "libtommath-dev", "1.3-1", Source="libtommath", Architecture="amd64"
+                    ),
+                    deb_stanza("libzz-dev", "1", Source="libzz", Architecture="amd64"),
+                ]
+            }
+        },
+        release_sources=[
+            TCL_SOURCE,
+            source_stanza("libtommath", "1.3-1", ["libtommath-dev"]),
+            source_stanza("libzz", "1", ["libzz-dev"]),
+        ],
+    )
+    records = {
+        ("tcl9.1", "9.1.0-1"): [
+            build("i386", "Dependency wait", dependencies="libtommath-dev, libzz-dev")
+        ]
+    }
+    records.update(builds_of or {})
+    return reader_for(builds_of=records, archive=archive)
+
+
+def test_a_wait_on_two_relations_needs_both_sources_enabled():
+    results = evaluate(excuse(), waiting_on_two())
+    assert [(r.status, r.condition.dependency_source) for r in results] == [
+        ("matched", "libtommath"),
+        ("matched", "libzz"),
+    ]
+    assert [n.chain for r in results for n in r.condition.needs] == [
+        ["libtommath-dev"],
+        ["libzz-dev"],
+    ]
+
+
+def test_one_of_two_waited_relations_building_still_files_for_the_other():
+    reader = waiting_on_two({("libtommath", "1.3-1"): [build("i386", "Needs building")]})
+    [result] = evaluate(excuse(), reader)
+    assert (result.status, result.condition.dependency_source) == ("matched", "libzz")

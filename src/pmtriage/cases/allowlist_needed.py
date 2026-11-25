@@ -24,9 +24,9 @@ per dependency source to enable, each with its own bug.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cmp_to_key
-from typing import Literal
+from typing import Callable, Literal
 
 from debian.debian_support import version_compare
 
@@ -138,12 +138,32 @@ class AllowlistNeededCondition(Condition):
 
 @dataclass(frozen=True)
 class _Outcome:
-    """What one candidate source gives for one need."""
+    """What one candidate source gives for one need. A candidate whose
+    build waits (status ``waits``) has one part per relation it waits on,
+    each that relation and its candidates' outcomes: all must be met."""
 
     status: str
     detail: str
     candidate: CandidateSource | None = None
     chain: list[str] = field(default_factory=list)
+    parts: list[tuple[str, list[_Outcome]]] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Choice:
+    """What a need, or one relation a build waits on, settles to: the
+    sources to enable (``usable``), else the reason nothing is filed."""
+
+    status: str
+    detail: str = ""
+    #: The usable outcomes to enable, one per relation waited on.
+    picks: list[_Outcome] = field(default_factory=list)
+    #: The usable candidates that each alone would meet it, in order.
+    alternatives: list[CandidateSource] = field(default_factory=list)
+
+    def cost(self) -> int:
+        """The sources enabling it takes, the picks' closures included."""
+        return sum(1 + len(_candidate(p).closure) for p in self.picks)
 
 
 #: The states that file nothing because the dependency is on its way.
@@ -315,31 +335,23 @@ def _on(
     #: status -> details, for the needs no candidate can meet.
     unmatched: dict[str, list[str]] = {}
     for need, outcomes in decided:
-        usable = [o for o in outcomes if o.status == "usable"]
-        # A candidate on its way meets the need by itself: nothing to file,
-        # whatever the others.
-        if not usable or any(o.status in _ON_ITS_WAY for o in outcomes):
-            status, detail = _unusable(need, outcomes)
-            unmatched.setdefault(status, []).append(detail)
+        choice = _settle(need.relation, outcomes, lambda c: held(f"{c.source}/{architecture}"))
+        if choice.status != "usable":
+            unmatched.setdefault(choice.status, []).append(choice.detail)
             continue
-        # A candidate with an own bug is joined whatever its closure, so
-        # that a changed count never files a second bug; only its target
-        # counts, not an overlap of candidates (ticket 13, amendment 1).
-        joined = [o for o in usable if held(f"{_candidate(o).source}/{architecture}")]
-        chosen = joined[0] if joined else min(usable, key=lambda o: len(_candidate(o).closure))
-        target = _candidate(chosen).source
-        group = matched.setdefault(target, ([], {}))
-        group[0].append(need.model_copy(update={"chain": chosen.chain}))
-        for o in usable:
-            c = _candidate(o)
-            kept = group[1].get(c.source)
-            if kept is None:
-                group[1][c.source] = c
-            elif not set(c.binaries) <= set(kept.binaries):
-                group[1][c.source] = kept.model_copy(
-                    update={"binaries": sorted({*kept.binaries, *c.binaries})}
-                )
-                merged.add(c.source)
+        for pick in choice.picks:
+            target = _candidate(pick).source
+            group = matched.setdefault(target, ([], {}))
+            group[0].append(need.model_copy(update={"chain": pick.chain}))
+            for c in [*choice.alternatives, _candidate(pick)]:
+                kept = group[1].get(c.source)
+                if kept is None:
+                    group[1][c.source] = c
+                elif not set(c.binaries) <= set(kept.binaries):
+                    group[1][c.source] = kept.model_copy(
+                        update={"binaries": sorted({*kept.binaries, *c.binaries})}
+                    )
+                    merged.add(c.source)
 
     results = [
         RuleResult(case=CASE, status=status, detail="; ".join(details))  # type: ignore[arg-type]
@@ -380,16 +392,45 @@ def _closed(reads: _Reads, c: CandidateSource) -> CandidateSource:
     return c.model_copy(update={"closure": found})
 
 
-def _unusable(need: Need, outcomes: list[_Outcome]) -> tuple[str, str]:
-    """The status and detail of a need no candidate can meet: one on its
-    way wins (nothing to file); a single candidate gives its own reason."""
-    on_its_way = [o for o in outcomes if o.status in _ON_ITS_WAY]
+def _settle(
+    relation: str, outcomes: list[_Outcome], held: Callable[[CandidateSource], bool]
+) -> _Choice:
+    """What ``relation``'s candidates settle to. One on its way meets it by
+    itself: nothing to file, whatever the others. Among the usable ones, a
+    candidate with an own bug is joined whatever its closure, so that a
+    changed count never files a second bug; only its target counts, not an
+    overlap of candidates (ticket 13, amendment 1); else the smallest
+    closure, the first listed on a tie. No usable one: a single
+    candidate gives its own reason."""
+    choices = [_one(o, held) for o in outcomes]
+    on_its_way = [c for c in choices if c.status in _ON_ITS_WAY]
     if on_its_way:
-        return on_its_way[0].status, on_its_way[0].detail
-    if len(outcomes) == 1:
-        return outcomes[0].status, f"{need.relation}: {outcomes[0].detail}"
-    reasons = "; ".join(o.detail for o in outcomes)
-    return "no-candidate", f"{need.relation}: no source can be enabled ({reasons})"
+        return on_its_way[0]
+    usable = [c for c in choices if c.status == "usable"]
+    if not usable:
+        if len(choices) == 1:
+            return _Choice(choices[0].status, f"{relation}: {choices[0].detail}")
+        reasons = "; ".join(c.detail for c in choices)
+        return _Choice("no-candidate", f"{relation}: no source can be enabled ({reasons})")
+    joined = [c for c in usable if any(held(_candidate(p)) for p in c.picks)]
+    chosen = joined[0] if joined else min(usable, key=_Choice.cost)
+    alone = [_candidate(c.picks[0]) for c in usable if len(c.picks) == 1]
+    return replace(chosen, alternatives=alone)
+
+
+def _one(outcome: _Outcome, held: Callable[[CandidateSource], bool]) -> _Choice:
+    """One candidate's outcome as a choice: a build that waits needs every
+    relation it waits on met; one on its way leaves the others to file."""
+    if outcome.status == "usable":
+        return _Choice("usable", picks=[outcome])
+    if outcome.status != "waits":
+        return _Choice(outcome.status, outcome.detail)
+    parts = [_settle(relation, found, held) for relation, found in outcome.parts]
+    blocked = [p for p in parts if p.status not in ("usable", *_ON_ITS_WAY)]
+    if blocked:
+        return blocked[0]
+    picks = [pick for p in parts if p.status == "usable" for pick in p.picks]
+    return _Choice("usable", picks=picks) if picks else parts[0]
 
 
 def _candidate(outcome: _Outcome) -> CandidateSource:
@@ -469,16 +510,15 @@ def _follow(
         return [_Outcome("dependency-building", f"dependency waiting to build: {on}", chain=chain)]
     if len(chain) >= MAX_CHAIN:
         return [_Outcome("no-candidate", f"{on}: dependency waits too deep", chain=chain)]
-    outcomes = []
+    parts = []
     for relation in unmet:
         found = _candidates(reads.reader, relation, reads.others)
         if not found:
-            outcomes.append(
-                _Outcome("no-candidate", f"{on} waits on {relation}, not in Ubuntu", chain=chain)
-            )
+            missing = f"{on} waits on {relation}, not in Ubuntu"
+            parts.append((relation, [_Outcome("no-candidate", missing, chain=chain)]))
             continue
-        outcomes += _decide(reads, found, [*chain, relation])
-    return outcomes
+        parts.append((relation, _decide(reads, found, [*chain, relation])))
+    return [_Outcome("waits", f"{on} waits", chain=chain, parts=parts)]
 
 
 def _recorded(c: CandidateSource, state: str, architecture: str, chain: list[str]) -> _Outcome:
