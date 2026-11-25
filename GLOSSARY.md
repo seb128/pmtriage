@@ -58,7 +58,7 @@ _Avoid_: Missing from Ubuntu (which now means absent on every architecture)
 For an allowlist-needed bug, the other sources that enabling the dependency on the partial architecture would also need, through runtime and build dependencies, recursively: `Build-Depends` and `Build-Depends-Arch` with no build profile active, and the Pre-Depends and Depends of the needed binaries read from amd64; a clause met on the partial architecture needs nothing. The bug lists at most 50 names, with the count.
 
 **Subject** (of a bug-coverage question):
-What the problem is about beside the package, for a case whose bugs are shared (its shared key or declined key). A candidate whose title names another subject for sure (`[MIR] <source>`, pmtriage's allowlist titles) does not cover; one not read for sure is left to the other rules.
+What the problem is about beside the package, for a case whose bugs are shared (its shared key or declined key). A candidate whose title names another subject for sure (`[MIR] <source>`, pmtriage's allowlist titles) does not cover; one not read for sure is `unsure`; the same subject is left to the case-tag rule, never to the age rule, since a subject spans blockage starts.
 
 **Waiting in -proposed**:
 Recognised, nothing to file: everything the candidate needs exists, at least one of it only in -proposed (to migrate together, or a source there not yet built), or the excuse is blocked by other britney items (`blocked-by`).

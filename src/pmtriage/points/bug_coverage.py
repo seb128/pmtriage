@@ -31,7 +31,7 @@ POINT = "bug-coverage"
 
 #: Bumped whenever the heuristic's rules change, so answers can be compared
 #: per version (ticket 10).
-HEURISTIC_VERSION = "alpha-5"
+HEURISTIC_VERSION = "alpha-6"
 
 Verdict = Literal["covers", "does-not-cover", "unsure"]
 
@@ -111,15 +111,18 @@ def title_subject(case: str, title: str) -> str | None:
     return None
 
 
-def _about_another(inp: BugCoverageInput) -> bool:
-    if inp.problem.subject is None:
-        return False
-    named = title_subject(inp.problem.case, inp.bug.title)
-    return named is not None and named != inp.problem.subject.casefold()
-
-
 def heuristic(inp: BugCoverageInput) -> BugCoverageAnswer:
-    if _older_unrelated(inp) or _about_another(inp):
+    """With a subject (a shared case), the title decides first: another
+    subject read for sure does not cover, one not read stays unsure (a
+    wrong does-not-cover files a duplicate), and the age rule does not
+    apply, since a subject spans blockage starts (plan, slice 13b)."""
+    if inp.problem.subject is not None:
+        named = title_subject(inp.problem.case, inp.bug.title)
+        if named is None:
+            return BugCoverageAnswer(verdict="unsure")
+        if named != inp.problem.subject.casefold():
+            return BugCoverageAnswer(verdict="does-not-cover")
+    elif _older_unrelated(inp):
         return BugCoverageAnswer(verdict="does-not-cover")
     if tags.CASE_TAG[inp.problem.case] in inp.bug.tags:
         return BugCoverageAnswer(verdict="covers")

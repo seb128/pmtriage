@@ -188,3 +188,20 @@ def ask_about(b, case, subject):
 )
 def test_a_bug_positively_about_another_subject_does_not_cover(case, title, subject, verdict):
     assert ask_about(bug(created=AFTER, title=title), case, subject) == verdict
+
+
+MIR_TAG = ["mir-requirement"]
+
+
+def test_an_old_bug_for_the_same_subject_is_not_dismissed_by_age():
+    """A subject spans blockage starts (review of slice 13b)."""
+    old = bug(created=BEFORE, title="[MIR] python-invoke", tags=MIR_TAG)
+    assert ask_about(old, "mir-requirement", "python-invoke") == "covers"
+
+
+def test_a_bug_whose_subject_is_not_read_stays_unsure_whatever_its_tag_or_age():
+    title = "[MIR] python-invoke, python-bcrypt"
+    recent = bug(created=AFTER, title=title, tags=MIR_TAG)
+    old = bug(created=BEFORE, title=title)
+    assert ask_about(recent, "mir-requirement", "python-bcrypt") == "unsure"
+    assert ask_about(old, "mir-requirement", "python-bcrypt") == "unsure"
