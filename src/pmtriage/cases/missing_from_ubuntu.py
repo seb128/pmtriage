@@ -165,7 +165,7 @@ def _evaluate(
             (
                 n,
                 reader.archive_index(n.architecture).resolve(
-                    n.relations, _built_here(reader, n, series)
+                    n.relations, built_here(reader, n.architecture, series)
                 ),
             )
             for n in needs
@@ -234,19 +234,19 @@ def _evaluate(
     )
 
 
-def _built_here(reader: Reader, need: _Need, series: str) -> BuiltHere | None:
+def built_here(reader: Reader, architecture: str, series: str) -> BuiltHere | None:
     """On a partial architecture, a source in -proposed not yet built there
     is about to build only if it has a build record there, in ``series``
     (ticket 13, amendment point 6); elsewhere its Architecture field says
     so."""
-    if need.architecture not in PARTIAL_ARCHITECTURES:
+    if architecture not in PARTIAL_ARCHITECTURES:
         return None
 
-    def built_here(source: str, version: str) -> bool:
-        records = reader.source_builds(source, version, [need.architecture])
-        return any(r.architecture == need.architecture and r.series == series for r in records)
+    def recorded(source: str, version: str) -> bool:
+        records = reader.source_builds(source, version, [architecture])
+        return any(r.architecture == architecture and r.series == series for r in records)
 
-    return built_here
+    return recorded
 
 
 def _lookup_failed(exc: LookupFailedError, other: str) -> RuleResult:

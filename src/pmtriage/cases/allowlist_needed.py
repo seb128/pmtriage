@@ -35,6 +35,7 @@ from ..archive import (
     PARTIAL_ARCHITECTURES,
     ArchiveIndex,
     ArchiveLookupFailedError,
+    BuiltHere,
     Provider,
     SourceIndex,
     closure,
@@ -52,7 +53,7 @@ from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, Upda
 from ..teams import TeamMapping
 from ..texts import allowlist_needed as text
 from . import Condition, ReadLog, RuleResult, SharedKeyHeld
-from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, dependency_waits
+from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, built_here, dependency_waits
 
 CASE = "allowlist-needed"
 
@@ -168,10 +169,12 @@ def evaluate(
         return [_lookup_failed(exc, ARCHIVE_INDEX_LOOKUP)]
 
 
-def _needs(facts: PackageFacts, reader: Reader, architecture: str) -> list[Need]:
+def _needs(facts: PackageFacts, reader: Reader, architecture: str, series: str) -> list[Need]:
     """The relations the candidate needs on ``architecture`` that nothing
-    there meets."""
+    there meets: a source in -proposed not built there counts only with a
+    build record there."""
     index = reader.archive_index(architecture)
+    here = built_here(reader, architecture, series)
     found: list[tuple[str, str | None, str, str]] = []
     for u in facts.unsatisfiable or []:
         if u.architecture != architecture:
@@ -186,7 +189,7 @@ def _needs(facts: PackageFacts, reader: Reader, architecture: str) -> list[Need]
     return [
         Need(path=path, binary=binary, relation=r.relation, quoted=quoted)  # type: ignore[arg-type]
         for path, binary, quoted, relations in found
-        for r in index.resolve(relations)
+        for r in index.resolve(relations, here)
         if r.where == "missing"
     ]
 
@@ -204,7 +207,12 @@ def _evaluate(
         ]
     results: list[RuleResult] = []
     for architecture in sorted(PARTIAL_ARCHITECTURES):
-        needs = _needs(facts, reader, architecture)
+        try:
+            needs = _needs(facts, reader, architecture, series)
+        except ArchiveLookupFailedError:
+            raise
+        except LookupFailedError as exc:
+            return [_lookup_failed(exc, DEPENDENCY_BUILDS_LOOKUP)]
         if needs:
             results += _on(facts, reader, series, architecture, needs, held)
     return results or [RuleResult(case=CASE, status="not-matched")]
@@ -291,6 +299,7 @@ def _on(
         sources=reader.source_index(),
         partial=reader.archive_index(architecture),
         other=reader.archive_index(CLOSURE_ARCHITECTURE),
+        built_here=built_here(reader, architecture, series),
     )
     try:
         decided = [(n, _decide(reads, found, [])) for n, found in elsewhere]
@@ -365,6 +374,8 @@ class _Reads:
     partial: ArchiveIndex
     #: amd64's index, the closure's runtime dependencies.
     other: ArchiveIndex
+    #: Whether a source in -proposed will build on the architecture.
+    built_here: BuiltHere | None
 
 
 def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) -> list[_Outcome]:
@@ -419,7 +430,11 @@ def _follow(
     """The candidates of what ``waiting``'s build waits on, decided in
     turn, up to ``MAX_CHAIN`` steps."""
     on = f"{waiting.source} {waiting.version} on {reads.architecture}"
-    unmet = [r.relation for r in reads.partial.resolve(dependencies) if r.where == "missing"]
+    unmet = [
+        r.relation
+        for r in reads.partial.resolve(dependencies, reads.built_here)
+        if r.where == "missing"
+    ]
     if not unmet:
         # What it waits on is there, or in -proposed: it builds next.
         return [_Outcome("dependency-building", f"dependency waiting to build: {on}", chain=chain)]

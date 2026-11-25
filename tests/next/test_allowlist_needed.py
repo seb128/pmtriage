@@ -487,3 +487,27 @@ def test_a_binary_of_the_blocked_package_itself_is_not_an_allowlist_request():
     reader = reader_for("libsqlite3-dev", archive=archive)
     [result] = evaluate(excuse(), reader)
     assert result.status == "not-matched"
+
+
+def test_a_dependency_in_proposed_with_no_i386_build_record_is_not_met_there():
+    """Design journal #27: mypy waits on i386 for python3-ast-serialize,
+    whose source in -proposed built everywhere but i386, where it has no
+    build record (ticket 13, amendment point 6)."""
+    binary = deb_stanza(
+        "python3-ast-serialize",
+        "0.13.1-1build1",
+        Source="python-ast-serialize",
+        Architecture="amd64",
+    )
+    stanza = source_stanza("python-ast-serialize", "0.13.1-1build1", ["python3-ast-serialize"])
+    archive = default_archive(
+        indexes={
+            "amd64": {"proposed": [binary], "sources": [stanza]},
+            "i386": {"release": [SQLITE_I386], "sources": [stanza]},
+        },
+        release_sources=[],
+    )
+    reader = reader_for("python3-ast-serialize (>= 0.13.0)", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "matched"
+    assert result.condition.dependency_source == "python-ast-serialize"

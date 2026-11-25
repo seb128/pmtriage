@@ -34,8 +34,9 @@ KEYWORDS: dict[str, list[str]] = {
     "missing-from-ubuntu": ["unsatisfiable"],
     # Ticket 04 lists none (slice 13).
     "mir-requirement": ["MIR"],
-    # Ticket 13 lists none (slice 13b).
-    "allowlist-needed": ["allowlist", "i386"],
+    # Ticket 13 lists none (slice 13b); "i386" listed old install failures
+    # of sqlite3 and harfbuzz in run 52.
+    "allowlist-needed": ["allowlist"],
 }
 
 #: The measure-only "recent bugs" source lists at most this many.
