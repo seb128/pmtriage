@@ -472,12 +472,21 @@ def _settle(relation: str, outcomes: list[_Outcome], held: _Held) -> _Choice:
         ] or usable
     joined = [c for c in usable if any(held.joined(p.candidate) for p in c.picks)]
     chosen = joined[0] if joined else min(usable, key=_Choice.cost)
-    # A pick settled further down keeps the alternatives found there.
+    # A pick settled further down keeps the alternatives found there, and
+    # gains this level's.
     alone = [c.picks[0].candidate for c in usable if len(c.picks) == 1]
     picks = [
-        p if p.alternatives is not None else replace(p, alternatives=alone) for p in chosen.picks
+        replace(p, alternatives=_unique([*(p.alternatives or []), *alone])) for p in chosen.picks
     ]
     return replace(chosen, picks=picks)
+
+
+def _unique(candidates: list[CandidateSource]) -> list[CandidateSource]:
+    """The first of each source, in order."""
+    kept: dict[str, CandidateSource] = {}
+    for c in candidates:
+        kept.setdefault(c.source, c)
+    return list(kept.values())
 
 
 def _one(outcome: _Outcome, held: _Held) -> _Choice:

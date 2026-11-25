@@ -792,3 +792,18 @@ def test_a_package_on_a_declined_own_bug_gets_nothing_new_whatever_the_search():
     records = {"tcl9.1/i386": HeldKey("declined", 900, frozenset({"tcl9.1", SOURCE}))}
     [result] = evaluate(excuse(), reader, records=records)
     assert (result.status, result.bug) == ("declined", 900)
+
+
+def test_outer_alternatives_are_kept_when_the_chosen_one_goes_through_a_wait():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 0, "a"),
+        candidate("tcl9.0", "tcl9.0-dev", 0, "b"),
+        candidate("libtommath", "libtommath-dev", 0, "c"),
+    )
+    wait = build("i386", "Dependency wait", dependencies="libtommath-dev")
+    reader = reader_for(
+        "tcl9.1-dev | tcl9.0-dev", builds_of={("tcl9.1", "1"): [wait]}, archive=archive
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "libtommath"
+    assert {c.source for c in result.condition.candidates} == {"libtommath", "tcl9.0"}
