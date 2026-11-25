@@ -32,6 +32,9 @@ DEPENDENCY_GROUPS = {
     "waiting-in-proposed": "waiting on another package in -proposed",
     "dependency-present": "dependencies in the release pocket, one not installable",
     "dependency-not-built": "dependency not built on the architecture",
+    # Allowlist needed's recognised states (ticket 13).
+    "dependency-building": "dependency building",
+    "dependency-built-not-published": "dependency built, not yet published",
 }
 
 

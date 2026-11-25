@@ -277,3 +277,17 @@ def test_an_own_request_closed_otherwise_than_wont_fix_is_not_a_decline(tmp_path
     [row] = _rows(store, run_id)
     assert (row.outcome, row.reason, row.bug) == ("report-only", "shared-task-closed", filed.id)
     assert len(lp.bugs_created) == 1
+
+
+def test_a_dependency_on_its_way_is_listed_among_the_dependencies_with_nothing_to_file(
+    tmp_path,
+):
+    reader = _reader()
+    reader.builds[("google-perftools", "2.16-1")] = [
+        build("i386", "Needs building", source="google-perftools", version="2.16-1")
+    ]
+    store, run_id = _run(tmp_path, reader=reader, packages=["jpeg-xl"])
+    text = summary.render(summary.load(store, run_id))
+    deps = text[text.index("Dependencies, nothing to file:") :]
+    assert "dependency building: 1" in deps
+    assert "jpeg-xl 0.13.0-1ubuntu1: dependency building: google-perftools 2.16-1 on i386" in deps
