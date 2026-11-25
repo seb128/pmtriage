@@ -64,7 +64,8 @@ class CaseLine:
     answers: list[AnswerLine]
     #: Every lookup that failed for this case: rule, dedupe and policy.
     failed_lookups: list[str]
-    #: An edit of a bug pmtriage did not file, instead of ``proposal``.
+    #: An edit of an existing bug, instead of ``proposal``: one pmtriage
+    #: did not file (``update-other``), or its own it joins (``update-own``).
     update: UpdateOtherProposal | UpdateOwnProposal | None = None
 
 

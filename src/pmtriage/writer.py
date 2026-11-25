@@ -154,8 +154,9 @@ class Filing:
 
 @dataclass(frozen=True)
 class Update:
-    """What the writer records with an ``update-other`` besides its proposal:
-    the package it is made for, which has no own bug on the bug edited."""
+    """What the writer records with an edit (``update-other`` or
+    ``update-own``) besides its proposal: the package it is made for, whose
+    task the edit adds."""
 
     run_id: int
     source: str
@@ -214,7 +215,7 @@ def _read_for_update(
     started: bool,
     case_tag: str | None = None,
 ) -> tuple[Any, str | None]:
-    """The one read and recheck before an ``update-other`` writes, on the
+    """The one read and recheck before an edit of either kind writes, on the
     first attempt and in recovery alike, always after any prompt so what a
     person or the MIR team did meanwhile counts (ticket 05). The bug, and
     why no edit may be made, if so: ``covered`` (the package's task is
@@ -358,13 +359,13 @@ OWN_RECORD_REASONS = (
 #: The status Launchpad gives a task it creates.
 NEW_TASK_STATUS = "New"
 
-#: The intent steps of an ``update-other`` besides its task and subscriptions.
+#: The intent steps of an edit besides its task and subscriptions.
 TAGS_STEP = "tags"
 COMMENT_STEP = "comment"
 
 
 def update_steps_left(proposal: BugEdit, done: list[str]) -> list[str]:
-    """The writes of an ``update-other`` not in ``done``, as a person reads
+    """The writes of an edit of either kind not in ``done``, as a person reads
     them, in the order they are made."""
     left = _task_steps_left(proposal.add_task, done) if proposal.add_task else []
     left += [f"subscribe ~{name}" for name in subscriptions_left(proposal, done)]
@@ -407,7 +408,7 @@ class Recovery:
     """
 
     intent_id: int
-    #: None for an ``update-other`` intent: it has no own-bug key.
+    #: None for an edit's intent: it is recovered by its bug.
     key: OwnBugKey | None
     outcome: RecoveryOutcome
     reason: str | None
@@ -1058,7 +1059,7 @@ class Writer:
 
     def recover(self) -> list[Recovery]:
         """Look at every pending intent, at run start (ticket 03): filings,
-        then ``update-other`` edits."""
+        then edits of either kind."""
         filings = [self._recover(intent) for intent in self.store.pending_filings()]
         return filings + [self._recover_update(i) for i in self.store.pending_updates()]
 

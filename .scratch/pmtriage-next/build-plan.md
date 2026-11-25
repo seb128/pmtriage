@@ -1126,7 +1126,7 @@ for unattended mode combinations.
 
 ### Slice 13a: shared bugs, `update-own`, and several proposals per package
 
-Status: done, d8e36bb..64029a4 (plan split c916e13); tests and `check` green. Live dry run 51 (2026-11-25, excuses of 2026-11-24): `mir-requirement` 9 matched; python3-defaults is a would-update joining mod-wsgi's would-file for python3.15 (run 49, before the slice, gave it report-only `own-mir-bug`). No package in those excuses needed MIRs for two sources, so that half rests on the tests
+Status: done, d8e36bb..64029a4 (plan split c916e13), review fixes 45f2b17..(this commit); tests and `check` green. Live dry run 51 (2026-11-25, excuses of 2026-11-24): `mir-requirement` 9 matched; python3-defaults is a would-update joining mod-wsgi's would-file for python3.15 (run 49, before the slice, gave it report-only `own-mir-bug`). No package in those excuses needed MIRs for two sources, so that half rests on the tests
 
 Split from the first slice 13a on 2026-11-25 (Sebastien), after a Kimi
 and Gemini review of its test seams: the groundwork allowlist needed
@@ -1154,12 +1154,22 @@ kind's writer; the pipeline's one-result-per-case assumption).
   *shared* (case, dependency source, and the architecture for allowlist
   needed), *declined* (blocked package, dependency source, architecture;
   used from slice 13b). The own bug records its candidate set; tasks,
-  their links, observations, human closes and close targets are per
   task. Existing rows are migrated and read back through the store API.
+  *Moved at the review (2026-11-25)*: the *declined* shape and the
+  candidate set go to slice 13b, the first to use them (the key is JSON
+  text, so the shape needs no schema change); close targets come with
+  closing (slice 17). Human closes are per task from the per-task
+  read-back.
 - Identity per result: intent and own-bug keys, the case evaluation's
   "still pending" (`seen_before`, today joined on the blockage start) and
-  "is it already reported" tell two results of one package apart (a MIR
-  bug for one dependency does not cover another).
+  "is it already reported" tell two results of one package apart
+  (pmtriage's own MIR bug for one dependency does not cover another).
+  *Limit, found at the review*: a human MIR bug for another dependency,
+  with a task on the package, is still a coverage candidate and gives
+  `unsure` (nothing written, listed for a person). `covers` would need
+  the case tag on a bug not on record, outside the supported state
+  (tags are Launchpad's: a person can add one). Slice 13b gives
+  coverage a subject.
 - `update-own`'s base writer (moved from slice 18): add a task on an own
   bug, its assignee or subscriptions, and a one-line comment, bracketed
   by an intent row with a step per write, finished by recovery without
@@ -1196,7 +1206,7 @@ would-file; `workshop run dev check` is green.
 
 **Tests**: an unmatched case still records one row; one package needing
 two MIRs files two real bugs (unattended), the second not held by the
-first's key; a MIR bug for A does not cover B; run 1 proposing A, run 2
+first's key; pmtriage's own MIR bug for A does not cover B; run 1 proposing A, run 2
 A and B: A still pending, B new; two results of one package each get
 their own cap count, interactive answer and annotation; an unconfirmed
 dependency beside a confirmed one files nothing; migration: rows of
@@ -1305,6 +1315,16 @@ dependency in dependency wait is followed to the source with no build
 record; a new package with an i386 build record passes test 5; an
 unrelated open bug on the dependency's source does not cover, one titled
 "Please add X to the i386 allowlist" covers.
+
+Added 2026-11-25 from the review of slice 13a: bug coverage gets the
+result's subject (a MIR's or allowlist bug's dependency source). A
+candidate gets `does-not-cover` only when its subject is positively
+identified and different; an unknown or ambiguous one (a `[MIR]` title
+not parsed, say) stays `unsure`, since a wrong `does-not-cover` files a
+duplicate. Whether the subject comes from the title, the tasks or both
+is decided in the slice. Test: a package with a human MIR bug for A
+(with a task on the package) and a new requirement for B: B is not held
+back by A's bug.
 
 Added 2026-11-25 from the Kimi and Gemini review of the seams: the
 closure takes the amd64 `Packages` index explicitly, keeps
@@ -1635,14 +1655,19 @@ None was asked as a question; object to any of them and the plan changes.
 | The rule reads the archive for every package with an unsatisfiable line or dependency wait, whatever its team, as FTBFS reads every failed log | 12 | the scope is the writer's, after the rule (slice 4) |
 | A MIR body lists the excuse lines one per (binary in main, universe binary) with its architectures, not verbatim | 13 | run 44: python3-defaults quoted 48 near-identical lines for six binaries (journal #28) |
 | A dry run keeps its would-files in memory (`Writer.dry_run_filings`) and the shared hold reads them; never the store | 13 | a dry run must show the dedupe a live run makes, and recovery must never see a filing that was not made |
-| `Condition.shared_key()` names what one bug is filed for across packages (None by default; a MIR's dependency source). `Writer.own_record_hold` (`key_hold`, then `shared_hold`) is asked before any search and on the update path, and again by `file_bug` and `update_other` (an `Update` carries the blockage start, so the writer has the key) | 13 (reviews) | slice 1's rule that a case changes nothing in `run.py` beyond `CASES`; the writer enforces the whole policy on its own; slice 13a keys allowlist needed the same way |
-| Report-only `own-mir-bug-closed`: the first package's task of a shared-key bug closed by a person holds the others under that reason, for a person to look at, rather than refiling; until slice 13a records each task's status | 13 (second review) | a duplicate MIR bug costs the MIR team more than a held package listed in the summary |
+| `Condition.shared_key()` names what one bug is filed for across packages (None by default; a MIR's dependency source). `Writer.own_record_hold` (one check on the exact key since slice 13a; `key_hold`, then `shared_hold` before) is asked before any search and on the update path, and again by `file_bug` and `update_other` (an `Update` carries the blockage start, so the writer has the key) | 13 (reviews) | slice 1's rule that a case changes nothing in `run.py` beyond `CASES`; the writer enforces the whole policy on its own; slice 13a keys allowlist needed the same way |
+| Report-only `own-mir-bug-closed`: the first package's task of a shared-key bug closed by a person holds the others under that reason, for a person to look at, rather than refiling. Replaced in slice 13a by per-task statuses: that close holds nothing, a closed task blocking nothing (the MIR's) is `shared-task-closed` | 13 (second review), 13a | a duplicate MIR bug costs the MIR team more than a held package listed in the summary |
 | `UpdateOtherProposal.open_task` (payload v2): the task that must stay open (a MIR bug's, on the dependency), checked before the first write (report-only `bug-closed`) | 13 (review) | a closed MIR bug does not count; an interactive prompt can wait hours between evaluation and write |
 | Recovery of an update reads the package's task and `open_task` first; either closed, the intent is `finished` with reason `task-closed` or `bug-closed` and no further edit | 13 (review) | a person's close after a crash stands, as on the first attempt |
 | Every write path runs one order: any prompt, answered from the record; one retried read of the bug and its tasks, and every check; the stop file last; then the writes. Filing recovery too: a task a person closed since the crash is recorded as the key's own bug, `finished (task-closed)`, with no follow-up | 13 (fourth review) | each review round had found a check made in one path and missing from its sibling |
 | Every step is checked on the task first: an assignee already the one wanted is recorded, someone else is kept and the team subscribed (the fallback step); a status is set only on a task still `New` | 13 (reviews) | launchpadlib sends any attribute set, so an unchecked step repeats after a crash and overwrites a person's change |
 | A dependency source in main in either pocket is `source-in-main`; one with no component read, or any unconfirmed dependency of the package, makes it `not-confirmed` | 13 (reviews) | promoted with its new version still in -proposed needs no MIR; partial evidence never writes, and a second source would find the package's key taken |
 | A bug and its tasks are one retried read (`_read_bug`) before an update or its recovery | 13 (second review) | launchpadlib reads collections lazily: a failure there must be a failed read, not an escape |
+| The own-bug key is stored as one JSON array: `["package", case, source, blockage start]` or `["shared", case, shared key]`; slice 13b adds its *declined* shape the same way | 13a | a unique index on open own bugs needs one non-null text per key (SQLite lets NULLs through); a new shape needs no schema change |
+| Outcome reasons of slice 13a: report-only `joins-own-bug` (the record's answer, never recorded: the pipeline turns it into `update-own`), `shared-task-closed`, `management-ended` (a removed case tag: the bug keeps its key, takes no join, recovery included), `own-bug-other-key` (an own bug on record under another key: a person retitled or retargeted it, neither edited nor joined); would-update `joins-would-file` (an automatic `update-own` whose bug is a would-file of this run). `update-own` reuses `would-update` and `updated` | 13a | Sebastien, at slice 13a: reuse the edit outcomes; the rest follow the pattern of slice 13's reasons |
+| `UpdateOwnProposal.bug` is optional (None: a would-file of this run), its `shared_key` required; the writer refuses a real write without a bug number | 13a | Sebastien, at slice 13a: a dry run shows the join of a would-file |
+| For a case with shared keys, pmtriage's own bugs are left out of the coverage candidates: the record matches them by key | 13a | a MIR bug for one dependency carries the case tag, which coverage reads as `covers` for another |
+| A result that may join (`RuleResult.join`) passes the up-front precheck when `update-own` is due, even if its own kind (`file`, `update-other`) is not; the writer checks the kind the record leads to | 13a (review) | which write a result leads to is known only after the record is read; the lookups this may cost happen only with such a policy row |
 | The stop file is checked before every intent, never between its steps (ticket 05 amended 2026-11-24) | 13 (review) | a half-edited bug is worse than finishing one bug's steps; recovery checks again |
 
 ## Items the tickets left "to verify at implementation"
