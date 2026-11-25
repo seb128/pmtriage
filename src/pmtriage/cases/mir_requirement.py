@@ -16,7 +16,7 @@ from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import mir_requirement as text
-from . import Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld
 
 CASE = "mir-requirement"
 
@@ -63,6 +63,7 @@ def evaluate(
     series: str,
     read_log: ReadLog | None = None,
     team_mapping: TeamMapping | None = None,
+    shared_key_held: SharedKeyHeld | None = None,
 ) -> list[RuleResult]:
     """One result per dependency source needing a MIR, in source order
     (slice 13a), each with its own bug; one result when the package as a

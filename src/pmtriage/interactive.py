@@ -74,8 +74,10 @@ def render_update(
 
 
 def update_question(proposal: UpdateOtherProposal | UpdateOwnProposal, writes: list[str]) -> str:
-    whose = "which pmtriage did not file" if isinstance(proposal, UpdateOtherProposal) else (
-        f"pmtriage's own for {proposal.shared_key}"
+    whose = (
+        "which pmtriage did not file"
+        if isinstance(proposal, UpdateOtherProposal)
+        else (f"pmtriage's own for {proposal.shared_key}")
     )
     return f"Write this on bug #{proposal.bug}, {whose}, now? [y/N] "
 

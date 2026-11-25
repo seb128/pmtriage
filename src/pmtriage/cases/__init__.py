@@ -1,13 +1,14 @@
 """One rule per case: facts in, match and proposal out.
 
 Every case module has ``CASE`` and ``evaluate(facts, reader, *, series,
-read_log, team_mapping)`` returning a non-empty list of ``RuleResult``, in
+read_log, team_mapping, shared_key_held)`` returning a non-empty list of ``RuleResult``, in
 a fixed order, one per subject the case decides on its own (new MIR
 requirement: one per dependency source); a case with nothing to say
 returns one not-matched result, so that every case gets a row (ticket
 03). ``read_log`` gives a
 build log kept in the store by its SHA-256 name, ``team_mapping`` the
-package-team mapping (None when it could not be read). Adding a case to
+package-team mapping (None when it could not be read), ``shared_key_held``
+the record's answer for a shared key (``SharedKeyHeld``). Adding a case to
 ``run.CASES`` is the only change the pipeline needs.
 """
 
@@ -26,6 +27,11 @@ from ..proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
 
+#: Whether pmtriage's record holds an own bug (or a pending or dry-run
+#: filing) for one of the case's shared keys (``Condition.shared_key``):
+#: allowlist needed joins it when its target is among the candidates.
+SharedKeyHeld = Callable[[str], bool]
+
 
 class Condition(Model):
     """The filing condition of a case: the exact problem a bug is proposed for."""
@@ -38,6 +44,12 @@ class Condition(Model):
         """What one bug is filed for across packages, if anything: two
         packages of the case with the same key share a bug (new MIR
         requirement: the dependency source). None: one bug per package."""
+        return None
+
+    def declined_key(self) -> str | None:
+        """What a package's own bug is keyed on after a request for the
+        shared key was declined, beside the package (allowlist needed: the
+        dependency source and architecture; ticket 13). None: no such key."""
         return None
 
 
@@ -61,7 +73,8 @@ class RuleResult(Model):
     #: ``not-on-architecture`` and ``no-candidate``: allowlist needed's
     #: report-only reasons; ``dependency-building`` and
     #: ``dependency-built-not-published``: its recognised states, nothing
-    #: to file (ticket 13).
+    #: to file (ticket 13); ``declined``: the package already has a task on
+    #: a declined request (``bug``), nothing new (decision 11).
     status: Literal[
         "not-matched",
         "matched",
@@ -81,6 +94,7 @@ class RuleResult(Model):
         "no-candidate",
         "dependency-building",
         "dependency-built-not-published",
+        "declined",
     ]
     detail: str | None = None
     #: One entry per failed read, named by lookup (``binary-publications``).

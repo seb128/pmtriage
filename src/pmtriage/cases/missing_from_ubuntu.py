@@ -19,10 +19,12 @@ release pocket (``dependency-present``, a dependency itself not
 installable). On a partial architecture, a source in -proposed not yet
 built there is building only with a build record there.
 
-A relation missing on its architecture but in an index of another is not
-built there (``dependency-not-built``, report-only until allowlist needed,
-slice 13b, sorts it); missing from Ubuntu files only for what no index
-holds.
+A relation missing on a partial architecture and met by a built binary
+of another is allowlist needed's (slice 13b): not matched here. Another
+missing on its architecture but in an index of another is not built there
+(``dependency-not-built``, report-only: a restriction or a failed build on
+a full architecture, or a source in -proposed built nowhere yet); missing
+from Ubuntu files only for what no index holds.
 """
 
 from __future__ import annotations
@@ -38,7 +40,7 @@ from ..model import Model
 from ..proposals import FileBugProposal
 from ..teams import TeamMapping
 from ..texts import missing_from_ubuntu as text
-from . import Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld
 from .ftbfs import assignment, who
 
 #: The failed lookup of an architecture's archive indexes (``summary``).
@@ -105,11 +107,10 @@ def evaluate(
     series: str,
     read_log: ReadLog | None = None,
     team_mapping: TeamMapping | None = None,
+    shared_key_held: SharedKeyHeld | None = None,
 ) -> list[RuleResult]:
     """One result: the case decides the package as a whole."""
-    return [
-        _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
-    ]
+    return [_evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)]
 
 
 def _evaluate(
@@ -181,6 +182,7 @@ def _evaluate(
     missing = [(n, r.relation) for n, found in resolved for r in found if r.where == "missing"]
     try:
         elsewhere = _built_elsewhere(reader, missing)
+        handed = _allowlist_needed(reader, elsewhere)
     except LookupFailedError as exc:
         return _lookup_failed(exc, SERIES_ARCHITECTURES_LOOKUP)
     unmet = [
@@ -195,10 +197,14 @@ def _evaluate(
         for n, relation in missing
         if (n.architecture, relation) not in elsewhere
     ]
-    not_built = _not_built(elsewhere)
+    not_built = _not_built(elsewhere - handed)
     if not unmet:
         if not_built:
             return RuleResult(case=CASE, status="dependency-not-built", detail=not_built)
+        if handed:
+            # Allowlist needed's, whatever the other relations (ticket 13,
+            # amendment point 8).
+            return RuleResult(case=CASE, status="not-matched")
         return _nothing_to_file(resolved, unconfirmed, items)
 
     condition = MissingFromUbuntuCondition(new_version=facts.new_version, unmet=unmet)
@@ -269,6 +275,21 @@ def _built_elsewhere(reader: Reader, missing: list[tuple[_Need, str]]) -> set[tu
             for a in architectures
             for r in reader.archive_index(a).resolve(relation)
         )
+    }
+
+
+def _allowlist_needed(reader: Reader, elsewhere: set[tuple[str, str]]) -> set[tuple[str, str]]:
+    """The relations of ``elsewhere`` allowlist needed handles: missing on
+    a partial architecture and met by a built binary of another one, in
+    the release pocket or -proposed (ticket 13, test 2)."""
+    partial = [(a, r) for a, r in elsewhere if a in PARTIAL_ARCHITECTURES]
+    if not partial:
+        return set()
+    others = reader.series_architectures()
+    return {
+        (a, relation)
+        for a, relation in partial
+        if any(reader.archive_index(o).providers(relation) for o in others if o != a)
     }
 
 

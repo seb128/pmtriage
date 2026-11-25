@@ -571,8 +571,10 @@ def clauses_on(relations: str, architecture: str) -> list[str]:
     alternatives that do not dropped, written without restrictions."""
     result = []
     for clause in _relations(relations):
-        kept = [
-            {**a, "arch": None, "restrictions": None} for a in clause if _kept_on(a, architecture)
+        kept: list[_Relation] = [
+            {**a, "arch": None, "restrictions": None}
+            for a in clause
+            if _kept_on(a, architecture)
         ]
         if kept:
             result.append(deb822.PkgRelation.str([kept]))

@@ -23,6 +23,7 @@ per dependency source to enable, each with its own bug.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from functools import cmp_to_key
 from typing import Literal
@@ -45,12 +46,12 @@ from ..builds import (
     BuildsReadFailed,
 )
 from ..facts import PackageFacts
-from ..lp_read import LookupFailedError, Reader, Upload
+from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader, Upload
 from ..model import Model
-from ..proposals import FileBugProposal, TaskProposal
+from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import allowlist_needed as text
-from . import Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld
 from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, dependency_waits
 
 CASE = "allowlist-needed"
@@ -68,6 +69,8 @@ SOURCES_LOOKUP = "sources-index"
 SERIES_ARCHITECTURES_LOOKUP = "series-architectures"
 UPLOAD_LOOKUP = "upload"
 CANDIDATE_BUILDS_LOOKUP = "candidate-builds"
+#: The search for requests on the dependency's source, and the read of one.
+SEARCH_LOOKUP = "allowlist-search"
 
 #: How far a dependency wait is followed before giving up.
 MAX_CHAIN = 5
@@ -108,13 +111,25 @@ class AllowlistNeededCondition(Condition):
     needs: list[Need]
     #: Every usable candidate source, the chosen one included.
     candidates: list[CandidateSource]
+    #: The request a person declined (its dependency task Won't Fix): the
+    #: bug is then the blocked package's own, asking it to stop using the
+    #: dependency (ticket 13, decision 11).
+    declined_bug: int | None = None
 
     def architectures(self) -> list[str]:
         return [self.architecture]
 
-    def shared_key(self) -> str:
-        """One bug per (dependency source, architecture) (ticket 13)."""
+    def _subject(self) -> str:
         return f"{self.dependency_source}/{self.architecture}"
+
+    def shared_key(self) -> str | None:
+        """One bug per (dependency source, architecture) (ticket 13)."""
+        return None if self.declined_bug is not None else self._subject()
+
+    def declined_key(self) -> str | None:
+        """After a decline, one bug per (blocked package, dependency
+        source, architecture)."""
+        return self._subject() if self.declined_bug is not None else None
 
     def chosen(self) -> CandidateSource:
         return next(c for c in self.candidates if c.source == self.dependency_source)
@@ -141,12 +156,14 @@ def evaluate(
     series: str,
     read_log: ReadLog | None = None,
     team_mapping: TeamMapping | None = None,
+    shared_key_held: SharedKeyHeld | None = None,
 ) -> list[RuleResult]:
     """One result per dependency source to enable, in source order; one
     result when the package as a whole decides. ``read_log`` and
-    ``team_mapping`` are unused: nothing is assigned."""
+    ``team_mapping`` are unused: nothing is assigned. ``shared_key_held``
+    says which candidate already has pmtriage's own bug."""
     try:
-        return _evaluate(facts, reader, series)
+        return _evaluate(facts, reader, series, shared_key_held or (lambda key: False))
     except ArchiveLookupFailedError as exc:
         return [_lookup_failed(exc, ARCHIVE_INDEX_LOOKUP)]
 
@@ -174,7 +191,9 @@ def _needs(facts: PackageFacts, reader: Reader, architecture: str) -> list[Need]
     ]
 
 
-def _evaluate(facts: PackageFacts, reader: Reader, series: str) -> list[RuleResult]:
+def _evaluate(
+    facts: PackageFacts, reader: Reader, series: str, held: SharedKeyHeld
+) -> list[RuleResult]:
     if isinstance(facts.builds, BuildsReadFailed):
         return [
             RuleResult(
@@ -187,7 +206,7 @@ def _evaluate(facts: PackageFacts, reader: Reader, series: str) -> list[RuleResu
     for architecture in sorted(PARTIAL_ARCHITECTURES):
         needs = _needs(facts, reader, architecture)
         if needs:
-            results += _on(facts, reader, series, architecture, needs)
+            results += _on(facts, reader, series, architecture, needs, held)
     return results or [RuleResult(case=CASE, status="not-matched")]
 
 
@@ -225,7 +244,9 @@ def _candidates(reader: Reader, relation: str, others: list[str]) -> list[Candid
     for source, providers in by_source.items():
         newest = max((p.source_version for p in providers), key=cmp_to_key(version_compare))
         binaries = sorted({p.binary for p in providers if p.source_version == newest})
-        result.append(CandidateSource(source=source, version=newest, binaries=binaries, closure=[]))
+        result.append(
+            CandidateSource(source=source, version=newest, binaries=binaries, closure=[])
+        )
     return result
 
 
@@ -235,6 +256,7 @@ def _on(
     series: str,
     architecture: str,
     needs: list[Need],
+    held: SharedKeyHeld,
 ) -> list[RuleResult]:
     try:
         others = _other_architectures(reader, architecture)
@@ -279,7 +301,11 @@ def _on(
             status, detail = _unusable(need, outcomes)
             unmatched.setdefault(status, []).append(detail)
             continue
-        chosen = min(usable, key=lambda o: len(_candidate(o).closure))
+        # A candidate with an own bug is joined whatever its closure, so
+        # that a changed count never files a second bug; only its target
+        # counts, not an overlap of candidates (ticket 13, amendment 1).
+        joined = [o for o in usable if held(f"{_candidate(o).source}/{architecture}")]
+        chosen = joined[0] if joined else min(usable, key=lambda o: len(_candidate(o).closure))
         target = _candidate(chosen).source
         group = matched.setdefault(target, ([], []))
         group[0].append(need.model_copy(update={"chain": chosen.chain}))
@@ -298,7 +324,7 @@ def _on(
     except LookupFailedError as exc:
         return [_lookup_failed(exc, UPLOAD_LOOKUP)]
     return [
-        _match(facts, series, architecture, target, group_needs, candidates, upload)
+        _match(facts, reader, series, architecture, target, group_needs, candidates, upload)
         for target, (group_needs, candidates) in sorted(matched.items())
     ] + results
 
@@ -343,7 +369,9 @@ def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) 
         on = f"{c.source} {c.version}"
         stanza = reads.sources.get(c.source, c.version)
         if stanza is None:
-            outcomes.append(_Outcome("not-confirmed", f"{on} not in the Sources indexes", chain=chain))
+            outcomes.append(
+                _Outcome("not-confirmed", f"{on} not in the Sources indexes", chain=chain)
+            )
             continue
         if not any(stanza.allows(architecture, b) for b in c.binaries):
             outcomes.append(
@@ -402,9 +430,7 @@ def _follow(
     return outcomes
 
 
-def _recorded(
-    c: CandidateSource, state: str, architecture: str, chain: list[str]
-) -> _Outcome:
+def _recorded(c: CandidateSource, state: str, architecture: str, chain: list[str]) -> _Outcome:
     """A candidate with a build record on the partial architecture
     (ticket 13, decision 12)."""
     on = f"{c.source} {c.version} on {architecture}"
@@ -427,8 +453,39 @@ def _uploaders(upload: Upload) -> list[str]:
     return [p for p in (upload.author, upload.sponsor) if p]
 
 
+#: Decision 14: a bug on the dependency's source asks for the same thing
+#: when its title or description names the architecture and one of these.
+REQUEST_WORDS = ("allowlist", "whitelist", "seed", "enable", "build on")
+
+WONT_FIX = "Won't Fix"
+
+
+def requests_enabling(bug: Bug, architecture: str) -> bool:
+    """Ticket 13, decision 14: never unsure, no age rule."""
+    words = f"{bug.title}\n{bug.description}".casefold()
+    named = re.search(rf"(?<![\w-]){re.escape(architecture)}(?![\w-])", words)
+    return bool(named) and any(w in words for w in REQUEST_WORDS)
+
+
+def _task_status(bug: Bug, package: str) -> str | None:
+    found = [t.status for t in bug.tasks if t.package == package and t.series is None]
+    return found[0] if found else None
+
+
+def _requests(reader: Reader, target: str, architecture: str) -> tuple[list[Bug], list[Bug]]:
+    """The covering and the declined requests on ``target``, lowest number
+    first (decisions 11 and 14)."""
+    hits = reader.search_bugs(target, statuses=[*OPEN_STATUSES, WONT_FIX])
+    bugs = sorted((reader.bug(h.id) for h in hits), key=lambda b: b.id)
+    asking = [b for b in bugs if requests_enabling(b, architecture)]
+    covering = [b for b in asking if _task_status(b, target) in OPEN_STATUSES]
+    declined = [b for b in asking if _task_status(b, target) == WONT_FIX]
+    return covering, declined
+
+
 def _match(
     facts: PackageFacts,
+    reader: Reader,
     series: str,
     architecture: str,
     target: str,
@@ -443,21 +500,104 @@ def _match(
         needs=needs,
         candidates=candidates,
     )
+    try:
+        covering, declined = _requests(reader, target, architecture)
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, SEARCH_LOOKUP)
+    count = len(condition.chosen().closure)
+    detail = f"{target} not built on {architecture}; closure {count}"
+    own_task = TaskProposal(target=f"ubuntu/+source/{facts.source}")
+    subscribers = _uploaders(upload)
+    comment = text.comment(facts, series, condition)
+    join = UpdateOwnProposal(
+        shared_key=f"{target}/{architecture}",
+        add_task=own_task,
+        subscribers=subscribers,
+        comment=comment,
+        open_task=f"ubuntu/+source/{target}",
+    )
+    if not covering and declined:
+        return _declined(facts, series, condition, declined[0], subscribers)
+    if covering:
+        bug = covering[0]
+        status = _task_status(bug, facts.source)
+        if status in OPEN_STATUSES:
+            return RuleResult(case=CASE, status="covered", bug=bug.id, detail=detail)
+        if status is not None:
+            return RuleResult(
+                case=CASE,
+                status="task-closed",
+                detail=f"bug {bug.id}: the task on {facts.source} is {status}",
+                bug=bug.id,
+            )
+        wanted = [series, tags.UPDATE_EXCUSE]
+        update = UpdateOtherProposal(
+            bug=bug.id,
+            add_task=own_task,
+            subscribers=subscribers,
+            add_tags=[t for t in wanted if t not in bug.tags],
+            comment=comment,
+            open_task=f"ubuntu/+source/{target}",
+        )
+        return RuleResult(
+            case=CASE,
+            status="matched",
+            detail=f"{detail}; request {bug.id}",
+            condition=condition,
+            update=update,
+            join=join,
+            bug=bug.id,
+        )
     proposal = FileBugProposal(
-        target=f"ubuntu/+source/{facts.source}",
+        target=own_task.target,
         title=text.title(facts, condition),
         body=text.body(facts, series, condition),
         tags=tags.for_case(CASE, series),
-        subscribers=[ARCHIVE_TEAM, *_uploaders(upload)],
+        subscribers=[ARCHIVE_TEAM, *subscribers],
         other_tasks=[TaskProposal(target=f"ubuntu/+source/{target}")],
     )
-    count = len(condition.chosen().closure)
     return RuleResult(
         case=CASE,
         status="matched",
-        detail=f"{target} not built on {architecture}; closure {count}",
+        detail=detail,
         condition=condition,
         proposal=proposal,
+        join=join,
+    )
+
+
+def _declined(
+    facts: PackageFacts,
+    series: str,
+    condition: AllowlistNeededCondition,
+    bug: Bug,
+    subscribers: list[str],
+) -> RuleResult:
+    """A declined request: a package already on it gets nothing new and
+    nothing is posted there; another gets its own bug asking it to stop
+    using the dependency, ~ubuntu-archive not subscribed (decision 11)."""
+    if _task_status(bug, facts.source) is not None:
+        return RuleResult(
+            case=CASE,
+            status="declined",
+            detail=f"enabling {condition.dependency_source} was declined in bug {bug.id}",
+            bug=bug.id,
+        )
+    declined = condition.model_copy(update={"declined_bug": bug.id})
+    proposal = FileBugProposal(
+        target=f"ubuntu/+source/{facts.source}",
+        title=text.stop_title(facts, declined),
+        body=text.stop_body(facts, series, declined),
+        tags=tags.for_case(CASE, series),
+        subscribers=subscribers,
+    )
+    return RuleResult(
+        case=CASE,
+        status="matched",
+        detail=f"enabling {condition.dependency_source} declined in bug {bug.id}",
+        condition=declined,
+        proposal=proposal,
+        bug=bug.id,
     )
 
 

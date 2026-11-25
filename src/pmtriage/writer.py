@@ -282,9 +282,7 @@ def assign_fallback_step(name: str) -> str:
 ASSIGN_FALLBACK = "(or subscribe them if Launchpad refuses)"
 
 
-def subscriptions_left(
-    proposal: FileBugProposal | BugEdit, done: list[str]
-) -> list[str]:
+def subscriptions_left(proposal: FileBugProposal | BugEdit, done: list[str]) -> list[str]:
     """The proposal's subscribers, once each, whose step is not in ``done``."""
     names = dict.fromkeys(proposal.subscribers)
     return [name for name in names if subscribe_step(name) not in done]
@@ -527,9 +525,7 @@ class Writer:
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
 
-    def own_record_hold(
-        self, key: OwnBugKey, condition: BaseModel | None
-    ) -> WriteDecision | None:
+    def own_record_hold(self, key: OwnBugKey, condition: BaseModel | None) -> WriteDecision | None:
         """What pmtriage's own record says before any search or write, on
         the exact key (with the condition's shared key, ``keyed``): a
         pending filing blocks it (ticket 03); an own bug holds it, one a
@@ -1097,9 +1093,7 @@ class Writer:
                     bug, _ = _read_bug(self._client(), number)
                 except LookupFailedError as exc:
                     log.warning("recovery of intent %d: %s", intent.id, exc)
-                    return result(
-                        "blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP
-                    )
+                    return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
                 self._finish_update_record(intent.id, bug, proposal)
             else:
                 self.store.finish_update(intent.id, finished_at=self._now())
@@ -1198,9 +1192,7 @@ class Writer:
             bug, tasks = _read_bug(self._client(), number)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
-            return result(
-                "blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP, **found
-            )
+            return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP, **found)
         ours = _tasks_in(tasks, proposal.target)
         if len(ours) != 1:
             # Moved or removed by a person: the follow-ups need it, and no

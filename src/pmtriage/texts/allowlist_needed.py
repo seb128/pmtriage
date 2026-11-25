@@ -34,9 +34,7 @@ def closure_text(dependency: str, architecture: str, names: list[str]) -> str:
     if not names:
         return f"Enabling {dependency} on {architecture} needs no other source."
     shown = ", ".join(names[:CLOSURE_LIMIT])
-    cut = (
-        f" (the first {CLOSURE_LIMIT}; the list is cut)" if len(names) > CLOSURE_LIMIT else ""
-    )
+    cut = f" (the first {CLOSURE_LIMIT}; the list is cut)" if len(names) > CLOSURE_LIMIT else ""
     return (
         f"Enabling {dependency} on {architecture} also needs {len(names)} other "
         f"sources{cut}: {shown}"
@@ -60,4 +58,41 @@ def body(facts: PackageFacts, series: str, condition: AllowlistNeededCondition) 
         lines="\n".join(_line(n) for n in condition.needs),
         closure=closure_text(chosen.source, condition.architecture, chosen.closure),
         others=other_text,
+    )
+
+
+def comment(facts: PackageFacts, series: str, condition: AllowlistNeededCondition) -> str:
+    needs = "; ".join(_line(n).removeprefix("- ") for n in condition.needs)
+    return render(
+        "allowlist_needed.comment",
+        source=facts.source,
+        version=facts.new_version,
+        series=series,
+        dependency=condition.dependency_source,
+        architecture=condition.architecture,
+        needs=needs,
+    ).strip()
+
+
+def stop_title(facts: PackageFacts, condition: AllowlistNeededCondition) -> str:
+    return render(
+        "allowlist_needed.stop_title",
+        blocked=facts.source,
+        dependency=condition.dependency_source,
+        architecture=condition.architecture,
+    ).strip()
+
+
+def stop_body(facts: PackageFacts, series: str, condition: AllowlistNeededCondition) -> str:
+    assert condition.declined_bug is not None
+    return render(
+        "allowlist_needed.stop_body",
+        source=facts.source,
+        version=facts.new_version,
+        series=series,
+        dependency=condition.dependency_source,
+        architecture=condition.architecture,
+        lines="\n".join(_line(n) for n in condition.needs),
+        bug=str(condition.declined_bug),
+        count=str(len(condition.chosen().closure)),
     )

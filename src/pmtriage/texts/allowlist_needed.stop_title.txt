@@ -1,0 +1,4 @@
+# blocked: sqlite3
+# dependency: tcl9.1
+# architecture: i386
+$blocked should stop using $dependency on $architecture

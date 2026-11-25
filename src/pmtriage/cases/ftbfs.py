@@ -35,7 +35,7 @@ from ..points.failure_extraction import BUILDER_FAILURE, Extraction, FailureExtr
 from ..proposals import FileBugProposal
 from ..teams import TeamMapping
 from ..texts import ftbfs as text
-from . import Condition, ReadLog, RuleResult
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld
 
 CASE = "ftbfs"
 REASONS = frozenset({"missingbuild", "no-binaries"})
@@ -102,11 +102,10 @@ def evaluate(
     series: str,
     read_log: ReadLog,
     team_mapping: TeamMapping | None = None,
+    shared_key_held: SharedKeyHeld | None = None,
 ) -> list[RuleResult]:
     """One result: the case decides the package as a whole."""
-    return [
-        _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
-    ]
+    return [_evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)]
 
 
 def _evaluate(

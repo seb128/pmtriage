@@ -1,0 +1,14 @@
+# source: sqlite3
+# version: 3.54.1-2
+# series: tenacious
+# dependency: tcl9.1
+# architecture: i386
+# lines: - the build needs tcl9.1-dev: "tcl9.1-dev"
+# bug: 2164659
+# count: 3
+$source $version in $series-proposed cannot migrate: it needs, on $architecture, binaries of $dependency, which is not built on $architecture.
+
+From the proposed-migration excuse and the $architecture build:
+$lines
+
+Enabling $dependency on $architecture was declined in LP: #$bug (it would also have needed $count other sources), so $source needs to stop needing it on $architecture.

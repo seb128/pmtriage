@@ -90,7 +90,8 @@ def test_matches_would_file_wait_or_are_out_of_scope_and_waiting_files_nothing(t
         "mypy": ("report-only", "waiting-in-proposed"),
         "young": ("report-only", "waiting"),  # current-age 2.9, the wait is 3d
         "othertool": ("report-only", "out-of-scope"),
-        "jpeg-xl": ("report-only", "dependency-not-built"),
+        # Allowlist needed's (ticket 13, amendment point 8).
+        "jpeg-xl": ("not-matched", None),
     }
     csaf = cases["csaf"]
     assert csaf.proposal.assignee == "jbicha"
@@ -106,12 +107,12 @@ def test_the_summary_groups_the_packages_waiting_on_another_package_in_proposed(
     assert "not in Ubuntu: csaf-oasis-schemas (amd64)" in text
 
 
-def test_the_summary_groups_the_packages_whose_dependency_is_not_built_there(tmp_path):
-    """Ticket 13: report-only until allowlist needed sorts them (slice 13a)."""
+def test_a_dependency_not_built_on_i386_is_no_longer_listed_as_not_built_there(tmp_path):
+    """Ticket 13: allowlist needed sorts them (slice 13b)."""
     store, run_id = _run(tmp_path)
     text = summary.render(summary.load(store, run_id))
-    assert "dependency not built on the architecture: 1" in text
-    assert "jpeg-xl 0.13.0-1ubuntu1: dependency not built on i386: libgoogle-perftools-dev" in text
+    assert "dependency not built on the architecture" not in text
+    assert "libgoogle-perftools-dev" not in text
 
 
 def test_a_failed_index_download_is_lookup_failed(tmp_path):

@@ -243,9 +243,11 @@ class Reader(Protocol):
         search_text: str | None = None,
         created_since: datetime.datetime | None = None,
         limit: int | None = None,
+        statuses: list[str] | None = None,
     ) -> list[BugHit]:
-        """Open bugs on ``ubuntu/+source/<source>`` matching every filter,
-        newest first; only the first ``limit`` if given."""
+        """Open bugs on ``ubuntu/+source/<source>`` (or with a task in
+        ``statuses``) matching every filter, newest first; only the first
+        ``limit`` if given."""
         ...
 
 
@@ -734,8 +736,12 @@ class LaunchpadReader:
         search_text: str | None = None,
         created_since: datetime.datetime | None = None,
         limit: int | None = None,
+        statuses: list[str] | None = None,
     ) -> list[BugHit]:
-        filters: dict[str, Any] = {"status": OPEN_STATUSES, "order_by": "-datecreated"}
+        filters: dict[str, Any] = {
+            "status": statuses or OPEN_STATUSES,
+            "order_by": "-datecreated",
+        }
         if tags:
             filters.update(tags=tags, tags_combinator="All")
         if search_text is not None:

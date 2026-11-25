@@ -10,8 +10,9 @@ the allowlist, or to stop needing it there.
 from pmtriage import builds
 from pmtriage.cases import allowlist_needed
 from pmtriage.facts import from_excuse
+from pmtriage.lp_read import BugTask
 
-from .fakes import FakeArchive, FakeReader, build, deb_stanza
+from .fakes import FakeArchive, FakeReader, build, deb_stanza, make_bug
 
 SOURCE, OLD, NEW = "sqlite3", "3.53.0-1", "3.54.1-2"
 
@@ -66,11 +67,16 @@ def default_archive(**changes):
     return FakeArchive(indexes, release_sources=changes.pop("release_sources", [TCL_SOURCE]))
 
 
-def evaluate(facts, reader):
+def evaluate(facts, reader, held=()):
+    """``held``: the shared keys pmtriage's record holds an own bug for."""
     found = builds.gather(facts, reader, save_log=lambda data: "log")
     facts = facts.model_copy(update={"builds": found})
     return allowlist_needed.evaluate(
-        facts, reader, series="tenacious", read_log=lambda name: b""
+        facts,
+        reader,
+        series="tenacious",
+        read_log=lambda name: b"",
+        shared_key_held=lambda key: key in held,
     )
 
 
@@ -124,7 +130,9 @@ def test_a_dependency_in_dependency_wait_is_followed_to_the_source_with_no_build
             "amd64": {
                 "release": [
                     TCL_DEV,
-                    deb_stanza("libtommath-dev", "1.3-1", Source="libtommath", Architecture="amd64"),
+                    deb_stanza(
+                        "libtommath-dev", "1.3-1", Source="libtommath", Architecture="amd64"
+                    ),
                 ]
             }
         },
@@ -162,8 +170,7 @@ def test_a_package_list_entry_restricting_the_needed_binary_to_amd64_is_report_o
         "9.1.0-1",
         ["tcl9.1-dev", "libtcl9.1"],
         Package_List=(
-            "\n tcl9.1-dev deb libdevel optional arch=amd64"
-            "\n libtcl9.1 deb libs optional arch=any"
+            "\n tcl9.1-dev deb libdevel optional arch=amd64\n libtcl9.1 deb libs optional arch=any"
         ),
     )
     reader = reader_for(archive=default_archive(release_sources=[listed]))
@@ -227,7 +234,9 @@ def candidate(name, binary, closure_size, prefix):
     """A source on amd64 whose closure is ``closure_size`` sources."""
     deps = [f"{prefix}{i}-dev" for i in range(closure_size)]
     stanzas = [deb_stanza(binary, "1", Source=name, Architecture="amd64")]
-    stanzas += [deb_stanza(d, "1", Source=d.removesuffix("-dev"), Architecture="amd64") for d in deps]
+    stanzas += [
+        deb_stanza(d, "1", Source=d.removesuffix("-dev"), Architecture="amd64") for d in deps
+    ]
     sources = [source_stanza(name, "1", [binary], Build_Depends=", ".join(deps) or "debhelper")]
     return stanzas, sources
 
@@ -235,9 +244,7 @@ def candidate(name, binary, closure_size, prefix):
 def alternatives_archive(*candidates):
     binaries = [s for stanzas, _ in candidates for s in stanzas]
     sources = [s for _, srcs in candidates for s in srcs]
-    return default_archive(
-        indexes={"amd64": {"release": binaries}}, release_sources=sources
-    )
+    return default_archive(indexes={"amd64": {"release": binaries}}, release_sources=sources)
 
 
 def test_alternatives_pick_the_source_with_the_smallest_closure():
@@ -362,3 +369,100 @@ def test_the_proposal_gives_both_remedies_and_the_closure():
     assert "make sqlite3 stop needing it on i386" in body
     assert "Enabling tcl9.1 on i386 needs no other source." in body
     assert '"tcl9.1-dev"' in body
+
+
+def with_bugs(*bugs):
+    reader = reader_for(archive=default_archive())
+    reader.bugs = {b.id: b for b in bugs}
+    return reader
+
+
+def test_an_unrelated_open_bug_on_the_dependency_does_not_cover():
+    reader = with_bugs(make_bug(700, "tcl9.1", title="tclsh crashes on startup"))
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "matched"
+    assert result.proposal is not None
+
+
+def test_a_request_to_add_the_dependency_to_the_i386_allowlist_covers():
+    reader = with_bugs(make_bug(701, "tcl9.1", title="Please add tcl9.1 to the i386 allowlist"))
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "matched"
+    assert result.proposal is None
+    update = result.update
+    assert update.bug == 701
+    assert update.add_task.target == "ubuntu/+source/sqlite3"
+    assert update.open_task == "ubuntu/+source/tcl9.1"
+    assert "sqlite3" in update.comment
+    assert result.join.shared_key == "tcl9.1/i386"
+
+
+def test_the_search_on_the_dependency_failing_is_a_failed_lookup():
+    reader = reader_for(archive=default_archive())
+    reader.failing.add("search:tcl9.1")
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "lookup-failed"
+    assert result.failed_lookups == ["allowlist-search"]
+
+
+def declined_request(bug_id=702, blocked_task=None):
+    bug = make_bug(bug_id, "tcl9.1", title="Please enable tcl9.1 on i386", status="Won't Fix")
+    if blocked_task is not None:
+        task = BugTask(target="sqlite3 (Ubuntu)", package=SOURCE, series=None, status=blocked_task)
+        bug = bug.model_copy(update={"tasks": [*bug.tasks, task]})
+    return bug
+
+
+def test_a_declined_request_gives_a_should_stop_using_bug_on_the_blocked_package():
+    from pmtriage.lp_read import Upload
+
+    reader = with_bugs(declined_request())
+    reader.uploads[(SOURCE, NEW)] = Upload(kind="upload", author="alice", sponsor=None)
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "matched"
+    assert result.condition.declined_key() == "tcl9.1/i386"
+    assert result.condition.shared_key() is None
+    assert result.condition.declined_bug == 702
+    proposal = result.proposal
+    assert proposal.title == "sqlite3 should stop using tcl9.1 on i386"
+    assert proposal.target == "ubuntu/+source/sqlite3"
+    assert proposal.other_tasks == []
+    assert proposal.subscribers == ["alice"]
+    assert proposal.tags == ["tenacious", "update-excuse", "allowlist-needed"]
+    assert "LP: #702" in proposal.body
+    assert '"tcl9.1-dev"' in proposal.body
+    assert result.join is None and result.update is None
+
+
+def test_a_blocked_package_holding_a_task_on_a_declined_request_gets_nothing_new():
+    reader = with_bugs(declined_request(blocked_task="New"))
+    [result] = evaluate(excuse(), reader)
+    assert (result.status, result.bug) == ("declined", 702)
+    assert result.proposal is None
+
+
+def test_an_unrelated_wont_fix_bug_on_the_dependency_is_not_declined():
+    reader = with_bugs(make_bug(703, "tcl9.1", title="tclsh crashes on i386", status="Won't Fix"))
+    [result] = evaluate(excuse(), reader)
+    assert result.proposal.title == "tcl9.1 is not built on i386, needed by sqlite3"
+
+
+def test_a_candidate_with_an_own_bug_is_chosen_even_with_a_larger_closure():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 2, "a"), candidate("tcl9.0", "tcl9.0-dev", 1, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    [result] = evaluate(excuse(), reader, held={"tcl9.1/i386"})
+    assert result.condition.dependency_source == "tcl9.1"
+    assert result.join.shared_key == "tcl9.1/i386"
+
+
+def test_an_own_bug_whose_target_is_not_a_candidate_is_not_joined():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 2, "a"), candidate("tcl9.0", "tcl9.0-dev", 1, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    # The own bug for tcl8.6 had tcl9.1 among its candidates: an overlap,
+    # not its target.
+    [result] = evaluate(excuse(), reader, held={"tcl8.6/i386"})
+    assert result.condition.dependency_source == "tcl9.0"

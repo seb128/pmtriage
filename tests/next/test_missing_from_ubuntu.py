@@ -254,18 +254,39 @@ def test_a_match_names_what_it_could_not_confirm():
     assert "not confirmed: libfoo1:i386 (amd64), csaf-gone/amd64 not in -proposed" in result.detail
 
 
-def test_a_build_dependency_built_only_on_another_architecture_is_not_built_there():
+def test_a_build_dependency_built_only_on_another_architecture_is_left_to_allowlist_needed():
     """Ticket 13: jpeg-xl 0.13.0-1ubuntu1 waits on i386 for
     libgoogle-perftools-dev, built on amd64 only. Not missing from Ubuntu:
-    report-only until allowlist needed sorts it (slice 13a)."""
+    allowlist needed's (amendment point 8)."""
     reader = depwait("i386", "libgoogle-perftools-dev")
     archive = FakeArchive(
         {"amd64": {"release": [deb_stanza("libgoogle-perftools-dev", "2.16-1")]}}
     )
     result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
-    assert result.status == "dependency-not-built"
-    assert result.detail == "dependency not built on i386: libgoogle-perftools-dev"
+    assert result.status == "not-matched"
     assert result.proposal is None
+
+
+def test_a_need_mixing_an_allowlist_relation_with_one_in_proposed_is_not_matched():
+    reader = depwait("i386", "libgoogle-perftools-dev, libbar-dev")
+    archive = FakeArchive(
+        {
+            "amd64": {"release": [deb_stanza("libgoogle-perftools-dev", "2.16-1")]},
+            "i386": {"proposed": [deb_stanza("libbar-dev", "1.0-1")]},
+        }
+    )
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "not-matched"
+
+
+def test_a_dependency_built_only_on_another_architecture_than_a_full_one_is_report_only():
+    """Ticket 13: on a full architecture the shape is a restriction or a
+    failed build, not an allowlist request (design journal #27)."""
+    reader = depwait("armhf", "libgiac-dev")
+    archive = FakeArchive({"amd64": {"release": [deb_stanza("libgiac-dev", "2.0-1")]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["armhf"]), reader, archive)
+    assert result.status == "dependency-not-built"
+    assert result.detail == "dependency not built on armhf: libgiac-dev"
 
 
 LIBFOO_SOURCE = "Package: libfoo\nVersion: 2.0-1\nBinary: libfoo-dev\nArchitecture: any\n"
@@ -274,7 +295,7 @@ LIBFOO_SOURCE = "Package: libfoo\nVersion: 2.0-1\nBinary: libfoo-dev\nArchitectu
 @pytest.mark.parametrize(
     "records, status",
     [
-        ([], "dependency-not-built"),
+        ([], "not-matched"),
         (
             [build("i386", "Needs building", source="libfoo", version="2.0-1")],
             "waiting-in-proposed",

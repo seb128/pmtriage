@@ -1,0 +1,7 @@
+# source: expect
+# version: 5.45.4-5
+# series: tenacious
+# dependency: tcl9.1
+# architecture: i386
+# needs: the build needs tcl9.1-dev: "tcl9.1-dev"
+$source $version in $series-proposed also needs $dependency on $architecture: $needs.

@@ -236,8 +236,18 @@ class FakeReader:
             raise LookupFailedError(f"no bug {bug_id}")
         return self.bugs[bug_id]
 
-    def search_bugs(self, source, *, tags=None, search_text=None, created_since=None, limit=None):
+    def search_bugs(
+        self,
+        source,
+        *,
+        tags=None,
+        search_text=None,
+        created_since=None,
+        limit=None,
+        statuses=None,
+    ):
         self.calls.append(("search", source, tuple(tags or ()), search_text, created_since))
+        wanted = set(statuses) if statuses else OPEN
         self._fail(f"search:{source}")
         for tag in tags or ():
             self._fail(f"tags:{tag}")
@@ -249,7 +259,7 @@ class FakeReader:
         for b in self.bugs.values():
             # As Launchpad's task search: an open task on the package.
             if not any(
-                t.package == source and t.series is None and t.status in OPEN for t in b.tasks
+                t.package == source and t.series is None and t.status in wanted for t in b.tasks
             ):
                 continue
             if tags and not set(tags) <= set(b.tags):

@@ -343,9 +343,7 @@ def _recovery_lines(s: RunSummary) -> list[str]:
         if r.kind in ("update-other", "update-own"):
             # An edit made for this package: of someone else's bug, or of
             # pmtriage's own it joins.
-            out.append(
-                f"  {label}: {r.kind} for {r.source} {r.case}, intent {r.intent_id}{bug}"
-            )
+            out.append(f"  {label}: {r.kind} for {r.source} {r.case}, intent {r.intent_id}{bug}")
             continue
         assert r.key is not None
         out.append(
@@ -471,8 +469,7 @@ def render(s: RunSummary) -> str:
             pending = Counter(c.pending for c in shown if c.pending and c.outcome == outcome)
             if pending:
                 header += (
-                    f"; {outcome} {pending['new']} new, "
-                    f"{pending['still pending']} still pending"
+                    f"; {outcome} {pending['new']} new, {pending['still pending']} still pending"
                 )
         capped = sum(1 for c in shown if c.reason == "cap-exceeded")
         if capped:
