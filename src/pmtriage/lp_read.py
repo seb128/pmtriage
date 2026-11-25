@@ -29,7 +29,7 @@ from .builds import BuildRecord
 from .model import Model
 
 if TYPE_CHECKING:
-    from .archive import Archive, ArchiveIndex
+    from .archive import Archive, ArchiveIndex, SourceIndex
     from .revdeps import ReverseDependencies
 
 APP_NAME = "pmtriage"
@@ -217,6 +217,11 @@ class Reader(Protocol):
 
     def failed_archive_indexes(self) -> list[str]:
         """The architectures whose archive indexes could not be read."""
+        ...
+
+    def source_index(self) -> SourceIndex:
+        """The devel series' ``Sources`` indexes of both pockets, read once
+        per run; a failed read raises ``ArchiveLookupFailedError``."""
         ...
 
     def series_architectures(self) -> list[str]:
@@ -503,6 +508,9 @@ class LaunchpadReader:
 
     def failed_archive_indexes(self) -> list[str]:
         return self._indexes.failed() if self._indexes is not None else []
+
+    def source_index(self) -> SourceIndex:
+        return self._archive_indexes().sources()
 
     def proposed_binary_publications(self, series: str, binary: str) -> list[BinaryPublication]:
         return self._binary_publications(series, binary, pocket="Proposed")

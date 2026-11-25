@@ -87,7 +87,7 @@ class _Need(Model):
     relations: str
 
 
-def _dependency_waits(builds: BuildFacts) -> list[tuple[str, str]]:
+def dependency_waits(builds: BuildFacts) -> list[tuple[str, str]]:
     """(architecture, unmet build-dependencies) of each missing
     architecture in a dependency wait, from the record that counts there."""
     missing = {m.architecture for m in builds.missing if m.state == "dependency-wait"}
@@ -128,7 +128,7 @@ def _evaluate(
             case=CASE, status="lookup-failed", detail=f"{builds.failed_lookup} not read"
         )
     lines = facts.unsatisfiable or []
-    waits = _dependency_waits(builds) if builds is not None else []
+    waits = dependency_waits(builds) if builds is not None else []
     # ``blocked-by`` only: ``migrate-after`` is an order, and the sources
     # carrying it alone were blocked by their autopkgtests (run 40).
     items = sorted(set(facts.blocked_by or []))

@@ -1,0 +1,4 @@
+# dependency: tcl9.1
+# architecture: i386
+# blocked: sqlite3
+$dependency is not built on $architecture, needed by $blocked

@@ -15,6 +15,7 @@ CASE_TAG: dict[str, str] = {
     "ftbfs": "ftbfs",
     "missing-from-ubuntu": "missing-from-ubuntu",
     "mir-requirement": "mir-requirement",
+    "allowlist-needed": "allowlist-needed",
 }
 
 #: Tags set beside the case tag that identify no case. ``nbs`` is shared by

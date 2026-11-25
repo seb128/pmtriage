@@ -253,3 +253,12 @@ Decided with Sebastien, one question at a time:
     unsure, or any source with unrelated open bugs would turn the case
     report-only); no age rule. The cost is an occasional duplicate for an
     unusually worded request.
+
+## Comments after the amendment
+
+- 2026-11-25, start of slice 13b (Sebastien): "declined" (decision 11)
+  needs the bug to pass decision 14's coverage rule too. A bug on the
+  dependency's source whose *P* dependency task is Won't Fix is declined
+  only when its title or description names `<arch>` and one of
+  `allowlist`, `whitelist`, `seed`, `enable` or "build on"; an unrelated
+  Won't Fix bug is neither declined nor covering.

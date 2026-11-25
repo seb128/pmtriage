@@ -129,6 +129,16 @@ def _built_on(wildcards: list[str], architecture: str) -> bool:
 
 
 @dataclass(frozen=True)
+class Provider:
+    """A binary that meets a relation clause, and the source that builds it."""
+
+    binary: str
+    source: str
+    source_version: str
+    where: Where
+
+
+@dataclass(frozen=True)
 class _Held:
     """A version a pocket holds, as a package or through Provides."""
 
@@ -139,6 +149,10 @@ class _Held:
     #: (source, version) of a binary not yet built on this architecture
     #: (``proposed-source``); None for one built elsewhere (``all``).
     unbuilt_from: tuple[str, str] | None = None
+    #: The binary holding it (the providing one, for a Provides), with its
+    #: (source, source version); None for a binary not yet built.
+    binary: str | None = None
+    built_from: tuple[str, str] | None = None
 
 
 @dataclass
@@ -147,23 +161,46 @@ class _Pocket:
 
     packages: dict[str, list[_Held]] = field(default_factory=dict)
     provides: dict[str, list[_Held]] = field(default_factory=dict)
-    #: (binary, source, source version) -> its Pre-Depends and Depends;
-    #: kept for -proposed only, where the candidate's binaries are.
-    depends: dict[tuple[str, str, str], str] | None = None
+    #: (binary, source, source version) -> its Pre-Depends and Depends.
+    depends: dict[tuple[str, str, str], str] = field(default_factory=dict)
+    #: The sources with an architecture-specific binary here (not ``all``).
+    specific_sources: set[str] = field(default_factory=set)
 
     def add(self, paragraph: deb822.Deb822) -> None:
         name, version = paragraph["Package"], paragraph["Version"]
         multi_arch = paragraph.get("Multi-Arch", "no")
-        self.packages.setdefault(name, []).append(_Held(version, multi_arch))
+        m = _SOURCE_RE.match(paragraph.get("Source", name).strip())
+        source, source_version = (m.group(1), m.group(2) or version) if m else (name, version)
+        built = (source, source_version)
+        self.packages.setdefault(name, []).append(
+            _Held(version, multi_arch, binary=name, built_from=built)
+        )
         for clause in _relations(paragraph.get("Provides", "")):
             for p in clause:
                 given = p["version"][1] if p["version"] else None
-                self.provides.setdefault(p["name"], []).append(_Held(given, multi_arch))
-        if self.depends is not None:
-            m = _SOURCE_RE.match(paragraph.get("Source", name).strip())
-            source, source_version = (m.group(1), m.group(2) or version) if m else (name, version)
-            relations = [paragraph.get(f, "").strip() for f in ("Pre-Depends", "Depends")]
-            self.depends[(name, source, source_version)] = ", ".join(r for r in relations if r)
+                self.provides.setdefault(p["name"], []).append(
+                    _Held(given, multi_arch, binary=name, built_from=built)
+                )
+        relations = [paragraph.get(f, "").strip() for f in ("Pre-Depends", "Depends")]
+        self.depends[(name, source, source_version)] = ", ".join(r for r in relations if r)
+        if paragraph.get("Architecture", "") != "all":
+            self.specific_sources.add(source)
+
+    def held(self, alt: _Relation) -> list[_Held]:
+        """What meets ``alt`` here as built binaries, packages before
+        Provides, Multi-Arch not judged."""
+        constraint = alt["version"]
+        found = [
+            h
+            for h in self.packages.get(alt["name"], [])
+            if h.version is not None and _meets(h.version, constraint)
+        ]
+        found += [
+            h
+            for h in self.provides.get(alt["name"], [])
+            if (constraint is None if h.version is None else _meets(h.version, constraint))
+        ]
+        return [h for h in found if h.built_from is not None]
 
     def meets(self, alt: _Relation, built_here: BuiltHere | None = None) -> bool:
         """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)),
@@ -234,7 +271,7 @@ class ArchiveIndex:
         for data in release:
             for p in _paragraphs(data):
                 held.add(p)
-        candidate = _Pocket(depends={})
+        candidate = _Pocket()
         for data in proposed:
             for p in _paragraphs(data):
                 candidate.add(p)
@@ -244,7 +281,6 @@ class ArchiveIndex:
         # version is taken as the source's (a binary with its own version
         # is rare); its Provides and Multi-Arch are unknown. One already
         # built is judged from its own stanza only.
-        assert candidate.depends is not None
         unbuilt = _Pocket()
         for data in proposed_sources:
             for p in _paragraphs(data):
@@ -269,8 +305,36 @@ class ArchiveIndex:
     def depends(self, binary: str, source: str, source_version: str) -> str | None:
         """The Pre-Depends and Depends of a binary of ``source``
         ``source_version`` in -proposed; None if not published there."""
-        assert self._proposed.depends is not None
         return self._proposed.depends.get((binary, source, source_version))
+
+    def binary_depends(self, binary: str, source: str, source_version: str) -> str | None:
+        """The Pre-Depends and Depends of a binary of ``source``
+        ``source_version`` in either pocket; None if neither publishes it."""
+        for _, pocket in self._pockets[:2]:
+            found = pocket.depends.get((binary, source, source_version))
+            if found is not None:
+                return found
+        return None
+
+    def has_specific_binaries(self, source: str) -> bool:
+        """Whether the release pocket holds an architecture-specific binary
+        of ``source`` here (``Architecture: all`` ones are on every
+        architecture)."""
+        return source in self._pockets[0][1].specific_sources
+
+    def providers(self, relation: str) -> list[Provider]:
+        """The built binaries meeting the one clause ``relation``, in the
+        order of its alternatives, release before -proposed."""
+        result = []
+        for clause in _relations(relation):
+            for alt in clause:
+                for where, pocket in self._pockets[:2]:
+                    for h in pocket.held(alt):
+                        assert h.binary is not None and h.built_from is not None
+                        p = Provider(h.binary, *h.built_from, where)
+                        if p not in result:
+                            result.append(p)
+        return result
 
     def resolve(self, relations: str, built_here: BuiltHere | None = None) -> list[Resolution]:
         """Where each clause of ``relations`` is met, ``architecture-is-*``
@@ -298,6 +362,65 @@ class ArchiveIndex:
             )
             result.append(Resolution(deb822.PkgRelation.str([clause]), found))
         return result
+
+
+@dataclass(frozen=True)
+class SourceStanza:
+    """One version of a source, from a ``Sources`` index."""
+
+    name: str
+    version: str
+    pocket: Literal["release", "proposed"]
+    #: The ``Architecture:`` field's wildcards.
+    architecture: list[str]
+    #: Binary name -> its ``arch=`` wildcards, from ``Package-List``.
+    package_list: dict[str, list[str]]
+    #: ``Build-Depends`` and ``Build-Depends-Arch``, joined; never
+    #: ``Build-Depends-Indep``: Launchpad builds arch-only on a partial
+    #: architecture (ticket 13, amendment point 5).
+    build_depends: str
+
+    def allows(self, architecture: str, binary: str | None = None) -> bool:
+        """Whether ``binary`` (else the source) is built on
+        ``architecture``: its ``Package-List`` entry, else the
+        ``Architecture:`` field (ticket 13, amendment point 3); ``all``
+        alone is built elsewhere."""
+        wildcards = self.package_list.get(binary) if binary else None
+        return any(matches_wildcard(architecture, w) for w in wildcards or self.architecture)
+
+
+class SourceIndex:
+    """Every version of every source the release and -proposed pockets hold."""
+
+    def __init__(self, stanzas: list[SourceStanza]) -> None:
+        self._by_name: dict[str, list[SourceStanza]] = {}
+        for s in stanzas:
+            self._by_name.setdefault(s.name, []).append(s)
+
+    @classmethod
+    def parse(cls, *, release: Iterable[bytes], proposed: Iterable[bytes]) -> SourceIndex:
+        stanzas = []
+        for pocket, indexes in (("release", release), ("proposed", proposed)):
+            for data in indexes:
+                for p in _paragraphs(data):
+                    build = [p.get(f, "").strip() for f in ("Build-Depends", "Build-Depends-Arch")]
+                    stanzas.append(
+                        SourceStanza(
+                            name=p["Package"],
+                            version=p["Version"],
+                            pocket=pocket,  # type: ignore[arg-type]
+                            architecture=p.get("Architecture", "").split(),
+                            package_list=_package_list(p.get("Package-List", "")),
+                            build_depends=", ".join(b for b in build if b),
+                        )
+                    )
+        return cls(stanzas)
+
+    def get(self, name: str, version: str) -> SourceStanza | None:
+        """That version of ``name``, from -proposed first."""
+        found = [s for s in self._by_name.get(name, []) if s.version == version]
+        found.sort(key=lambda s: s.pocket != "proposed")
+        return found[0] if found else None
 
 
 class ArchiveLookupFailedError(LookupFailedError):
@@ -333,6 +456,7 @@ class Archive:
         self._sleep = sleep
         self._indexes: dict[str, ArchiveIndex | ArchiveLookupFailedError] = {}
         self._sources: list[bytes] | ArchiveLookupFailedError | None = None
+        self._source_index: SourceIndex | ArchiveLookupFailedError | None = None
 
     def index(self, architecture: str) -> ArchiveIndex:
         found = self._indexes.get(architecture)
@@ -371,6 +495,27 @@ class Archive:
                 f"the {architecture} indexes do not parse: {exc!r}"
             ) from exc
 
+    def sources(self) -> SourceIndex:
+        """The ``Sources`` indexes of both pockets, read once per run."""
+        if self._source_index is None:
+            try:
+                release = [
+                    self._download(f"{ARCHIVE_URL}/dists/{self._series}/{c}/source/Sources.xz")
+                    for c in COMPONENTS
+                ]
+                self._source_index = SourceIndex.parse(
+                    release=release, proposed=self._proposed_sources()
+                )
+            except ArchiveLookupFailedError as exc:
+                self._source_index = exc
+            except (KeyError, ValueError) as exc:
+                self._source_index = ArchiveLookupFailedError(
+                    f"the Sources indexes do not parse: {exc!r}"
+                )
+        if isinstance(self._source_index, ArchiveLookupFailedError):
+            raise self._source_index
+        return self._source_index
+
     def _proposed_sources(self) -> list[bytes]:
         if self._sources is None:
             try:
@@ -400,3 +545,81 @@ class Archive:
             return fetch.retrying(attempt, what=url, sleep=self._sleep)
         except fetch.FetchError as exc:
             raise ArchiveLookupFailedError(str(exc)) from exc
+
+
+def _kept_on(alt: _Relation, architecture: str) -> bool:
+    """Whether a build-dependency alternative applies on ``architecture``
+    with no build profile active (ticket 13, amendment point 5): its
+    ``[arch]`` list allows it, and one of its ``<profile>`` formulas holds,
+    each term true only when negated (``<!nocheck>``)."""
+    arches = alt.get("arch")
+    if arches:
+        positive = [a for a in arches if a.enabled]
+        if positive and not any(matches_wildcard(architecture, a.arch) for a in positive):
+            return False
+        negative = [a for a in arches if not a.enabled]
+        if any(matches_wildcard(architecture, a.arch) for a in negative):
+            return False
+    formulas = alt.get("restrictions")
+    if formulas:
+        return any(all(not term.enabled for term in formula) for formula in formulas)
+    return True
+
+
+def clauses_on(relations: str, architecture: str) -> list[str]:
+    """Each clause of ``relations`` that applies on ``architecture``, its
+    alternatives that do not dropped, written without restrictions."""
+    result = []
+    for clause in _relations(relations):
+        kept = [
+            {**a, "arch": None, "restrictions": None} for a in clause if _kept_on(a, architecture)
+        ]
+        if kept:
+            result.append(deb822.PkgRelation.str([kept]))
+    return result
+
+
+def closure(
+    source: str,
+    version: str,
+    binaries: list[str],
+    *,
+    architecture: str,
+    partial: ArchiveIndex,
+    other: ArchiveIndex,
+    sources: SourceIndex,
+) -> list[str]:
+    """The other sources that building ``source`` ``version`` on the
+    partial ``architecture`` would also need, sorted (ticket 13): its
+    build-dependencies, and the Pre-Depends and Depends of ``binaries``
+    read from ``other`` (amd64), recursively. A clause met in the release
+    or -proposed pocket of ``partial`` needs nothing; another is followed
+    to the source of its first binary on ``other``. A cycle ends where it
+    started; a clause nothing on ``other`` meets is not followed."""
+    found: set[str] = set()
+    built: set[str] = set()
+    read: set[tuple[str, str]] = set()
+    todo = [(source, version, list(binaries))]
+    while todo:
+        src, ver, bins = todo.pop()
+        clauses = []
+        if src not in built:
+            built.add(src)
+            stanza = sources.get(src, ver)
+            if stanza is not None:
+                clauses += clauses_on(stanza.build_depends, architecture)
+        for b in bins:
+            if (src, b) in read:
+                continue
+            read.add((src, b))
+            clauses += clauses_on(other.binary_depends(b, src, ver) or "", architecture)
+        for clause in clauses:
+            if any(r.where in ("release", "proposed") for r in partial.resolve(clause)):
+                continue
+            providers = other.providers(clause)
+            if not providers or providers[0].source == source:
+                continue
+            p = providers[0]
+            found.add(p.source)
+            todo.append((p.source, p.source_version, [p.binary]))
+    return sorted(found)

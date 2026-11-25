@@ -1232,7 +1232,7 @@ unattended mode combinations.
 
 ### Slice 13b: allowlist needed
 
-Status: not started. **After slice 13a.**
+Status: in progress from 81f3f5e. **After slice 13a.**
 
 **Risky**: yes (multi-task bugs keyed on the dependency; a choice among
 candidate sources; the closure computation). Ticket 13's
@@ -1343,10 +1343,18 @@ stops absorbing packages; the proposal shows both remedies, the other
 candidates with their closure counts, no assignee, and the uploader
 subscribed (author and sponsor if sponsored, nobody for a sync).
 
+**Test seams** (agreed 2026-11-25): `cases.allowlist_needed.evaluate`
+with `FakeReader` and `FakeArchive`; the closure, a function over the
+release indexes in `archive`; `missing_from_ubuntu.evaluate`;
+`bug_coverage.heuristic` with a subject; `Store`; `run_pipeline` with
+`summary` and `FakeWriteLaunchpad`; `Archive` with a fake `urlopen` for
+the release `Sources`.
+
 **To ask at the start of the slice**: whether "declined" (decision 11)
 needs the bug to pass decision 14's coverage rule too, so that an
 unrelated bug whose dependency task is Won't Fix does not count
-(Gemini's finding; recommended: yes).
+(Gemini's finding; recommended: yes). *Answered 2026-11-25 (Sebastien):
+yes, recorded on ticket 13.*
 
 ---
 

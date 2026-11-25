@@ -1,0 +1,352 @@
+"""Case ``allowlist-needed``: on a partial architecture, the candidate needs
+a dependency another architecture has, whose source is not built there
+(ticket 13; slice 13b).
+
+On partial architecture *P*, all of:
+
+1. the candidate needs a relation unmet on *P*: a binary's Depends (an
+   unsatisfiable-dependency excuse line) or a build-dependency (the
+   dependency-wait text of its *P* build record);
+2. the relation is met on another architecture of the series, in the
+   release pocket or -proposed;
+3. the dependency's source, at its newest version meeting the relation,
+   has no *P* build record;
+4. that version builds the needed binary on *P* (its ``Package-List``
+   entry, else its ``Architecture:`` field);
+5. the blocked package is on *P*: its release version has
+   architecture-specific *P* binaries, or its candidate a *P* build record.
+
+Several candidate sources (alternatives, providers of a virtual package):
+the one with the smallest closure, the first listed on a tie. One result
+per dependency source to enable, each with its own bug.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from functools import cmp_to_key
+from typing import Literal
+
+from debian.debian_support import version_compare
+
+from .. import tags
+from ..archive import (
+    PARTIAL_ARCHITECTURES,
+    ArchiveIndex,
+    ArchiveLookupFailedError,
+    Provider,
+    SourceIndex,
+    closure,
+)
+from ..builds import (
+    BUILDING_STATES,
+    DEPENDENCY_WAIT_STATE,
+    SUCCESS_STATE,
+    BuildsReadFailed,
+)
+from ..facts import PackageFacts
+from ..lp_read import LookupFailedError, Reader, Upload
+from ..model import Model
+from ..proposals import FileBugProposal, TaskProposal
+from ..teams import TeamMapping
+from ..texts import allowlist_needed as text
+from . import Condition, ReadLog, RuleResult
+from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, dependency_waits
+
+CASE = "allowlist-needed"
+
+#: The team that settles allowlist requests, subscribed to the bug.
+ARCHIVE_TEAM = "ubuntu-archive"
+
+#: The architecture whose binaries' runtime dependencies the closure
+#: reads (ticket 13, amendment point 5).
+CLOSURE_ARCHITECTURE = "amd64"
+
+#: Failed reads, by lookup name.
+DEPENDENCY_BUILDS_LOOKUP = "dependency-builds"
+SOURCES_LOOKUP = "sources-index"
+SERIES_ARCHITECTURES_LOOKUP = "series-architectures"
+UPLOAD_LOOKUP = "upload"
+
+#: How far a dependency wait is followed before giving up.
+MAX_CHAIN = 5
+
+
+class Need(Model):
+    """One relation the candidate needs on the partial architecture."""
+
+    path: Literal["runtime", "build"]
+    #: The binary whose Depends it is (runtime); None for a build-dependency.
+    binary: str | None
+    relation: str
+    #: What shows the need: the excuse line, or the dependency-wait text.
+    quoted: str
+    #: The sources whose builds wait, in order, between the relation and
+    #: the dependency to enable (ticket 13, decision 12); empty when the
+    #: relation's own source is the one.
+    chain: list[str] = []
+
+
+class CandidateSource(Model):
+    """A source whose enabling on the partial architecture would meet a need."""
+
+    source: str
+    version: str
+    #: The binaries of it that meet the needs.
+    binaries: list[str]
+    #: The other sources enabling it would also need, sorted.
+    closure: list[str]
+
+
+class AllowlistNeededCondition(Condition):
+    """The filing condition: the needs one dependency source would meet."""
+
+    new_version: str
+    architecture: str
+    dependency_source: str
+    needs: list[Need]
+    #: Every usable candidate source, the chosen one included.
+    candidates: list[CandidateSource]
+
+    def architectures(self) -> list[str]:
+        return [self.architecture]
+
+    def shared_key(self) -> str:
+        """One bug per (dependency source, architecture) (ticket 13)."""
+        return f"{self.dependency_source}/{self.architecture}"
+
+    def chosen(self) -> CandidateSource:
+        return next(c for c in self.candidates if c.source == self.dependency_source)
+
+
+@dataclass
+class _Outcome:
+    """What one candidate source gives for one need."""
+
+    status: str
+    detail: str
+    candidate: CandidateSource | None = None
+    chain: list[str] = field(default_factory=list)
+
+
+#: The states that file nothing because the dependency is on its way.
+_ON_ITS_WAY = ("dependency-building", "dependency-built-not-published")
+
+
+def evaluate(
+    facts: PackageFacts,
+    reader: Reader,
+    *,
+    series: str,
+    read_log: ReadLog | None = None,
+    team_mapping: TeamMapping | None = None,
+) -> list[RuleResult]:
+    """One result per dependency source to enable, in source order; one
+    result when the package as a whole decides. ``read_log`` and
+    ``team_mapping`` are unused: nothing is assigned."""
+    try:
+        return _evaluate(facts, reader, series)
+    except ArchiveLookupFailedError as exc:
+        return [_lookup_failed(exc, ARCHIVE_INDEX_LOOKUP)]
+
+
+def _needs(facts: PackageFacts, reader: Reader, architecture: str) -> list[Need]:
+    """The relations the candidate needs on ``architecture`` that nothing
+    there meets."""
+    index = reader.archive_index(architecture)
+    found: list[tuple[str, str | None, str, str]] = []
+    for u in facts.unsatisfiable or []:
+        if u.architecture != architecture:
+            continue
+        depends = index.depends(u.binary, facts.source, facts.new_version)
+        if depends is not None:
+            quoted = f"{u.binary}/{u.architecture} has unsatisfiable dependency"
+            found.append(("runtime", u.binary, quoted, depends))
+    builds = facts.builds
+    if builds is not None and not isinstance(builds, BuildsReadFailed):
+        found += [("build", None, d, d) for a, d in dependency_waits(builds) if a == architecture]
+    return [
+        Need(path=path, binary=binary, relation=r.relation, quoted=quoted)  # type: ignore[arg-type]
+        for path, binary, quoted, relations in found
+        for r in index.resolve(relations)
+        if r.where == "missing"
+    ]
+
+
+def _evaluate(facts: PackageFacts, reader: Reader, series: str) -> list[RuleResult]:
+    if isinstance(facts.builds, BuildsReadFailed):
+        return [
+            RuleResult(
+                case=CASE,
+                status="lookup-failed",
+                detail=f"{facts.builds.failed_lookup} not read",
+            )
+        ]
+    results: list[RuleResult] = []
+    for architecture in sorted(PARTIAL_ARCHITECTURES):
+        needs = _needs(facts, reader, architecture)
+        if needs:
+            results += _on(facts, reader, series, architecture, needs)
+    return results or [RuleResult(case=CASE, status="not-matched")]
+
+
+def _other_architectures(reader: Reader, architecture: str) -> list[str]:
+    """Every other architecture of the series, the closure's first."""
+    others = set(reader.series_architectures()) - {architecture}
+    return sorted(others, key=lambda a: (a != CLOSURE_ARCHITECTURE, a))
+
+
+def _candidates(reader: Reader, relation: str, others: list[str]) -> list[CandidateSource]:
+    """The sources whose binaries meet ``relation`` on another
+    architecture, in the order of the relation's alternatives, each at its
+    newest version meeting it (ticket 13, amendment point 2). No closure
+    yet."""
+    by_source: dict[str, list[Provider]] = {}
+    for a in others:
+        for p in reader.archive_index(a).providers(relation):
+            by_source.setdefault(p.source, []).append(p)
+    result = []
+    for source, providers in by_source.items():
+        newest = max((p.source_version for p in providers), key=cmp_to_key(version_compare))
+        binaries = sorted({p.binary for p in providers if p.source_version == newest})
+        result.append(CandidateSource(source=source, version=newest, binaries=binaries, closure=[]))
+    return result
+
+
+def _on(
+    facts: PackageFacts,
+    reader: Reader,
+    series: str,
+    architecture: str,
+    needs: list[Need],
+) -> list[RuleResult]:
+    try:
+        others = _other_architectures(reader, architecture)
+    except LookupFailedError as exc:
+        return [_lookup_failed(exc, SERIES_ARCHITECTURES_LOOKUP)]
+    elsewhere = [(n, _candidates(reader, n.relation, others)) for n in needs]
+    elsewhere = [(n, found) for n, found in elsewhere if found]
+    if not elsewhere:
+        # In no index of any architecture: missing from Ubuntu's.
+        return [RuleResult(case=CASE, status="not-matched")]
+    sources = reader.source_index()
+    partial = reader.archive_index(architecture)
+    other = reader.archive_index(CLOSURE_ARCHITECTURE)
+    try:
+        decided = [
+            (n, _decide(reader, sources, partial, other, architecture, found, [], set()))
+            for n, found in elsewhere
+        ]
+    except LookupFailedError as exc:
+        return [_lookup_failed(exc, DEPENDENCY_BUILDS_LOOKUP)]
+
+    matched: dict[str, tuple[list[Need], list[CandidateSource]]] = {}
+    for need, outcomes in decided:
+        usable = [o for o in outcomes if o.status == "usable"]
+        if not usable:
+            continue
+        chosen = min(usable, key=lambda o: len(_candidate(o).closure))
+        target = _candidate(chosen).source
+        group = matched.setdefault(target, ([], []))
+        group[0].append(need.model_copy(update={"chain": chosen.chain}))
+        for o in usable:
+            if all(c.source != _candidate(o).source for c in group[1]):
+                group[1].append(_candidate(o))
+
+    try:
+        upload = reader.upload(facts.source, facts.new_version)
+    except LookupFailedError as exc:
+        return [_lookup_failed(exc, UPLOAD_LOOKUP)]
+    return [
+        _match(facts, series, architecture, target, group_needs, candidates, upload)
+        for target, (group_needs, candidates) in sorted(matched.items())
+    ]
+
+
+def _candidate(outcome: _Outcome) -> CandidateSource:
+    assert outcome.candidate is not None
+    return outcome.candidate
+
+
+def _decide(
+    reader: Reader,
+    sources: SourceIndex,
+    partial: ArchiveIndex,
+    other: ArchiveIndex,
+    architecture: str,
+    candidates: list[CandidateSource],
+    chain: list[str],
+    seen: set[str],
+) -> list[_Outcome]:
+    """Tests 3 and 4 on each candidate source."""
+    outcomes = []
+    for c in candidates:
+        records = [
+            r for r in reader.source_builds(c.source, c.version, [architecture])
+            if r.architecture == architecture
+        ]
+        if not records:
+            found = closure(
+                c.source,
+                c.version,
+                c.binaries,
+                architecture=architecture,
+                partial=partial,
+                other=other,
+                sources=sources,
+            )
+            outcomes.append(
+                _Outcome(
+                    "usable",
+                    "",
+                    c.model_copy(update={"closure": found}),
+                    chain,
+                )
+            )
+    return outcomes
+
+
+def _uploaders(upload: Upload) -> list[str]:
+    """The uploader, subscribed: author and sponsor; nobody for an
+    automatic sync (ticket 13)."""
+    if upload.kind == "auto-sync":
+        return []
+    return [p for p in (upload.author, upload.sponsor) if p]
+
+
+def _match(
+    facts: PackageFacts,
+    series: str,
+    architecture: str,
+    target: str,
+    needs: list[Need],
+    candidates: list[CandidateSource],
+    upload: Upload,
+) -> RuleResult:
+    condition = AllowlistNeededCondition(
+        new_version=facts.new_version,
+        architecture=architecture,
+        dependency_source=target,
+        needs=needs,
+        candidates=candidates,
+    )
+    proposal = FileBugProposal(
+        target=f"ubuntu/+source/{facts.source}",
+        title=text.title(facts, condition),
+        body=text.body(facts, series, condition),
+        tags=tags.for_case(CASE, series),
+        subscribers=[ARCHIVE_TEAM, *_uploaders(upload)],
+        other_tasks=[TaskProposal(target=f"ubuntu/+source/{target}")],
+    )
+    count = len(condition.chosen().closure)
+    return RuleResult(
+        case=CASE,
+        status="matched",
+        detail=f"{target} not built on {architecture}; closure {count}",
+        condition=condition,
+        proposal=proposal,
+    )
+
+
+def _lookup_failed(exc: LookupFailedError, name: str) -> RuleResult:
+    return RuleResult(case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=[name])

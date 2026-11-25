@@ -218,6 +218,9 @@ class FakeReader:
     def failed_archive_indexes(self):
         return self.archive.failed()
 
+    def source_index(self):
+        return self.archive.sources()
+
     def series_architectures(self):
         self._fail("architectures")
         return list(self.architectures)
@@ -748,13 +751,30 @@ class FakeArchive:
     ``{arch: {"release": [...], "proposed": [...], "sources": [...]}}``; an
     architecture in ``failing`` raises ``ArchiveLookupFailedError``, one
     with no entry holds nothing. Each architecture is built once, as the
-    real archive keeps it for the run."""
+    real archive keeps it for the run. ``release_sources``: the release
+    pocket's ``Sources`` stanzas; the -proposed ones are every
+    architecture's ``sources``; ``"sources"`` in ``failing`` fails them."""
 
-    def __init__(self, indexes=None, failing=()):
+    def __init__(self, indexes=None, failing=(), release_sources=()):
         self.indexes = indexes or {}
         self.failing = set(failing)
+        self.release_sources = list(release_sources)
         self.calls = []
         self._built = {}
+
+    def sources(self):
+        from pmtriage.archive import ArchiveLookupFailedError, SourceIndex
+
+        self.calls.append("sources")
+        if "sources" in self.failing:
+            raise ArchiveLookupFailedError("could not download Sources")
+        proposed = list(
+            dict.fromkeys(s for held in self.indexes.values() for s in held.get("sources", []))
+        )
+        return SourceIndex.parse(
+            release=["\n".join(self.release_sources).encode()],
+            proposed=["\n".join(proposed).encode()],
+        )
 
     def index(self, architecture):
         from pmtriage.archive import ArchiveIndex, ArchiveLookupFailedError
@@ -778,4 +798,4 @@ class FakeArchive:
         return self._built[architecture]
 
     def failed(self):
-        return sorted(a for a in self.failing if a in self.calls)
+        return sorted(a for a in self.failing if a in self.calls and a != "sources")
