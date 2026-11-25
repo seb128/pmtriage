@@ -115,3 +115,24 @@ def test_an_index_that_does_not_parse_is_a_failed_lookup_kept_for_the_run():
     with pytest.raises(ArchiveLookupFailedError):
         a.index("amd64")
     assert len(served) == tried
+
+
+def test_the_sources_of_both_pockets_are_read_once_for_the_run():
+    opener = Opener()
+    a = archive(opener)
+    first = a.sources()
+    assert a.sources() is first
+    release = [
+        f"http://archive.ubuntu.com/ubuntu/dists/tenacious/{c}/source/Sources.xz"
+        for c in COMPONENTS
+    ]
+    proposed = [u.replace("tenacious/", "tenacious-proposed/") for u in release]
+    assert sorted(opener.urls) == sorted(release + proposed)
+
+
+def test_a_failed_sources_download_is_a_failed_lookup_every_time():
+    url = "http://archive.ubuntu.com/ubuntu/dists/tenacious/universe/source/Sources.xz"
+    a = archive(Opener(fail={url}))
+    for _ in range(2):
+        with pytest.raises(ArchiveLookupFailedError):
+            a.sources()

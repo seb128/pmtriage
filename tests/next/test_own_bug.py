@@ -130,3 +130,22 @@ def test_each_task_of_an_own_bug_is_read_back_on_its_own(tmp_path):
     assert seen.tasks == {"paramiko": "New", "python-invoke": "Won't Fix", "dotnet10": None}
     # The filing package's task, as before.
     assert seen.task_status == "New"
+
+
+def test_a_declined_key_holds_one_open_bug_per_blocked_package_and_reads_back(tmp_path):
+    """After a declined allowlist request: one bug per (blocked package,
+    dependency source, architecture), whatever the blockage start (ticket
+    13, decision 11)."""
+    store, run_id = _store(tmp_path)
+    key = OwnBugKey("sqlite3", "allowlist-needed", KEY.blockage_start, declined="tcl9.1/i386")
+    later = OwnBugKey("sqlite3", "allowlist-needed", NOW, declined="tcl9.1/i386")
+    other = OwnBugKey("expect", "allowlist-needed", NOW, declined="tcl9.1/i386")
+    _file(store, run_id, key, 1)
+    with pytest.raises(sqlite3.IntegrityError):
+        _file(store, run_id, later, 2)
+    _file(store, run_id, other, 3)
+    assert store.open_own_bug(later).bug == 1
+    assert store.own_bug(1).key == key
+    assert store.own_bug(3).key == other
+    shared = OwnBugKey("sqlite3", "allowlist-needed", KEY.blockage_start, "tcl9.1/i386")
+    assert store.open_own_bug(shared) is None

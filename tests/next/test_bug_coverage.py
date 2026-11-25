@@ -137,3 +137,54 @@ def test_a_version_with_an_epoch_is_mentioned_with_or_without_it():
     assert ask_version("seen in 3.12-1ubuntu2", version="1:3.12-1ubuntu2") == "unsure"
     assert ask_version("seen in 1:3.12-1ubuntu2", version="1:3.12-1ubuntu2") == "unsure"
     assert ask_version("seen in 2:3.12-1ubuntu2", version="1:3.12-1ubuntu2") == "does-not-cover"
+
+
+def ask_about(b, case, subject):
+    return bug_coverage.heuristic(
+        BugCoverageInput(
+            problem=Problem(
+                case=case,
+                source="eclib",
+                version="20260707-4",
+                architectures=["amd64"],
+                subject=subject,
+            ),
+            bug=b,
+            blockage_start=START,
+            devel_series="tenacious",
+        )
+    ).verdict
+
+
+@pytest.mark.parametrize(
+    "case, title, subject, verdict",
+    [
+        # A human MIR bug for A, with a task on the package, and a new
+        # requirement for B: B is not held back (review of slice 13a).
+        ("mir-requirement", "[MIR] python-invoke", "python-bcrypt", "does-not-cover"),
+        ("mir-requirement", "[MIR] python-invoke", "python-invoke", "unsure"),
+        # Not parsed for sure: a wrong does-not-cover files a duplicate.
+        ("mir-requirement", "[MIR] python-invoke, python-bcrypt", "python-bcrypt", "unsure"),
+        ("mir-requirement", "python-invoke needs a MIR", "python-bcrypt", "unsure"),
+        (
+            "allowlist-needed",
+            "tcl9.1 is not built on i386, needed by eclib",
+            "glew/i386",
+            "does-not-cover",
+        ),
+        (
+            "allowlist-needed",
+            "eclib should stop using tcl9.1 on i386",
+            "glew/i386",
+            "does-not-cover",
+        ),
+        (
+            "allowlist-needed",
+            "tcl9.1 is not built on i386, needed by eclib",
+            "tcl9.1/i386",
+            "unsure",
+        ),
+    ],
+)
+def test_a_bug_positively_about_another_subject_does_not_cover(case, title, subject, verdict):
+    assert ask_about(bug(created=AFTER, title=title), case, subject) == verdict

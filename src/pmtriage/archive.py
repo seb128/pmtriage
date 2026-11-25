@@ -572,9 +572,7 @@ def clauses_on(relations: str, architecture: str) -> list[str]:
     result = []
     for clause in _relations(relations):
         kept: list[_Relation] = [
-            {**a, "arch": None, "restrictions": None}
-            for a in clause
-            if _kept_on(a, architecture)
+            {**a, "arch": None, "restrictions": None} for a in clause if _kept_on(a, architecture)
         ]
         if kept:
             result.append(deb822.PkgRelation.str([kept]))

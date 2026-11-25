@@ -13,6 +13,7 @@ from typing import Any, Callable
 
 from pydantic import BaseModel, ValidationError
 
+from .cases.allowlist_needed import AllowlistNeededCondition
 from .cases.dropped_architecture import DroppedArchitectureCondition
 from .cases.ftbfs import FtbfsCondition
 from .cases.leftover_binary import LeftoverCondition
@@ -33,11 +34,12 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "FtbfsCondition": (FtbfsCondition, 1),
     "MissingFromUbuntuCondition": (MissingFromUbuntuCondition, 1),
     "MirRequirementCondition": (MirRequirementCondition, 1),
+    "AllowlistNeededCondition": (AllowlistNeededCondition, 1),
     "FileBugProposal": (FileBugProposal, 3),
     "UpdateOtherProposal": (UpdateOtherProposal, 2),
     "UpdateOwnProposal": (UpdateOwnProposal, 1),
     "Coverage": (Coverage, 2),
-    "BugCoverageInput": (BugCoverageInput, 2),
+    "BugCoverageInput": (BugCoverageInput, 3),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),
     "CoveringBug": (CoveringBug, 1),
     "FailureExtractionInput": (FailureExtractionInput, 1),
@@ -127,6 +129,12 @@ def _bug_coverage_input_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "bug": {**data["bug"], "tasks": tasks}}
 
 
+def _bug_coverage_input_v2_to_v3(data: dict[str, Any]) -> dict[str, Any]:
+    """v3 gives the problem its subject; v2 asked without one, as a case
+    with one bug per package is asked (slice 13b)."""
+    return {**data, "problem": {**data["problem"], "subject": None}}
+
+
 def _coverage_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 lists closed linked bugs apart; v1 asked about every linked bug."""
     return {**data, "linked_closed": []}
@@ -143,6 +151,7 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("PackageFacts", 6): _package_facts_v6_to_v7,
     ("PackageFacts", 7): _package_facts_v7_to_v8,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
+    ("BugCoverageInput", 2): _bug_coverage_input_v2_to_v3,
     ("FileBugProposal", 1): _file_bug_proposal_v1_to_v2,
     ("FileBugProposal", 2): _file_bug_proposal_v2_to_v3,
     ("UpdateOtherProposal", 1): _update_other_proposal_v1_to_v2,

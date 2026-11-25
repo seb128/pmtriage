@@ -7,8 +7,12 @@ heuristic, in order:
 
 1. created before the blockage start, no open development-series task on
    this source, and no mention of the candidate version: ``does-not-cover``;
-2. carries the case's tag: ``covers``;
-3. anything else: ``unsure``.
+2. for a case whose bugs are shared by subject (``Problem.subject``), a
+   title that names another subject for sure: ``does-not-cover``; one not
+   parsed for sure is left to the next rules, since a wrong
+   ``does-not-cover`` files a duplicate (review of slice 13a);
+3. carries the case's tag: ``covers``;
+4. anything else: ``unsure``.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ POINT = "bug-coverage"
 
 #: Bumped whenever the heuristic's rules change, so answers can be compared
 #: per version (ticket 10).
-HEURISTIC_VERSION = "alpha-4"
+HEURISTIC_VERSION = "alpha-5"
 
 Verdict = Literal["covers", "does-not-cover", "unsure"]
 
@@ -39,6 +43,10 @@ class Problem(Model):
     source: str
     version: str
     architectures: list[str]
+    #: ``Condition.shared_key`` or ``declined_key``: what the bug is about
+    #: beside the package (a MIR's dependency source); None for a case
+    #: with one bug per package.
+    subject: str | None = None
 
 
 class BugCoverageInput(Model):
@@ -81,8 +89,37 @@ def _older_unrelated(inp: BugCoverageInput) -> bool:
     return bug.created < inp.blockage_start and not on_devel and not mentions
 
 
+_NAME = r"[a-z0-9][a-z0-9+.-]+"
+#: Titles whose subject is read for sure, per case: a MIR's own form, and
+#: the two allowlist-needed titles pmtriage files.
+_SUBJECT_TITLES: dict[str, list[tuple[re.Pattern[str], str]]] = {
+    "mir-requirement": [(re.compile(rf"^\[mir\]\s*({_NAME})\s*(\([^,]*\))?$"), r"\1")],
+    "allowlist-needed": [
+        (re.compile(rf"^({_NAME}) is not built on ({_NAME}), needed by {_NAME}$"), r"\1/\2"),
+        (re.compile(rf"^{_NAME} should stop using ({_NAME}) on ({_NAME})$"), r"\1/\2"),
+    ],
+}
+
+
+def title_subject(case: str, title: str) -> str | None:
+    """The subject a bug title names for sure, None if it is not read."""
+    text = title.strip().casefold()
+    for pattern, subject in _SUBJECT_TITLES.get(case, []):
+        m = pattern.match(text)
+        if m:
+            return m.expand(subject)
+    return None
+
+
+def _about_another(inp: BugCoverageInput) -> bool:
+    if inp.problem.subject is None:
+        return False
+    named = title_subject(inp.problem.case, inp.bug.title)
+    return named is not None and named != inp.problem.subject.casefold()
+
+
 def heuristic(inp: BugCoverageInput) -> BugCoverageAnswer:
-    if _older_unrelated(inp):
+    if _older_unrelated(inp) or _about_another(inp):
         return BugCoverageAnswer(verdict="does-not-cover")
     if tags.CASE_TAG[inp.problem.case] in inp.bug.tags:
         return BugCoverageAnswer(verdict="covers")

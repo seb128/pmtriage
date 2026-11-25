@@ -255,6 +255,7 @@ def _check_reported(
         source=facts.source,
         version=facts.new_version,
         architectures=result.condition.architectures(),
+        subject=result.condition.shared_key() or result.condition.declined_key(),
     )
 
     if result.update is not None:

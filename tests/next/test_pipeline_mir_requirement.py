@@ -657,3 +657,26 @@ def test_a_joined_package_whose_task_is_gone_is_listed_on_its_package(tmp_path):
         f"no task on libsub-exporter-perl any more: libdata-optlist-perl mir-requirement, "
         f"LP: #{own.id}"
     ) in text
+
+
+def test_a_human_mir_bug_for_one_dependency_does_not_hold_back_another(tmp_path):
+    """Review of slice 13a: a person's MIR bug for dotnet11, with a task
+    on dotnet10 and tagged update-excuse, is a candidate for dotnet-host
+    too; its title names another subject, so it does not cover."""
+    human = _bug(
+        2190003,
+        "[MIR] dotnet11",
+        ("dotnet11",),
+        ("dotnet10",),
+        tags=("update-excuse",),
+    )
+    store, run_id = _run(tmp_path, reader=_two_mirs_reader([*BUGS, human]), packages=["dotnet10"])
+    rows = {
+        c.proposal.title if c.proposal else c.bug: (c.outcome, c.reason)
+        for c in summary.load(store, run_id).cases
+        if c.case == "mir-requirement"
+    }
+    assert rows == {
+        "[MIR] dotnet-host": ("would-file", "dry-run"),
+        2190003: ("covered", "mir-bug"),
+    }

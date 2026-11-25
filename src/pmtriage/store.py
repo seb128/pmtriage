@@ -241,20 +241,32 @@ class CaseRow:
 class OwnBugKey:
     """At most one open pmtriage bug per key (ticket 04): per package and
     blockage start, or, with ``shared``, per subject whichever package
-    files it (amended 2026-11-23; a MIR's dependency source). ``source``
-    and ``blockage_start`` are the filing package's either way."""
+    files it (amended 2026-11-23; a MIR's dependency source), or, with
+    ``declined``, per package and subject whatever the blockage start (an
+    allowlist request declined, ticket 13). ``source`` and
+    ``blockage_start`` are the filing package's either way."""
 
     source: str
     case: str
     blockage_start: datetime.datetime
     #: ``Condition.shared_key``: what one bug is filed for across packages.
     shared: str | None = None
+    #: ``Condition.declined_key``: after a declined request for that shared
+    #: key, the package's own bug, whatever its blockage start (ticket 13,
+    #: decision 11).
+    declined: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.shared is not None and self.declined is not None:
+            raise ValueError("an own-bug key is shared or declined, not both")
 
     @property
     def text(self) -> str:
         """The key as stored, one non-null text per shape (migration 15)."""
         if self.shared is not None:
             parts = ["shared", self.case, self.shared]
+        elif self.declined is not None:
+            parts = ["declined", self.case, self.source, self.declined]
         else:
             parts = ["package", self.case, self.source, self.blockage_start.isoformat()]
         return json.dumps(parts, separators=(",", ":"))
@@ -369,7 +381,8 @@ def _key(source: str, case: str, start: str, own_key: str | None) -> OwnBugKey:
     """The key read back: its shared subject from the stored text."""
     parts = json.loads(own_key) if own_key else []
     shared = parts[2] if parts and parts[0] == "shared" else None
-    return OwnBugKey(source, case, datetime.datetime.fromisoformat(start), shared)
+    declined = parts[3] if parts and parts[0] == "declined" else None
+    return OwnBugKey(source, case, datetime.datetime.fromisoformat(start), shared, declined)
 
 
 def _ts(value: str | None) -> datetime.datetime | None:

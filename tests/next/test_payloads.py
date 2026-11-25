@@ -56,6 +56,18 @@ BUG_COVERAGE_INPUT_V1 = (
     '"source":"eclib","version":"20260707-4"}}'
 )
 
+# Stored by a live dry run of 2026-11-25 (slice 13a).
+BUG_COVERAGE_INPUT_V2 = (
+    '{"blockage_start":"2026-10-31T13:40:19.333625Z","bug":{"created":"2026-11-24T20:15:31.654413Z",'
+    '"description":"libsub-exporter-perl 0.992-1 cannot migrate: amd64 in main cannot depend on '
+    'libparams-someutil-perl in universe","id":2175789,"tags":["update-excuse"],"tasks":['
+    '{"package":"libsub-exporter-perl","series":null,"status":"New",'
+    '"target":"libsub-exporter-perl (Ubuntu)"}],'
+    '"title":"libsub-exporter-perl 0.992-1: component mismatch"},"devel_series":"tenacious",'
+    '"problem":{"architectures":["amd64"],"case":"mir-requirement",'
+    '"source":"libsub-exporter-perl","version":"0.992-1"}}'
+)
+
 # Stored by the live dry run of 2026-11-18 (slice 3, ad0ade2).
 COVERAGE_V1 = (
     '{"blockage_start":"2026-11-08T13:31:12.535602Z","candidates":[],'
@@ -150,6 +162,7 @@ OLD_EXAMPLES = {
     ("FileBugProposal", 2): FILE_BUG_PROPOSAL_V2,
     ("UpdateOtherProposal", 1): UPDATE_OTHER_PROPOSAL_V1,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
+    ("BugCoverageInput", 2): BUG_COVERAGE_INPUT_V2,
     ("Coverage", 1): COVERAGE_V1,
 }
 
@@ -516,3 +529,9 @@ def test_bug_coverage_input_v1_reads_with_the_package_from_each_task_target():
 
 def test_coverage_v1_reads_with_no_closed_linked_bugs():
     assert payloads.load("Coverage", 1, COVERAGE_V1).linked_closed == []
+
+
+def test_bug_coverage_input_v2_reads_as_asked_without_a_subject():
+    loaded = payloads.load("BugCoverageInput", 2, BUG_COVERAGE_INPUT_V2)
+    assert loaded.problem.subject is None
+    assert loaded.problem.case == "mir-requirement"

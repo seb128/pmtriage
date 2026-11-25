@@ -329,12 +329,15 @@ def _task_steps_left(task: TaskProposal, done: list[str]) -> list[str]:
 
 
 def keyed(key: OwnBugKey, condition: BaseModel | None) -> OwnBugKey:
-    """``key`` with the condition's shared key: a bug filed for a shared
-    key is on record under it, whoever builds the key."""
+    """``key`` with the condition's shared or declined key: a bug filed
+    for one is on record under it, whoever builds the key."""
     if isinstance(condition, Condition):
         shared = condition.shared_key()
         if shared is not None and key.shared != shared:
-            return replace(key, shared=shared)
+            return replace(key, shared=shared, declined=None)
+        declined = condition.declined_key()
+        if declined is not None and key.declined != declined:
+            return replace(key, shared=None, declined=declined)
     return key
 
 
