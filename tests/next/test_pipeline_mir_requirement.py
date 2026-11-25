@@ -414,6 +414,13 @@ def test_a_closed_mir_task_on_an_own_bug_holds_the_next_package(tmp_path, rename
     assert (case.outcome, case.reason, case.bug) == ("report-only", "shared-task-closed", own.id)
     assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
     assert own.added == ["ubuntu/+source/libparams-someutil-perl"]
+    # Each task on record is read back: the MIR's close is listed, on its
+    # package.
+    text = summary.render(summary.load(store, run_id))
+    assert (
+        "closed by a human (Won't Fix) on libparams-someutil-perl: "
+        f"libdata-optlist-perl mir-requirement, LP: #{own.id}"
+    ) in text
 
 
 def test_a_crashed_update_is_finished_at_the_next_run_and_listed(tmp_path):
@@ -604,3 +611,29 @@ def test_each_mir_of_one_package_is_asked_and_annotated_on_its_own(tmp_path, mon
         (cases[1].id, "right"),
     ]
     assert sorted(b.title for b in lp.bugs_created) == ["[MIR] dotnet-host", "[MIR] dotnet11"]
+
+
+def test_a_joined_package_whose_task_is_gone_is_listed_on_its_package(tmp_path):
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["libsub-exporter-perl"])
+    assert own.added[-1] == "ubuntu/+source/libsub-exporter-perl"
+    # A person deleted the joined package's task; the filed one is open.
+    bugs = [
+        *BUGS,
+        _bug(
+            own.id,
+            own.title,
+            ("libdata-optlist-perl", "New"),
+            ("libparams-someutil-perl", "Incomplete"),
+            tags=OWN_TAGS,
+        ),
+    ]
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs), packages=["amavisd-new"]
+    )
+    text = summary.render(summary.load(store, run_id))
+    assert (
+        f"no task on libsub-exporter-perl any more: libdata-optlist-perl mir-requirement, "
+        f"LP: #{own.id}"
+    ) in text

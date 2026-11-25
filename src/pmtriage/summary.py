@@ -364,10 +364,15 @@ def _own_bug_notes(o: ObservationRow) -> list[str]:
     notes = []
     if o.management_ended:
         notes.append("case tag removed, management ended")
-    if o.task_status is None:
-        notes.append(f"no task on {o.key.source} any more")
-    elif o.task_status not in OPEN_STATUSES:
-        notes.append(f"closed by a human ({o.task_status})")
+    # Each task on record: the filed one first, then a joined package's or
+    # a MIR's, named by its package.
+    for package in sorted(o.tasks, key=lambda p: p != o.key.source):
+        status = o.tasks[package]
+        on = "" if package == o.key.source else f" on {package}"
+        if status is None:
+            notes.append(f"no task on {package} any more")
+        elif status not in OPEN_STATUSES:
+            notes.append(f"closed by a human ({status}){on}")
     return notes
 
 
