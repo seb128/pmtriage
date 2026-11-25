@@ -5,12 +5,14 @@ The answer is ``covers``, ``does-not-cover`` or ``unsure``. Nothing can
 check it, so unsure comes only from the answerer. The alpha answerer is a
 heuristic, in order:
 
-1. created before the blockage start, no open development-series task on
-   this source, and no mention of the candidate version: ``does-not-cover``;
-2. for a case whose bugs are shared by subject (``Problem.subject``), a
-   title that names another subject for sure: ``does-not-cover``; one not
-   parsed for sure is left to the next rules, since a wrong
-   ``does-not-cover`` files a duplicate (review of slice 13a);
+1. for a case whose bugs are shared by subject (``Problem.subject``), the
+   title decides first: another subject read for sure is
+   ``does-not-cover``, one not read for sure ``unsure``, since a wrong
+   ``does-not-cover`` files a duplicate; the same subject goes on to rule
+   3, never rule 2, since a subject spans blockage starts (slice 13b);
+2. without a subject: created before the blockage start, no open
+   development-series task on this source, and no mention of the
+   candidate version: ``does-not-cover``;
 3. carries the case's tag: ``covers``;
 4. anything else: ``unsure``.
 """

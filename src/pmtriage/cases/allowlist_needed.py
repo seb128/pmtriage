@@ -426,14 +426,14 @@ def _on(
             architecture,
             target,
             group_needs,
-            [_closed(reads, c) if c.source in merged else c for c in candidates.values()],
+            [_with_closure(reads, c) if c.source in merged else c for c in candidates.values()],
             upload,
         )
         for target, (group_needs, candidates) in sorted(matched.items())
     ] + results
 
 
-def _closed(reads: _Reads, c: CandidateSource) -> CandidateSource:
+def _with_closure(reads: _Reads, c: CandidateSource) -> CandidateSource:
     """``c`` with the closure of all its binaries."""
     found = closure(
         c.source,
@@ -560,7 +560,7 @@ def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) 
             outcomes.append(_recorded(c, records[0].state, architecture, chain))
             continue
         # Only the binaries it builds there count, for the closure too.
-        usable = _closed(reads, c.model_copy(update={"binaries": built}))
+        usable = _with_closure(reads, c.model_copy(update={"binaries": built}))
         outcomes.append(_Outcome("usable", "", usable, chain))
     return outcomes
 
