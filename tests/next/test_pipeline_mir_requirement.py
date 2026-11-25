@@ -192,10 +192,15 @@ update-own   = { mode = "automatic", cap = 10 }
 update-other = { mode = "automatic", cap = 10 }
 """
 
+#: A row with no ``file`` or ``update-other``: only a join is due.
+ONLY_UPDATE_OWN = "\n".join(
+    line for line in AUTOMATIC.splitlines() if not line.startswith(("file", "update-other"))
+)
 
-def _unattended(tmp_path, lp, **kwargs):
+
+def _unattended(tmp_path, lp, policy=AUTOMATIC, **kwargs):
     path = tmp_path / "policy.toml"
-    path.write_text(AUTOMATIC)
+    path.write_text(policy)
     return _writer(
         tmp_path,
         policy_path=str(path),
@@ -340,6 +345,51 @@ def test_a_person_closing_the_first_packages_task_does_not_hold_the_next(tmp_pat
     joined = cases["libsub-exporter-perl"]
     assert (joined.outcome, joined.bug) == ("updated", own.id)
     assert [b.title for b in lp.bugs_created].count("[MIR] libparams-someutil-perl") == 1
+
+
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_join_needs_only_the_update_own_write_kind(tmp_path, renamed):
+    """The policy row is checked for the write the record leads to: a join
+    is an update-own, whatever the case proposed before the record was
+    read (a filing, or an update of the bug its search found)."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    title = "libparams-someutil-perl: needed by Perl modules" if renamed else own.title
+    bugs = [
+        *BUGS,
+        _bug(
+            own.id,
+            title,
+            ("libdata-optlist-perl", "New"),
+            ("libparams-someutil-perl", "Incomplete"),
+            tags=OWN_TAGS,
+        ),
+    ]
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp, policy=ONLY_UPDATE_OWN),
+        reader=_reader(bugs),
+        packages=["libsub-exporter-perl"],
+    )
+    joined = _cases(store, run_id)["libsub-exporter-perl"]
+    assert (joined.outcome, joined.reason, joined.bug) == ("updated", None, own.id)
+    assert own.added[-1] == "ubuntu/+source/libsub-exporter-perl"
+
+
+def test_a_result_that_joins_nothing_is_still_held_by_its_own_write_kind(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp, policy=ONLY_UPDATE_OWN),
+        packages=["python3-defaults", "paramiko"],
+    )
+    cases = _cases(store, run_id)
+    assert {s: (c.outcome, c.reason) for s, c in cases.items()} == {
+        "python3-defaults": ("report-only", "no-policy-row"),
+        "paramiko": ("report-only", "no-policy-row"),
+    }
+    assert lp.bugs_created == []
 
 
 @pytest.mark.parametrize("renamed", [False, True])

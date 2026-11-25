@@ -232,10 +232,16 @@ def _from_writer(decision: WriteDecision) -> Decision:
 
 def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decision | None:
     """The policy row, its write kind and the scope come before "is it
-    already reported": a match with no write due needs no bug lookups."""
+    already reported": a match with no write due needs no bug lookups. A
+    result that may join an own bug (``result.join``) is held only when
+    ``update-own`` is not due either: which write it leads to is the
+    record's to say, after the lookups, and the writer checks that kind."""
     if result.status != "matched":
         return None
     held = writer.precheck(result.row, result.kind, facts.source)
+    if held is not None and result.join is not None:
+        if writer.precheck(result.row, "update-own", facts.source) is None:
+            return None
     return None if held is None else _from_writer(held)
 
 
