@@ -136,7 +136,7 @@ class AllowlistNeededCondition(Condition):
         return next(c for c in self.candidates if c.source == self.dependency_source)
 
 
-@dataclass
+@dataclass(frozen=True)
 class _Outcome:
     """What one candidate source gives for one need."""
 
@@ -245,9 +245,12 @@ def _candidates(reader: Reader, relation: str, others: list[str]) -> list[Candid
     newest version meeting it (ticket 13, amendment point 2). No closure
     yet."""
     by_source: dict[str, list[Provider]] = {}
-    for a in others:
-        for p in reader.archive_index(a).providers(relation):
-            by_source.setdefault(p.source, []).append(p)
+    # Alternatives first, so the first listed comes first on a tie,
+    # whatever architecture holds it.
+    for alternative in relation.split("|"):
+        for a in others:
+            for p in reader.archive_index(a).providers(alternative.strip()):
+                by_source.setdefault(p.source, []).append(p)
     result = []
     for source, providers in by_source.items():
         newest = max((p.source_version for p in providers), key=cmp_to_key(version_compare))
@@ -306,7 +309,9 @@ def _on(
     except LookupFailedError as exc:
         return [_lookup_failed(exc, DEPENDENCY_BUILDS_LOOKUP)]
 
-    matched: dict[str, tuple[list[Need], list[CandidateSource]]] = {}
+    matched: dict[str, tuple[list[Need], dict[str, CandidateSource]]] = {}
+    #: The candidates more than one need reaches, their closure to redo.
+    merged: set[str] = set()
     #: status -> details, for the needs no candidate can meet.
     unmatched: dict[str, list[str]] = {}
     for need, outcomes in decided:
@@ -323,11 +328,18 @@ def _on(
         joined = [o for o in usable if held(f"{_candidate(o).source}/{architecture}")]
         chosen = joined[0] if joined else min(usable, key=lambda o: len(_candidate(o).closure))
         target = _candidate(chosen).source
-        group = matched.setdefault(target, ([], []))
+        group = matched.setdefault(target, ([], {}))
         group[0].append(need.model_copy(update={"chain": chosen.chain}))
         for o in usable:
-            if all(c.source != _candidate(o).source for c in group[1]):
-                group[1].append(_candidate(o))
+            c = _candidate(o)
+            kept = group[1].get(c.source)
+            if kept is None:
+                group[1][c.source] = c
+            elif not set(c.binaries) <= set(kept.binaries):
+                group[1][c.source] = kept.model_copy(
+                    update={"binaries": sorted({*kept.binaries, *c.binaries})}
+                )
+                merged.add(c.source)
 
     results = [
         RuleResult(case=CASE, status=status, detail="; ".join(details))  # type: ignore[arg-type]
@@ -340,9 +352,32 @@ def _on(
     except LookupFailedError as exc:
         return [_lookup_failed(exc, UPLOAD_LOOKUP)]
     return [
-        _match(facts, reader, series, architecture, target, group_needs, candidates, upload)
+        _match(
+            facts,
+            reader,
+            series,
+            architecture,
+            target,
+            group_needs,
+            [_closed(reads, c) if c.source in merged else c for c in candidates.values()],
+            upload,
+        )
         for target, (group_needs, candidates) in sorted(matched.items())
     ] + results
+
+
+def _closed(reads: _Reads, c: CandidateSource) -> CandidateSource:
+    """``c`` with the closure of all its binaries."""
+    found = closure(
+        c.source,
+        c.version,
+        c.binaries,
+        architecture=reads.architecture,
+        partial=reads.partial,
+        other=reads.other,
+        sources=reads.sources,
+    )
+    return c.model_copy(update={"closure": found})
 
 
 def _unusable(need: Need, outcomes: list[_Outcome]) -> tuple[str, str]:
@@ -391,7 +426,8 @@ def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) 
                 _Outcome("not-confirmed", f"{on} not in the Sources indexes", chain=chain)
             )
             continue
-        if not any(stanza.allows(architecture, b) for b in c.binaries):
+        built = [b for b in c.binaries if stanza.allows(architecture, b)]
+        if not built:
             outcomes.append(
                 _Outcome(
                     "dependency-architecture-excludes",
@@ -411,16 +447,9 @@ def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) 
         if records:
             outcomes.append(_recorded(c, records[0].state, architecture, chain))
             continue
-        found = closure(
-            c.source,
-            c.version,
-            c.binaries,
-            architecture=architecture,
-            partial=reads.partial,
-            other=reads.other,
-            sources=reads.sources,
-        )
-        outcomes.append(_Outcome("usable", "", c.model_copy(update={"closure": found}), chain))
+        # Only the binaries it builds there count, for the closure too.
+        usable = _closed(reads, c.model_copy(update={"binaries": built}))
+        outcomes.append(_Outcome("usable", "", usable, chain))
     return outcomes
 
 

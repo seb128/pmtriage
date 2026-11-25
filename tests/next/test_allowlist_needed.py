@@ -511,3 +511,93 @@ def test_a_dependency_in_proposed_with_no_i386_build_record_is_not_met_there():
     [result] = evaluate(excuse(), reader)
     assert result.status == "matched"
     assert result.condition.dependency_source == "python-ast-serialize"
+
+
+def test_two_needs_on_one_source_give_one_result_with_both_binaries_and_closure():
+    libtcl = deb_stanza(
+        "libtcl9.1", "9.1.0-1", Source="tcl9.1", Architecture="amd64", Depends="libtommath1"
+    )
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [
+                    TCL_DEV,
+                    libtcl,
+                    deb_stanza("libtommath1", "1.3-1", Source="libtommath", Architecture="amd64"),
+                ]
+            },
+            "i386": {
+                "release": [SQLITE_I386, deb_stanza("libc6", "2.42-1", Architecture="i386")],
+                "proposed": [SQLITE_TCL_I386],
+            },
+        }
+    )
+    reader = reader_for(archive=archive)
+    [result] = evaluate(excuse([UNSAT], reasons=["missingbuild", "depends"]), reader)
+    assert [n.relation for n in result.condition.needs] == ["libtcl9.1", "tcl9.1-dev"]
+    chosen = result.condition.chosen()
+    assert chosen.binaries == ["libtcl9.1", "tcl9.1-dev"]
+    assert chosen.closure == ["libtommath"]
+
+
+def test_binaries_the_source_does_not_build_on_i386_are_left_out_of_the_closure():
+    listed = source_stanza(
+        "tcl9.1",
+        "9.1.0-1",
+        ["tcl9.1-dev", "tcl9.1-big"],
+        Package_List=(
+            "\n tcl9.1-dev deb libdevel optional arch=any"
+            "\n tcl9.1-big deb libs optional arch=amd64"
+        ),
+    )
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [
+                    deb_stanza(
+                        "tcl9.1-dev",
+                        "9.1.0-1",
+                        Source="tcl9.1",
+                        Architecture="amd64",
+                        Provides="tcl-dev",
+                    ),
+                    deb_stanza(
+                        "tcl9.1-big",
+                        "9.1.0-1",
+                        Source="tcl9.1",
+                        Architecture="amd64",
+                        Provides="tcl-dev",
+                        Depends="libbig1",
+                    ),
+                    deb_stanza("libbig1", "1", Source="big", Architecture="amd64"),
+                ]
+            }
+        },
+        release_sources=[listed],
+    )
+    reader = reader_for("tcl-dev", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    chosen = result.condition.chosen()
+    assert chosen.binaries == ["tcl9.1-dev"]
+    assert chosen.closure == []
+
+
+def test_on_equal_closures_the_first_listed_wins_whatever_its_architecture():
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [deb_stanza("libbeta-dev", "1", Source="beta", Architecture="amd64")]
+            },
+            "arm64": {
+                "release": [deb_stanza("libalpha-dev", "1", Source="alpha", Architecture="arm64")]
+            },
+        },
+        release_sources=[
+            source_stanza("alpha", "1", ["libalpha-dev"]),
+            source_stanza("beta", "1", ["libbeta-dev"]),
+        ],
+    )
+    reader = reader_for("libalpha-dev | libbeta-dev", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.condition.dependency_source == "alpha"
+    assert [c.source for c in result.condition.candidates] == ["alpha", "beta"]
