@@ -216,3 +216,37 @@ def test_a_declined_own_bug_does_not_draw_a_package_with_another_alternative(tmp
     [row] = _rows(store, run_id)
     assert row.outcome == "filed"
     assert lp.bugs_created[1].title == "tcl9.0 is not built on i386, needed by expect"
+
+
+def _declined_request(number, source):
+    from pmtriage.lp_read import Bug, BugTask
+
+    return Bug(
+        id=number,
+        title=f"Please add {source} to the i386 allowlist",
+        description="",
+        tags=[],
+        created=NOW,
+        tasks=[
+            BugTask(target=f"{source} (Ubuntu)", package=source, series=None, status="Won't Fix")
+        ],
+    )
+
+
+def test_a_second_declined_dependency_of_one_package_is_a_new_proposal(tmp_path):
+    from .test_pipeline import _writer as dry_writer
+
+    writer = dry_writer(tmp_path)
+    reader = _reader([_declined_request(801, "glew")])
+    _run(tmp_path, writer=writer, reader=reader, packages=["harfbuzz"])
+    reader = _reader([_declined_request(801, "glew"), _declined_request(802, "glfw3")])
+    store, run_id = _run(
+        tmp_path, writer=dry_writer(tmp_path), reader=reader, packages=["harfbuzz"]
+    )
+    pending = {
+        c.proposal.title: c.pending for c in summary.load(store, run_id).cases if c.proposal
+    }
+    assert pending == {
+        "harfbuzz should stop using glew on i386": "still pending",
+        "harfbuzz should stop using glfw3 on i386": "new",
+    }

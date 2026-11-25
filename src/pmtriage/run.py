@@ -294,9 +294,9 @@ def _check_reported(
             is not None
         )
 
-    # A case whose bugs are shared by key: its own bugs are the record's
-    # to match, by key, never the coverage point's to ask about.
-    shared = result.condition.shared_key() is not None
+    # A case whose bugs are keyed on a subject: its own bugs are the
+    # record's to match, by key, never the coverage point's to ask about.
+    shared = result.condition.subject() is not None
     own = frozenset(writer.store.known_bugs()) if shared else frozenset()
     return dedupe.check(facts, problem, reader, series=series, key_held=key_held, own_bugs=own)
 
@@ -425,7 +425,7 @@ def run_pipeline(
                 bug=decision.bug,
                 answers=_answer_records(result, found),
                 created_at=now(),
-                subject=result.condition.shared_key() if result.condition else None,
+                subject=result.condition.subject() if result.condition else None,
             )
             if decision.response is not None:
                 # Once the records judged exist (ticket 10).

@@ -54,6 +54,16 @@ class Condition(Model):
         dependency source and architecture; ticket 13). None: no such key."""
         return None
 
+    def subject(self) -> str | None:
+        """What tells apart the case's results for one package in the
+        store: the shared key, else the declined key, marked so that a
+        request and the bug asking to stop using it differ."""
+        shared = self.shared_key()
+        if shared is not None:
+            return shared
+        declined = self.declined_key()
+        return None if declined is None else f"declined {declined}"
+
 
 class RuleResult(Model):
     case: str
