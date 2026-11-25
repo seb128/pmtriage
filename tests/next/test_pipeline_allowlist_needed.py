@@ -1,0 +1,196 @@
+"""Allowlist needed through the pipeline (slice 13b): one bug per
+(dependency source, architecture) joined by later blocked packages, a
+package needing two sources, the report-only reasons in the summary, and
+a declined request."""
+
+import datetime
+import os
+
+from pmtriage import run, summary
+
+from .conftest import FIXTURES
+from .fakes import UTC, FakeArchive, FakeReader, FakeWriteLaunchpad, build, deb_stanza, spub
+from .test_pipeline import NOW, _writer
+
+EXCUSES = os.path.join(FIXTURES, "excuses_allowlist_needed.yaml")
+UPLOADED = datetime.datetime(2026, 11, 1, tzinfo=UTC)
+VERSIONS = {
+    "sqlite3": ("3.53.0-1", "3.54.1-2", "tcl9.1-dev"),
+    "expect": ("5.45.4-4", "5.45.4-5", "tcl9.1-dev"),
+    "harfbuzz": ("14.3.0+ds-1", "14.4.0+ds-1", "libglew-dev, libglfw3-dev"),
+    "jpeg-xl": ("0.12.0-1", "0.13.0-1ubuntu1", "libgoogle-perftools-dev"),
+}
+#: Dependency binary -> (source, version), built on amd64 only.
+DEPENDENCIES = {
+    "tcl9.1-dev": ("tcl9.1", "9.1.0-1"),
+    "libglew-dev": ("glew", "2.2.0-4"),
+    "libglfw3-dev": ("glfw3", "3.4-3"),
+    "libgoogle-perftools-dev": ("google-perftools", "2.16-1"),
+}
+
+
+def _source_stanza(name, version, binary):
+    return f"Package: {name}\nVersion: {version}\nBinary: {binary}\nArchitecture: any\n"
+
+
+def _archive():
+    amd64 = [
+        deb_stanza(b, v, Source=s, Architecture="amd64") for b, (s, v) in DEPENDENCIES.items()
+    ]
+    i386 = [
+        deb_stanza(f"lib{s}-bin", old, Source=s, Architecture="i386")
+        for s, (old, _, _) in VERSIONS.items()
+    ]
+    return FakeArchive(
+        {"amd64": {"release": amd64}, "i386": {"release": i386}},
+        release_sources=[_source_stanza(s, v, b) for b, (s, v) in DEPENDENCIES.items()],
+    )
+
+
+def _reader(bugs=()):
+    records = {
+        (s, new): [build("i386", "Dependency wait", dependencies=deps, source=s, version=new)]
+        for s, (_, new, deps) in VERSIONS.items()
+    }
+    records[("google-perftools", "2.16-1")] = [
+        build("i386", "Failed to build", source="google-perftools", version="2.16-1")
+    ]
+    return FakeReader(
+        archive=_archive(),
+        builds=records,
+        sources={s: [spub(new, UPLOADED)] for s, (_, new, _) in VERSIONS.items()},
+        bugs=bugs,
+    )
+
+
+def _run(tmp_path, writer=None, reader=None, packages=None):
+    writer = writer or _writer(tmp_path)
+    run_id = run.run_pipeline(
+        store=writer.store,
+        reader=reader or _reader(),
+        writer=writer,
+        excuses_path=EXCUSES,
+        packages=packages,
+        now=lambda: NOW,
+    )
+    return writer.store, run_id
+
+
+def _rows(store, run_id):
+    return [c for c in summary.load(store, run_id).cases if c.case == "allowlist-needed"]
+
+
+def test_every_package_gets_its_allowlist_outcome_in_a_dry_run(tmp_path):
+    store, run_id = _run(tmp_path)
+    rows = [
+        (c.source, c.outcome, c.reason, c.proposal.title if c.proposal else None)
+        for c in _rows(store, run_id)
+    ]
+    assert rows == [
+        ("sqlite3", "would-file", "dry-run", "tcl9.1 is not built on i386, needed by sqlite3"),
+        # Joins sqlite3's would-file: one bug per dependency source.
+        ("expect", "would-update", "dry-run", None),
+        ("harfbuzz", "would-file", "dry-run", "glew is not built on i386, needed by harfbuzz"),
+        ("harfbuzz", "would-file", "dry-run", "glfw3 is not built on i386, needed by harfbuzz"),
+        ("jpeg-xl", "report-only", "dependency-build-failed", None),
+    ]
+
+
+AUTOMATIC = """
+schema-version = 1
+
+[cases.allowlist-needed]
+scope = "all"
+wait  = "0h"
+file         = { mode = "automatic", cap = 10 }
+update-own   = { mode = "automatic", cap = 10 }
+update-other = { mode = "automatic", cap = 10 }
+"""
+
+
+def _unattended(tmp_path, lp):
+    path = tmp_path / "policy.toml"
+    path.write_text(AUTOMATIC)
+    return _writer(tmp_path, policy_path=str(path), mode="unattended", connect=lambda: lp)
+
+
+def test_two_blocked_packages_on_one_dependency_give_one_bug_and_an_update_own(tmp_path):
+    lp = FakeWriteLaunchpad()
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3", "expect"]
+    )
+    [filed] = lp.bugs_created
+    assert filed.title == "tcl9.1 is not built on i386, needed by sqlite3"
+    rows = {c.source: c for c in _rows(store, run_id)}
+    assert (rows["sqlite3"].outcome, rows["sqlite3"].bug) == ("filed", filed.id)
+    assert (rows["expect"].outcome, rows["expect"].bug) == ("updated", filed.id)
+    assert filed.added == ["ubuntu/+source/tcl9.1", "ubuntu/+source/expect"]
+    assert filed.comments == [rows["expect"].update.comment]
+    [own] = store.own_bugs_not_closed()
+    assert own.key.shared == "tcl9.1/i386"
+    assert [c.source for c in own.condition.candidates] == ["tcl9.1"]
+
+
+def _as_read(filed, *statuses):
+    """The bug ``filed`` as Launchpad shows it, its tasks set to ``statuses``."""
+    from pmtriage.lp_read import Bug, BugTask
+
+    return Bug(
+        id=filed.id,
+        title=filed.title,
+        description=filed.description,
+        tags=list(filed.tags),
+        created=NOW,
+        tasks=[
+            BugTask(target=f"{p} (Ubuntu)", package=p, series=None, status=s) for p, s in statuses
+        ],
+    )
+
+
+def test_a_declined_own_bug_stops_absorbing_and_the_next_package_is_asked_to_stop(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3"])
+    [filed] = lp.bugs_created
+    declined = _as_read(filed, ("sqlite3", "New"), ("tcl9.1", "Won't Fix"))
+
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_reader([declined]),
+        packages=["sqlite3", "expect"],
+    )
+    rows = {c.source: c for c in _rows(store, run_id)}
+    # Already on the declined bug: nothing new, nothing posted there.
+    assert (rows["sqlite3"].outcome, rows["sqlite3"].reason) == ("report-only", "declined")
+    assert filed.comments == [] and filed.added == ["ubuntu/+source/tcl9.1"]
+    stop = lp.bugs_created[1]
+    assert stop.title == "expect should stop using tcl9.1 on i386"
+    assert (rows["expect"].outcome, rows["expect"].bug) == ("filed", stop.id)
+    assert stop.added == []
+    assert f"LP: #{filed.id}" in stop.description
+    keys = {o.bug: o.key for o in store.own_bugs_not_closed()}
+    assert keys[stop.id].declined == "tcl9.1/i386"
+    assert keys[stop.id].source == "expect"
+
+
+def test_a_candidate_with_an_own_bug_is_joined_over_the_first_listed(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3"])
+    [filed] = lp.bugs_created
+    reader = _reader([_as_read(filed, ("sqlite3", "New"), ("tcl9.1", "New"))])
+    _, new, _ = VERSIONS["expect"]
+    reader.builds[("expect", new)] = [
+        build("i386", "Dependency wait", dependencies="tcl9.0-dev | tcl9.1-dev")
+    ]
+    reader.archive.indexes["amd64"]["release"].append(
+        deb_stanza("tcl9.0-dev", "9.0.2-1", Source="tcl9.0", Architecture="amd64")
+    )
+    reader.archive.release_sources.append(_source_stanza("tcl9.0", "9.0.2-1", "tcl9.0-dev"))
+
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), reader=reader, packages=["expect"]
+    )
+    [row] = _rows(store, run_id)
+    assert (row.outcome, row.bug) == ("updated", filed.id)
+    assert len(lp.bugs_created) == 1
+    assert filed.added == ["ubuntu/+source/tcl9.1", "ubuntu/+source/expect"]

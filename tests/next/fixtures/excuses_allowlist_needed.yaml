@@ -1,0 +1,85 @@
+# Written for slice 13b after the excuses of 2026-11-24 (design journal
+# #25 to #27): four sources whose i386 build waits on a dependency built
+# on amd64 only.
+generated-date: 2026-11-24 08:00:00.000000
+sources:
+# build: waits on tcl9.1-dev on i386, not built there
+- source: sqlite3
+  item-name: sqlite3
+  old-version: 3.53.0-1
+  new-version: 3.54.1-2
+  component: main
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for sqlite3 (3.53.0-1 to 3.54.1-2): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on i386: sqlite3 (from 3.53.0-1)'
+  missing-builds:
+    on-architectures:
+    - i386
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 5.0
+      verdict: PASS
+# build: the same dependency, a second blocked package
+- source: expect
+  item-name: expect
+  old-version: 5.45.4-4
+  new-version: 5.45.4-5
+  component: main
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for expect (5.45.4-4 to 5.45.4-5): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on i386: expect (from 5.45.4-4)'
+  missing-builds:
+    on-architectures:
+    - i386
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 5.0
+      verdict: PASS
+# build: waits on libglew-dev and libglfw3-dev
+- source: harfbuzz
+  item-name: harfbuzz
+  old-version: 14.3.0+ds-1
+  new-version: 14.4.0+ds-1
+  component: main
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for harfbuzz (14.3.0+ds-1 to 14.4.0+ds-1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on i386: harfbuzz (from 14.3.0+ds-1)'
+  missing-builds:
+    on-architectures:
+    - i386
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 5.0
+      verdict: PASS
+# build: libgoogle-perftools-dev, whose i386 build failed (made up)
+- source: jpeg-xl
+  item-name: jpeg-xl
+  old-version: 0.12.0-1
+  new-version: 0.13.0-1ubuntu1
+  component: main
+  is-candidate: false
+  reason:
+  - missingbuild
+  excuses:
+  - 'Migration status for jpeg-xl (0.12.0-1 to 0.13.0-1ubuntu1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'missing build on i386: jpeg-xl (from 0.12.0-1)'
+  missing-builds:
+    on-architectures:
+    - i386
+  policy_info:
+    age:
+      age-requirement: 0
+      current-age: 5.0
+      verdict: PASS

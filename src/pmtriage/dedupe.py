@@ -34,6 +34,8 @@ KEYWORDS: dict[str, list[str]] = {
     "missing-from-ubuntu": ["unsatisfiable"],
     # Ticket 04 lists none (slice 13).
     "mir-requirement": ["MIR"],
+    # Ticket 13 lists none (slice 13b).
+    "allowlist-needed": ["allowlist", "i386"],
 }
 
 #: The measure-only "recent bugs" source lists at most this many.

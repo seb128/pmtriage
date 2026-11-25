@@ -46,3 +46,10 @@ wait  = "0h"
 file         = { mode = "dry-run", cap = 10 }
 update-own   = { mode = "dry-run", cap = 10 }
 update-other = { mode = "dry-run", cap = 10 }
+
+[cases.allowlist-needed]                 # the request goes to ~ubuntu-archive (ticket 13)
+scope = "all"
+wait  = "0h"
+file         = { mode = "dry-run", cap = 10 }
+update-own   = { mode = "dry-run", cap = 10 }
+update-other = { mode = "dry-run", cap = 10 }

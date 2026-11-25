@@ -5,6 +5,7 @@ from __future__ import annotations
 import datetime
 import subprocess
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 from typing import Callable
 
@@ -12,6 +13,7 @@ from . import annotations as annotation_writer
 from . import builds, dedupe, excuses, own_bugs
 from .cases import (
     RuleResult,
+    allowlist_needed,
     dropped_architecture,
     ftbfs,
     leftover_binary,
@@ -26,10 +28,18 @@ from .proposals import UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
 from .writer import JOIN_REASON, Filing, Update, WriteDecision, Writer
 
-CASES = [leftover_binary, dropped_architecture, ftbfs, missing_from_ubuntu, mir_requirement]
+CASES = [
+    leftover_binary,
+    dropped_architecture,
+    ftbfs,
+    missing_from_ubuntu,
+    mir_requirement,
+    allowlist_needed,
+]
 
 #: Rule statuses that file nothing and are listed in the summary (tickets
-#: 01, 02, 13; slice 13's new MIR requirement states).
+#: 01, 02, 13; slice 13's new MIR requirement states; slice 13b's
+#: allowlist-needed states).
 REPORT_ONLY_STATUSES = (
     "builder-failure",
     "waiting-in-proposed",
@@ -38,7 +48,21 @@ REPORT_ONLY_STATUSES = (
     "source-in-main",
     "several-mir-bugs",
     "task-closed",
+    "dependency-build-failed",
+    "dependency-architecture-excludes",
+    "not-on-architecture",
+    "no-candidate",
+    "dependency-building",
+    "dependency-built-not-published",
+    "declined",
 )
+
+#: The reason a ``covered`` rule status is recorded with: the existing bug
+#: already has an open task on the package.
+COVERED_REASONS = {
+    mir_requirement.CASE: "mir-bug",
+    allowlist_needed.CASE: "allowlist-request",
+}
 
 
 class RunError(RuntimeError):
@@ -112,8 +136,8 @@ def _decide(
         # Nothing is filed; the summary lists it.
         return Decision("report-only", result.status, bug=result.bug)
     if result.status == "covered":
-        # An existing MIR bug already has the package's open task.
-        return Decision("covered", "mir-bug", bug=result.bug)
+        # An existing bug already has the package's open task.
+        return Decision("covered", COVERED_REASONS[result.case], bug=result.bug)
     if found is None:
         raise AssertionError(f"{result.case}: matched without the dedupe check")
     if result.update is not None:
@@ -376,6 +400,7 @@ def run_pipeline(
                 series=series,
                 read_log=store.read_file,
                 team_mapping=writer.team_mapping,
+                shared_key_held=partial(writer.shared_key_held, case.CASE),
             )
         ):
             decision = _precheck(result, facts, writer)

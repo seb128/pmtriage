@@ -27,6 +27,7 @@ ROW_CASES = {
     "ftbfs": "ftbfs",
     "missing-from-ubuntu": "missing-from-ubuntu",
     "mir-requirement": "mir-requirement",
+    "allowlist-needed": "allowlist-needed",
 }
 
 _WAIT_RE = re.compile(r"^(\d+)([hd])$")

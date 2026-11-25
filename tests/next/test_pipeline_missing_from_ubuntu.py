@@ -112,7 +112,8 @@ def test_a_dependency_not_built_on_i386_is_no_longer_listed_as_not_built_there(t
     store, run_id = _run(tmp_path)
     text = summary.render(summary.load(store, run_id))
     assert "dependency not built on the architecture" not in text
-    assert "libgoogle-perftools-dev" not in text
+    rows = [c for c in summary.load(store, run_id).cases if c.source == "jpeg-xl"]
+    assert {c.case for c in rows if c.outcome != "not-matched"} == {"allowlist-needed"}
 
 
 def test_a_failed_index_download_is_lookup_failed(tmp_path):

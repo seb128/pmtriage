@@ -95,7 +95,13 @@ def test_dry_run_records_every_package_and_would_files_the_two_cruft_sources(tmp
             (source, case): ("not-matched", None)
             for source in ("eclib", "brial", "kas", "pcaff", "debos")
             + ("golang-github-containers-toolbox",)
-            for case in ("dropped-architecture", "ftbfs", "missing-from-ubuntu", "mir-requirement")
+            for case in (
+                "dropped-architecture",
+                "ftbfs",
+                "missing-from-ubuntu",
+                "mir-requirement",
+                "allowlist-needed",
+            )
             if (source, case) != ("golang-github-containers-toolbox", "missing-from-ubuntu")
         },
     }
@@ -510,6 +516,8 @@ def test_the_writer_is_asked_with_the_policy_row_and_the_case_is_kept(tmp_path, 
     variant = {"case": "dropped-architecture", "policy_row": "dropped-architecture-narrowed"}
 
     class AsVariant:
+        CASE = "dropped-architecture"
+
         @staticmethod
         def evaluate(*args, **kwargs):
             return [r.model_copy(update=variant) for r in real(*args, **kwargs)]

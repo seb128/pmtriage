@@ -357,6 +357,9 @@ OWN_RECORD_REASONS = (
     JOIN_REASON,
 )
 
+#: Any date: unused by a shared key's text.
+_EPOCH = datetime.datetime(1970, 1, 1, tzinfo=datetime.timezone.utc)
+
 #: The status Launchpad gives a task it creates.
 NEW_TASK_STATUS = "New"
 
@@ -527,6 +530,18 @@ class Writer:
         if self.team_mapping.teams_of(source) & set(row.scope.teams):
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
+
+    def shared_key_held(self, case: str, shared: str) -> bool:
+        """Whether pmtriage's record holds the shared key: an open own bug,
+        a pending filing, or a dry run's would-file for it (allowlist
+        needed joins it, ticket 13). A shared key's text names neither the
+        package nor the blockage start, so neither is needed."""
+        key = OwnBugKey(source="", case=case, blockage_start=_EPOCH, shared=shared)
+        return (
+            self.store.pending_filing(key) is not None
+            or self.store.open_own_bug(key) is not None
+            or any(keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings)
+        )
 
     def own_record_hold(self, key: OwnBugKey, condition: BaseModel | None) -> WriteDecision | None:
         """What pmtriage's own record says before any search or write, on
