@@ -262,7 +262,12 @@ def _on(
         others = _other_architectures(reader, architecture)
     except LookupFailedError as exc:
         return [_lookup_failed(exc, SERIES_ARCHITECTURES_LOOKUP)]
-    elsewhere = [(n, _candidates(reader, n.relation, others)) for n in needs]
+    # The package's own binaries not built there are its own build's
+    # business, not an allowlist request.
+    elsewhere = [
+        (n, [c for c in _candidates(reader, n.relation, others) if c.source != facts.source])
+        for n in needs
+    ]
     elsewhere = [(n, found) for n, found in elsewhere if found]
     if not elsewhere:
         # In no index of any architecture: missing from Ubuntu's.
@@ -297,7 +302,9 @@ def _on(
     unmatched: dict[str, list[str]] = {}
     for need, outcomes in decided:
         usable = [o for o in outcomes if o.status == "usable"]
-        if not usable:
+        # A candidate on its way meets the need by itself: nothing to file,
+        # whatever the others.
+        if not usable or any(o.status in _ON_ITS_WAY for o in outcomes):
             status, detail = _unusable(need, outcomes)
             unmatched.setdefault(status, []).append(detail)
             continue

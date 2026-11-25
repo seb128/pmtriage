@@ -41,7 +41,7 @@ _Avoid_: Component mismatch (britney's name for the line, which also covers mult
 An open bug on a source whose title starts with `[MIR]` (the MIR team's convention, case ignored); a closed one does not count.
 
 **Shared key**:
-What one bug is filed for across packages of a case (new MIR requirement: the dependency source); a package gets one result per shared key, each with its own bug. A second package with the same key joins the open own bug by `update-own`, or a dry run's would-file for it; a pending filing for the key holds it (`intent-pending`), and so does a closed task that blocks nothing, such as the MIR's (`shared-task-closed`), or a removed case tag (`management-ended`: the bug keeps its key, but takes no more writes). The same package after a new blockage start has its task there already (`own-bug`).
+What one bug is filed for across packages of a case (new MIR requirement: the dependency source; allowlist needed: the dependency source and the architecture, as `<source>/<arch>`); a package gets one result per shared key, each with its own bug. Allowlist needed joins an own bug whose key is any of its candidate sources, not only the one with the smallest closure. A second package with the same key joins the open own bug by `update-own`, or a dry run's would-file for it; a pending filing for the key holds it (`intent-pending`), and so does a closed task that blocks nothing, such as the MIR's (`shared-task-closed`), or a removed case tag (`management-ended`: the bug keeps its key, but takes no more writes). The same package after a new blockage start has its task there already (`own-bug`).
 
 **Partial architecture**:
 An architecture that builds only the sources on its allowlist (in Ubuntu today, `i386` only); a config list in pmtriage.
@@ -55,7 +55,10 @@ A case where the candidate needs, on a partial architecture, a dependency that a
 _Avoid_: Missing from Ubuntu (which now means absent on every architecture)
 
 **Closure**:
-For an allowlist-needed bug, the other sources that enabling the dependency on the partial architecture would also need, through runtime and build dependencies, recursively.
+For an allowlist-needed bug, the other sources that enabling the dependency on the partial architecture would also need, through runtime and build dependencies, recursively: `Build-Depends` and `Build-Depends-Arch` with no build profile active, and the Pre-Depends and Depends of the needed binaries read from amd64; a clause met on the partial architecture needs nothing. The bug lists at most 50 names, with the count.
+
+**Subject** (of a bug-coverage question):
+What the problem is about beside the package, for a case whose bugs are shared (its shared key or declined key). A candidate whose title names another subject for sure (`[MIR] <source>`, pmtriage's allowlist titles) does not cover; one not read for sure is left to the other rules.
 
 **Waiting in -proposed**:
 Recognised, nothing to file: everything the candidate needs exists, at least one of it only in -proposed (to migrate together, or a source there not yet built), or the excuse is blocked by other britney items (`blocked-by`).
@@ -177,7 +180,7 @@ An existing bug that might already report a problem pmtriage is about to file, c
 A case outcome where a candidate bug was judged to report the problem already, or where an own bug holds the key (reason `own-bug`, matched from the record, outside the coverage point); nothing is filed and the summary names the bug.
 
 **Declined**:
-A coverage outcome for an allowlist request whose dependency task is Won't Fix: it never covers, and a blocked package not on it gets a bug asking it to stop using the dependency.
+A coverage outcome for an allowlist request whose dependency task is Won't Fix and whose wording would cover the request (it names the architecture and one of `allowlist`, `whitelist`, `seed`, `enable`, "build on"): it never covers, a blocked package already on it gets nothing new (`declined`, report-only), and another gets a bug asking it to stop using the dependency, its own bug under the *declined key* (blocked package, dependency source and architecture), whatever its blockage start.
 
 **Measure-only source**:
 A way of finding existing bugs (a keyword search, recent bugs on the package) whose hits are listed in the run summary but never stop a filing; only its failure does, as for any lookup.

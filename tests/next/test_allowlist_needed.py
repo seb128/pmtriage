@@ -466,3 +466,24 @@ def test_an_own_bug_whose_target_is_not_a_candidate_is_not_joined():
     # not its target.
     [result] = evaluate(excuse(), reader, held={"tcl8.6/i386"})
     assert result.condition.dependency_source == "tcl9.0"
+
+
+def test_an_alternative_already_building_on_i386_files_nothing():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 0, "a"), candidate("tcl9.0", "tcl9.0-dev", 0, "b")
+    )
+    reader = reader_for(
+        "tcl9.1-dev | tcl9.0-dev",
+        builds_of={("tcl9.0", "1"): [build("i386", "Currently building")]},
+        archive=archive,
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "dependency-building"
+
+
+def test_a_binary_of_the_blocked_package_itself_is_not_an_allowlist_request():
+    own = deb_stanza("libsqlite3-dev", NEW, Source=SOURCE, Architecture="amd64")
+    archive = default_archive(indexes={"amd64": {"proposed": [own]}})
+    reader = reader_for("libsqlite3-dev", archive=archive)
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "not-matched"
