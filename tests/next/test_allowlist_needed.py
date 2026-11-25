@@ -648,3 +648,20 @@ def test_one_of_two_waited_relations_building_still_files_for_the_other():
     reader = waiting_on_two({("libtommath", "1.3-1"): [build("i386", "Needs building")]})
     [result] = evaluate(excuse(), reader)
     assert (result.status, result.condition.dependency_source) == ("matched", "libzz")
+
+
+def test_a_relation_any_met_only_by_a_multi_arch_no_binary_is_left_to_missing_from_ubuntu():
+    dev = deb_stanza(
+        "tcl9.1-dev", "9.1.0-1", Source="tcl9.1", Architecture="amd64", Multi_Arch="no"
+    )
+    reader = reader_for(
+        "tcl9.1-dev:any", archive=default_archive(indexes={"amd64": {"release": [dev]}})
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "not-matched"
+
+
+def test_a_relation_qualified_with_the_partial_architecture_is_not_met_elsewhere():
+    reader = reader_for("tcl9.1-dev:i386", archive=default_archive())
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "not-matched"

@@ -182,7 +182,7 @@ def _evaluate(
     missing = [(n, r.relation) for n, found in resolved for r in found if r.where == "missing"]
     try:
         elsewhere = _built_elsewhere(reader, missing)
-        handed = _allowlist_needed(reader, elsewhere)
+        handed = _allowlist_needed(reader, elsewhere, facts.source)
     except LookupFailedError as exc:
         return _lookup_failed(exc, SERIES_ARCHITECTURES_LOOKUP)
     unmet = [
@@ -278,10 +278,13 @@ def _built_elsewhere(reader: Reader, missing: list[tuple[_Need, str]]) -> set[tu
     }
 
 
-def _allowlist_needed(reader: Reader, elsewhere: set[tuple[str, str]]) -> set[tuple[str, str]]:
+def _allowlist_needed(
+    reader: Reader, elsewhere: set[tuple[str, str]], source: str
+) -> set[tuple[str, str]]:
     """The relations of ``elsewhere`` allowlist needed handles: missing on
     a partial architecture and met by a built binary of another one, in
-    the release pocket or -proposed (ticket 13, test 2)."""
+    the release pocket or -proposed (ticket 13, test 2), not of ``source``
+    itself: its own binaries are its own build's business."""
     partial = [(a, r) for a, r in elsewhere if a in PARTIAL_ARCHITECTURES]
     if not partial:
         return set()
@@ -289,7 +292,12 @@ def _allowlist_needed(reader: Reader, elsewhere: set[tuple[str, str]]) -> set[tu
     return {
         (a, relation)
         for a, relation in partial
-        if any(reader.archive_index(o).providers(relation) for o in others if o != a)
+        if any(
+            p.source != source
+            for o in others
+            if o != a
+            for p in reader.archive_index(o).providers(relation)
+        )
     }
 
 

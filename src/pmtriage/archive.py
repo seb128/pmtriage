@@ -155,6 +155,20 @@ class _Held:
     built_from: tuple[str, str] | None = None
 
 
+def _allowed(held: _Held, alt: _Relation) -> bool:
+    """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)),
+    ``foo:native`` anything but ``Multi-Arch: foreign``
+    (deb-src-control(5)); an unknown Multi-Arch is taken as allowing
+    either."""
+    if held.multi_arch is None:
+        return True
+    if alt["archqual"] == "any":
+        return held.multi_arch == "allowed"
+    if alt["archqual"] == "native":
+        return held.multi_arch != "foreign"
+    return True
+
+
 @dataclass
 class _Pocket:
     """What one pocket holds on the architecture."""
@@ -203,21 +217,13 @@ class _Pocket:
         return [h for h in found if h.built_from is not None]
 
     def meets(self, alt: _Relation, built_here: BuiltHere | None = None) -> bool:
-        """``foo:any`` needs ``Multi-Arch: allowed`` (deb-control(5)),
-        ``foo:native`` anything but ``Multi-Arch: foreign``
-        (deb-src-control(5)); an unknown Multi-Arch is taken as allowing
-        either. ``built_here`` judges a binary not yet built by its source,
-        last: only a binary that meets the relation otherwise costs a read."""
+        """Multi-Arch judged as ``_allowed``. ``built_here`` judges a binary
+        not yet built by its source, last: only a binary that meets the
+        relation otherwise costs a read."""
         constraint = alt["version"]
 
         def allowed(held: _Held) -> bool:
-            if held.multi_arch is None:
-                return True
-            if alt["archqual"] == "any":
-                return held.multi_arch == "allowed"
-            if alt["archqual"] == "native":
-                return held.multi_arch != "foreign"
-            return True
+            return _allowed(held, alt)
 
         def will_build(held: _Held) -> bool:
             return (
@@ -324,12 +330,20 @@ class ArchiveIndex:
 
     def providers(self, relation: str) -> list[Provider]:
         """The built binaries meeting the one clause ``relation``, in the
-        order of its alternatives, release before -proposed."""
+        order of its alternatives, release before -proposed; qualifiers and
+        Multi-Arch judged as by ``resolve``."""
         result = []
         for clause in _relations(relation):
             for alt in clause:
+                qualifier = alt["archqual"]
+                if qualifier not in _QUALIFIERS and _base(qualifier or "") != _base(
+                    self._architecture
+                ):
+                    continue
                 for where, pocket in self._pockets[:2]:
                     for h in pocket.held(alt):
+                        if not _allowed(h, alt):
+                            continue
                         assert h.binary is not None and h.built_from is not None
                         p = Provider(h.binary, *h.built_from, where)
                         if p not in result:

@@ -267,6 +267,27 @@ def test_a_build_dependency_built_only_on_another_architecture_is_left_to_allowl
     assert result.proposal is None
 
 
+def test_a_relation_only_the_blocked_package_itself_builds_elsewhere_is_not_handed_over():
+    """Its own binary not built on i386 is its own build's business:
+    allowlist needed leaves it, so it is reported here (slice 13b review)."""
+    reader = depwait("i386", "csaf-data")
+    archive = FakeArchive({"amd64": {"release": [deb_stanza("csaf-data", OLD, Source=SOURCE)]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "dependency-not-built"
+    assert result.detail == "dependency not built on i386: csaf-data"
+
+
+def test_a_relation_any_met_only_by_a_multi_arch_no_binary_is_not_handed_over():
+    """``foo:any`` needs ``Multi-Arch: allowed`` elsewhere too: enabling a
+    ``Multi-Arch: no`` foo would not meet it (slice 13b review)."""
+    reader = depwait("i386", "python3-dev:any")
+    archive = FakeArchive(
+        {"amd64": {"release": [deb_stanza("python3-dev", "3.14-1", Multi_Arch="no")]}}
+    )
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
+    assert result.status == "matched"
+
+
 def test_a_need_mixing_an_allowlist_relation_with_one_in_proposed_is_not_matched():
     reader = depwait("i386", "libgoogle-perftools-dev, libbar-dev")
     archive = FakeArchive(
