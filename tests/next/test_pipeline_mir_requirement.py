@@ -551,6 +551,26 @@ def test_one_package_needing_two_mirs_files_two_bugs(tmp_path):
     assert {o.key.shared for o in store.own_bugs_not_closed()} == {"dotnet-host", "dotnet11"}
 
 
+def test_two_mirs_of_one_package_each_count_against_the_cap(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _human_mir_bug(lp)
+    writer = _unattended(tmp_path, lp)
+    # One filing short of the row's cap of 10.
+    writer.counts[("mir-requirement", "file")] = 9
+    store, run_id = _run(
+        tmp_path,
+        writer=writer,
+        reader=_two_mirs_reader(),
+        packages=["dotnet10"],
+    )
+    rows = [c for c in summary.load(store, run_id).cases if c.case == "mir-requirement"]
+    assert [(c.outcome, c.reason, c.proposal.title) for c in rows] == [
+        ("filed", None, "[MIR] dotnet-host"),
+        ("would-file", "cap-exceeded", "[MIR] dotnet11"),
+    ]
+    assert [b.title for b in lp.bugs_created] == ["[MIR] dotnet-host"]
+
+
 def test_the_mir_bug_for_one_dependency_does_not_cover_another(tmp_path):
     """pmtriage's own bugs are matched from the record, by key (ticket 04):
     its MIR bug for dotnet11, carrying the case tag on dotnet10, says
