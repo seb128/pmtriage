@@ -8,7 +8,7 @@ the allowlist, or to stop needing it there.
 """
 
 from pmtriage import builds
-from pmtriage.cases import allowlist_needed
+from pmtriage.cases import HeldKey, allowlist_needed
 from pmtriage.facts import from_excuse
 from pmtriage.lp_read import BugTask
 
@@ -55,8 +55,10 @@ def default_archive(**changes):
     return FakeArchive(indexes, release_sources=changes.pop("release_sources", [TCL_SOURCE]))
 
 
-def evaluate(facts, reader, held=()):
-    """``held``: the shared keys pmtriage's record holds an own bug for."""
+def evaluate(facts, reader, held=(), records=None):
+    """``held``: the shared keys pmtriage's record holds an open own bug
+    for; ``records``: shared key -> ``HeldKey``, for any other answer."""
+    answers = {k: HeldKey("open", None) for k in held} | (records or {})
     found = builds.gather(facts, reader, save_log=lambda data: "log")
     facts = facts.model_copy(update={"builds": found})
     return allowlist_needed.evaluate(
@@ -64,7 +66,7 @@ def evaluate(facts, reader, held=()):
         reader,
         series="tenacious",
         read_log=lambda name: b"",
-        shared_key_held=lambda key: "open" if key in held else None,
+        shared_key_held=answers.get,
     )
 
 
@@ -752,3 +754,41 @@ def test_an_open_task_on_a_later_request_wins_over_a_closed_one_on_an_earlier():
 
     [result] = evaluate(excuse(), with_bugs(asking(701, "Fix Released"), asking(705, "New")))
     assert (result.status, result.bug) == ("covered", 705)
+
+
+def test_an_open_own_bug_wins_over_a_persons_decline_in_the_search():
+    """pmtriage's record first (ticket 04): its open bug is joined, even
+    when its search shows a person's Won't Fix request."""
+    reader = with_bugs(declined_request())
+    records = {"tcl9.1/i386": HeldKey("open", 900, frozenset({"tcl9.1", "expect"}))}
+    [result] = evaluate(excuse(), reader, records=records)
+    assert result.status == "matched"
+    assert result.condition.shared_key() == "tcl9.1/i386"
+    assert result.join is not None
+
+
+def test_an_open_own_bug_is_joined_over_an_alternative_a_person_declined():
+    archive = alternatives_archive(
+        candidate("tcl9.1", "tcl9.1-dev", 0, "a"), candidate("tcl9.0", "tcl9.0-dev", 0, "b")
+    )
+    reader = reader_for("tcl9.1-dev | tcl9.0-dev", archive=archive)
+    reader.bugs = {702: declined_request()}
+    records = {"tcl9.1/i386": HeldKey("open", 900, frozenset({"tcl9.1"}))}
+    [result] = evaluate(excuse(), reader, records=records)
+    assert result.condition.dependency_source == "tcl9.1"
+    assert result.condition.shared_key() == "tcl9.1/i386"
+
+
+def test_a_declined_own_bug_the_search_misses_still_asks_to_stop_using():
+    reader = reader_for(archive=default_archive())
+    records = {"tcl9.1/i386": HeldKey("declined", 900, frozenset({"tcl9.1", "expect"}))}
+    [result] = evaluate(excuse(), reader, records=records)
+    assert result.proposal.title == "sqlite3 should stop using tcl9.1 on i386"
+    assert result.condition.declined_bug == 900
+
+
+def test_a_package_on_a_declined_own_bug_gets_nothing_new_whatever_the_search():
+    reader = reader_for(archive=default_archive())
+    records = {"tcl9.1/i386": HeldKey("declined", 900, frozenset({"tcl9.1", SOURCE}))}
+    [result] = evaluate(excuse(), reader, records=records)
+    assert (result.status, result.bug) == ("declined", 900)

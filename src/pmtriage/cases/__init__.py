@@ -16,6 +16,7 @@ can be ``covered`` names the reason in ``COVERED_REASON``.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal, get_args
 
 from pydantic import model_validator
@@ -28,12 +29,24 @@ from ..proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 #: A build log kept in the store, by its SHA-256 name.
 ReadLog = Callable[[str], bytes]
 
-#: What pmtriage's record holds for one of the case's shared keys
-#: (``Condition.shared_key``): ``"open"``, an own bug whose request is
-#: still open, or a pending or dry-run filing, which allowlist needed joins
-#: when its target is among the candidates; ``"declined"``, an own bug
-#: whose request a person closed, which it avoids; else None.
-SharedKeyHeld = Callable[[str], Literal["open", "declined"] | None]
+
+@dataclass(frozen=True)
+class HeldKey:
+    """What pmtriage's record holds for one of the case's shared keys
+    (``Condition.shared_key``). The record decides before any search
+    (ticket 04): ``open``, a pending or dry-run filing or an own bug, which
+    allowlist needed joins; ``declined``, an own bug whose request a person
+    set Won't Fix, which asks the next package to stop using it."""
+
+    state: Literal["open", "declined"]
+    #: The own bug; None for a filing not made yet.
+    bug: int | None
+    #: The packages with a task on it.
+    packages: frozenset[str] = frozenset()
+
+
+#: The record's answer for a shared key, None if it holds nothing.
+SharedKeyHeld = Callable[[str], HeldKey | None]
 
 
 class Condition(Model):

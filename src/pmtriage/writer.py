@@ -27,7 +27,7 @@ from pydantic import BaseModel
 
 from . import interactive, tags
 from .annotations import ProposalResponse
-from .cases import Condition
+from .cases import Condition, HeldKey
 from .lp_read import (
     OPEN_STATUSES,
     SERVICE_ROOT,
@@ -535,30 +535,30 @@ class Writer:
             return None
         return WriteDecision(outcome="report-only", reason="out-of-scope")
 
-    def shared_key_held(self, case: str, shared: str) -> Literal["open", "declined"] | None:
+    def shared_key_held(self, case: str, shared: str) -> HeldKey | None:
         """What pmtriage's record holds for the shared key (allowlist
-        needed, ticket 13): ``"declined"`` for an own bug whose request a
+        needed, ticket 13): ``declined`` for an own bug whose request a
         person set Won't Fix (the task with no blockage start, decision
-        11); ``"open"`` for a pending filing, a dry run's would-file, or any
+        11); ``open`` for a pending filing, a dry run's would-file, or any
         other own bug (one closed otherwise is ``own_record_hold``'s
-        ``shared-task-closed``). A shared key's
-        text names neither the package nor the blockage start, so neither
-        is needed."""
+        ``shared-task-closed``). A shared key's text names neither the
+        package nor the blockage start, so neither is needed."""
         key = OwnBugKey(source="", case=case, blockage_start=_EPOCH, shared=shared)
-        if self.store.pending_filing(key) is not None or any(
-            keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings
-        ):
-            return "open"
+        intent = self.store.pending_filing(key)
+        if intent is not None:
+            return HeldKey("open", intent.bug)
+        if any(keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings):
+            return HeldKey("open", None)
         own = self.store.open_own_bug(key)
         if own is None:
             return None
         seen = self.store.last_read(own.id)
         statuses = seen.tasks if seen is not None else {}
-        if any(
+        declined = any(
             t.blockage_start is None and statuses.get(t.package) == WONT_FIX for t in own.tasks
-        ):
-            return "declined"
-        return "open"
+        )
+        packages = frozenset(t.package for t in own.tasks)
+        return HeldKey("declined" if declined else "open", own.bug, packages)
 
     def own_record_hold(self, key: OwnBugKey, condition: BaseModel | None) -> WriteDecision | None:
         """What pmtriage's own record says before any search or write, on

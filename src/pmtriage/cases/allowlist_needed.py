@@ -52,7 +52,7 @@ from ..model import Model
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import allowlist_needed as text
-from . import Condition, ReadLog, RuleResult, SharedKeyHeld
+from . import Condition, HeldKey, ReadLog, RuleResult, SharedKeyHeld
 from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, built_here, dependency_waits
 
 CASE = "allowlist-needed"
@@ -368,15 +368,22 @@ def _on(
             searched[target] = _requests(reader, target, architecture)
         return searched[target]
 
-    def declined(c: CandidateSource) -> bool:
-        if held(f"{c.source}/{architecture}") == "declined":
-            return True
-        covering, declined = requests(c.source)
-        return not covering and bool(declined)
+    def record(source: str) -> HeldKey | None:
+        return held(f"{source}/{architecture}")
 
-    judged = _Held(
-        joined=lambda c: held(f"{c.source}/{architecture}") == "open", declined=declined
-    )
+    def refused(c: CandidateSource) -> bool:
+        """The record first: its own bug decides; else the search."""
+        found = record(c.source)
+        if found is not None:
+            return found.state == "declined"
+        covering, declining = requests(c.source)
+        return not covering and bool(declining)
+
+    def joined(c: CandidateSource) -> bool:
+        found = record(c.source)
+        return found is not None and found.state == "open"
+
+    judged = _Held(joined=joined, declined=refused)
     try:
         choices = [(need, _settle(need.relation, outcomes, judged)) for need, outcomes in decided]
     except LookupFailedError as exc:
@@ -414,6 +421,7 @@ def _on(
         _match(
             facts,
             requests,
+            record(target),
             series,
             architecture,
             target,
@@ -629,6 +637,7 @@ def _requests(reader: Reader, target: str, architecture: str) -> tuple[list[Bug]
 def _match(
     facts: PackageFacts,
     requests: Callable[[str], tuple[list[Bug], list[Bug]]],
+    record: HeldKey | None,
     series: str,
     architecture: str,
     target: str,
@@ -643,10 +652,6 @@ def _match(
         needs=needs,
         candidates=candidates,
     )
-    try:
-        covering, declined = requests(target)
-    except LookupFailedError as exc:
-        return _lookup_failed(exc, SEARCH_LOOKUP)
     count = len(condition.chosen().closure)
     detail = f"{target} not built on {architecture}; closure {count}"
     own_task = TaskProposal(target=f"ubuntu/+source/{facts.source}")
@@ -659,10 +664,39 @@ def _match(
         comment=comment,
         open_task=f"ubuntu/+source/{target}",
     )
+    proposal = FileBugProposal(
+        target=own_task.target,
+        title=text.title(facts, condition),
+        body=text.body(facts, series, condition),
+        tags=tags.for_case(CASE, series),
+        subscribers=[ARCHIVE_TEAM, *subscribers],
+        other_tasks=[TaskProposal(target=f"ubuntu/+source/{target}")],
+    )
+    filed = RuleResult(
+        case=CASE,
+        status="matched",
+        detail=detail,
+        condition=condition,
+        proposal=proposal,
+        join=join,
+    )
+    # pmtriage's own bug for the key decides, whatever the search shows
+    # (ticket 04): open, it is joined (by the pipeline's record check);
+    # declined, the package is asked to stop using the dependency.
+    if record is not None and record.state == "open":
+        return filed
+    if record is not None and record.bug is not None:
+        on_it = facts.source in record.packages
+        return _declined(facts, series, condition, record.bug, on_it, subscribers)
+    try:
+        covering, declined = requests(target)
+    except LookupFailedError as exc:
+        return _lookup_failed(exc, SEARCH_LOOKUP)
     if not covering and declined:
         # The one the package is already on, else the first.
         on = [b for b in declined if _task_status(b, facts.source) is not None]
-        return _declined(facts, series, condition, (on or declined)[0], subscribers)
+        bug = (on or declined)[0]
+        return _declined(facts, series, condition, bug.id, bool(on), subscribers)
     if covering:
         # The one with the package's open task, else any task, else the first.
         open_ = [b for b in covering if _task_status(b, facts.source) in OPEN_STATUSES]
@@ -696,42 +730,28 @@ def _match(
             join=join,
             bug=bug.id,
         )
-    proposal = FileBugProposal(
-        target=own_task.target,
-        title=text.title(facts, condition),
-        body=text.body(facts, series, condition),
-        tags=tags.for_case(CASE, series),
-        subscribers=[ARCHIVE_TEAM, *subscribers],
-        other_tasks=[TaskProposal(target=f"ubuntu/+source/{target}")],
-    )
-    return RuleResult(
-        case=CASE,
-        status="matched",
-        detail=detail,
-        condition=condition,
-        proposal=proposal,
-        join=join,
-    )
+    return filed
 
 
 def _declined(
     facts: PackageFacts,
     series: str,
     condition: AllowlistNeededCondition,
-    bug: Bug,
+    bug: int,
+    on_it: bool,
     subscribers: list[str],
 ) -> RuleResult:
     """A declined request: a package already on it gets nothing new and
     nothing is posted there; another gets its own bug asking it to stop
     using the dependency, ~ubuntu-archive not subscribed (decision 11)."""
-    if _task_status(bug, facts.source) is not None:
+    if on_it:
         return RuleResult(
             case=CASE,
             status="declined",
-            detail=f"enabling {condition.dependency_source} was declined in bug {bug.id}",
-            bug=bug.id,
+            detail=f"enabling {condition.dependency_source} was declined in bug {bug}",
+            bug=bug,
         )
-    declined = condition.model_copy(update={"declined_bug": bug.id})
+    declined = condition.model_copy(update={"declined_bug": bug})
     proposal = FileBugProposal(
         target=f"ubuntu/+source/{facts.source}",
         title=text.stop_title(facts, declined),
@@ -742,10 +762,10 @@ def _declined(
     return RuleResult(
         case=CASE,
         status="matched",
-        detail=f"enabling {condition.dependency_source} declined in bug {bug.id}",
+        detail=f"enabling {condition.dependency_source} declined in bug {bug}",
         condition=declined,
         proposal=proposal,
-        bug=bug.id,
+        bug=bug,
     )
 
 
