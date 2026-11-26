@@ -358,6 +358,8 @@ def _on(
     matched: dict[str, tuple[list[Need], dict[str, CandidateSource]]] = {}
     #: The candidates more than one need reaches, their closure to redo.
     merged: set[str] = set()
+    #: The sources a need's pick put in place.
+    picked: set[str] = set()
     #: status -> details, for the needs no candidate can meet.
     unmatched: dict[str, list[str]] = {}
     searched: dict[str, tuple[list[Bug], list[Bug]]] = {}
@@ -400,12 +402,17 @@ def _on(
                 kept = group[1].get(c.source)
                 if kept is None:
                     group[1][c.source] = c
-                # Two versions are not mixed: the first need's is kept.
+                # The chosen version wins over another one listed only as
+                # an alternative; between two needs' picks the first stays.
+                elif c is pick.candidate and c.version != kept.version and c.source not in picked:
+                    group[1][c.source] = c
+                # Two versions are not mixed.
                 elif c.version == kept.version and not set(c.binaries) <= set(kept.binaries):
                     group[1][c.source] = kept.model_copy(
                         update={"binaries": sorted({*kept.binaries, *c.binaries})}
                     )
                     merged.add(c.source)
+            picked.add(target)
 
     results = [
         RuleResult(case=CASE, status=status, detail="; ".join(details))  # type: ignore[arg-type]

@@ -809,3 +809,30 @@ def test_outer_alternatives_are_kept_when_the_chosen_one_goes_through_a_wait():
     [result] = evaluate(excuse(), reader)
     assert result.condition.dependency_source == "libtommath"
     assert {c.source for c in result.condition.candidates} == {"libtommath", "tcl9.0"}
+
+
+def test_the_chosen_candidate_is_kept_over_another_version_reached_through_a_wait():
+    """libcc 2 is chosen directly (no closure); the wait of libw reaches
+    libcc 1, which needs libextra: the record keeps libcc 2."""
+    amd64 = {
+        "release": [
+            deb_stanza("libw-dev", "1", Source="libw", Architecture="amd64"),
+            deb_stanza("libcc-dev", "1", Source="libcc", Architecture="amd64"),
+            deb_stanza("libextra-dev", "1", Source="libextra", Architecture="amd64"),
+        ],
+        "proposed": [deb_stanza("libcc2-dev", "2", Source="libcc", Architecture="amd64")],
+        "sources": [source_stanza("libcc", "2", ["libcc2-dev"])],
+    }
+    sources = [
+        source_stanza("libw", "1", ["libw-dev"]),
+        source_stanza("libcc", "1", ["libcc-dev"], Build_Depends="libextra-dev"),
+        source_stanza("libextra", "1", ["libextra-dev"]),
+    ]
+    archive = default_archive(indexes={"amd64": amd64}, release_sources=sources)
+    wait = build("i386", "Dependency wait", dependencies="libcc-dev")
+    reader = reader_for(
+        "libw-dev | libcc2-dev", builds_of={("libw", "1"): [wait]}, archive=archive
+    )
+    [result] = evaluate(excuse(), reader)
+    chosen = result.condition.chosen()
+    assert (chosen.version, chosen.binaries, chosen.closure) == ("2", ["libcc2-dev"], [])
