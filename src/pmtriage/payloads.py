@@ -22,6 +22,7 @@ from .cases.missing_from_ubuntu import MissingFromUbuntuCondition
 from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import parse_target
+from .partition import MissedBlockage
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
 from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
 from .proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
@@ -44,6 +45,7 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "CoveringBug": (CoveringBug, 1),
     "FailureExtractionInput": (FailureExtractionInput, 1),
     "FailureExtractionAnswer": (FailureExtractionAnswer, 1),
+    "MissedBlockage": (MissedBlockage, 1),
 }
 
 

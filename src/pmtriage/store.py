@@ -204,7 +204,7 @@ class AnswerRow:
 @dataclass(frozen=True)
 class AnnotationRow:
     id: int
-    #: Exactly one of the two is set: the record judged.
+    #: Exactly one of the three is set: the record judged.
     answer_id: int | None
     case_evaluation_id: int | None
     #: Stored in the ``verdict`` column.
@@ -215,6 +215,8 @@ class AnnotationRow:
     who: str
     created_at: datetime.datetime
     note: str | None
+    #: A blocked package no case matched, judged as a whole (slice 15).
+    package_evaluation_id: int | None = None
 
 
 @dataclass(frozen=True)
@@ -1388,6 +1390,7 @@ class Store:
         answer_id: int | None,
         case_evaluation_id: int | None,
         assessment: str,
+        package_evaluation_id: int | None = None,
         part: str | None,
         correct_answer: BaseModel | None,
         source: str,
@@ -1399,12 +1402,13 @@ class Store:
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
-                "INSERT INTO annotation (answer_id, case_evaluation_id, verdict, part, "
-                "correct_answer_hash, source, who, created_at, note) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO annotation (answer_id, case_evaluation_id, package_evaluation_id, "
+                "verdict, part, correct_answer_hash, source, who, created_at, note) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     answer_id,
                     case_evaluation_id,
+                    package_evaluation_id,
                     assessment,
                     part,
                     self._put(correct_answer, added),
@@ -1419,15 +1423,17 @@ class Store:
 
     @_translated
     def annotations(self, run_id: int) -> list[AnnotationRow]:
-        """Every annotation on a record of ``run_id``: its case evaluations
-        and their answers, oldest first."""
+        """Every annotation on a record of ``run_id``: its package and case
+        evaluations and their answers, oldest first."""
         rows = self._conn.execute(
             "SELECT n.id, n.answer_id, n.case_evaluation_id, n.verdict, n.part, "
-            "n.correct_answer_hash, n.source, n.who, n.created_at, n.note FROM annotation n "
+            "n.correct_answer_hash, n.source, n.who, n.created_at, n.note, "
+            "n.package_evaluation_id FROM annotation n "
             "LEFT JOIN answer a ON a.id = n.answer_id "
-            "JOIN case_evaluation c "
+            "LEFT JOIN case_evaluation c "
             "ON c.id = coalesce(n.case_evaluation_id, a.case_evaluation_id) "
-            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "JOIN package_evaluation p "
+            "ON p.id = coalesce(n.package_evaluation_id, c.package_evaluation_id) "
             "WHERE p.run_id = ? ORDER BY n.id",
             (run_id,),
         ).fetchall()
@@ -1443,6 +1449,57 @@ class Store:
                 who=r[7],
                 created_at=datetime.datetime.fromisoformat(r[8]),
                 note=r[9],
+                package_evaluation_id=r[10],
             )
             for r in rows
         ]
+
+    # What review has already judged (ticket 10): an input whose hash has an
+    # annotation, in any run, is not offered again.
+
+    @_translated
+    def annotated_answers(self, run_id: int) -> set[int]:
+        """The answers of ``run_id`` whose (point, input hash) has an annotation."""
+        rows = self._conn.execute(
+            "SELECT a.id FROM answer a "
+            "JOIN case_evaluation c ON c.id = a.case_evaluation_id "
+            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "WHERE p.run_id = ? AND EXISTS ("
+            "  SELECT 1 FROM annotation n JOIN answer a2 ON a2.id = n.answer_id "
+            "  WHERE a2.point = a.point AND a2.input_hash = a.input_hash)",
+            (run_id,),
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    @_translated
+    def annotated_case_evaluations(self, run_id: int) -> set[int]:
+        """The case evaluations of ``run_id`` whose input, (source, version,
+        case, outcome, condition, bug), has an annotation on such an evaluation or on one
+        of its answers."""
+        rows = self._conn.execute(
+            "SELECT c.id FROM case_evaluation c "
+            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "WHERE p.run_id = ? AND EXISTS ("
+            "  SELECT 1 FROM case_evaluation c2 "
+            "  JOIN package_evaluation p2 ON p2.id = c2.package_evaluation_id "
+            "  JOIN annotation n ON n.case_evaluation_id = c2.id OR n.answer_id IN ("
+            "    SELECT a2.id FROM answer a2 WHERE a2.case_evaluation_id = c2.id) "
+            "  WHERE p2.source = p.source AND p2.new_version = p.new_version "
+            "    AND c2.case_name = c.case_name AND c2.outcome = c.outcome "
+            "    AND c2.condition_hash IS c.condition_hash AND c2.bug IS c.bug)",
+            (run_id,),
+        ).fetchall()
+        return {r[0] for r in rows}
+
+    @_translated
+    def annotated_packages(self, run_id: int) -> set[int]:
+        """The package evaluations of ``run_id`` whose facts have an annotation
+        on a package evaluation."""
+        rows = self._conn.execute(
+            "SELECT p.id FROM package_evaluation p WHERE p.run_id = ? AND EXISTS ("
+            "  SELECT 1 FROM annotation n "
+            "  JOIN package_evaluation p2 ON p2.id = n.package_evaluation_id "
+            "  WHERE p2.facts_hash = p.facts_hash)",
+            (run_id,),
+        ).fetchall()
+        return {r[0] for r in rows}

@@ -1,4 +1,4 @@
-"""Command line: ``pmtriage run`` and ``pmtriage summary``."""
+"""Command line: ``pmtriage run``, ``pmtriage summary`` and ``pmtriage review``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import os
 import sys
 import time
 
-from . import excuses, fetch, interactive, policy, run, summary, teams
+from . import excuses, fetch, interactive, policy, review, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError, WriterNotBuiltError
@@ -47,6 +47,15 @@ def _parser() -> argparse.ArgumentParser:
     sum_p = sub.add_parser("summary", help="print a run's summary from the store")
     sum_p.add_argument("--run", type=int, help="run id (default: the latest)")
     sum_p.add_argument("--state-dir", help="state directory")
+
+    rev_p = sub.add_parser(
+        "review", help="judge a sample of the latest run; records annotations only"
+    )
+    rev_p.add_argument(
+        "--bucket", action="append", choices=review.BUCKETS, help="only this bucket"
+    )
+    rev_p.add_argument("--count", type=int, default=review.DEFAULT_COUNT, help="items per bucket")
+    rev_p.add_argument("--state-dir", help="state directory")
     return parser
 
 
@@ -163,8 +172,41 @@ def _summary(args: argparse.Namespace) -> int:
     return 0
 
 
+def _review(args: argparse.Namespace) -> int:
+    """Never builds a Launchpad client: annotations are its only writes,
+    which WAL mode allows during a run."""
+    if args.count < 1:
+        print("pmtriage: --count must be at least 1", file=sys.stderr)
+        return 2
+    try:
+        store = Store.open(args.state_dir or default_state_dir())
+        run_id = store.latest_run_id()
+        if run_id is None:
+            raise StoreError("no run recorded yet")
+        result = review.ReviewResult()
+        try:
+            result = review.review(
+                store,
+                review.TerminalPrompter(),
+                run_id=run_id,
+                buckets=args.bucket or review.BUCKETS,
+                count=args.count,
+            )
+        except (EOFError, KeyboardInterrupt):
+            # Every answer given is already recorded.
+            print("\npmtriage: review stopped; answers given are recorded", file=sys.stderr)
+            return 1
+        print(review.render_result(result, run_id), end="")
+    except StoreError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "run":
         return _run(args)
+    if args.command == "review":
+        return _review(args)
     return _summary(args)

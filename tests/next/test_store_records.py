@@ -53,6 +53,7 @@ def test_annotation_columns(db):
         "id",
         "answer_id",
         "case_evaluation_id",
+        "package_evaluation_id",
         "verdict",
         "correct_answer_hash",
         "source",

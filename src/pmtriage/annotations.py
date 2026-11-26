@@ -1,5 +1,5 @@
 """The annotation writer (tickets 03, 10): the one path by which a person's
-judgement reaches the store, shared by interactive runs and, later,
+judgement reaches the store, shared by interactive runs and
 ``pmtriage review``.
 
 Annotations are append-only: a correction is a new row. An annotation
@@ -15,6 +15,7 @@ from typing import Final, Literal
 from pydantic import Field, model_validator
 
 from .model import Model
+from .partition import MissedBlockage
 from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, CoveringBug
 from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
@@ -67,14 +68,19 @@ class ProposalResponse(Model):
         return self
 
 
+CorrectAnswer = BugCoverageAnswer | CoveringBug | FailureExtractionAnswer | MissedBlockage
+
+
 class Annotation(Model):
-    """One judgement on exactly one record: an answer or a case evaluation."""
+    """One judgement on exactly one record: an answer, a case evaluation,
+    or a package evaluation (a blocked package no case matched)."""
 
     answer_id: int | None = None
     case_evaluation_id: int | None = None
+    package_evaluation_id: int | None = None
     assessment: Assessment
     part: WrongPart | None = None
-    correct_answer: BugCoverageAnswer | CoveringBug | FailureExtractionAnswer | None = None
+    correct_answer: CorrectAnswer | None = None
     source: Literal["human-reviewed"]
     who: str = Field(min_length=1)
     created_at: datetime.datetime
@@ -82,22 +88,42 @@ class Annotation(Model):
 
     @model_validator(mode="after")
     def _fits(self) -> Annotation:
-        if (self.answer_id is None) == (self.case_evaluation_id is None):
+        records = (self.answer_id, self.case_evaluation_id, self.package_evaluation_id)
+        if sum(r is not None for r in records) != 1:
             raise ValueError("an annotation is on exactly one record")
         _check_part(self.assessment, self.part)
+        if self.assessment == "right" and self.correct_answer is not None:
+            raise ValueError("a right annotation has no correct answer")
+        if self.package_evaluation_id is not None:
+            # Judged as a whole: which case should have matched.
+            if self.assessment == "wrong" and (
+                self.part != "case" or not isinstance(self.correct_answer, MissedBlockage)
+            ):
+                raise ValueError("a wrong package evaluation names the case that should match")
+            return self
+        if isinstance(self.correct_answer, MissedBlockage):
+            raise ValueError("a missed blockage corrects only a package evaluation")
         on_case = self.case_evaluation_id is not None
         if self.part in _ON_CASE and not on_case:
             raise ValueError(f"a wrong {self.part} is judged on the case evaluation")
         if self.part in _ON_ANSWER and on_case:
             raise ValueError(f"a wrong {self.part} is judged on its answer")
-        if self.assessment == "right" and self.correct_answer is not None:
-            raise ValueError("a right annotation has no correct answer")
         if self.part == "coverage":
             # A coverage answer is about one candidate; a case evaluation's
-            # coverage is the bug that covers it.
-            fits = CoveringBug if on_case else BugCoverageAnswer
-            if not isinstance(self.correct_answer, fits):
-                raise ValueError(f"a coverage correction on this record is a {fits.__name__}")
+            # coverage is the bug that covers it, or ``does-not-cover`` when
+            # none does (review of a ``covered``, slice 15).
+            answer = self.correct_answer
+            if on_case:
+                fits = isinstance(answer, CoveringBug) or (
+                    isinstance(answer, BugCoverageAnswer) and answer.verdict == "does-not-cover"
+                )
+                if not fits:
+                    raise ValueError(
+                        "a coverage correction on a case evaluation is a CoveringBug "
+                        "or does-not-cover"
+                    )
+            elif not isinstance(answer, BugCoverageAnswer):
+                raise ValueError("a coverage correction on this record is a BugCoverageAnswer")
         elif isinstance(self.correct_answer, (BugCoverageAnswer, CoveringBug)):
             raise ValueError("a coverage answer corrects only a coverage part")
         elif isinstance(self.correct_answer, FailureExtractionAnswer) and (
@@ -117,6 +143,7 @@ def record(store: Store, annotation: Annotation) -> int:
     return store.add_annotation(
         answer_id=annotation.answer_id,
         case_evaluation_id=annotation.case_evaluation_id,
+        package_evaluation_id=annotation.package_evaluation_id,
         assessment=annotation.assessment,
         part=annotation.part,
         correct_answer=annotation.correct_answer,

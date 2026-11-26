@@ -32,8 +32,11 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
 
-from . import builds
+from pydantic import field_validator
+
+from . import builds, tags
 from .facts import PackageFacts
+from .model import Model
 
 Place = Literal["case outcomes", "recognised", "report-only", "nothing matched"]
 PLACES: tuple[Place, ...] = ("case outcomes", "recognised", "report-only", "nothing matched")
@@ -338,3 +341,18 @@ def place(facts: PackageFacts, rows: Sequence[CaseOutcome]) -> Placement:
 def _report_first(states: list[ReasonState]) -> ReasonState:
     """The report-only state a source is counted by (``ReasonState.rank``)."""
     return min(states, key=lambda s: s.rank)
+
+
+class MissedBlockage(Model):
+    """A person's correct answer for a blocked package no case matched
+    (``pmtriage review``, ticket 10): the case that should have matched,
+    or None when no case pmtriage has fits it."""
+
+    case: str | None
+
+    @field_validator("case")
+    @classmethod
+    def _known(cls, case: str | None) -> str | None:
+        if case is not None and case not in tags.CASE_TAG:
+            raise ValueError(f"unknown case {case}")
+        return case

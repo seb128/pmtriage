@@ -92,7 +92,7 @@ A place in the pipeline whose answer is an interpretation, not a fact; it has a 
 _Avoid_: Judgement point, typed step
 
 **Annotation**:
-A judgement recorded after the fact on whether an interpretation answer or a case evaluation was right, with its source (a human review, or later evidence such as a fix); its **assessment** is right or wrong, and a wrong one names the part that was wrong and may give the correct answer. Never changes the answer it is about.
+A judgement recorded after the fact on whether an interpretation answer, a case evaluation, or a blocked package no case matched (its package evaluation) was right, with its source (a human review, or later evidence such as a fix); its **assessment** is right or wrong, and a wrong one names the part that was wrong and may give the correct answer. Never changes the answer it is about.
 _Avoid_: Label (a label is the fixed category in a failure-extraction answer), score, verdict
 
 **Label**:
