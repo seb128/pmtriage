@@ -26,13 +26,14 @@ from typing import Literal, get_args
 from . import annotations as annotation_writer
 from . import buildlog, summary
 from .annotations import HUMAN_REVIEWED, Annotation, Assessment, CorrectAnswer, WrongPart
-from .interactive import Prompter, TerminalPrompter, bug_url
+from .interactive import Prompter, TerminalPrompter, ask_bug, ask_note, bug_url, choose
 from .partition import MissedBlockage
 from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
 from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput, Label
 from .store import AnswerRow, CaseRow, Store, StoreError
 from .tags import CASE_TAG
+from .writer import OWN_RECORD_REASONS
 
 __all__ = ["BUCKETS", "TerminalPrompter", "review", "sample"]
 
@@ -172,8 +173,12 @@ def _render_covered(item: Item) -> str:
         out.append(f"  tags: {', '.join(bug.tags) or '(none)'}")
         verdict = covers.answer.verdict if isinstance(covers.answer, BugCoverageAnswer) else "?"
         out.append(f"  answer: {verdict} ({covers.answerer_kind} {covers.answerer_version})")
+    elif c.reason in OWN_RECORD_REASONS:
+        out.append(f"  covered by pmtriage's own record ({c.reason})")
     else:
-        out.append(f"  covered by pmtriage's own record ({c.reason or 'no reason recorded'})")
+        # A bug found by its task, not by an answer: a MIR's or an
+        # allowlist request's task on the dependency.
+        out.append(f"  covered by an existing task ({c.reason or 'no reason recorded'})")
     return "\n".join(out)
 
 
@@ -207,6 +212,8 @@ def _render_extraction(item: Item) -> str:
             out.append(f"  {n if n is not None else '?':>6}  {line}")
     if not item.log_lines:
         out.append("  log: not in the store")
+    elif item.shown[0] >= item.shown[1]:
+        out.append("  failing stage: empty")
     else:
         start, end = item.shown
         what = "failing stage" if inp.stage is not None else "log (no Build stage)"
@@ -222,27 +229,12 @@ def _render_package(item: Item) -> str:
 # Asking
 
 
-def _choice(prompter: Prompter, question: str, keys: Sequence[str]) -> str:
-    while True:
-        given = prompter.ask(question).strip().lower()
-        if given in keys:
-            return given
-
-
-def _note(prompter: Prompter) -> str | None:
-    return prompter.ask("Reason (optional): ").strip() or None
-
-
 def _bug_or_none(prompter: Prompter, judged: int | None) -> int | None:
     while True:
-        given = prompter.ask("Covering bug number, or none: ").strip().lstrip("#").lower()
-        if given == "none":
-            return None
-        if given.isascii() and given.isdigit() and int(given) > 0:
-            if int(given) == judged:
-                prompter.show(f"refused: LP: #{judged} is the bug judged covering")
-                continue
-            return int(given)
+        bug = ask_bug(prompter, "Covering bug number, or none: ", none=True)
+        if bug is None or bug != judged:
+            return bug
+        prompter.show(f"refused: LP: #{judged} is the bug judged covering")
 
 
 def parse_range(text: str, shown: tuple[int, int]) -> tuple[int, int] | None:
@@ -269,7 +261,7 @@ def _excerpt(prompter: Prompter, item: Item) -> list[str]:
 
 
 def _label(prompter: Prompter) -> Label:
-    given = _choice(prompter, f"Right label? {', '.join(LABELS)}: ", LABELS)
+    given = choose(prompter, f"Right label? {', '.join(LABELS)}: ", LABELS)
     for label in get_args(Label):
         if label == given:
             return label  # type: ignore[no-any-return]
@@ -296,7 +288,7 @@ class _Judgement:
     unreported: str | None = None
 
 
-class _Make:
+class _AnnotationFactory:
     def __init__(self, who: str, at: datetime.datetime) -> None:
         self.who, self.at = who, at
 
@@ -325,7 +317,9 @@ class _Make:
         )
 
 
-def _judge_covered(prompter: Prompter, item: Item, right: bool, make: _Make) -> _Judgement:
+def _judge_covered(
+    prompter: Prompter, item: Item, right: bool, make: _AnnotationFactory
+) -> _Judgement:
     c = item.case
     assert c is not None
     covers = _answer_about(item.answers, c.bug)
@@ -334,17 +328,17 @@ def _judge_covered(prompter: Prompter, item: Item, right: bool, make: _Make) -> 
         if covers is not None:
             found.append(make("right", answer_id=covers.id))
         return _Judgement(found)
-    key = _choice(
+    key = choose(
         prompter,
         "What was wrong? [c]ase doesn't apply, [b]ug: another or none covers it, [o]ther: ",
         ("c", "b", "o"),
     )
     if key != "b":
         part: WrongPart = "case" if key == "c" else "other"
-        note = _note(prompter)
+        note = ask_note(prompter)
         return _Judgement([make("wrong", part=part, note=note, case_evaluation_id=c.id)])
     other = _bug_or_none(prompter, c.bug)
-    note = _note(prompter)
+    note = ask_note(prompter)
     not_cover = BugCoverageAnswer(verdict="does-not-cover")
     found = []
     if covers is not None:
@@ -379,44 +373,49 @@ def _judge_covered(prompter: Prompter, item: Item, right: bool, make: _Make) -> 
     return _Judgement(found)
 
 
-def _judge_extraction(prompter: Prompter, item: Item, right: bool, make: _Make) -> _Judgement:
+def _judge_extraction(
+    prompter: Prompter, item: Item, right: bool, make: _AnnotationFactory
+) -> _Judgement:
     a, _ = _extraction_answer(item)
     if right:
         return _Judgement([make("right", answer_id=a.id)])
+    # A check-failed answer is unsure (ticket 03): nothing of it is kept.
     given = a.answer if isinstance(a.answer, FailureExtractionAnswer) else None
-    found = given is not None and given.outcome == "found"
-    has_log = bool(item.log_lines)
-    keys = [k for k, ok in (("e", has_log), ("l", has_log or found), ("o", True)) if ok]
+    kept = given if given is not None and a.unsure_source is None else None
+    can_select = item.shown[0] < item.shown[1]
+    keeps_excerpt = kept is not None and bool(kept.excerpt)
+    offered = (("e", can_select), ("l", can_select or keeps_excerpt), ("o", True))
+    keys = [k for k, ok in offered if ok]
     menu = {"e": "[e]xcerpt", "l": "[l]abel", "o": "[o]ther"}
-    key = _choice(prompter, f"What was wrong? {', '.join(menu[k] for k in keys)}: ", keys)
+    key = choose(prompter, f"What was wrong? {', '.join(menu[k] for k in keys)}: ", keys)
     if key == "o":
-        return _Judgement([make("wrong", part="other", note=_note(prompter), answer_id=a.id)])
+        return _Judgement([make("wrong", part="other", note=ask_note(prompter), answer_id=a.id)])
     if key == "e":
         excerpt = _excerpt(prompter, item)
-        label = given.label if given is not None and given.label else _label(prompter)
+        label = kept.label if kept is not None and kept.label else _label(prompter)
         part: WrongPart = "excerpt"
     else:
         label = _label(prompter)
-        excerpt = (
-            given.excerpt if given is not None and given.excerpt else _excerpt(prompter, item)
-        )
+        excerpt = kept.excerpt if kept is not None and kept.excerpt else _excerpt(prompter, item)
         part = "label"
     correct = FailureExtractionAnswer(outcome="found", label=label, excerpt=excerpt)
-    note = _note(prompter)
+    note = ask_note(prompter)
     return _Judgement([make("wrong", part=part, correct=correct, note=note, answer_id=a.id)])
 
 
-def _judge_package(prompter: Prompter, item: Item, right: bool, make: _Make) -> _Judgement:
+def _judge_package(
+    prompter: Prompter, item: Item, right: bool, make: _AnnotationFactory
+) -> _Judgement:
     if right:
         return _Judgement([make("right", package_evaluation_id=item.package_id)])
     cases = sorted(CASE_TAG)
-    given = _choice(
+    given = choose(
         prompter,
         f"Which case should have matched? {', '.join(cases)}, or none (no case yet): ",
         [*cases, "none"],
     )
     missed = MissedBlockage(case=None if given == "none" else given)
-    note = _note(prompter)
+    note = ask_note(prompter)
     annotation = make(
         "wrong", part="case", correct=missed, note=note, package_evaluation_id=item.package_id
     )
@@ -436,7 +435,7 @@ _QUESTION: dict[Bucket, str] = {
     "extraction": "Are the excerpt and label right? [y/n/s/q/v] ",
     "nothing-matched": "Is it right that no case matched? [y/n/s/q] ",
 }
-_JUDGE: dict[Bucket, Callable[[Prompter, Item, bool, _Make], _Judgement]] = {
+_JUDGE: dict[Bucket, Callable[[Prompter, Item, bool, _AnnotationFactory], _Judgement]] = {
     "covered": _judge_covered,
     "extraction": _judge_extraction,
     "nothing-matched": _judge_package,
@@ -484,10 +483,10 @@ def review(
     for n, item in enumerate(items, start=1):
         prompter.show(f"\n({n}/{len(items)})" + _RENDER[item.bucket](item))
         keys = ["y", "n", "s", "q"]
-        if item.bucket == "extraction" and item.log_lines:
+        if item.bucket == "extraction" and item.shown[0] < item.shown[1]:
             keys.append("v")
         while True:
-            key = _choice(prompter, _QUESTION[item.bucket], keys)
+            key = choose(prompter, _QUESTION[item.bucket], keys)
             if key != "v":
                 break
             pager(_stage_text(item))
@@ -495,7 +494,9 @@ def review(
             break
         if key == "s":
             continue
-        judgement = _JUDGE[item.bucket](prompter, item, key == "y", _Make(who, clock()))
+        judgement = _JUDGE[item.bucket](
+            prompter, item, key == "y", _AnnotationFactory(who, clock())
+        )
         for annotation in judgement.annotations:
             annotation_writer.record(store, annotation)
         result.reviewed += 1

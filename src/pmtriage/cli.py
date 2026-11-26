@@ -178,6 +178,10 @@ def _review(args: argparse.Namespace) -> int:
     if args.count < 1:
         print("pmtriage: --count must be at least 1", file=sys.stderr)
         return 2
+    if not interactive.is_terminal():
+        # Piped input must never pass for a person's answer.
+        print("pmtriage: review needs a terminal: every item waits for an answer", file=sys.stderr)
+        return 2
     try:
         store = Store.open(args.state_dir or default_state_dir())
         run_id = store.latest_run_id()

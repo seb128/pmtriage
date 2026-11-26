@@ -1,12 +1,14 @@
 """The terminal side of an interactive run (tickets 05, 10): showing a
 write in full and reading the ``[y/N]`` answer, and on ``n`` what was wrong.
 
-Shared later with ``pmtriage review``. Plain ``input()``; no curses.
+The prompt primitives (``choose``, ``ask_note``, ``ask_bug``) are shared
+with ``pmtriage review``. Plain ``input()``; no curses.
 """
 
 from __future__ import annotations
 
 import sys
+from collections.abc import Sequence
 from typing import Protocol
 
 from .annotations import ProposalResponse, WrongPart
@@ -157,6 +159,29 @@ def confirmed(prompter: Prompter, question: str) -> bool:
     return prompter.ask(question).strip().lower() in ("y", "yes")
 
 
+def choose(prompter: Prompter, question: str, keys: Sequence[str]) -> str:
+    """Ask until the answer is one of ``keys`` (case-insensitive)."""
+    while True:
+        given = prompter.ask(question).strip().lower()
+        if given in keys:
+            return given
+
+
+def ask_note(prompter: Prompter) -> str | None:
+    return prompter.ask("Reason (optional): ").strip() or None
+
+
+def ask_bug(prompter: Prompter, question: str, *, none: bool = False) -> int | None:
+    """A bug number (``#`` allowed); with ``none``, the word none is None."""
+    while True:
+        given = prompter.ask(question).strip().lstrip("#").lower()
+        if none and given == "none":
+            return None
+        # ASCII only: "²" is a digit to isdigit(), not to int().
+        if given.isascii() and given.isdigit() and int(given) > 0:
+            return int(given)
+
+
 def ask_proposal(
     prompter: Prompter, text: str, question: str, *, extracted: tuple[str, ...] = ()
 ) -> ProposalResponse:
@@ -168,25 +193,17 @@ def ask_proposal(
         return ProposalResponse(assessment="right")
     keys = {k: v for k, v in WRONG_KEYS.items() if extracted or k not in _EXTRACTION_KEYS}
     menu = ", ".join(label for _, label in keys.values())
-    while True:
-        key = prompter.ask(f"What was wrong? {menu}: ").strip().lower()
-        if key in keys:
-            break
+    key = choose(prompter, f"What was wrong? {menu}: ", list(keys))
     part = keys[key][0]
     architecture = None
     if key in _EXTRACTION_KEYS:
         architecture = extracted[0] if len(extracted) == 1 else None
-        while architecture is None:
-            given = prompter.ask(f"Which architecture? {', '.join(extracted)}: ").strip()
-            architecture = given if given in extracted else None
-    bug = None
-    if part == "coverage":
-        while bug is None:
-            given = prompter.ask("Covering bug number: ").strip().lstrip("#")
-            # ASCII only: "²" is a digit to isdigit(), not to int().
-            if given.isascii() and given.isdigit() and int(given) > 0:
-                bug = int(given)
-    note = prompter.ask("Reason (optional): ").strip() or None
+        if architecture is None:
+            architecture = choose(
+                prompter, f"Which architecture? {', '.join(extracted)}: ", extracted
+            )
+    bug = ask_bug(prompter, "Covering bug number: ") if part == "coverage" else None
+    note = ask_note(prompter)
     return ProposalResponse(
         assessment="wrong", part=part, bug=bug, architecture=architecture, note=note
     )

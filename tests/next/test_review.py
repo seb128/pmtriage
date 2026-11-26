@@ -8,7 +8,7 @@ import warnings
 
 import pytest
 
-from pmtriage import cli, review
+from pmtriage import cli, interactive, review
 from pmtriage.partition import MissedBlockage
 from pmtriage.points import bug_coverage, failure_extraction
 from pmtriage.points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug, Problem
@@ -358,6 +358,7 @@ def test_the_command_never_builds_a_launchpad_client(store, tmp_path, monkeypatc
     monkeypatch.setattr(launchpadlib.launchpad.Launchpad, "login_with", refuse)
     prompter = ScriptedPrompter(["y", "n", "ftbfs", ""])
     monkeypatch.setattr(review, "TerminalPrompter", lambda: prompter)
+    monkeypatch.setattr(interactive, "is_terminal", lambda: True)
     status = cli.main(
         [
             "review",
@@ -375,8 +376,168 @@ def test_the_command_never_builds_a_launchpad_client(store, tmp_path, monkeypatc
     assert len(store.annotations(store.latest_run_id())) == 2
 
 
-def test_the_command_ends_quietly_when_nothing_is_left(tmp_path, capsys):
+def test_the_command_refuses_input_that_is_not_a_terminal(store, tmp_path, monkeypatch):
+    monkeypatch.setattr(interactive, "is_terminal", lambda: False)
+    assert cli.main(["review", "--state-dir", str(tmp_path / "state")]) == 2
+    assert store.annotations(store.latest_run_id()) == []
+
+
+def test_a_covered_found_by_its_task_is_not_called_pmtriage_s_own(tmp_path):
+    s = Store.open(str(tmp_path / "state"))
+    run_id = _run(s)
+    package = s.add_package_evaluation(run_id, "aa", "2", package_facts(source="aa"))
+    s.add_case_evaluation(
+        package,
+        case="mir-requirement",
+        outcome="covered",
+        reason="mir-bug",
+        detail=None,
+        condition=None,
+        proposal=None,
+        bug=2200009,
+    )
+    _, prompter = _review(s, ["s"], count=1, buckets=("covered",))
+    assert "covered by an existing task (mir-bug)" in prompter.shown[0]
+    assert "own record" not in prompter.shown[0]
+
+
+def test_the_command_ends_quietly_when_nothing_is_left(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(interactive, "is_terminal", lambda: True)
     s = Store.open(str(tmp_path / "state"))
     _run(s)
     assert cli.main(["review", "--state-dir", str(tmp_path / "state")]) == 0
     assert "nothing to review" in capsys.readouterr().out
+
+
+def test_other_on_an_extraction_is_recorded_on_its_answer(store):
+    _review(store, ["n", "o", "odd log"], count=1, buckets=("extraction",))
+    [row] = store.annotations(store.latest_run_id())
+    assert (row.part, row.answer_id is not None, row.note) == ("other", True, "odd log")
+
+
+def test_reviewing_an_extraction_leaves_its_covered_case_to_review(tmp_path):
+    s = Store.open(str(tmp_path / "state"))
+    run_id = _run(s)
+    case = _covered(s, run_id, "aa")
+    log = sbuild_log(BUILD_LINES)
+    inp = FailureExtractionInput(
+        source="aa",
+        version="2",
+        architecture="amd64",
+        log=s.put_file(log.encode()),
+        stage=failure_extraction.failing_stage(log),
+    )
+    # The extraction answer beside the coverage answer, on the same evaluation.
+    s._conn.execute(
+        "INSERT INTO answer (case_evaluation_id, point, input_hash, answerer_kind, "
+        "answerer_version, unsure_source, created_at) VALUES (?, ?, ?, 'heuristic', 'x', "
+        "'declined', 't')",
+        (case, failure_extraction.POINT, s._put(inp, [])),
+    )
+    _review(s, ["y"], count=1, buckets=("extraction",))
+    assert [i.bucket for i in _items(s, count=5)] == ["covered"]
+
+
+def _empty_stage_item(store, unsure):
+    log = sbuild_log([])
+    inp = FailureExtractionInput(
+        source="dd",
+        version="2",
+        architecture="amd64",
+        log=store.put_file(log.encode()),
+        stage=failure_extraction.Stage(start=8, end=8),
+    )
+    package = store.add_package_evaluation(
+        store.latest_run_id(), "dd", "2", package_facts(source="dd", reasons=["missingbuild"])
+    )
+    answer = (
+        failure_extraction.UNSURE
+        if unsure
+        else FailureExtractionAnswer(outcome="found", label="other", excerpt=["x"])
+    )
+    store.add_case_evaluation(
+        package,
+        case="ftbfs",
+        outcome="would-file",
+        reason=None,
+        detail=None,
+        condition=None,
+        proposal=None,
+        answers=[
+            AnswerRecord(
+                point=failure_extraction.POINT,
+                input=inp,
+                answerer_kind="heuristic",
+                answerer_version="x",
+                answer=answer,
+                unsure_source="declined" if unsure else None,
+            )
+        ],
+        created_at=AT,
+    )
+
+
+def test_an_empty_stage_offers_no_excerpt_correction(tmp_path):
+    s = Store.open(str(tmp_path / "state"))
+    _run(s)
+    _empty_stage_item(s, unsure=True)
+    _, prompter = _review(s, ["n", "e", "l", "o", ""], count=1, buckets=("extraction",))
+    assert "[e]xcerpt" not in prompter.asked[1]
+    assert "[l]abel" not in prompter.asked[1]
+    [row] = s.annotations(s.latest_run_id())
+    assert row.part == "other"
+
+
+def test_an_empty_stage_still_allows_a_label_correction_keeping_the_excerpt(tmp_path):
+    s = Store.open(str(tmp_path / "state"))
+    _run(s)
+    _empty_stage_item(s, unsure=False)
+    _review(s, ["n", "l", "compiler-error", ""], count=1, buckets=("extraction",))
+    [row] = s.annotations(s.latest_run_id())
+    assert row.correct_answer.excerpt == ["x"]
+
+
+def test_a_check_failed_answer_is_corrected_as_unsure(tmp_path):
+    """Its excerpt failed the checks: a label correction asks for a new one."""
+    s = Store.open(str(tmp_path / "state"))
+    run_id = _run(s)
+    # A check-failed answer: found, but its excerpt is not in the log.
+    log = sbuild_log(BUILD_LINES)
+    inp = FailureExtractionInput(
+        source="bz",
+        version="2",
+        architecture="amd64",
+        log=s.put_file(log.encode()),
+        stage=failure_extraction.failing_stage(log),
+    )
+    package = s.add_package_evaluation(run_id, "bz", "2", package_facts(source="bz"))
+    s.add_case_evaluation(
+        package,
+        case="ftbfs",
+        outcome="would-file",
+        reason=None,
+        detail=None,
+        condition=None,
+        proposal=None,
+        answers=[
+            AnswerRecord(
+                point=failure_extraction.POINT,
+                input=inp,
+                answerer_kind="heuristic",
+                answerer_version="x",
+                answer=FailureExtractionAnswer(
+                    outcome="found", label="other", excerpt=["not in the log"]
+                ),
+                unsure_source="check-failed",
+                validation_errors=[("not_verbatim", ["excerpt", 0])],
+            )
+        ],
+        created_at=AT,
+    )
+    [item] = _items(s, count=5)
+    first = item.log_lines.index(BUILD_LINES[1]) + 1
+    _review(s, ["n", "l", "compiler-error", f"{first}", ""], count=5, buckets=("extraction",))
+    [row] = s.annotations(run_id)
+    assert row.correct_answer == FailureExtractionAnswer(
+        outcome="found", label="compiler-error", excerpt=[BUILD_LINES[1]]
+    )

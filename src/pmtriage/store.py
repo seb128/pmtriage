@@ -1475,7 +1475,7 @@ class Store:
     def annotated_case_evaluations(self, run_id: int) -> set[int]:
         """The case evaluations of ``run_id`` whose input, (source, version,
         case, outcome, condition, bug), has an annotation on such an evaluation or on one
-        of its answers."""
+        of its bug-coverage answers (an extraction answer is its own bucket's)."""
         rows = self._conn.execute(
             "SELECT c.id FROM case_evaluation c "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
@@ -1483,7 +1483,8 @@ class Store:
             "  SELECT 1 FROM case_evaluation c2 "
             "  JOIN package_evaluation p2 ON p2.id = c2.package_evaluation_id "
             "  JOIN annotation n ON n.case_evaluation_id = c2.id OR n.answer_id IN ("
-            "    SELECT a2.id FROM answer a2 WHERE a2.case_evaluation_id = c2.id) "
+            "    SELECT a2.id FROM answer a2 WHERE a2.case_evaluation_id = c2.id "
+            "    AND a2.point = 'bug-coverage') "
             "  WHERE p2.source = p.source AND p2.new_version = p.new_version "
             "    AND c2.case_name = c.case_name AND c2.outcome = c.outcome "
             "    AND c2.condition_hash IS c.condition_hash AND c2.bug IS c.bug)",

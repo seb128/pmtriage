@@ -104,8 +104,10 @@ class Annotation(Model):
         if isinstance(self.correct_answer, MissedBlockage):
             raise ValueError("a missed blockage corrects only a package evaluation")
         on_case = self.case_evaluation_id is not None
-        if self.part in _ON_CASE and not on_case:
-            raise ValueError(f"a wrong {self.part} is judged on the case evaluation")
+        if self.part == "case" and not on_case:
+            # ``other`` goes on either: review's ``o`` on an extraction
+            # answer judges the answer (slice 15 review).
+            raise ValueError("a wrong case is judged on the case evaluation")
         if self.part in _ON_ANSWER and on_case:
             raise ValueError(f"a wrong {self.part} is judged on its answer")
         if self.part == "coverage":
