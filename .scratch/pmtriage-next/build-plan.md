@@ -1360,7 +1360,7 @@ yes, recorded on ticket 13.*
 
 ### Slice 14: the remaining recognised and report-only states
 
-Status: done, 3a1c7ba..916958b; tests and `check` green. Full dry run 58 at 916958b (excuses of 2026-11-26): 2,594 sources, case outcomes 259, recognised 1,202, report-only 1,128 (autopkgtest regression 789, build-dependencies not installable 218, Debian removal 110), nothing matched 5; 68 min, no failed lookup. Backlog "dependency wait listed twice" landed in 916958b. Review (Gemini, Kimi) fixes: 4234835; second review fixes: 8e7a930; third review fixes: 6d8a3a8; run 58 re-rendered after them (no new run): nothing matched 2 (dxvk, baloo-widgets5), report-only 1,131. **After slice 13b.**
+Status: done, 3a1c7ba..916958b; tests and `check` green. Full dry run 58 at 916958b (excuses of 2026-11-26): 2,594 sources, case outcomes 259, recognised 1,202, report-only 1,128 (autopkgtest regression 789, build-dependencies not installable 218, Debian removal 110), nothing matched 5; 68 min, no failed lookup. Backlog "dependency wait listed twice" landed in 916958b. Review (Gemini, Kimi) fixes: 4234835; second review fixes: 8e7a930; third review fixes: 6d8a3a8; review of the slice closed there by decision (Kimi 1a, a would-file beside a dependency not built stays a case outcome; Kimi 4, partial Debian failures through a crash, left to the backlog's unfinished-run item); run 58 re-rendered after them (no new run): nothing matched 2 (dxvk, baloo-widgets5), report-only 1,131. **After slice 13b.**
 
 **Risky**: no.
 
