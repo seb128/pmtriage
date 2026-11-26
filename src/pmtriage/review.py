@@ -66,8 +66,13 @@ class Item:
     log_lines: list[str] = field(default_factory=list)
     shown: tuple[int, int] = (0, 0)
 
+    @property
+    def has_stage(self) -> bool:
+        """Whether there are log lines to show and select from."""
+        return self.shown[0] < self.shown[1]
 
-@dataclass
+
+@dataclass(frozen=True)
 class ReviewResult:
     offered: int = 0
     reviewed: int = 0
@@ -212,7 +217,7 @@ def _render_extraction(item: Item) -> str:
             out.append(f"  {n if n is not None else '?':>6}  {line}")
     if not item.log_lines:
         out.append("  log: not in the store")
-    elif item.shown[0] >= item.shown[1]:
+    elif not item.has_stage:
         out.append("  failing stage: empty")
     else:
         start, end = item.shown
@@ -382,7 +387,7 @@ def _judge_extraction(
     # A check-failed answer is unsure (ticket 03): nothing of it is kept.
     given = a.answer if isinstance(a.answer, FailureExtractionAnswer) else None
     kept = given if given is not None and a.unsure_source is None else None
-    can_select = item.shown[0] < item.shown[1]
+    can_select = item.has_stage
     keeps_excerpt = kept is not None and bool(kept.excerpt)
     offered = (("e", can_select), ("l", can_select or keeps_excerpt), ("o", True))
     keys = [k for k, ok in offered if ok]
@@ -479,11 +484,12 @@ def review(
     items = sample(store, run_id, buckets, count, rng or random.Random())
     who = who or annotation_writer.local_user()
     clock = now or (lambda: datetime.datetime.now(datetime.timezone.utc))
-    result = ReviewResult(offered=len(items))
+    reviewed = 0
+    unreported: list[str] = []
     for n, item in enumerate(items, start=1):
         prompter.show(f"\n({n}/{len(items)})" + _RENDER[item.bucket](item))
         keys = ["y", "n", "s", "q"]
-        if item.bucket == "extraction" and item.shown[0] < item.shown[1]:
+        if item.bucket == "extraction" and item.has_stage:
             keys.append("v")
         while True:
             key = choose(prompter, _QUESTION[item.bucket], keys)
@@ -499,10 +505,10 @@ def review(
         )
         for annotation in judgement.annotations:
             annotation_writer.record(store, annotation)
-        result.reviewed += 1
+        reviewed += 1
         if judgement.unreported is not None:
-            result.unreported.append(judgement.unreported)
-    return result
+            unreported.append(judgement.unreported)
+    return ReviewResult(offered=len(items), reviewed=reviewed, unreported=unreported)
 
 
 def render_result(result: ReviewResult, run_id: int) -> str:

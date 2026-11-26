@@ -187,7 +187,6 @@ def _review(args: argparse.Namespace) -> int:
         run_id = store.latest_run_id()
         if run_id is None:
             raise StoreError("no run recorded yet")
-        result = review.ReviewResult()
         try:
             result = review.review(
                 store,

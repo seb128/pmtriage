@@ -31,10 +31,12 @@ Assessment = Literal["right", "wrong"]
 
 HUMAN_REVIEWED: Final = "human-reviewed"
 
-#: The parts judged on the case evaluation, and those judged on an answer
-#: (the failure-extraction answer). ``coverage`` goes on either: the answer
-#: about the covering bug, if one was asked.
-_ON_CASE: set[str] = {"case", "other"}
+#: Where an interactive ``n`` lands (``from_response``): the parts it puts
+#: on the case evaluation, and those on the failure-extraction answer.
+#: ``coverage`` goes on either: the answer about the covering bug, if one was
+#: asked. What an annotation may be on is ``Annotation._fits``'s: ``other``
+#: may also judge an answer (review's ``o`` on an extraction).
+_INTERACTIVE_ON_CASE: set[str] = {"case", "other"}
 _ON_ANSWER: set[str] = {"excerpt", "label"}
 
 
@@ -222,7 +224,7 @@ def from_response(
         if not about:
             raise ValueError(f"no extraction answer quoted for {response.architecture}")
         return [annotation(answer_id=about[0].id)]
-    if response.part in _ON_CASE:
+    if response.part in _INTERACTIVE_ON_CASE:
         return [annotation(case_evaluation_id=case_evaluation_id)]
     if response.part == "coverage":
         assert response.bug is not None  # checked by ProposalResponse

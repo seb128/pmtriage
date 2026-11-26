@@ -38,7 +38,7 @@ def _run(store):
     )
 
 
-def _covered(store, run_id, source, bug=2200001):
+def _covered(store, run_id, source, bug=2200001, extra_answers=()):
     package = store.add_package_evaluation(
         run_id, source, "2", package_facts(source=source, reasons=["cruft"])
     )
@@ -66,7 +66,8 @@ def _covered(store, run_id, source, bug=2200001):
                 answerer_version="alpha-6",
                 answer=BugCoverageAnswer(verdict="covers"),
                 unsure_source=None,
-            )
+            ),
+            *extra_answers,
         ],
         created_at=AT,
     )
@@ -418,7 +419,6 @@ def test_other_on_an_extraction_is_recorded_on_its_answer(store):
 def test_reviewing_an_extraction_leaves_its_covered_case_to_review(tmp_path):
     s = Store.open(str(tmp_path / "state"))
     run_id = _run(s)
-    case = _covered(s, run_id, "aa")
     log = sbuild_log(BUILD_LINES)
     inp = FailureExtractionInput(
         source="aa",
@@ -428,12 +428,15 @@ def test_reviewing_an_extraction_leaves_its_covered_case_to_review(tmp_path):
         stage=failure_extraction.failing_stage(log),
     )
     # The extraction answer beside the coverage answer, on the same evaluation.
-    s._conn.execute(
-        "INSERT INTO answer (case_evaluation_id, point, input_hash, answerer_kind, "
-        "answerer_version, unsure_source, created_at) VALUES (?, ?, ?, 'heuristic', 'x', "
-        "'declined', 't')",
-        (case, failure_extraction.POINT, s._put(inp, [])),
+    extraction = AnswerRecord(
+        point=failure_extraction.POINT,
+        input=inp,
+        answerer_kind="heuristic",
+        answerer_version="x",
+        answer=failure_extraction.UNSURE,
+        unsure_source="declined",
     )
+    _covered(s, run_id, "aa", extra_answers=[extraction])
     _review(s, ["y"], count=1, buckets=("extraction",))
     assert [i.bucket for i in _items(s, count=5)] == ["covered"]
 
