@@ -23,6 +23,7 @@ import os
 import re
 import sqlite3
 import tempfile
+import urllib.parse
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterator, Literal, ParamSpec, Sequence, TypeVar
@@ -217,6 +218,51 @@ class AnnotationRow:
     note: str | None
     #: A blocked package no case matched, judged as a whole (slice 15).
     package_evaluation_id: int | None = None
+
+
+@dataclass(frozen=True)
+class JudgedInput:
+    """One distinct input an answerer version was asked, and the latest
+    annotation on an answer to it (None if none)."""
+
+    point: str
+    answerer_kind: str
+    answerer_version: str
+    unsure: bool
+    assessment: Literal["right", "wrong"] | None
+
+
+@dataclass(frozen=True)
+class WriteDecisionRow:
+    """A case evaluation that went to the writer for a write (the promotion
+    report, ticket 05), with its run."""
+
+    case_evaluation_id: int
+    run_id: int
+    run_started_at: datetime.datetime
+    run_mode: RunMode
+    pipeline_commit: str
+    source: str
+    case: str
+    outcome: Outcome
+    reason: str | None
+    #: The class of its proposal, which names the write kind.
+    proposal_class: str
+    #: For a would-file or would-update: an earlier run had one for the key.
+    seen_before: bool
+    blockage_start: datetime.datetime | None
+
+
+@dataclass(frozen=True)
+class WrongAnnotationRow:
+    """A ``wrong`` annotation on a case evaluation or on one of its answers."""
+
+    id: int
+    case_evaluation_id: int
+    part: str | None
+    note: str | None
+    who: str
+    created_at: datetime.datetime
 
 
 @dataclass(frozen=True)
@@ -505,6 +551,39 @@ class Store:
             conn.close()
             raise
         return store
+
+    @classmethod
+    def open_read_only(cls, state_dir: str) -> Store:
+        """Open an existing store for reading only: nothing is created or
+        migrated, and every write fails. WAL mode lets it read during a run."""
+        path = os.path.join(state_dir, DB_NAME)
+        if not os.path.exists(path):
+            raise StoreError(f"no store in {state_dir}")
+        try:
+            conn = sqlite3.connect(
+                f"file:{urllib.parse.quote(path)}?mode=ro",
+                uri=True,
+                isolation_level=None,
+                timeout=BUSY_TIMEOUT,
+            )
+        except sqlite3.Error as exc:
+            raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
+        known = len(_migrations_or_default(None))
+        try:
+            current = _check_version(conn, known)
+        except sqlite3.Error as exc:
+            conn.close()
+            raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
+        except BaseException:
+            conn.close()
+            raise
+        if current < known:
+            conn.close()
+            raise StoreError(
+                f"database is at version {current}, older than this code ({known}); "
+                "the next run migrates it"
+            )
+        return cls(conn, state_dir)
 
     @classmethod
     def _prepare(cls, conn: sqlite3.Connection, state_dir: str, *, wal: bool = True) -> Store:
@@ -1450,6 +1529,96 @@ class Store:
                 created_at=datetime.datetime.fromisoformat(r[8]),
                 note=r[9],
                 package_evaluation_id=r[10],
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def write_decisions(self) -> list[WriteDecisionRow]:
+        """Every case evaluation of every run the writer decided a write for:
+        written, held back as a would-write, or attempted and failed."""
+        rows = self._conn.execute(
+            "SELECT c.id, r.id, r.started_at, r.mode, r.pipeline_commit, p.source, "
+            "c.case_name, c.outcome, c.reason, s.class_name, "
+            "CASE WHEN c.outcome IN ('would-file', 'would-update') THEN EXISTS ("
+            "  SELECT 1 FROM package_evaluation p2 "
+            "  JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id "
+            "  WHERE p2.source = p.source AND p2.run_id < p.run_id "
+            "    AND c2.case_name = c.case_name AND c2.outcome = c.outcome "
+            "    AND c2.blockage_start = c.blockage_start AND c2.subject IS c.subject"
+            ") ELSE 0 END, c.blockage_start "
+            "FROM case_evaluation c "
+            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "JOIN run r ON r.id = p.run_id "
+            "JOIN snapshot s ON s.hash = c.proposal_hash "
+            "WHERE c.outcome IN ('filed', 'would-file', 'updated', 'would-update') "
+            "   OR c.reason = 'write-failed' "
+            "ORDER BY r.id, c.id",
+        ).fetchall()
+        return [
+            WriteDecisionRow(
+                case_evaluation_id=r[0],
+                run_id=r[1],
+                run_started_at=datetime.datetime.fromisoformat(r[2]),
+                run_mode=r[3],
+                pipeline_commit=r[4],
+                source=r[5],
+                case=r[6],
+                outcome=r[7],
+                reason=r[8],
+                proposal_class=r[9],
+                seen_before=bool(r[10]),
+                blockage_start=_ts(r[11]),
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def wrong_annotations(self) -> list[WrongAnnotationRow]:
+        """Every ``wrong`` annotation on a case evaluation or its answers,
+        newest first (one on a package evaluation is about no case)."""
+        rows = self._conn.execute(
+            "SELECT n.id, coalesce(n.case_evaluation_id, a.case_evaluation_id), n.part, "
+            "n.note, n.who, n.created_at FROM annotation n "
+            "LEFT JOIN answer a ON a.id = n.answer_id "
+            "WHERE n.verdict = 'wrong' AND n.package_evaluation_id IS NULL "
+            "ORDER BY n.id DESC",
+        ).fetchall()
+        return [
+            WrongAnnotationRow(
+                id=r[0],
+                case_evaluation_id=r[1],
+                part=r[2],
+                note=r[3],
+                who=r[4],
+                created_at=datetime.datetime.fromisoformat(r[5]),
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def judged_inputs(self) -> list[JudgedInput]:
+        """Every distinct input of every answerer version, across runs, with
+        the latest annotation on any answer to it from that version (ticket
+        10: the accuracy figure)."""
+        rows = self._conn.execute(
+            "SELECT a.point, a.answerer_kind, a.answerer_version, "
+            "max(a.unsure_source IS NOT NULL), ("
+            "  SELECT n.verdict FROM annotation n JOIN answer a2 ON a2.id = n.answer_id "
+            "  WHERE a2.point = a.point AND a2.answerer_kind = a.answerer_kind "
+            "  AND a2.answerer_version = a.answerer_version AND a2.input_hash = a.input_hash "
+            "  ORDER BY n.id DESC LIMIT 1) "
+            "FROM answer a "
+            "GROUP BY a.point, a.answerer_kind, a.answerer_version, a.input_hash "
+            "ORDER BY a.point, a.answerer_kind, a.answerer_version",
+        ).fetchall()
+        return [
+            JudgedInput(
+                point=r[0],
+                answerer_kind=r[1],
+                answerer_version=r[2],
+                unsure=bool(r[3]),
+                assessment=r[4],
             )
             for r in rows
         ]

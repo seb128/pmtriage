@@ -157,6 +157,13 @@ _Avoid_: Approval flow, human gate
 A person judging a sample of earlier interpretation answers and case evaluations, chosen from what an interactive run never shows (bugs judged to cover a blockage, failure extractions, blocked packages no case matched); each judgement is recorded as an annotation.
 _Avoid_: Audit, labelling
 
+**Accuracy figure**:
+Raw counts per interpretation point and answerer version over the distinct inputs it was asked (an input answered again in a later run counts once): how many are annotated, right and wrong by their latest annotation, and unsure. An unsure answer is never right or wrong; a reviewed one is *rightly unsure* or *missed* (there was an answer to find). No percentages; a new answerer version starts its own count.
+_Avoid_: Score, precision
+
+**Promotion report**:
+Per case and write kind, one line for each of the last runs that decided such a write (interactive answers, writes made, would-writes new and still pending, cap-exceeded, stopped), then its latest wrong annotations; the figures a commit making the case automatic quotes.
+
 **Own bug**:
 A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key, at most one open per key: per package (source, case, blockage start), per shared key (case and subject, whichever package filed it), or per declined key (case, package and subject, whatever the blockage start: the bug asking a package to stop using a dependency whose request was declined). Each of its tasks is recorded and read back on its own, with the blockage start of the package it is for; a task that blocks nothing (a MIR's dependency task) has none.
 

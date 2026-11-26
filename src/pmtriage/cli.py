@@ -1,4 +1,4 @@
-"""Command line: ``pmtriage run``, ``pmtriage summary`` and ``pmtriage review``."""
+"""Command line: ``pmtriage run``, ``summary``, ``review`` and ``report``."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import os
 import sys
 import time
 
-from . import excuses, fetch, interactive, policy, review, run, summary, teams
+from . import excuses, fetch, interactive, policy, report, review, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError, WriterNotBuiltError
@@ -56,6 +56,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     rev_p.add_argument("--count", type=int, default=review.DEFAULT_COUNT, help="items per bucket")
     rev_p.add_argument("--state-dir", help="state directory")
+
+    rep_p = sub.add_parser("report", help="read-only figures: accuracy or promotion")
+    rep_p.add_argument("view", choices=("accuracy", "promotion"))
+    rep_p.add_argument(
+        "--runs",
+        type=int,
+        default=report.DEFAULT_RUNS,
+        help="promotion: runs shown per case and write kind",
+    )
+    rep_p.add_argument("--state-dir", help="state directory")
     return parser
 
 
@@ -206,10 +216,34 @@ def _review(args: argparse.Namespace) -> int:
     return 0
 
 
+def _report(args: argparse.Namespace) -> int:
+    """Read-only: opens the store without migrating it, so it works during a run."""
+    if args.runs < 1:
+        print("pmtriage: --runs must be at least 1", file=sys.stderr)
+        return 2
+    try:
+        store = Store.open_read_only(args.state_dir or default_state_dir())
+        try:
+            if args.view == "accuracy":
+                text = report.render_accuracy(report.accuracy(store))
+            else:
+                groups = report.promotion(store, runs=args.runs)
+                text = report.render_promotion(groups, runs=args.runs)
+        finally:
+            store.close()
+    except StoreError as exc:
+        print(f"pmtriage: {exc}", file=sys.stderr)
+        return 1
+    print(text, end="")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if args.command == "run":
         return _run(args)
     if args.command == "review":
         return _review(args)
+    if args.command == "report":
+        return _report(args)
     return _summary(args)

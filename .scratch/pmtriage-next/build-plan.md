@@ -1454,7 +1454,7 @@ no Launchpad client is ever built; a correction is a new row.
 
 ### Slice 16: `pmtriage report`, and removing the old tree
 
-Status: not started
+Status: started at cb7984a
 
 **Risky**: no.
 
