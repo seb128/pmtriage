@@ -5,8 +5,8 @@
 # to -- which is how 62 findings accumulated unnoticed.
 line-length = 99
 lint.select = ["E", "W", "F", "C", "N", "I001"]
-# C901 (mccabe complexity) is inherent to the classification functions in
-# builds.py / facts.py, which are decision trees over the excuses data.
+# C901 (mccabe complexity) is inherent to the classification functions,
+# which are decision trees over the excuses data.
 lint.ignore = ["C901"]
 extend-exclude = ["__pycache__", "*.egg_info"]
 
@@ -15,9 +15,6 @@ extend-exclude = ["__pycache__", "*.egg_info"]
 # (getPublishedSources, transitionToStatus, ...) -- renaming would decouple
 # the test doubles from the API they simulate.
 "tests/*" = ["N802", "N803"]
-# Verbatim autopkgtest history HTML captured from the real site; reflowing
-# the fixture rows would reduce its fidelity as a parser test input.
-"tests/test_atp_fetch.py" = ["N802", "N803", "E501"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -25,8 +22,7 @@ max-complexity = 10
 [tool.ruff.format]
 
 [tool.mypy]
-# Type checks the new system only; the old tree (scripts/, old tests) goes
-# in slice 16 of the build plan.
+# The package only; the tests are checked by running them.
 files = ["src/pmtriage"]
 mypy_path = "src"
 strict = true

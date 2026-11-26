@@ -26,12 +26,6 @@ pmtriage triages Ubuntu packages stuck in proposed-migration and files
 - Commit messages end with their body: no `Co-Authored-By` or other AI
   attribution line.
 
-## Old tree
-
-`scripts/`, `skills/`, `corpus/` and the tests outside `tests/next/` are
-the previous agent pipeline: a source to copy from, left unchanged until
-slice 16 of the build plan deletes them.
-
 ## Development environment
 
 Code for the new system is run and tested in the Workshop container defined

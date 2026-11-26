@@ -1,15 +1,12 @@
 # Ephemeral / fetched working state — never committed.
 #
-# reports/ is the live working set: regenerated cheaply from the excuses
-# snapshot, outdated within weeks as packages migrate or get a new candidate.
-# Snapshots worth keeping are promoted deliberately into corpus/ instead
-# (./pmtriage corpus --promote <pkg>), which IS committed.
+# The old agent pipeline's working sets, which may still be on disk.
 /data/
 /reports/
 /scratch/
 
 # Package sources pulled for FTBFS/debdiff work. These land in the project
-# root when debug-build runs; 42cabd9 accidentally committed 140 files of an
+# root during FTBFS work; 42cabd9 accidentally committed 140 files of an
 # unpacked pkgbinarymangler tree this way.
 *.dsc
 *.debian.tar.*

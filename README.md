@@ -42,7 +42,3 @@ workshop run dev check
 | What does a term mean? | [GLOSSARY.md](GLOSSARY.md) |
 | What did real runs get wrong? | [doc/design_journal.md](doc/design_journal.md) |
 | How do I work on the code? | [AGENTS.md](AGENTS.md) |
-
-`scripts/`, `skills/`, `corpus/` and the tests outside `tests/next/` are
-the previous agent pipeline, kept only as a source to copy from until
-slice 16 of the build plan deletes them.

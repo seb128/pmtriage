@@ -1,5 +1,5 @@
 """Reverse dependencies, from ubuntu-dev-tools' ``reverse-depends``
-(copied from ``scripts/pmtriage_lib/revdeps.py``, typed).
+(copied from the old tree's ``revdeps.py``, typed).
 
 A hard reverse dependency (``Depends``, ``Build-Depends``) has to be dealt
 with before an archive admin removes a binary; a soft one (``Recommends``,

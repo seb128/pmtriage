@@ -17,8 +17,8 @@
 # `workshop refresh` because the SDK keeps ~/.cache/pmtriage in
 # Workshop-managed mount storage.
 #
-# Not here on purpose: opencode and lpcli. The old agent pipeline needs
-# them, the new one does not; run the old pipeline on the host.
+# Not here on purpose: opencode and lpcli, which only the old agent
+# pipeline (deleted in slice 16 of the build plan) needed.
 
 name: dev
 base: ubuntu@26.04

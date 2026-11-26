@@ -6,18 +6,16 @@ test:
 	python3 -m pytest tests/ -q
 
 lint:
-	ruff check src/ scripts/ tests/ pmtriage
+	ruff check src/ tests/ pmtriage
 
 # Configured in pyproject.toml ([tool.mypy]): src/pmtriage only.
 typecheck:
 	mypy
 
 fmt:
-	ruff format src/ scripts/ tests/ pmtriage
+	ruff format src/ tests/ pmtriage
 
-# Removes the disposable working set only. corpus/ is committed
-# fixture data and is never touched here.
+# Removes caches only; the state store lives outside the project.
 clean:
-	rm -rf reports/* data/*.tmp
 	find . -type d -name __pycache__ -prune -exec rm -rf {} +
 	rm -rf .pytest_cache .ruff_cache
