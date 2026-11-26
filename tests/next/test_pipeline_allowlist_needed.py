@@ -288,9 +288,9 @@ def test_a_dependency_on_its_way_is_listed_among_the_dependencies_with_nothing_t
     ]
     store, run_id = _run(tmp_path, reader=reader, packages=["jpeg-xl"])
     text = summary.render(summary.load(store, run_id))
-    deps = text[text.index("Dependencies, nothing to file:") :]
-    assert "dependency building: 1" in deps
-    assert "jpeg-xl 0.13.0-1ubuntu1: dependency building: google-perftools 2.16-1 on i386" in deps
+    deps = text[text.index("Recognised, nothing to file: 1") :]
+    assert "  dependency building: 1" in deps
+    assert "dependency building: google-perftools 2.16-1 on i386" in deps
 
 
 def test_a_package_a_person_added_to_a_declined_own_bug_gets_nothing_new(tmp_path):

@@ -144,3 +144,30 @@ def test_main_on_universe_lines_merge_architectures_per_binary_and_dependency():
 def test_an_excuse_with_no_mismatch_line_has_none():
     facts = from_excuse({"source": "foo", "new-version": "1.0-1", "excuses": ["Migration status"]})
     assert facts.component_mismatches == []
+
+
+def test_a_valid_candidate_is_read_as_one():
+    entry = _lines_entry()
+    entry["is-candidate"] = True
+    assert from_excuse(entry).is_candidate is True
+    assert from_excuse(_lines_entry()).is_candidate is False
+
+
+def test_the_bugs_of_a_block_hint_are_read():
+    # libdbd-mariadb-perl in the excuses of 2026-11-25: "Not touching
+    # package as requested in bug 2165786".
+    entry = _lines_entry()
+    entry["reason"] = ["block"]
+    entry["policy_info"] = {
+        "block": {"verdict": "PASS"},
+        "block-bugs": {"2165786": 1795349365, "verdict": "REJECTED_PERMANENTLY"},
+    }
+    assert from_excuse(entry).block_bugs == [2165786]
+    assert from_excuse(_lines_entry()).block_bugs == []
+
+
+def test_the_autopkgtest_verdict_is_read():
+    entry = _lines_entry()
+    entry["policy_info"] = {"autopkgtest": {"verdict": "REJECTED_TEMPORARILY"}}
+    assert from_excuse(entry).autopkgtest_verdict == "REJECTED_TEMPORARILY"
+    assert from_excuse(_lines_entry()).autopkgtest_verdict is None

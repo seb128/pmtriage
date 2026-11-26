@@ -1,0 +1,115 @@
+# Real entries from update_excuses.yaml generated 2026-11-25 20:55 UTC,
+# trimmed to the keys pmtriage reads (autopkgtest results kept to the
+# verdict), and one made-up entry with a reason britney does not give
+# today (frobnicate-me).
+generated-date: 2026-11-25 20:55:06.369464
+sources:
+- excuses:
+  - 'Migration status for libdbd-mariadb-perl (- to 1.22-1ubuntu3): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - 'Depends: libdbd-mariadb-perl <a href="#perl">perl</a> (not considered)'
+  - 'Additional info:'
+  - 4 days old
+  - Not touching package as requested in <a href="https://launchpad.net/bugs/2165786">bug 2165786</a> on Sun Nov 22 12:09:25 2026
+  dependencies:
+    migrate-after:
+    - perl
+  is-candidate: false
+  item-name: libdbd-mariadb-perl
+  migration-policy-verdict: REJECTED_PERMANENTLY
+  new-version: 1.22-1ubuntu3
+  old-version: '-'
+  policy_info:
+    age:
+      current-age: 4.8309953703703705
+      verdict: PASS
+    autopkgtest:
+      verdict: PASS
+    block:
+      verdict: PASS
+    block-bugs:
+      '2165786': 1795349365
+      verdict: REJECTED_PERMANENTLY
+  reason:
+  - block
+  source: libdbd-mariadb-perl
+- excuses:
+  - 'Migration status for sqitch (- to 1.6.1-2): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - 'autopkgtest for sqitch/unknown: ppc64el: Regression'
+  - 'Additional info:'
+  - 121 days old
+  - Not touching package as requested in <a href="https://launchpad.net/bugs/2165786">bug 2165786</a> on Sun Nov 22 12:09:25 2026
+  is-candidate: false
+  item-name: sqitch
+  migration-policy-verdict: REJECTED_PERMANENTLY
+  new-version: 1.6.1-2
+  old-version: '-'
+  policy_info:
+    age:
+      current-age: 121.94019675925927
+      verdict: PASS
+    autopkgtest:
+      verdict: REJECTED_PERMANENTLY
+    block:
+      verdict: PASS
+    block-bugs:
+      '2165786': 1795349365
+      verdict: REJECTED_PERMANENTLY
+  reason:
+  - autopkgtest
+  - block
+  source: sqitch
+- excuses:
+  - 'Migration status for ocaml-charinfo-width (2.0.0-1tosync1 to 2.0.0-1tosync2): Will attempt migration (Any information below is purely informational)'
+  - 'Additional info:'
+  - 0 days old
+  is-candidate: true
+  item-name: ocaml-charinfo-width
+  migration-policy-verdict: PASS
+  new-version: 2.0.0-1tosync2
+  old-version: 2.0.0-1tosync1
+  policy_info:
+    age:
+      current-age: 0.2
+      verdict: PASS
+    autopkgtest:
+      verdict: PASS
+  reason: []
+  source: ocaml-charinfo-width
+- excuses:
+  - 'Migration status for audit (1:4.1.2-1ubuntu1 to 1:4.2.1-1.1.2ubuntu1): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Issues preventing migration:'
+  - 'autopkgtest for dbus/1.16.2-5ubuntu2: amd64: Regression'
+  - 'Additional info:'
+  - 9 days old
+  is-candidate: false
+  item-name: audit
+  migration-policy-verdict: REJECTED_PERMANENTLY
+  new-version: 1:4.2.1-1.1.2ubuntu1
+  old-version: 1:4.1.2-1ubuntu1
+  policy_info:
+    age:
+      current-age: 9.1
+      verdict: PASS
+    autopkgtest:
+      verdict: REJECTED_PERMANENTLY
+  reason:
+  - autopkgtest
+  source: audit
+- excuses:
+  - 'Migration status for frobnicate-me (1.0-1 to 1.0-2): BLOCKED: Rejected/violates migration policy/introduces a regression'
+  - 'Additional info:'
+  - 3 days old
+  is-candidate: false
+  item-name: frobnicate-me
+  migration-policy-verdict: REJECTED_PERMANENTLY
+  new-version: 1.0-2
+  old-version: 1.0-1
+  policy_info:
+    age:
+      current-age: 3.0
+      verdict: PASS
+  reason:
+  - frobnicate
+  source: frobnicate-me

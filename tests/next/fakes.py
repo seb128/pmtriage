@@ -92,7 +92,7 @@ class FakeReader:
     ``"builds:<src>/<version>"``, ``"dsc:<src>/<version>"``, ``"revdeps:<src>"``,
     ``"bug:<id>"``, ``"log:<url>"``,
     ``"upload:<src>/<version>"``, ``"component:<src>"``,
-    ``"search:<src>"`` for every search, or ``"tags:<tag>"``,
+    ``"search:<src>"`` for every search, ``"debian:<src>"`` (madison), or ``"tags:<tag>"``,
     ``"text:<phrase>"`` and ``"recent"`` for one kind of search."""
 
     def __init__(
@@ -110,7 +110,10 @@ class FakeReader:
         archive=None,
         components=None,
         architectures=("amd64", "arm64", "armhf", "i386", "ppc64el", "riscv64", "s390x"),
+        debian=None,
     ):
+        #: Debian statuses by source; any other is in testing.
+        self.debian = debian or {}
         #: The devel series' architectures.
         self.architectures = list(architectures)
         #: Source components by pocket, ``{source: {"Release": "main"}}``.
@@ -211,6 +214,18 @@ class FakeReader:
                 command=command, output="No reverse dependencies found", hard=[], soft=[]
             ),
         )
+
+    def debian_statuses(self, sources):
+        from pmtriage.debian import MADISON_LOOKUP, DebianStatus
+
+        self.calls.append(("debian", tuple(sources)))
+        found = {}
+        for source in sources:
+            if f"debian:{source}" in self.failing:
+                found[source] = DebianStatus(status="unknown", failed_lookup=MADISON_LOOKUP)
+            else:
+                found[source] = self.debian.get(source, DebianStatus(status="in-testing"))
+        return found
 
     def archive_index(self, architecture):
         return self.archive.index(architecture)

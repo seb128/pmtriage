@@ -1,0 +1,202 @@
+"""Where a source goes in the summary (slice 14): exactly one of four
+places, with ``reduce.py``'s two rules re-keyed to cases."""
+
+from dataclasses import dataclass
+
+import pytest
+
+from pmtriage import partition
+from pmtriage.builds import ArchitectureBuild, BuildFacts, BuildsReadFailed
+from pmtriage.debian import DebianStatus
+
+from .fakes import package_facts
+
+
+@dataclass(frozen=True)
+class Row:
+    case: str
+    outcome: str
+    reason: str | None = None
+    bug: int | None = None
+
+
+def _builds(*states):
+    return BuildFacts(
+        candidate=[],
+        release=None,
+        missing=[ArchitectureBuild(architecture=f"a{i}", state=s) for i, s in enumerate(states)],
+    )
+
+
+def _place(rows=(), **facts):
+    facts.setdefault("is_candidate", False)
+    return partition.place(package_facts("foo", **facts), list(rows))
+
+
+def test_a_valid_candidate_is_recognised():
+    p = _place(is_candidate=True)
+    assert (p.bucket, p.group) == ("recognised", partition.CANDIDATE)
+
+
+def test_a_block_hint_is_recognised_nothing_to_file():
+    p = _place(reasons=["block"], block_bugs=[2165786])
+    assert (p.bucket, p.group) == ("recognised", partition.BLOCK_HINT)
+
+
+def test_an_autopkgtest_regression_is_report_only_with_its_reason():
+    p = _place(reasons=["autopkgtest"], autopkgtest_verdict="REJECTED_PERMANENTLY")
+    assert (p.bucket, p.group) == ("report-only", partition.AUTOPKGTEST)
+
+
+def test_autopkgtests_still_running_are_recognised():
+    p = _place(reasons=["autopkgtest"], autopkgtest_verdict="REJECTED_TEMPORARILY")
+    assert (p.bucket, p.group) == ("recognised", partition.AUTOPKGTEST_RUNNING)
+
+
+def test_autopkgtests_waiting_on_the_build_follow_the_build_reason():
+    # 593 of 607 temporary verdicts on 2026-11-25 had builds missing.
+    p = _place(
+        reasons=["autopkgtest", "missingbuild"],
+        autopkgtest_verdict="REJECTED_TEMPORARILY",
+        builds=_builds("failed"),
+    )
+    assert p.bucket == "nothing matched"
+    p = _place(
+        reasons=["autopkgtest", "missingbuild"],
+        autopkgtest_verdict="REJECTED_TEMPORARILY",
+        builds=_builds("pending"),
+    )
+    assert (p.bucket, p.group) == ("recognised", "pending or running")
+
+
+def test_a_block_hint_does_not_hide_an_autopkgtest_regression():
+    # sqitch and netgen-lvs on 2026-11-25.
+    p = _place(reasons=["autopkgtest", "block"], block_bugs=[2165786])
+    assert (p.bucket, p.group) == ("report-only", partition.AUTOPKGTEST)
+
+
+def test_a_reason_pmtriage_does_not_know_is_report_only():
+    p = _place(reasons=["something-new"])
+    assert (p.bucket, p.group) == ("report-only", "unrecognised reason something-new")
+
+
+def test_a_case_outcome_places_the_source_under_its_case():
+    rows = [Row("ftbfs", "would-file", "dry-run"), Row("leftover-binary", "not-matched")]
+    p = _place(rows, reasons=["missingbuild", "autopkgtest"], builds=_builds("failed"))
+    assert p.bucket == "case outcomes"
+
+
+def test_a_depends_with_nothing_matched_is_blocked_nothing_matched():
+    rows = [Row(c, "not-matched") for c in ("missing-from-ubuntu", "mir-requirement")]
+    p = _place(rows, reasons=["depends"])
+    assert p.bucket == "nothing matched"
+    assert [(s.reason, s.state) for s in p.reasons] == [("depends", "unaddressed")]
+
+
+def test_a_dependency_group_is_recognised_not_a_case_outcome():
+    rows = [Row("missing-from-ubuntu", "report-only", "waiting-in-proposed")]
+    p = _place(rows, reasons=["depends"])
+    assert (p.bucket, p.group) == (
+        "recognised",
+        partition.DEPENDENCY_GROUPS["waiting-in-proposed"],
+    )
+
+
+def test_a_dependency_wait_resolved_by_a_dependency_group_is_in_one_place():
+    # mypy on 2026-11-22: waiting in -proposed, and its build "not yet
+    # classified" in a dependency wait (build plan backlog).
+    rows = [Row("missing-from-ubuntu", "report-only", "waiting-in-proposed")]
+    p = _place(rows, reasons=["missingbuild"], builds=_builds("dependency-wait", "built"))
+    assert (p.bucket, p.group) == (
+        "recognised",
+        partition.DEPENDENCY_GROUPS["waiting-in-proposed"],
+    )
+
+
+@pytest.mark.parametrize(
+    ("states", "bucket", "group"),
+    [
+        (("pending",), "recognised", "pending or running"),
+        (("built",), "recognised", "unpublished or in NEW"),
+        (("failing-in-release",), "recognised", "already failing in release"),
+        (("builder-fault",), "report-only", "builder fault"),
+        (("dependencies-uninstallable",), "report-only", "build-dependencies not installable"),
+        (("failed", "pending"), "nothing matched", None),
+        (("dependency-wait",), "nothing matched", None),
+    ],
+)
+def test_build_groups_are_placed_by_their_state(states, bucket, group):
+    p = _place(reasons=["missingbuild"], builds=_builds(*states))
+    assert (p.bucket, p.group) == (bucket, group)
+
+
+def test_a_failed_build_read_is_report_only():
+    p = _place(reasons=["missingbuild"], builds=BuildsReadFailed(failed_lookup="candidate-builds"))
+    assert (p.bucket, p.group) == ("report-only", "build records could not be read")
+
+
+def test_all_reasons_recognised_is_recognised_in_the_first_group():
+    rows = [Row("missing-from-ubuntu", "report-only", "waiting-in-proposed")]
+    p = _place(rows, reasons=["block", "depends"])
+    assert (p.bucket, p.group) == ("recognised", partition.BLOCK_HINT)
+
+
+def test_one_unaddressed_reason_keeps_a_recognised_source_unplaced():
+    p = _place(reasons=["block", "depends"])
+    assert p.bucket == "nothing matched"
+
+
+def test_never_covered_while_another_reason_is_unaddressed():
+    rows = [Row("leftover-binary", "covered", bug=42)]
+    p = _place(rows, reasons=["cruft", "depends"])
+    assert p.bucket == "nothing matched"
+    assert p.notes == ["covered: leftover-binary by LP: #42"]
+
+
+def test_never_covered_while_another_reason_is_report_only():
+    rows = [Row("leftover-binary", "covered", bug=42)]
+    p = _place(rows, reasons=["cruft", "autopkgtest"])
+    assert (p.bucket, p.group) == ("report-only", partition.AUTOPKGTEST)
+
+
+def test_covered_with_every_other_reason_recognised_stays_covered():
+    rows = [Row("leftover-binary", "covered", bug=42)]
+    assert _place(rows, reasons=["cruft", "block"]).bucket == "case outcomes"
+
+
+def test_a_would_file_beside_an_unaddressed_reason_stays_a_case_outcome():
+    rows = [Row("leftover-binary", "would-file", "dry-run")]
+    assert _place(rows, reasons=["cruft", "depends"]).bucket == "case outcomes"
+
+
+@pytest.mark.parametrize("status", ["removed-from-debian", "removed-from-testing"])
+def test_a_debian_removal_sets_the_other_proposals_aside(status):
+    rows = [Row("ftbfs", "report-only", partition.DEBIAN_REMOVAL)]
+    p = _place(
+        rows,
+        reasons=["missingbuild"],
+        builds=_builds("failed"),
+        debian=DebianStatus(status=status),
+    )
+    assert (p.bucket, p.group) == ("report-only", f"Debian removed the package ({status})")
+    assert p.notes == ["set aside: ftbfs"]
+
+
+@pytest.mark.parametrize("status", ["unknown", "in-testing", "unstable-only", "ubuntu-only"])
+def test_any_other_debian_status_changes_nothing(status):
+    p = _place(reasons=["autopkgtest"], debian=DebianStatus(status=status))
+    assert p.group == partition.AUTOPKGTEST
+
+
+def test_not_a_candidate_with_no_reason_and_nothing_matched():
+    # dotnet10 on 2026-11-25: main-on-universe lines and no britney reason.
+    assert _place([Row("mir-requirement", "not-matched")]).bucket == "nothing matched"
+
+
+def test_a_case_row_reporting_a_dependency_not_built_is_report_only():
+    rows = [Row("missing-from-ubuntu", "report-only", "dependency-not-built")]
+    p = _place(rows, reasons=["depends"])
+    assert (p.bucket, p.group) == (
+        "report-only",
+        partition.DEPENDENCY_REPORT_ONLY["dependency-not-built"],
+    )

@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from .builds import BuildFacts, BuildsReadFailed
+from .debian import DebianStatus
 from .model import Model
 
 _TAG_RE = re.compile(r"<[^>]+>")
@@ -85,6 +86,19 @@ class PackageFacts(Model):
     #: The main-on-universe lines (new MIR requirement); None when not
     #: recorded (a payload from before they were read).
     component_mismatches: list[ComponentMismatch] | None = None
+    #: britney's ``is-candidate``: nothing blocks the source; None when not
+    #: recorded (a payload from before it was read).
+    is_candidate: bool | None = None
+    #: The bugs of a release-team block hint (``policy_info.block-bugs``,
+    #: reason ``block``); None when not recorded.
+    block_bugs: list[int] | None = None
+    #: The verdict of britney's autopkgtest policy (``REJECTED_PERMANENTLY``
+    #: for a regression, ``REJECTED_TEMPORARILY`` while tests wait or run);
+    #: None when absent or not recorded.
+    autopkgtest_verdict: str | None = None
+    #: The Debian status, read for a source that is not a candidate; None
+    #: when not read.
+    debian: DebianStatus | None = None
 
 
 def strip_html(text: str) -> str:
@@ -132,6 +146,19 @@ def _linked_bugs(policy_info: dict[str, Any]) -> list[int]:
     return sorted({int(k) for k in linked if str(k).isdigit()})
 
 
+def _block_bugs(policy_info: dict[str, Any]) -> list[int]:
+    hint = policy_info.get("block-bugs")
+    if not isinstance(hint, dict):
+        return []
+    return sorted({int(k) for k in hint if str(k).isdigit()})
+
+
+def _verdict(policy_info: dict[str, Any], policy: str) -> str | None:
+    found = policy_info.get(policy)
+    verdict = found.get("verdict") if isinstance(found, dict) else None
+    return None if verdict is None else str(verdict)
+
+
 def from_excuse(entry: dict[str, Any]) -> PackageFacts:
     """Build the facts for one ``sources`` entry of ``update_excuses.yaml``."""
     lines = [strip_html(str(line)) for line in entry.get("excuses") or [] if line]
@@ -168,4 +195,7 @@ def from_excuse(entry: dict[str, Any]) -> PackageFacts:
         blocked_by=[str(i) for i in waits.get("blocked-by") or []],
         migrate_after=[str(i) for i in waits.get("migrate-after") or []],
         component_mismatches=_component_mismatches(lines),
+        is_candidate=bool(entry.get("is-candidate")),
+        block_bugs=_block_bugs(policy_info),
+        autopkgtest_verdict=_verdict(policy_info, "autopkgtest"),
     )

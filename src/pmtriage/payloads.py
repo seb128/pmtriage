@@ -28,7 +28,7 @@ from .proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
-    "PackageFacts": (PackageFacts, 8),
+    "PackageFacts": (PackageFacts, 9),
     "LeftoverCondition": (LeftoverCondition, 2),
     "DroppedArchitectureCondition": (DroppedArchitectureCondition, 1),
     "FtbfsCondition": (FtbfsCondition, 1),
@@ -95,6 +95,19 @@ def _package_facts_v7_to_v8(data: dict[str, Any]) -> dict[str, Any]:
     return {**data, "component_mismatches": None}
 
 
+def _package_facts_v8_to_v9(data: dict[str, Any]) -> dict[str, Any]:
+    """v9 adds the candidate flag, the block-hint bugs, the autopkgtest
+    verdict and the Debian status; v8 read none of them, so they read as
+    not recorded (None)."""
+    return {
+        **data,
+        "is_candidate": None,
+        "block_bugs": None,
+        "autopkgtest_verdict": None,
+        "debian": None,
+    }
+
+
 def _leftover_condition_v1_to_v2(data: dict[str, Any]) -> dict[str, Any]:
     """v2 splits each leftover's ``from_version`` into ``source_version`` and
     ``binary_version``. v1 rows were written on 2026-11-17 and 18 only, for
@@ -150,6 +163,7 @@ UPGRADES: dict[tuple[str, int], Callable[[dict[str, Any]], dict[str, Any]]] = {
     ("PackageFacts", 5): _package_facts_v5_to_v6,
     ("PackageFacts", 6): _package_facts_v6_to_v7,
     ("PackageFacts", 7): _package_facts_v7_to_v8,
+    ("PackageFacts", 8): _package_facts_v8_to_v9,
     ("BugCoverageInput", 1): _bug_coverage_input_v1_to_v2,
     ("BugCoverageInput", 2): _bug_coverage_input_v2_to_v3,
     ("FileBugProposal", 1): _file_bug_proposal_v1_to_v2,

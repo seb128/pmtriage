@@ -30,6 +30,7 @@ from .model import Model
 
 if TYPE_CHECKING:
     from .archive import Archive, ArchiveIndex, SourceIndex
+    from .debian import DebianStatus
     from .revdeps import ReverseDependencies
 
 APP_NAME = "pmtriage"
@@ -209,6 +210,11 @@ class Reader(Protocol):
         """Who depends on ``source``'s binaries in ``series``, from
         ``reverse-depends`` (not Launchpad): at run time on ``architecture``,
         or with ``build`` at build time."""
+        ...
+
+    def debian_statuses(self, sources: list[str]) -> dict[str, DebianStatus]:
+        """The Debian status of each of ``sources``, from Debian's madison
+        and tracker (not Launchpad); a failed read is ``unknown``."""
         ...
 
     def archive_index(self, architecture: str) -> ArchiveIndex:
@@ -690,6 +696,11 @@ class LaunchpadReader:
         from . import revdeps
 
         return revdeps.query(source, series, architecture=architecture, build=build)
+
+    def debian_statuses(self, sources: list[str]) -> dict[str, DebianStatus]:
+        from . import debian
+
+        return debian.statuses(sources, sleep=self._sleep)
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
         """Read once per reader: release dates do not change within a run."""

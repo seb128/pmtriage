@@ -125,6 +125,16 @@ PACKAGE_FACTS_V7 = (
     '"unsatisfiable":[]}'
 )
 
+#: As run 57 stored it (slice 13b), before the candidate flag, block
+#: bugs and Debian status.
+PACKAGE_FACTS_V8 = (
+    '{"blocked_by":[],"builds":null,"component_mismatches":[],"current_age":4.83,'
+    '"linked_bugs":[],"migrate_after":["perl"],"missing_build_on":[],"missing_builds":[],'
+    '"new_version":"1.22-1ubuntu3","old_binaries":{},"old_binaries_left":[],'
+    '"old_version":null,"reasons":["block"],"source":"libdbd-mariadb-perl",'
+    '"unsatisfiable":[]}'
+)
+
 # Stored by slice 6 (2026-11-19), before a proposal could assign the bug.
 FILE_BUG_PROPOSAL_V1 = (
     '{"target":"ubuntu/+source/eclib","title":"eclib 20260707-4: remove leftover binary '
@@ -158,6 +168,7 @@ OLD_EXAMPLES = {
     ("PackageFacts", 5): PACKAGE_FACTS_V5,
     ("PackageFacts", 6): PACKAGE_FACTS_V6,
     ("PackageFacts", 7): PACKAGE_FACTS_V7,
+    ("PackageFacts", 8): PACKAGE_FACTS_V8,
     ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
     ("FileBugProposal", 2): FILE_BUG_PROPOSAL_V2,
     ("UpdateOtherProposal", 1): UPDATE_OTHER_PROPOSAL_V1,
@@ -212,6 +223,12 @@ def test_package_facts_before_v8_read_as_mismatch_lines_not_recorded(version):
     # Not recorded, never "no main-on-universe line".
     loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
     assert loaded.component_mismatches is None
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4, 5, 6, 7, 8])
+def test_package_facts_before_v9_read_as_candidate_hints_and_debian_not_recorded(version):
+    loaded = payloads.load("PackageFacts", version, OLD_EXAMPLES[("PackageFacts", version)])
+    assert (loaded.is_candidate, loaded.block_bugs, loaded.debian) == (None, None, None)
 
 
 @pytest.mark.parametrize("version", [1, 2])

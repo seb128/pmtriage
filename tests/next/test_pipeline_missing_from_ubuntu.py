@@ -103,8 +103,22 @@ def test_the_summary_groups_the_packages_waiting_on_another_package_in_proposed(
     store, run_id = _run(tmp_path)
     text = summary.render(summary.load(store, run_id))
     assert "waiting on another package in -proposed: 1" in text
-    assert "mypy 2.4.1-1: waiting on python3-ast-serialize (>= 0.13.0) in -proposed" in text
+    assert (
+        "    mypy 2.4.1-1: i386 dependency-wait; "
+        "waiting on python3-ast-serialize (>= 0.13.0) in -proposed"
+    ) in text
     assert "not in Ubuntu: csaf-oasis-schemas (amd64)" in text
+
+
+def test_a_dependency_wait_the_case_resolves_is_in_one_place_only(tmp_path):
+    """Backlog, slice 12's review: mypy's dependency wait was also "not yet
+    classified" among the build groups."""
+    store, run_id = _run(tmp_path)
+    [mypy] = [s for s in summary.load(store, run_id).sources if s.source == "mypy"]
+    assert (mypy.place.bucket, mypy.place.group) == (
+        "recognised",
+        "waiting on another package in -proposed",
+    )
 
 
 def test_a_dependency_not_built_on_i386_is_no_longer_listed_as_not_built_there(tmp_path):

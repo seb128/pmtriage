@@ -51,13 +51,9 @@ def test_sources_with_a_build_reason_are_grouped_by_their_build_facts(tmp_path):
 def test_the_summary_text_lists_each_group_with_its_architectures(tmp_path):
     store, run_id = _run(tmp_path, _reader())
     text = summary.render(summary.load(store, run_id))
-    assert "Build states of 3 sources with missing builds:" in text
-    assert "  pending or running: 1" in text
-    assert "    kas 5.5-1: amd64 pending" in text
-    assert (
-        "    eclib 20260707-4: " + ", ".join(f"{a} failing-in-release" for a in ECLIB_ARCHES)
-        in text
-    )
+    places = text[text.index("Recognised, nothing to file") :]
+    assert "  pending or running: 1\n    kas 5.5-1: amd64 pending" in places
+    assert "  unpublished or in NEW: 1\n    pcaff 0.2.2-1: amd64 built" in places
 
 
 def test_a_failed_build_read_is_stored_counted_and_leaves_the_case_alone(tmp_path):
@@ -66,7 +62,8 @@ def test_a_failed_build_read_is_stored_counted_and_leaves_the_case_alone(tmp_pat
     result = summary.load(store, run_id)
     assert _groups(result)["lookup failed"] == ["eclib"]
     assert result.failed_lookups["candidate-builds"] == 1
-    assert "    eclib 20260707-4: read failed (candidate-builds)" in summary.render(result)
+    [eclib] = [s for s in result.sources if s.source == "eclib"]
+    assert eclib.place.bucket == "case outcomes"
     outcomes = {(c.source, c.case): c.outcome for c in result.cases}
     assert outcomes[("eclib", "leftover-binary")] == "would-file"
 

@@ -24,6 +24,7 @@ from .cases import (
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
 from .model import Outcome
+from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
 from .proposals import UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
@@ -365,10 +366,14 @@ def run_pipeline(
             run_failed.append(r.failed_lookup)
     # After recovery, so that an adopted bug is read back too.
     run_failed += own_bugs.observe(store, reader, run_id)
+    # Only for sources something blocks (ticket 06), in one batched read.
+    debian_statuses = reader.debian_statuses([f.source for f in selected if not f.is_candidate])
     filed = 0
     for excuse_facts in selected:
         found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
-        facts = excuse_facts.model_copy(update={"builds": found_builds})
+        facts = excuse_facts.model_copy(
+            update={"builds": found_builds, "debian": debian_statuses.get(excuse_facts.source)}
+        )
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for result in (
             r
@@ -384,8 +389,13 @@ def run_pipeline(
                 shared_key_held=partial(writer.shared_key_held, case.CASE),
             )
         ):
-            decision = _precheck(result, facts, writer)
             found = None
+            if result.status == "matched" and facts.debian is not None and facts.debian.removed:
+                # Removing the package is the remedy, not fixing what the
+                # match is about: report-only in the alpha.
+                decision: Decision | None = Decision("report-only", DEBIAN_REMOVAL)
+            else:
+                decision = _precheck(result, facts, writer)
             if decision is None:
                 found = _check_reported(result, facts, reader, series, writer)
                 decision = _decide(result, found, facts, writer, run_id)
