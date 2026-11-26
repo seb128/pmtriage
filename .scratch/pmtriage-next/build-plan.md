@@ -132,7 +132,8 @@ ORM, any model-call library (no model calls in the alpha).
 So that every session uses the same names.
 
 **Layout.** New code is a Python package in `src/pmtriage/`, with tests in
-`tests/next/` and fixtures in `tests/next/fixtures/`. The launcher
+`tests/next/` and fixtures in `tests/next/fixtures/` (since slice 16,
+`tests/` and `tests/fixtures/`). The launcher
 `./pmtriage` at the repository root puts `src/` on the path and calls
 `pmtriage.cli.main`; slice 1 replaces the old script with it. The old tree
 (`scripts/pmtriage_lib/`, `skills/`, the old tests) is only a source to
@@ -1454,7 +1455,9 @@ no Launchpad client is ever built; a correction is a new row.
 
 ### Slice 16: `pmtriage report`, and removing the old tree
 
-Status: started at cb7984a
+Status: done, cb7984a..04e4ef8; tests and `check` green (1,163 tests, none old). Done-when checked on the real store (run 58): `report accuracy` shows bug-coverage `alpha-4` to `alpha-6` and failure-extraction `alpha-1` (859 inputs, 14 annotated, right 10, wrong 4, unsure 121); `report promotion` shows leftover-binary `file` with interactive run 26 (y 4, n 0, written 4), the only interactive run that decided a leftover-binary write (runs 24, 25, 27 and 28 have covered or not-confirmed outcomes only); about 1 s each. `git grep pmtriage_lib` finds only this plan and the tickets, which record history.
+
+Decided with Sebastien during the slice: accuracy counts distinct inputs per (point, answerer kind, version), not answer rows (5,015 rows for 859 inputs over 58 runs); an unsure answer is never right or wrong, a reviewed one is *rightly unsure* or *missed*; `--runs N` is the last N runs that decided a write for that case and write kind, not the last N runs; interactive y/n are counted from outcomes (written or `write-failed`, `declined`), not annotation rows; the wrong list takes wrongs on write decisions and their answers only; all of `corpus/` deleted, not only `expected.yaml`. Promotion is per case, not per policy row: the two dropped-architecture rows share one group, since the stored record does not keep the row.
 
 **Risky**: no.
 
@@ -1767,7 +1770,7 @@ an item when it lands, naming the commit in its slice's Status line.
   Launchpad read before the mistake was caught; a later review found
   another test one regression away from doing the same. Each was fixed
   by hand with a fake, but nothing stops the next one. Add an autouse
-  fixture in `tests/next/conftest.py` that makes any outbound
+  fixture in `tests/conftest.py` that makes any outbound
   connection fail the test at once (for example by patching
   `socket.socket.connect` and `socket.create_connection`, letting only
   Unix sockets through), plus a test proving it fires. Same spirit as
