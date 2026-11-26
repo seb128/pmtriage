@@ -18,8 +18,9 @@ tree's ``reduce.py``, re-keyed from skills to cases, decide the place:
    report-only, whatever its case outcomes (the pipeline already held
    their writes back, reason ``debian-removal``).
 2. A source is never shown as covered while another of its reasons is
-   unaddressed: a source whose only case outcomes are ``covered`` is
-   placed by its other reasons when one of them is not accounted for.
+   unaddressed: a source whose only case outcomes are ``covered`` (or
+   ``lookup-failed``, which accounts for nothing) is placed by its other
+   reasons when one of them is not accounted for.
 
 Otherwise a report-only reason wins over a recognised one, so that a
 "nothing to file" never hides a reason pmtriage only reports.
@@ -109,6 +110,15 @@ class CaseOutcome(Protocol):
     def bug(self) -> int | None: ...
 
 
+#: The order report-only states are counted by: an unrecognised reason,
+#: then what is specific, a dependency not built, the autopkgtest verdict
+#: (the commonest) last.
+RANK_UNRECOGNISED = 0
+RANK_SPECIFIC = 1
+RANK_DEPENDENCY = 2
+RANK_AUTOPKGTEST = 3
+
+
 @dataclass(frozen=True)
 class ReasonState:
     """How one britney reason is accounted for: by a case outcome, by a
@@ -120,9 +130,8 @@ class ReasonState:
     state: Literal["case", "recognised", "report-only", "unaddressed", "follows-build"]
     label: str | None = None
     #: For a report-only state, which of a source's several it is counted
-    #: by, lowest first: an unrecognised reason, then what is specific, a
-    #: dependency not built, the autopkgtest verdict (the commonest) last.
-    rank: int = 1
+    #: by, lowest first (``RANK_*``).
+    rank: int = RANK_SPECIFIC
 
 
 @dataclass(frozen=True)
@@ -165,7 +174,9 @@ def _dependency_state(reason: str, rows: Sequence[CaseOutcome]) -> ReasonState |
     """The state a dependency-group row gives the reason, report-only first."""
     for row in rows:
         if row.outcome == "report-only" and row.reason in DEPENDENCY_REPORT_ONLY:
-            return ReasonState(reason, "report-only", DEPENDENCY_REPORT_ONLY[row.reason], rank=2)
+            return ReasonState(
+                reason, "report-only", DEPENDENCY_REPORT_ONLY[row.reason], rank=RANK_DEPENDENCY
+            )
     for row in rows:
         if row.outcome == "report-only" and row.reason in DEPENDENCY_GROUPS:
             return ReasonState(reason, "recognised", DEPENDENCY_GROUPS[row.reason])
@@ -183,8 +194,7 @@ def _build_state(reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]) 
     if not isinstance(found, builds.BuildFacts) or not found.missing:
         return ReasonState(reason, "unaddressed")
     dependency_rows = [r for r in rows if r.case in DEPENDENCY_CASES]
-    by_case = any(_accounts(r) for r in dependency_rows)
-    dependency = _dependency_state(reason, dependency_rows)
+    mine = [r for r in rows if r.case in REASON_CASES[reason]]
     states: list[ReasonState] = []
     for arch in found.missing:
         if arch.state == "built":
@@ -192,14 +202,17 @@ def _build_state(reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]) 
         if arch.state in _ARCHITECTURE_STATES:
             kind, label = _ARCHITECTURE_STATES[arch.state]
             states.append(ReasonState(reason, kind, label))
-        elif arch.state == "dependency-wait" and by_case:
-            states.append(ReasonState(reason, "case"))
-        elif arch.state == "dependency-wait" and dependency is not None:
-            states.append(dependency)
+        elif arch.state == "dependency-wait":
+            states.append(_dependency_reason(reason, dependency_rows))
         else:
             states.append(ReasonState(reason, "unaddressed"))
     if not states:
         return ReasonState(reason, "recognised", "unpublished or in NEW")
+    failed = _lookup_failed(reason, mine)
+    if failed is not None:
+        # FTBFS or dropped architecture could not tell: nothing else is
+        # sure about the architectures they read.
+        states.append(failed)
     reported = [s for s in states if s.state == "report-only"]
     if reported:
         return _report_first(reported)
@@ -219,26 +232,47 @@ def _state(reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]) -> Rea
         # round). A temporary one is tests not run yet.
         verdict = facts.autopkgtest_verdict
         if verdict == "REJECTED_PERMANENTLY":
-            return ReasonState(reason, "report-only", AUTOPKGTEST, rank=3)
+            return ReasonState(reason, "report-only", AUTOPKGTEST, rank=RANK_AUTOPKGTEST)
         if verdict != "REJECTED_TEMPORARILY":
             # Absent (facts from before slice 14) or new: not a regression
             # for sure.
             return ReasonState(
-                reason, "report-only", f"autopkgtest, verdict {verdict or 'not recorded'}", rank=3
+                reason,
+                "report-only",
+                f"autopkgtest, verdict {verdict or 'not recorded'}",
+                rank=RANK_AUTOPKGTEST,
             )
         if _BUILD_REASONS & set(facts.reasons):
             return ReasonState(reason, "follows-build")
         return ReasonState(reason, "recognised", AUTOPKGTEST_RUNNING)
     if reason not in REASON_CASES:
-        return ReasonState(reason, "report-only", f"unrecognised reason {reason}", rank=0)
+        return ReasonState(
+            reason, "report-only", f"unrecognised reason {reason}", rank=RANK_UNRECOGNISED
+        )
     mine = [r for r in rows if r.case in REASON_CASES[reason]]
     if reason in _BUILD_REASONS:
+        hidden = _waiting_report_only(reason, facts, rows)
+        if hidden is not None:
+            return hidden
         if any(_accounts(r) for r in mine):
             return ReasonState(reason, "case")
-        if isinstance(facts.builds, builds.BuildsReadFailed):
-            return ReasonState(reason, "report-only", BUILDS_UNREAD)
-        return _lookup_failed(reason, mine) or _build_state(reason, facts, rows)
+        return _build_state(reason, facts, rows)
     return _dependency_reason(reason, mine)
+
+
+def _waiting_report_only(
+    reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]
+) -> ReasonState | None:
+    """A dependency case's report-only state on an architecture in a
+    dependency wait, which an FTBFS or dropped-architecture outcome on
+    another architecture must not hide."""
+    found = facts.builds
+    if not isinstance(found, builds.BuildFacts):
+        return None
+    if not any(a.state == "dependency-wait" for a in found.missing):
+        return None
+    state = _dependency_state(reason, [r for r in rows if r.case in DEPENDENCY_CASES])
+    return state if state is not None and state.state == "report-only" else None
 
 
 def _dependency_reason(reason: str, rows: Sequence[CaseOutcome]) -> ReasonState:
@@ -249,7 +283,9 @@ def _dependency_reason(reason: str, rows: Sequence[CaseOutcome]) -> ReasonState:
         return dependency
     if any(_accounts(r) for r in rows):
         return ReasonState(reason, "case")
-    return dependency or _lookup_failed(reason, rows) or ReasonState(reason, "unaddressed")
+    # A failed lookup before a recognised group: what it would have said
+    # is unknown, so "nothing to file" is not sure.
+    return _lookup_failed(reason, rows) or dependency or ReasonState(reason, "unaddressed")
 
 
 def _no_reason(facts: PackageFacts, rows: Sequence[CaseOutcome]) -> list[ReasonState]:

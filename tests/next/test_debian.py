@@ -160,6 +160,8 @@ def test_a_page_that_is_not_the_tracker_page_is_unknown_never_removed():
         b'[{"x": {"stable": {"1": {"architectures": null}}}}]',
         b'[{"x": {"stable": {"1": {"architectures": ["source"]}}, '
         b'"unstable": {"2": {"architectures": ""}}}}]',
+        b'[{"x": {"stable": {"1": {"architectures": ["source"]}}, '
+        b'"unstable": {"2": {"architectures": [null]}}}}]',
     ],
 )
 def test_a_madison_answer_of_another_shape_fails_its_batch_only(body):
@@ -216,14 +218,29 @@ def test_a_transient_failure_is_retried():
     assert len(attempts) == 2
 
 
-def test_a_news_page_that_is_not_one_is_unknown_never_removed():
+@pytest.mark.parametrize(
+    "page", [b"<html>Service unavailable</html>", b"<html><pre>Service unavailable</pre></html>"]
+)
+def test_a_news_page_that_is_not_one_is_unknown_never_removed(page):
     # Kimi's second round: the tracker page is right, the linked notice not.
     fetch, _ = _fetcher(
         {
             "madison": "madison_aj-snapshot.json",
             "/pkg/aj-snapshot": "tracker_aj-snapshot.html",
-            "/news/1737156/": b"<html>Service unavailable</html>",
+            "/news/1737156/": page,
         }
     )
     s = _one("aj-snapshot", fetch)
     assert (s.status, s.failed_lookup) == ("unknown", debian.TRACKER_LOOKUP)
+
+
+def test_an_unstable_notice_of_another_source_is_unknown():
+    fetch, _ = _fetcher(
+        {
+            "madison": "madison_emoslib.json",
+            "/pkg/emoslib": "tracker_emoslib.html",
+            "/news/1711600/": b"<pre>   other | 1 | source\n</pre>",
+            "/news/1712283/": "news_1712283.html",
+        }
+    )
+    assert _one("emoslib", fetch).failed_lookup == debian.TRACKER_LOOKUP

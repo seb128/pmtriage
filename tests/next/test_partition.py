@@ -288,3 +288,42 @@ def test_a_failed_lookup_of_a_case_is_report_only_not_nothing_matched():
 def test_a_failed_lookup_beside_a_would_file_stays_a_case_outcome():
     rows = [Row("ftbfs", "lookup-failed"), Row("leftover-binary", "would-file", "dry-run")]
     assert _place(rows, reasons=["cruft", "missingbuild"]).place == "case outcomes"
+
+
+@pytest.mark.parametrize("outcome", ["covered", "would-file"])
+def test_a_dependency_case_on_a_wait_does_not_hide_a_dependency_not_built(outcome):
+    # Third round: through the build reason's dependency wait.
+    rows = [
+        Row("allowlist-needed", outcome, bug=5),
+        Row("missing-from-ubuntu", "report-only", "dependency-not-built"),
+    ]
+    p = _place(rows, reasons=["missingbuild"], builds=_builds("dependency-wait"))
+    reasons = [(s.reason, s.state, s.label) for s in p.reasons]
+    assert reasons == [
+        ("missingbuild", "report-only", partition.DEPENDENCY_REPORT_ONLY["dependency-not-built"])
+    ]
+
+
+def test_an_ftbfs_elsewhere_does_not_hide_a_dependency_not_built_on_a_wait():
+    rows = [
+        Row("ftbfs", "covered", bug=6),
+        Row("missing-from-ubuntu", "report-only", "dependency-not-built"),
+    ]
+    p = _place(rows, reasons=["missingbuild"], builds=_builds("dependency-wait", "failed"))
+    assert p.place == "report-only"
+    assert p.notes == ["covered: ftbfs by LP: #6"]
+
+
+def test_a_dependency_lookup_failed_on_a_wait_is_report_only():
+    rows = [Row("allowlist-needed", "lookup-failed")]
+    p = _place(rows, reasons=["missingbuild"], builds=_builds("dependency-wait"))
+    assert (p.place, p.group) == ("report-only", "lookup failed (allowlist-needed)")
+
+
+def test_a_failed_lookup_beside_a_dependency_group_is_not_nothing_to_file():
+    rows = [
+        Row("missing-from-ubuntu", "report-only", "waiting-in-proposed"),
+        Row("allowlist-needed", "lookup-failed"),
+    ]
+    p = _place(rows, reasons=["depends"])
+    assert (p.place, p.group) == ("report-only", "lookup failed (allowlist-needed)")

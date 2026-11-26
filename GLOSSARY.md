@@ -113,7 +113,7 @@ A case outcome that appears in the run summary with nothing written to Launchpad
 _Avoid_: Flag, propose-only
 
 **Place** (of a source in a run summary):
-The one of four places the summary puts each source of the excuses in: case outcomes (a case said something about it), recognised (every blocking reason in a state that needs no bug, ticket 01's "recognised, nothing to file"), report-only (a reason pmtriage only reports: a Debian removal, an autopkgtest regression, a builder fault, a reason it does not know), or blocked, nothing matched. Each britney reason is accounted for on its own; a report-only reason wins over a recognised one, and a source whose only case outcomes are `covered` is placed by its other reasons when one is not accounted for.
+The one of four places the summary puts each source of the excuses in: case outcomes (a case said something about it), recognised (every blocking reason in a state that needs no bug, ticket 01's "recognised, nothing to file"), report-only (a reason pmtriage only reports: a Debian removal, an autopkgtest regression, a builder fault, a reason it does not know), or blocked, nothing matched. Each britney reason is accounted for on its own; a report-only reason wins over a recognised one, and a source whose only case outcomes are `covered` or `lookup-failed` is placed by its other reasons when one is not accounted for.
 
 **Blocked, nothing matched**:
 A source something blocks that no case, recognised state or report-only reason accounts for: the place `review` samples for a case that should have matched.

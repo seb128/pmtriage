@@ -143,7 +143,9 @@ def source_suites(madison: Any, source: str) -> set[str]:
             raise _UnreadableError(f"madison's entry for {source} is not a mapping")
         for suite, versions in entry.items():
             if not isinstance(versions, dict) or not all(
-                isinstance(v, dict) and isinstance(v.get("architectures"), list)
+                isinstance(v, dict)
+                and isinstance(v.get("architectures"), list)
+                and all(isinstance(a, str) for a in v["architectures"])
                 for v in versions.values()
             ):
                 raise _UnreadableError(f"madison's {suite} entry for {source} is malformed")
@@ -181,6 +183,8 @@ def parse_tracker(
             unstable_done = True
         elif not testing_done and low == f"{source} removed from testing".lower():
             text = fetch_news(path)
+            if f"status of the {source} source package" not in text:
+                raise _UnreadableError(f"not the testing notice of {source}")
             hint = _HINT_RE.search(text)
             bugs = set(_BUG_RE.findall(text))
             hint_text = ""
@@ -202,6 +206,8 @@ def parse_tracker(
             testing_done = True
         elif not unstable_done and re.match(r"removed \S+ from unstable", low):
             text = fetch_news(path)
+            if not re.search(rf"^\s*{re.escape(source)} \| \S+ \| source", text, re.M):
+                raise _UnreadableError(f"not the unstable removal notice of {source}")
             reason = _REASON_RE.search(text)
             unstable = UnstableRemoval(
                 date=date,
