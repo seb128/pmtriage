@@ -1793,6 +1793,32 @@ an item when it lands, naming the commit in its slice's Status line.
   0.22.3-1exp1 armhf and i386) as trimmed log fixtures, with the lines
   Sebastien named as right; rerun the probe of journal #22 to compare
   label counts.
+  Added 2026-11-26 from the first `pmtriage review` (annotations 18 and
+  21 on run 58): the configure signature `configure:\s*error:` matches
+  the wrapper `dh_auto_configure: error: … returned exit code 1`;
+  exclude `dh_*: error:` lines there as the compiler signature does
+  (koko 26.08.3-0ubuntu1 riscv64: right lines 4344–4350, the missing
+  REQUIRED package and `CMake Error`). That cause sits about 3,000 lines
+  before the conclusion, behind CMake's `CMakeCache.txt` dump: skip the
+  dump, or end the window where `-- Configuring incomplete` is. A Rust
+  test failure quotes cargo's `error: test failed, to rerun pass …`
+  instead of the test's block (rust-rust-apt 0.11.3-2 arm64: right
+  lines 2668–2673, from `---- records::fields stdout ----` to the
+  assertion's `right:` line, without the backtrace).
+- **Why FTBFS missed dxvk** (2026-11-26, first `pmtriage review`,
+  annotation 24). dxvk 3.1.1+ds-2 was "blocked, nothing matched" in run
+  58: `missingbuild`, builds `failed` on amd64, arm64 and armhf, the
+  failure at configure (`meson.build:106:20: ERROR: C++ shared or static
+  library 'd3d9' not found`). The FTBFS case should have matched.
+  Investigate from run 58's stored facts and case rows which check
+  declined it, fix the rule, with dxvk as a fixture.
+- **Grill: a case for binaries taken over by another source**
+  (2026-11-26, first `pmtriage review`, annotation 23). baloo-widgets5
+  4:24.08.1-0ubuntu3 was "blocked, nothing matched" in run 58:
+  `no-binaries`, every architecture's build in state `other`, because
+  another source took its binaries over. No case covers it. To grill:
+  how it is recognised from the facts, whether it files and against
+  what (removal of the source?), or is recognised or report-only.
 - **Grill: a newer upload in -proposed than the excuses name**
   (2026-11-26, Sebastien, during the first `pmtriage review`; design
   journal #30). The excuses can lag the archive by hours: britney had
