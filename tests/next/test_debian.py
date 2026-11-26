@@ -5,6 +5,8 @@ import json
 import os
 import urllib.error
 
+import pytest
+
 from pmtriage import debian
 
 from .conftest import FIXTURES
@@ -31,7 +33,7 @@ def _fetcher(pages):
 
 
 def _one(source, fetch):
-    return debian.statuses([source], fetch=fetch, sleep=lambda _: None)[source]
+    return debian.statuses([source], fetch=fetch, sleep=lambda _: None).statuses[source]
 
 
 def test_emoslib_is_removed_from_debian_as_obsolete():
@@ -131,15 +133,38 @@ def test_binary_only_entries_do_not_count_as_source_presence():
 
 def test_removed_without_tracker_notice_has_no_unstable_removal():
     madison = json.dumps([{"x": {"stable": {"1": {"architectures": ["source"]}}}}]).encode()
-    fetch, _ = _fetcher({"madison": madison, "/pkg/x": b"<html>no news</html>"})
+    page = b"<html><title>x - Debian Package Tracker</title>no news</html>"
+    fetch, _ = _fetcher({"madison": madison, "/pkg/x": page})
     s = _one("x", fetch)
     assert (s.status, s.unstable_removal) == ("removed-from-debian", None)
+
+
+def test_a_page_that_is_not_the_tracker_page_is_unknown_never_removed():
+    # A proxy's error page, served with HTTP 200 (Kimi's review).
+    madison = json.dumps([{"x": {"stable": {"1": {"architectures": ["source"]}}}}]).encode()
+    fetch, _ = _fetcher({"madison": madison, "/pkg/x": b"<html>Service unavailable</html>"})
+    s = _one("x", fetch)
+    assert (s.status, s.failed_lookup) == ("unknown", debian.TRACKER_LOOKUP)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"null", b"false", b"[null]", b'[{"x": {"stable": ["1"]}}]', b'[{"x": ["stable"]}]'],
+)
+def test_a_madison_answer_of_another_shape_fails_its_batch_only(body):
+    def fetch(url):
+        return body if "package=x&" in url else b"[]"
+
+    read = debian.statuses(["x", "y"], fetch=fetch, sleep=lambda _: None, batch=1)
+    assert read.statuses["x"].failed_lookup == debian.MADISON_LOOKUP
+    assert read.statuses["y"].status == "ubuntu-only"
+    assert read.failed_lookups == [debian.MADISON_LOOKUP]
 
 
 def test_sources_are_asked_of_madison_together_in_batches():
     fetch, calls = _fetcher({"madison": b"[]"})
     names = [f"src{i}" for i in range(5)] + ["g++-16"]
-    found = debian.statuses(names, fetch=fetch, sleep=lambda _: None, batch=4)
+    found = debian.statuses(names, fetch=fetch, sleep=lambda _: None, batch=4).statuses
     assert {s.status for s in found.values()} == {"ubuntu-only"}
     assert sorted(found) == sorted(names)
     assert len(calls) == 2
@@ -153,8 +178,18 @@ def test_a_failed_batch_leaves_the_others_known():
             raise urllib.error.HTTPError(url, 500, "boom", None, None)
         return b"[]"
 
-    found = debian.statuses(["src0", "src1"], fetch=fetch, sleep=lambda _: None, batch=1)
+    read = debian.statuses(["src0", "src1"], fetch=fetch, sleep=lambda _: None, batch=1)
+    found = read.statuses
     assert (found["src0"].status, found["src1"].status) == ("unknown", "ubuntu-only")
+
+
+def test_a_failed_batch_is_one_failed_lookup_however_many_sources_it_held():
+    def down(url):
+        raise urllib.error.HTTPError(url, 404, "gone", None, None)
+
+    read = debian.statuses([f"s{i}" for i in range(250)], fetch=down, sleep=lambda _: None)
+    assert read.failed_lookups == [debian.MADISON_LOOKUP] * 3
+    assert {s.status for s in read.statuses.values()} == {"unknown"}
 
 
 def test_a_transient_failure_is_retried():

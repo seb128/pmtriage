@@ -109,6 +109,19 @@ class DebianStatus(Model):
         return self.status in REMOVAL_STATES
 
 
+class DebianRead(Model):
+    """The statuses of a run's sources, and each read that failed: one per
+    failed request, however many sources it held back."""
+
+    statuses: dict[str, DebianStatus]
+    failed_lookups: list[str]
+
+
+class _UnreadableError(ValueError):
+    """A response that is not what was asked for (a proxy page, a schema
+    madison never sends): a failed read, never "nothing found"."""
+
+
 def _get(url: str) -> bytes:
     with urllib.request.urlopen(url, timeout=TIMEOUT_S) as response:  # noqa: S310
         data: bytes = response.read()
@@ -116,12 +129,22 @@ def _get(url: str) -> bytes:
 
 
 def source_suites(madison: Any, source: str) -> set[str]:
-    """Suites whose madison entry for ``source`` includes the source itself."""
+    """Suites whose madison entry for ``source`` includes the source itself.
+    Anything but madison's shape (a list of mappings of source, suite and
+    version to entries) raises ``_UnreadableError``."""
+    if not isinstance(madison, list) or not all(isinstance(b, dict) for b in madison):
+        raise _UnreadableError("madison did not answer with a list of mappings")
     suites: set[str] = set()
-    for block in madison if isinstance(madison, list) else [madison]:
-        if not isinstance(block, dict):
-            continue
-        for suite, versions in (block.get(source) or {}).items():
+    for block in madison:
+        entry = block.get(source) or {}
+        if not isinstance(entry, dict):
+            raise _UnreadableError(f"madison's entry for {source} is not a mapping")
+        for suite, versions in entry.items():
+            if not isinstance(versions, dict) or not all(
+                isinstance(v, dict) and isinstance(v.get("architectures") or [], list)
+                for v in versions.values()
+            ):
+                raise _UnreadableError(f"madison's {suite} entry for {source} is malformed")
             if any("source" in (v.get("architectures") or []) for v in versions.values()):
                 suites.add(suite)
     return suites
@@ -196,15 +219,21 @@ def _status(source: str, suites: set[str], fetch: Callable[[str, str], bytes]) -
         return DebianStatus(status="experimental-only", suites=listed)
     quoted = urllib.parse.quote(source)
     try:
-        page = fetch(f"{TRACKER}/pkg/{quoted}", f"the Debian tracker page of {source}")
+        page = fetch(f"{TRACKER}/pkg/{quoted}", f"the Debian tracker page of {source}").decode(
+            "utf-8", errors="replace"
+        )
+        if f"<title>{source} - Debian Package Tracker</title>" not in page:
+            # Not the tracker's page of the source: no notice in it means
+            # nothing (ticket 06: never guess on a failed lookup).
+            raise _UnreadableError(f"not the tracker page of {source}")
         testing, unstable = parse_tracker(
-            page.decode("utf-8", errors="replace"),
+            page,
             source,
             lambda path: _news_text(
                 fetch(TRACKER + path, f"Debian news of {source}").decode("utf-8", errors="replace")
             ),
         )
-    except FetchError:
+    except (FetchError, _UnreadableError):
         return DebianStatus(status="unknown", suites=listed, failed_lookup=TRACKER_LOOKUP)
     if "unstable" not in suites:
         status: DebianState = "removed-from-debian"
@@ -223,15 +252,17 @@ def statuses(
     fetch: Fetch = _get,
     sleep: Callable[[float], object] = time.sleep,
     batch: int = BATCH,
-) -> dict[str, DebianStatus]:
+) -> DebianRead:
     """The Debian status of each of ``sources``. A failed madison request
-    makes its whole batch ``unknown``; a failed tracker read, its source."""
+    makes its whole batch ``unknown``; a failed tracker read, its source.
+    Each failed request is one failed lookup."""
 
     def get(url: str, what: str) -> bytes:
         return retrying(lambda: fetch(url), what=what, sleep=sleep)
 
     names = list(dict.fromkeys(sources))
     found: dict[str, DebianStatus] = {}
+    failed: list[str] = []
     for i in range(0, len(names), batch):
         chunk = names[i : i + batch]
         query = "+".join(urllib.parse.quote(n) for n in chunk)
@@ -239,10 +270,14 @@ def statuses(
             madison = json.loads(
                 get(f"{MADISON}?package={query}&f=json&S=true", "Debian's madison")
             )
+            suites = {name: source_suites(madison, name) for name in chunk}
         except (FetchError, ValueError):
+            failed.append(MADISON_LOOKUP)
             for name in chunk:
                 found[name] = DebianStatus(status="unknown", failed_lookup=MADISON_LOOKUP)
             continue
         for name in chunk:
-            found[name] = _status(name, source_suites(madison, name), get)
-    return found
+            found[name] = _status(name, suites[name], get)
+            if found[name].failed_lookup is not None:
+                failed.append(TRACKER_LOOKUP)
+    return DebianRead(statuses=found, failed_lookups=failed)

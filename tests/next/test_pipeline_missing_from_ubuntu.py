@@ -115,7 +115,7 @@ def test_a_dependency_wait_the_case_resolves_is_in_one_place_only(tmp_path):
     classified" among the build groups."""
     store, run_id = _run(tmp_path)
     [mypy] = [s for s in summary.load(store, run_id).sources if s.source == "mypy"]
-    assert (mypy.place.bucket, mypy.place.group) == (
+    assert (mypy.placement.place, mypy.placement.group) == (
         "recognised",
         "waiting on another package in -proposed",
     )

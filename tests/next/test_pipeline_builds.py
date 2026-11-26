@@ -63,7 +63,7 @@ def test_a_failed_build_read_is_stored_counted_and_leaves_the_case_alone(tmp_pat
     assert _groups(result)["lookup failed"] == ["eclib"]
     assert result.failed_lookups["candidate-builds"] == 1
     [eclib] = [s for s in result.sources if s.source == "eclib"]
-    assert eclib.place.bucket == "case outcomes"
+    assert eclib.placement.place == "case outcomes"
     outcomes = {(c.source, c.case): c.outcome for c in result.cases}
     assert outcomes[("eclib", "leftover-binary")] == "would-file"
 

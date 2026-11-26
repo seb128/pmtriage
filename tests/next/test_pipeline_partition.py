@@ -45,7 +45,7 @@ def _run_on(tmp_path, path, reader=None, writer=None):
 
 
 def _places(result):
-    return {s.source: (s.place.bucket, s.place.group) for s in result.sources}
+    return {s.source: (s.placement.place, s.placement.group) for s in result.sources}
 
 
 @pytest.mark.parametrize("path", EXCUSES, ids=os.path.basename)
@@ -54,7 +54,7 @@ def test_every_source_is_in_exactly_one_place_and_the_totals_add_up(tmp_path, pa
     listed = [f.source for f in excuses.parse(path).packages]
     assert sorted(s.source for s in result.sources) == sorted(listed)
     assert result.packages_evaluated == len(listed)
-    counted = Counter(s.place.bucket for s in result.sources)
+    counted = Counter(s.placement.place for s in result.sources)
     line = summary.render(result).splitlines()
     totals = next(t for t in line if t.startswith("Sources: "))
     assert totals == (
@@ -70,7 +70,7 @@ def test_every_source_of_the_full_fixture_set_lands_somewhere(tmp_path):
     seen = set()
     for i, path in enumerate(EXCUSES):
         (tmp_path / str(i)).mkdir()
-        seen |= {s.place.bucket for s in _run_on(tmp_path / str(i), path).sources}
+        seen |= {s.placement.place for s in _run_on(tmp_path / str(i), path).sources}
     assert seen == {"case outcomes", "recognised", "report-only", "nothing matched"}
 
 
@@ -126,7 +126,7 @@ def test_a_debian_removal_sets_the_proposals_aside_and_files_nothing(tmp_path):
     ] != "report-only"
     assert not [b for b in lp.bugs_created if "eclib" in b.title]
     [line] = [s for s in result.sources if s.source == "eclib"]
-    assert (line.place.bucket, line.place.group) == (
+    assert (line.placement.place, line.placement.group) == (
         "report-only",
         "Debian removed the package (removed-from-debian)",
     )

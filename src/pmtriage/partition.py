@@ -34,8 +34,8 @@ from typing import Literal, Protocol
 from . import builds
 from .facts import PackageFacts
 
-Bucket = Literal["case outcomes", "recognised", "report-only", "nothing matched"]
-BUCKETS: tuple[Bucket, ...] = ("case outcomes", "recognised", "report-only", "nothing matched")
+Place = Literal["case outcomes", "recognised", "report-only", "nothing matched"]
+PLACES: tuple[Place, ...] = ("case outcomes", "recognised", "report-only", "nothing matched")
 
 #: The report-only reason of a match set aside because Debian removed the
 #: package.
@@ -63,6 +63,7 @@ BLOCK_HINT = "blocked by a release-team hint or freeze"
 CANDIDATE = "valid candidate, nothing blocks it"
 AUTOPKGTEST = "autopkgtest regression"
 AUTOPKGTEST_RUNNING = "autopkgtests waiting or running"
+NO_REASON = "no blocking reason recorded"
 
 #: Recognised groups, in the order a source in several is placed by.
 RECOGNISED_ORDER = (
@@ -72,31 +73,29 @@ RECOGNISED_ORDER = (
     "unpublished or in NEW",
     "already failing in release",
     AUTOPKGTEST_RUNNING,
+    NO_REASON,
     CANDIDATE,
 )
-_RECOGNISED_BUILD: frozenset[builds.Group] = frozenset(
-    {"pending or running", "unpublished or in NEW", "already failing in release"}
-)
-_REPORTED_BUILD: dict[builds.Group, str] = {
-    "builder fault": "builder fault",
-    "build-dependencies not installable": "build-dependencies not installable",
-    "lookup failed": "build records could not be read",
+#: Where a missing architecture in each build state puts its build reason.
+_ARCHITECTURE_STATES: dict[str, tuple[Literal["recognised", "report-only"], str]] = {
+    "pending": ("recognised", "pending or running"),
+    "failing-in-release": ("recognised", "already failing in release"),
+    "builder-fault": ("report-only", "builder fault"),
+    "dependencies-uninstallable": ("report-only", "build-dependencies not installable"),
 }
+BUILDS_UNREAD = "build records could not be read"
 
-#: The cases that speak for each britney reason.
+#: The cases that speak for each britney reason as a whole. The dependency
+#: cases speak for a build reason only on the architectures in a
+#: dependency wait.
 REASON_CASES: dict[str, frozenset[str]] = {
     "cruft": frozenset({"leftover-binary"}),
-    "missingbuild": frozenset(
-        {"dropped-architecture", "ftbfs", "missing-from-ubuntu", "allowlist-needed"}
-    ),
-    "no-binaries": frozenset(
-        {"dropped-architecture", "ftbfs", "missing-from-ubuntu", "allowlist-needed"}
-    ),
+    "missingbuild": frozenset({"dropped-architecture", "ftbfs"}),
+    "no-binaries": frozenset({"dropped-architecture", "ftbfs"}),
     "depends": frozenset({"missing-from-ubuntu", "mir-requirement", "allowlist-needed"}),
 }
+DEPENDENCY_CASES = frozenset({"missing-from-ubuntu", "allowlist-needed"})
 _BUILD_REASONS = frozenset({"missingbuild", "no-binaries"})
-#: Reasons with a state of their own; any other is unrecognised.
-KNOWN_REASONS = frozenset({*REASON_CASES, "autopkgtest", "block"})
 
 
 class CaseOutcome(Protocol):
@@ -124,7 +123,7 @@ class ReasonState:
 
 @dataclass(frozen=True)
 class Placement:
-    bucket: Bucket
+    place: Place
     #: The group a recognised or report-only source is counted in.
     group: str | None
     reasons: list[ReasonState]
@@ -133,7 +132,7 @@ class Placement:
     notes: list[str] = field(default_factory=list)
 
 
-def counts(row: CaseOutcome) -> bool:
+def is_case_outcome(row: CaseOutcome) -> bool:
     """A case outcome the source is listed under its case for."""
     if row.outcome == "not-matched":
         return False
@@ -151,14 +150,40 @@ def _dependency_state(reason: str, rows: Sequence[CaseOutcome]) -> ReasonState |
     return None
 
 
-def _waits_only(facts: PackageFacts) -> bool:
-    """Every missing architecture not built is in a dependency wait: what
-    the dependency cases say then speaks for the build reason too."""
+def _build_state(reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]) -> ReasonState:
+    """A build reason, architecture by architecture: one architecture
+    reported makes it report-only, one not accounted for unaddressed, and
+    only all accounted for recognised (or a case's). A dependency wait is
+    the dependency cases' to account for."""
     found = facts.builds
-    if not isinstance(found, builds.BuildFacts):
-        return False
-    states = {a.state for a in found.missing if a.state != "built"}
-    return states == {"dependency-wait"}
+    if isinstance(found, builds.BuildsReadFailed):
+        return ReasonState(reason, "report-only", BUILDS_UNREAD)
+    if not isinstance(found, builds.BuildFacts) or not found.missing:
+        return ReasonState(reason, "unaddressed")
+    dependency_rows = [r for r in rows if r.case in DEPENDENCY_CASES]
+    by_case = any(is_case_outcome(r) for r in dependency_rows)
+    dependency = _dependency_state(reason, dependency_rows)
+    states: list[ReasonState] = []
+    for arch in found.missing:
+        if arch.state == "built":
+            continue
+        if arch.state in _ARCHITECTURE_STATES:
+            kind, label = _ARCHITECTURE_STATES[arch.state]
+            states.append(ReasonState(reason, kind, label))
+        elif arch.state == "dependency-wait" and by_case:
+            states.append(ReasonState(reason, "case"))
+        elif arch.state == "dependency-wait" and dependency is not None:
+            states.append(dependency)
+        else:
+            states.append(ReasonState(reason, "unaddressed"))
+    if not states:
+        return ReasonState(reason, "recognised", "unpublished or in NEW")
+    for wanted in ("report-only", "unaddressed", "case"):
+        for found_state in states:
+            if found_state.state == wanted:
+                return found_state
+    labels = [s.label for s in states if s.label]
+    return ReasonState(reason, "recognised", _first(labels, RECOGNISED_ORDER))
 
 
 def _state(reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]) -> ReasonState:
@@ -167,28 +192,41 @@ def _state(reason: str, facts: PackageFacts, rows: Sequence[CaseOutcome]) -> Rea
     if reason == "autopkgtest":
         # The verdict only: no result is read (autopkgtest is the next
         # round). A temporary one is tests not run yet.
-        if facts.autopkgtest_verdict != "REJECTED_TEMPORARILY":
+        verdict = facts.autopkgtest_verdict
+        if verdict == "REJECTED_PERMANENTLY":
             return ReasonState(reason, "report-only", AUTOPKGTEST)
+        if verdict != "REJECTED_TEMPORARILY":
+            # Absent (facts from before slice 14) or new: not a regression
+            # for sure.
+            return ReasonState(
+                reason, "report-only", f"autopkgtest, verdict {verdict or 'not recorded'}"
+            )
         if _BUILD_REASONS & set(facts.reasons):
             return ReasonState(reason, "follows-build")
         return ReasonState(reason, "recognised", AUTOPKGTEST_RUNNING)
     if reason not in REASON_CASES:
         return ReasonState(reason, "report-only", f"unrecognised reason {reason}")
     mine = [r for r in rows if r.case in REASON_CASES[reason]]
-    if any(counts(r) for r in mine):
+    if any(is_case_outcome(r) for r in mine):
         return ReasonState(reason, "case")
-    dependency = _dependency_state(reason, mine)
-    if reason == "depends" and dependency is not None:
-        return dependency
     if reason in _BUILD_REASONS:
-        if dependency is not None and _waits_only(facts):
-            return dependency
-        group = builds.group(facts)
-        if group in _RECOGNISED_BUILD:
-            return ReasonState(reason, "recognised", group)
-        if group in _REPORTED_BUILD:
-            return ReasonState(reason, "report-only", _REPORTED_BUILD[group])
-    return ReasonState(reason, "unaddressed")
+        return _build_state(reason, facts, rows)
+    dependency = _dependency_state(reason, mine)
+    return dependency or ReasonState(reason, "unaddressed")
+
+
+def _no_reason(facts: PackageFacts, rows: Sequence[CaseOutcome]) -> list[ReasonState]:
+    """The state of a source britney gives no reason for."""
+    if facts.is_candidate:
+        return []
+    if facts.is_candidate is None:
+        # Facts from before slice 14: whether it is a candidate is unknown.
+        return [ReasonState("none", "recognised", NO_REASON)]
+    # Not a candidate, yet no reason (a component mismatch alone, dotnet10
+    # on 2026-11-25): what the cases say accounts for it.
+    if any(is_case_outcome(r) for r in rows):
+        return [ReasonState("none given", "case")]
+    return [_dependency_state("none given", rows) or ReasonState("none given", "unaddressed")]
 
 
 def _first(labels: list[str], order: tuple[str, ...]) -> str:
@@ -198,11 +236,9 @@ def _first(labels: list[str], order: tuple[str, ...]) -> str:
 def place(facts: PackageFacts, rows: Sequence[CaseOutcome]) -> Placement:
     """The one place of a source, from its facts and its case outcomes."""
     states = [_state(r, facts, rows) for r in sorted(set(facts.reasons))]
-    if not states and not facts.is_candidate:
-        # Not a candidate, yet britney gives no reason (a component
-        # mismatch alone, dotnet10 on 2026-11-25).
-        states = [ReasonState("none given", "unaddressed")]
-    shown = [r for r in rows if counts(r)]
+    if not facts.reasons:
+        states = _no_reason(facts, rows)
+    shown = [r for r in rows if is_case_outcome(r)]
     debian = facts.debian
     if debian is not None and debian.removed:
         set_aside = sorted({r.case for r in rows if r.reason == DEBIAN_REMOVAL})
@@ -233,7 +269,7 @@ def _report_group(labels: list[str]) -> str:
     def rank(label: str) -> int:
         if label.startswith("unrecognised"):
             return 0
-        if label == AUTOPKGTEST:
+        if label.startswith("autopkgtest"):
             return 3
         if label in DEPENDENCY_REPORT_ONLY.values():
             return 2

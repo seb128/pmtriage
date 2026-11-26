@@ -78,7 +78,7 @@ class SourceLine:
 
     source: str
     new_version: str
-    place: partition.Placement
+    placement: partition.Placement
     #: What the line shows after the source: the other reasons, the
     #: architectures' build states, a dependency case's detail.
     detail: str
@@ -174,7 +174,6 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
     failed.update(
         f.builds.failed_lookup for f in all_facts if isinstance(f.builds, builds.BuildsReadFailed)
     )
-    failed.update(f.debian.failed_lookup for f in all_facts if f.debian and f.debian.failed_lookup)
     evaluated = {p.source for p in packages}
     unevaluated = [p for p in run.packages or [] if p not in evaluated]
     for name in RUN_LOOKUPS:
@@ -241,23 +240,27 @@ def _source_lines(all_facts: list[PackageFacts], cases: list[CaseLine]) -> list[
     lines = []
     for facts in all_facts:
         rows = by_source.get(facts.source, [])
-        place = partition.place(facts, rows)
+        placement = partition.place(facts, rows)
         lines.append(
-            SourceLine(facts.source, facts.new_version, place, _detail(facts, place, rows))
+            SourceLine(facts.source, facts.new_version, placement, _detail(facts, placement, rows))
         )
     return lines
 
 
-def _detail(facts: PackageFacts, place: partition.Placement, rows: list[CaseLine]) -> str:
+def _detail(facts: PackageFacts, placement: partition.Placement, rows: list[CaseLine]) -> str:
     parts = []
-    for state in place.reasons:
+    for state in placement.reasons:
         if state.state in ("case", "follows-build") or (
-            state.label is not None and state.label == place.group
+            state.label is not None and state.label == placement.group
         ):
             continue
         parts.append(f"{state.reason} {state.label or state.state}")
     found = facts.builds
-    if isinstance(found, builds.BuildFacts) and found.missing and place.bucket != "case outcomes":
+    if (
+        isinstance(found, builds.BuildFacts)
+        and found.missing
+        and placement.place != "case outcomes"
+    ):
         parts.append(", ".join(f"{a.architecture} {a.state}" for a in found.missing))
     for c in rows:
         if c.detail and c.reason in partition.NOT_CASE_OUTCOMES - {partition.DEBIAN_REMOVAL}:
@@ -269,7 +272,7 @@ def _detail(facts: PackageFacts, place: partition.Placement, rows: list[CaseLine
         removal = debian.unstable_removal or debian.testing_removal
         if removal is not None:
             parts.append(f"Debian: {removal.url}")
-    return "; ".join([*parts, *place.notes])
+    return "; ".join([*parts, *placement.notes])
 
 
 def _answer_lines(coverage: object, answers: list[AnswerRow]) -> list[AnswerLine]:
@@ -435,7 +438,7 @@ def _own_bug_lines(s: RunSummary) -> list[str]:
 
 
 #: The headings of the places other than the case outcomes, in order.
-_PLACE_HEADINGS: dict[partition.Bucket, str] = {
+_PLACE_HEADINGS: dict[partition.Place, str] = {
     "recognised": "Recognised, nothing to file",
     "report-only": "Report-only",
     "nothing matched": "Blocked, nothing matched",
@@ -443,25 +446,25 @@ _PLACE_HEADINGS: dict[partition.Bucket, str] = {
 
 
 def _totals_line(s: RunSummary) -> str:
-    counted = Counter(line.place.bucket for line in s.sources)
+    counted = Counter(line.placement.place for line in s.sources)
     return f"Sources: {len(s.sources)}: " + ", ".join(
-        f"{bucket} {counted[bucket]}" for bucket in partition.BUCKETS
+        f"{name} {counted[name]}" for name in partition.PLACES
     )
 
 
 def _place_lines(s: RunSummary) -> list[str]:
     out: list[str] = []
-    for bucket, heading in _PLACE_HEADINGS.items():
-        lines = [line for line in s.sources if line.place.bucket == bucket]
+    for name, heading in _PLACE_HEADINGS.items():
+        lines = [line for line in s.sources if line.placement.place == name]
         if not lines:
             continue
         out += ["", f"{heading}: {len(lines)}"]
-        if bucket == "nothing matched":
+        if name == "nothing matched":
             out += [f"  {line.source} {line.new_version}: {line.detail}" for line in lines]
             continue
         grouped: dict[str, list[SourceLine]] = {}
         for line in lines:
-            grouped.setdefault(line.place.group or "", []).append(line)
+            grouped.setdefault(line.placement.group or "", []).append(line)
         for group, members in sorted(grouped.items(), key=lambda g: (-len(g[1]), g[0])):
             out.append(f"  {group}: {len(members)}")
             for line in members:
@@ -509,7 +512,7 @@ def render(s: RunSummary) -> str:
     out += _recovery_lines(s)
     out += _own_bug_lines(s)
     for case in sorted({c.case for c in s.cases}):
-        shown = [c for c in s.cases if c.case == case and partition.counts(c)]
+        shown = [c for c in s.cases if c.case == case and partition.is_case_outcome(c)]
         header = f"{case}: {len(shown)} matched"
         for outcome in ("would-file", "would-update"):
             pending = Counter(c.pending for c in shown if c.pending and c.outcome == outcome)

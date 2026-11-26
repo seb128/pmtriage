@@ -367,12 +367,17 @@ def run_pipeline(
     # After recovery, so that an adopted bug is read back too.
     run_failed += own_bugs.observe(store, reader, run_id)
     # Only for sources something blocks (ticket 06), in one batched read.
-    debian_statuses = reader.debian_statuses([f.source for f in selected if not f.is_candidate])
+    debian_read = reader.debian_statuses([f.source for f in selected if not f.is_candidate])
+    # Counted per failed request, not per source it held back.
+    run_failed += debian_read.failed_lookups
     filed = 0
     for excuse_facts in selected:
         found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
         facts = excuse_facts.model_copy(
-            update={"builds": found_builds, "debian": debian_statuses.get(excuse_facts.source)}
+            update={
+                "builds": found_builds,
+                "debian": debian_read.statuses.get(excuse_facts.source),
+            }
         )
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         for result in (

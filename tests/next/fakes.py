@@ -216,7 +216,7 @@ class FakeReader:
         )
 
     def debian_statuses(self, sources):
-        from pmtriage.debian import MADISON_LOOKUP, DebianStatus
+        from pmtriage.debian import MADISON_LOOKUP, DebianRead, DebianStatus
 
         self.calls.append(("debian", tuple(sources)))
         found = {}
@@ -225,7 +225,9 @@ class FakeReader:
                 found[source] = DebianStatus(status="unknown", failed_lookup=MADISON_LOOKUP)
             else:
                 found[source] = self.debian.get(source, DebianStatus(status="in-testing"))
-        return found
+        # As one batched request: failed once if any source of it failed.
+        failed = [MADISON_LOOKUP] if any(s.failed_lookup for s in found.values()) else []
+        return DebianRead(statuses=found, failed_lookups=failed)
 
     def archive_index(self, architecture):
         return self.archive.index(architecture)
