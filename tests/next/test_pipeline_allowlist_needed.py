@@ -291,3 +291,17 @@ def test_a_dependency_on_its_way_is_listed_among_the_dependencies_with_nothing_t
     deps = text[text.index("Dependencies, nothing to file:") :]
     assert "dependency building: 1" in deps
     assert "jpeg-xl 0.13.0-1ubuntu1: dependency building: google-perftools 2.16-1 on i386" in deps
+
+
+def test_a_package_a_person_added_to_a_declined_own_bug_gets_nothing_new(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3"])
+    [filed] = lp.bugs_created
+    declined = _as_read(filed, ("sqlite3", "New"), ("tcl9.1", "Won't Fix"), ("expect", "New"))
+
+    store, run_id = _run(
+        tmp_path, writer=_unattended(tmp_path, lp), reader=_reader([declined]), packages=["expect"]
+    )
+    [row] = _rows(store, run_id)
+    assert (row.outcome, row.reason, row.bug) == ("report-only", "declined", filed.id)
+    assert len(lp.bugs_created) == 1

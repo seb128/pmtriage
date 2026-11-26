@@ -781,6 +781,8 @@ def test_an_open_own_bug_is_joined_over_an_alternative_a_person_declined():
 
 def test_a_declined_own_bug_the_search_misses_still_asks_to_stop_using():
     reader = reader_for(archive=default_archive())
+    # Read for the package's task only, not found by the search.
+    reader.bugs = {900: make_bug(900, "tcl9.1", title="retitled by a person", status="Won't Fix")}
     records = {"tcl9.1/i386": HeldKey("declined", 900, frozenset({"tcl9.1", "expect"}))}
     [result] = evaluate(excuse(), reader, records=records)
     assert result.proposal.title == "sqlite3 should stop using tcl9.1 on i386"

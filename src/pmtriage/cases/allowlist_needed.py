@@ -420,6 +420,7 @@ def _on(
     return [
         _match(
             facts,
+            reader,
             requests,
             record(target),
             series,
@@ -645,6 +646,7 @@ def _requests(reader: Reader, target: str, architecture: str) -> tuple[list[Bug]
 
 def _match(
     facts: PackageFacts,
+    reader: Reader,
     requests: Callable[[str], tuple[list[Bug], list[Bug]]],
     record: HeldKey | None,
     series: str,
@@ -695,7 +697,14 @@ def _match(
     if record is not None and record.state == "open":
         return filed
     if record is not None and record.bug is not None:
+        # The record knows the tasks pmtriage added; a person may have
+        # added the package's since, so the bug itself is read.
         on_it = facts.source in record.packages
+        if not on_it:
+            try:
+                on_it = _task_status(reader.bug(record.bug), facts.source) is not None
+            except LookupFailedError as exc:
+                return _lookup_failed(exc, SEARCH_LOOKUP)
         return _declined(facts, series, condition, record.bug, on_it, subscribers)
     try:
         covering, declined = requests(target)
