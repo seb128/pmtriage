@@ -345,6 +345,10 @@ def run_pipeline(
         wanted = set(packages)
         selected = [f for f in selected if f.source in wanted]
 
+    # Only for sources something blocks (ticket 06), in batched reads made
+    # before the run row, so that a run that stops early keeps their
+    # failures: one per failed request, not per source it held back.
+    debian_read = reader.debian_statuses([f.source for f in selected if not f.is_candidate])
     run_id = store.start_run(
         started_at=now(),
         mode=writer.mode,
@@ -353,7 +357,7 @@ def run_pipeline(
         pipeline_commit=pipeline_commit(),
         config_hash=writer.policy.config_hash,
         partial=bool(packages),
-        failed_lookups=writer.failed_lookups,
+        failed_lookups=writer.failed_lookups + debian_read.failed_lookups,
         packages=packages or None,
     )
     writer.check_stop_file()  # flag the stop file even if no write is attempted
@@ -366,10 +370,6 @@ def run_pipeline(
             run_failed.append(r.failed_lookup)
     # After recovery, so that an adopted bug is read back too.
     run_failed += own_bugs.observe(store, reader, run_id)
-    # Only for sources something blocks (ticket 06), in one batched read.
-    debian_read = reader.debian_statuses([f.source for f in selected if not f.is_candidate])
-    # Counted per failed request, not per source it held back.
-    run_failed += debian_read.failed_lookups
     filed = 0
     for excuse_facts in selected:
         found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)

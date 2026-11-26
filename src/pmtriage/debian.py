@@ -136,23 +136,29 @@ def source_suites(madison: Any, source: str) -> set[str]:
         raise _UnreadableError("madison did not answer with a list of mappings")
     suites: set[str] = set()
     for block in madison:
-        entry = block.get(source) or {}
+        if source not in block:
+            continue
+        entry = block[source]
         if not isinstance(entry, dict):
             raise _UnreadableError(f"madison's entry for {source} is not a mapping")
         for suite, versions in entry.items():
             if not isinstance(versions, dict) or not all(
-                isinstance(v, dict) and isinstance(v.get("architectures") or [], list)
+                isinstance(v, dict) and isinstance(v.get("architectures"), list)
                 for v in versions.values()
             ):
                 raise _UnreadableError(f"madison's {suite} entry for {source} is malformed")
-            if any("source" in (v.get("architectures") or []) for v in versions.values()):
+            if any("source" in v["architectures"] for v in versions.values()):
                 suites.add(suite)
     return suites
 
 
 def _news_text(page: str) -> str:
+    """The notice of a tracker news page; a page without one is not the
+    news page asked for (a proxy page), never a notice with no reason."""
     m = _PRE_RE.search(page)
-    return html_lib.unescape(m.group(1)) if m else ""
+    if not m:
+        raise _UnreadableError("not a Debian tracker news page")
+    return html_lib.unescape(m.group(1))
 
 
 def parse_tracker(

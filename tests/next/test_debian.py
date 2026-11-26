@@ -149,7 +149,18 @@ def test_a_page_that_is_not_the_tracker_page_is_unknown_never_removed():
 
 @pytest.mark.parametrize(
     "body",
-    [b"null", b"false", b"[null]", b'[{"x": {"stable": ["1"]}}]', b'[{"x": ["stable"]}]'],
+    [
+        b"null",
+        b"false",
+        b"[null]",
+        b'[{"x": {"stable": ["1"]}}]',
+        b'[{"x": ["stable"]}]',
+        b'[{"x": null}]',
+        b'[{"x": []}]',
+        b'[{"x": {"stable": {"1": {"architectures": null}}}}]',
+        b'[{"x": {"stable": {"1": {"architectures": ["source"]}}, '
+        b'"unstable": {"2": {"architectures": ""}}}}]',
+    ],
 )
 def test_a_madison_answer_of_another_shape_fails_its_batch_only(body):
     def fetch(url):
@@ -203,3 +214,16 @@ def test_a_transient_failure_is_retried():
 
     assert _one("x", fetch).status == "ubuntu-only"
     assert len(attempts) == 2
+
+
+def test_a_news_page_that_is_not_one_is_unknown_never_removed():
+    # Kimi's second round: the tracker page is right, the linked notice not.
+    fetch, _ = _fetcher(
+        {
+            "madison": "madison_aj-snapshot.json",
+            "/pkg/aj-snapshot": "tracker_aj-snapshot.html",
+            "/news/1737156/": b"<html>Service unavailable</html>",
+        }
+    )
+    s = _one("aj-snapshot", fetch)
+    assert (s.status, s.failed_lookup) == ("unknown", debian.TRACKER_LOOKUP)

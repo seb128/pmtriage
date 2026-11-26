@@ -9,6 +9,7 @@ from typing import Literal, get_args
 
 from . import builds, partition
 from .cases.missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP
+from .debian import MADISON_LOOKUP, TRACKER_LOOKUP
 from .dedupe import Coverage
 from .facts import PackageFacts
 from .lp_read import OPEN_STATUSES
@@ -23,6 +24,7 @@ BUG_URL = "https://bugs.launchpad.net/bugs/{}"
 
 #: Lookups made once per run: a failure is one failed read, not one per case.
 RUN_LOOKUPS = (TEAM_MAPPING_LOOKUP, ARCHIVE_INDEX_LOOKUP)
+DEBIAN_LOOKUPS = (MADISON_LOOKUP, TRACKER_LOOKUP)
 
 Pending = Literal["new", "still pending"]
 
@@ -174,6 +176,11 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
     failed.update(
         f.builds.failed_lookup for f in all_facts if isinstance(f.builds, builds.BuildsReadFailed)
     )
+    if not any(n in DEBIAN_LOOKUPS for n in run.failed_lookups):
+        # Runs stored at 916958b kept Debian failures in the facts only.
+        failed.update(
+            f.debian.failed_lookup for f in all_facts if f.debian and f.debian.failed_lookup
+        )
     evaluated = {p.source for p in packages}
     unevaluated = [p for p in run.packages or [] if p not in evaluated]
     for name in RUN_LOOKUPS:

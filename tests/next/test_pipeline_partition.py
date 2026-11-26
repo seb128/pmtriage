@@ -147,3 +147,21 @@ def test_a_madison_failure_is_unknown_and_sets_nothing_aside(tmp_path):
     assert result.failed_lookups[MADISON_LOOKUP] == 1
     facts = [p.facts for p in store.package_evaluations(run_id) if p.source == "eclib"]
     assert facts[0].debian.status == "unknown"
+
+
+def test_a_failed_build_read_alone_is_report_only_through_the_pipeline(tmp_path):
+    # Kimi's second round: kas has no case outcome but the failed lookups.
+    store, run_id = _run(tmp_path, _builds_reader(failing={"builds:kas/5.5-1"}))
+    [kas] = [s for s in summary.load(store, run_id).sources if s.source == "kas"]
+    assert (kas.placement.place, kas.placement.group) == (
+        "report-only",
+        "build records could not be read",
+    )
+
+
+def test_debian_failures_are_on_the_run_row_from_its_start(tmp_path):
+    # So that a run that stops early keeps them (Kimi's second round).
+    reader = live_like_reader()
+    reader.failing = {"debian:eclib"}
+    store, run_id = _run(tmp_path, reader)
+    assert store.run(run_id).failed_lookups.count(MADISON_LOOKUP) == 1

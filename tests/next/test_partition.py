@@ -165,7 +165,7 @@ def test_a_dependency_wait_resolved_by_a_dependency_group_is_in_one_place():
 
 
 @pytest.mark.parametrize(
-    ("states", "bucket", "group"),
+    ("states", "place", "group"),
     [
         (("pending",), "recognised", "pending or running"),
         (("built",), "recognised", "unpublished or in NEW"),
@@ -181,9 +181,9 @@ def test_a_dependency_wait_resolved_by_a_dependency_group_is_in_one_place():
         (("built", "built"), "recognised", "unpublished or in NEW"),
     ],
 )
-def test_build_groups_are_placed_by_their_state(states, bucket, group):
+def test_build_groups_are_placed_by_their_state(states, place, group):
     p = _place(reasons=["missingbuild"], builds=_builds(*states))
-    assert (p.place, p.group) == (bucket, group)
+    assert (p.place, p.group) == (place, group)
 
 
 def test_a_failed_build_read_is_report_only():
@@ -256,3 +256,35 @@ def test_a_case_row_reporting_a_dependency_not_built_is_report_only():
         "report-only",
         partition.DEPENDENCY_REPORT_ONLY["dependency-not-built"],
     )
+
+
+def test_a_covered_dependency_does_not_hide_a_dependency_not_built():
+    # Both reviewers, second round.
+    rows = [
+        Row("allowlist-needed", "covered", bug=5),
+        Row("missing-from-ubuntu", "report-only", "dependency-not-built"),
+    ]
+    p = _place(rows, reasons=["depends"])
+    assert (p.place, p.group) == (
+        "report-only",
+        partition.DEPENDENCY_REPORT_ONLY["dependency-not-built"],
+    )
+    assert p.notes == ["covered: allowlist-needed by LP: #5"]
+
+
+def test_a_failed_build_read_with_its_lookup_failed_rows_is_report_only():
+    rows = [Row("ftbfs", "lookup-failed"), Row("dropped-architecture", "lookup-failed")]
+    p = _place(
+        rows, reasons=["missingbuild"], builds=BuildsReadFailed(failed_lookup="candidate-builds")
+    )
+    assert (p.place, p.group) == ("report-only", "build records could not be read")
+
+
+def test_a_failed_lookup_of_a_case_is_report_only_not_nothing_matched():
+    p = _place([Row("missing-from-ubuntu", "lookup-failed")], reasons=["depends"])
+    assert (p.place, p.group) == ("report-only", "lookup failed (missing-from-ubuntu)")
+
+
+def test_a_failed_lookup_beside_a_would_file_stays_a_case_outcome():
+    rows = [Row("ftbfs", "lookup-failed"), Row("leftover-binary", "would-file", "dry-run")]
+    assert _place(rows, reasons=["cruft", "missingbuild"]).place == "case outcomes"
