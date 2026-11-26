@@ -1360,7 +1360,7 @@ yes, recorded on ticket 13.*
 
 ### Slice 14: the remaining recognised and report-only states
 
-Status: not started
+Status: done, 3a1c7ba..916958b; tests and `check` green. Full dry run 58 at 916958b (excuses of 2026-11-26): 2,594 sources, case outcomes 259, recognised 1,202, report-only 1,128 (autopkgtest regression 789, build-dependencies not installable 218, Debian removal 110), nothing matched 5; 68 min, no failed lookup. Backlog "dependency wait listed twice" landed in 916958b. Review (Gemini, Kimi) fixes: 4234835; no run after them. **After slice 13b.**
 
 **Risky**: no.
 
@@ -1677,6 +1677,10 @@ None was asked as a question; object to any of them and the plan changes.
 | For a case with shared keys, pmtriage's own bugs are left out of the coverage candidates: the record matches them by key | 13a | a MIR bug for one dependency carries the case tag, which coverage reads as `covers` for another |
 | A result that may join (`RuleResult.join`) passes the up-front precheck when `update-own` is due, even if its own kind (`file`, `update-other`) is not; the writer checks the kind the record leads to | 13a (review) | which write a result leads to is known only after the record is read; the lookups this may cost happen only with such a policy row |
 | The stop file is checked before every intent, never between its steps (ticket 05 amended 2026-11-24) | 13 (review) | a half-edited bug is worse than finishing one bug's steps; recovery checks again |
+| Debian status is read for every source that is not a valid candidate (`is-candidate`), before the cases, in batches of 100 names per madison request (probe 2026-11-26: madison takes `package=a+b+c`); the tracker only for a source in Debian but not in testing. A failed batch makes its sources `unknown` (`debian-madison`), a failed tracker read its source (`debian-tracker`); each failed request is one failed lookup on the run row, not one per source (review). A madison answer of another shape, or a tracker page whose title is not the source's, is a failed read (review: a proxy page must never read as a removal). "Debian removed" is `removed-from-debian` or `removed-from-testing`, the old `REMOVAL_STATUSES` | 14 | ticket 06: only blocked packages; one request per source would be 2,400 more requests a run |
+| A Debian removal sets aside every *matched* result of the source before the policy check: report-only, reason `debian-removal`, no lookup, no write. The source is placed report-only whatever its case outcomes | 14 | `apply_removal_precedence`; the pipeline must hold the write, the summary cannot |
+| The summary places each source by a state per britney reason: `block` recognised; `autopkgtest` report-only "regression" when its verdict is `REJECTED_PERMANENTLY`, recognised "waiting or running" when `REJECTED_TEMPORARILY` with no build reason, and left to the build reason when there is one (593 of 607 temporary verdicts on 2026-11-25 had builds missing); any other verdict, or none recorded, report-only naming the verdict, never "regression" (review); `cruft`, `depends`, `missingbuild`, `no-binaries` by their cases' outcomes, then the dependency groups and build groups; any other reason report-only "unrecognised". Order: Debian removal; case outcomes (unless covered-only with a reason not accounted for); report-only; nothing matched if any reason is unaddressed; else recognised, in the first group of a fixed order. A valid candidate is recognised; a non-candidate with no reason is placed by its case outcomes and dependency groups, else nothing matched; facts from before the candidate flag with no reason are recognised "no blocking reason recorded" (review) | 14 | ticket 01's lists made total; `reduce.py`'s "never covered while another reason is unaddressed", and its spirit that a "nothing to file" must not hide a reason only reported |
+| A build reason is placed architecture by architecture (review): `pending` and `failing-in-release` recognised, `builder-fault` and `dependencies-uninstallable` report-only, a `dependency-wait` accounted for by missing from Ubuntu or allowlist needed (their outcome, or their dependency group), anything else unaddressed; one report-only architecture makes the reason report-only, then one unaddressed makes it unaddressed. Those two cases account for a build reason only through its dependency waits; FTBFS and dropped architecture for all of it. A failed build read is report-only; `dependency-not-built` is report-only, not recognised. The separate "Build states" and "Dependencies, nothing to file" sections are replaced by the places, a source's build states shown on its line | 14 | the backlog's "dependency wait listed twice"; one place per source |
 
 ## Items the tickets left "to verify at implementation"
 
@@ -1792,12 +1796,6 @@ an item when it lands, naming the commit in its slice's Status line.
   architecture on the case rows (`archive-index:amd64`), or record each
   failure on the run row as it happens, so an unfinished run counts
   them apart. The team mapping has the same shape, with one read.
-- **A dependency wait listed twice in the summary** (2026-11-22, slice 12
-  review, for slice 14). A source in a dependency wait that missing from
-  Ubuntu resolves (`mypy`: waiting in -proposed) is also in the build
-  group "not yet classified", because `builds.group` cannot see the
-  archive. Slice 14's remaining recognised states should give it one
-  place.
 - **`--verbose`: a progress counter** (2026-11-20, Sebastien, during
   slice 10's run 33, 41 minutes with nothing printed between the
   excuses download and the summary). With `pmtriage run --verbose`, a

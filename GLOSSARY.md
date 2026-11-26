@@ -112,6 +112,15 @@ One of the four kinds of Launchpad write the policy table governs separately: fi
 A case outcome that appears in the run summary with nothing written to Launchpad.
 _Avoid_: Flag, propose-only
 
+**Place** (of a source in a run summary):
+The one of four places the summary puts each source of the excuses in: case outcomes (a case said something about it), recognised (every blocking reason in a state that needs no bug, ticket 01's "recognised, nothing to file"), report-only (a reason pmtriage only reports: a Debian removal, an autopkgtest regression, a builder fault, a reason it does not know), or blocked, nothing matched. Each britney reason is accounted for on its own; a report-only reason wins over a recognised one, and a source whose only case outcomes are `covered` is placed by its other reasons when one is not accounted for.
+
+**Blocked, nothing matched**:
+A source something blocks that no case, recognised state or report-only reason accounts for: the place `review` samples for a case that should have matched.
+
+**Debian removal**:
+A source Debian removed (from testing, or from Debian altogether), read from madison and the Debian tracker for each source that is not a valid candidate. Report-only; it sets the source's other matches aside (report-only, reason `debian-removal`), since removing the package is then the likelier remedy. A failed read is `unknown`, never a removal.
+
 **Would-file**:
 A case outcome where pmtriage built a full bug proposal but held it back (dry-run, cap reached, writes stopped, or declined in an interactive run); the proposal is recorded.
 
