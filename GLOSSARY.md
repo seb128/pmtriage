@@ -149,7 +149,7 @@ A person judging a sample of earlier interpretation answers and case evaluations
 _Avoid_: Audit, labelling
 
 **Own bug**:
-A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key, at most one open per key: per package (source, case, blockage start), or per shared key (case and subject, whichever package filed it). Each of its tasks is recorded and read back on its own, with the blockage start of the package it is for; a task that blocks nothing (a MIR's dependency task) has none.
+A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key, at most one open per key: per package (source, case, blockage start), per shared key (case and subject, whichever package filed it), or per declined key (case, package and subject, whatever the blockage start: the bug asking a package to stop using a dependency whose request was declined). Each of its tasks is recorded and read back on its own, with the blockage start of the package it is for; a task that blocks nothing (a MIR's dependency task) has none.
 
 **Intent**:
 The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row; for an update, `pending` with the bug number and the full proposal, each edit as a step, then `done` (with the task it added, for an update of an own bug). A pending intent is what recovery looks at.
