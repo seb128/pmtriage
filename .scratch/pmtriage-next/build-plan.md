@@ -1793,6 +1793,24 @@ an item when it lands, naming the commit in its slice's Status line.
   0.22.3-1exp1 armhf and i386) as trimmed log fixtures, with the lines
   Sebastien named as right; rerun the probe of journal #22 to compare
   label counts.
+- **Grill: a newer upload in -proposed than the excuses name**
+  (2026-11-26, Sebastien, during the first `pmtriage review`; design
+  journal #30). The excuses can lag the archive by hours: britney had
+  not run since a Debian sync of libraw reached -proposed and built,
+  yet run 58 judged 0.22.3-1exp1's FTBFS. LP: #2175787 already covered
+  it, so nothing was proposed; without that bug, the FTBFS rule would
+  have proposed a bug for a version the archive had already replaced,
+  and an automatic `file` would have filed it. Nothing in the pipeline
+  compares the excuses' version with -proposed's current one; the wait
+  (`current-age`) counts from the candidate's upload, so it does not
+  help. To grill: a check before every write (read the source's current
+  -proposed publication; newer than the excuses' version holds the write
+  report-only, reason such as `newer-upload-pending`, for every case);
+  a run-level staleness guard on the excuses' generation time (refuse
+  writes, or warn in the summary); or both. Also: whether a newer
+  upload *not yet built* holds too, and what an update comment does in
+  the same window. Before promoting `ftbfs` to automatic; before or
+  after slice 16 does not matter.
 - **Failed archive reads on an unfinished run** (2026-11-22, slice 12's
   third review, Kimi). Each architecture whose indexes could not be read
   reaches the run row only at `finish_run`; a run that stops early keeps

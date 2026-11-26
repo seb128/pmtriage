@@ -1782,3 +1782,28 @@ the Workshop connection dropped.
 - **The `i386` keyword search was noise**: it listed old install failures
   of sqlite3 and harfbuzz; the measure-only search keeps `allowlist`
   only (289b61f).
+
+---
+
+## #30 — The excuses lag the archive
+
+**Date:** 2026-11-26
+
+During the first `pmtriage review` (slice 15), on run 58's `covered`
+libraw 0.22.3-1exp1 (FTBFS on armhf and i386, covered by LP: #2175787):
+the coverage answer was right, but a Debian sync fixing the failure had
+reached -proposed and built about five hours earlier. proposed-migration
+had not run since, so the excuses still named the old version.
+
+- **The answer was right on its evidence**, and review judges a stored
+  run against what it saw: `y`.
+- **Without the bug, the run would have proposed one** for a problem the
+  archive had already fixed. Every rule reads the version the excuses
+  name; nothing compares it with -proposed's current publication, and
+  the wait counts from the candidate's upload, not from the excuses'
+  generation. `--interactive` catches it at `[y/N]`; an automatic `file`
+  would not.
+- Left to a grill item in the build plan's backlog ("a newer upload in
+  -proposed than the excuses name"), to settle before `ftbfs` is
+  promoted.
+
