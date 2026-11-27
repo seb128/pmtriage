@@ -1898,4 +1898,10 @@ an item when it lands, naming the commit in its slice's Status line.
   makes the silence shorter to sit through, not safe. Same run, expect:
   `yy` read as No, since anything but `y` or `yes` is one. `[y/N]`
   takes `y`, `yes`, `n`, `no` and an empty answer (No), and asks again
-  for anything else, as the "What was wrong?" menu already does.
+  for anything else, as the "What was wrong?" menu already does. And a
+  way back from a slip that got through: "What was wrong?" offers
+  `[r]e-ask`, which shows the `[y/N]` question again; nothing is
+  recorded until `ask_proposal` returns, so it is a loop there, and a
+  `y` then writes in the same run. Not solved here: libgweather's `n`
+  (run 63, the owner team handling it) was right, yet counts as `wrong`
+  against promotion; one case so far, to decide when more appear.
