@@ -1831,5 +1831,11 @@ regression), which `ftbfs` matched and reported as out of scope
 - **Addressing the build failure in this bug would be wrong**: another
   owner and another fix. The body should only say the removal is one
   blocker and name the other.
-- Left to a backlog item in the build plan ("a removal request that is
-  not the only blocker").
+- **The same shape, from inside one case**: dotnet10's `[MIR] dotnet11`
+  prompt in the same run. The MIR is needed and the bug asks for it
+  (`y`), but the excuse also names dotnet10's own `dotnet-host-10.0`
+  and, on ppc64el, `dotnet-runtime-10.0` in universe: promotions, which
+  the case keeps report-only (`source-in-main`) and the body leaves
+  out.
+- Left to a backlog item in the build plan ("a bug that is not the
+  only blocker").
