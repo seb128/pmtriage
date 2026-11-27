@@ -1885,3 +1885,14 @@ an item when it lands, naming the commit in its slice's Status line.
   and names the others, without asking for them. Check every body
   text; `leftover-binary` has the same "so that proposed-migration can
   advance" sentence.
+- **Keys typed before a prompt answer it** (2026-11-27, Sebastien, at
+  run 63's sqlite3 prompt). Between prompts the run evaluates packages
+  with nothing printed, sometimes for minutes; an Enter pressed in that
+  silence stays in the terminal's buffer and answers the next `[y/N]`
+  (an empty answer is No), then the next "What was wrong?". sqlite3's
+  would-file was declined that way. Before each question, discard what
+  was typed ahead (`termios.tcflush(sys.stdin, termios.TCIFLUSH)` when
+  stdin is a terminal; nothing when piped), so only a key pressed after
+  the question shows answers it. Matters most the other way round: a
+  `y` typed ahead must never write. The `--verbose` progress counter
+  makes the silence shorter to sit through, not safe.
