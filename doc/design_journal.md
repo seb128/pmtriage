@@ -1839,3 +1839,31 @@ regression), which `ftbfs` matched and reported as out of scope
   out.
 - Left to a backlog item in the build plan ("a bug that is not the
   only blocker").
+
+---
+
+## #32 — The first review of a full run
+
+**Date:** 2026-11-27
+
+`pmtriage review` of run 63, the day's interactive run: 8 items, after
+the run's 13 writes.
+
+- **Failure extraction was right once in five.** yuview's `1483 FAILED
+  TESTS` (every pixel format failing on big-endian s390x) was the right
+  line. apache-arrow and plpgsql-check got `compiler-error` for lines
+  that only say `ERROR:` or `Error:`, the catch-all signature matching
+  any case; geoalchemy2's excerpt was make's echo of the test target,
+  as libraw's was in run 38; xilinx-runtime declined because parallel
+  make had built on for 434 lines past the real compiler error. All
+  three are one heuristic's faults: backlog "Failure extraction
+  alpha-2".
+- **A new package that is not one.** dxvk matched nothing: no old
+  version in the excuse, built on three architectures, so `ftbfs` let it
+  go as a new package that migrates without the others. britney waits
+  for binaries still in the release `(from 2.7.1-2)`. The excuse's own
+  lines say what the excuse header does not: backlog "`ftbfs`: a new
+  package with old binaries in the release".
+- **A blockage no case is for.** baloo-widgets5, new, 308 days in
+  -proposed, its builds "Failed to upload" everywhere: recorded with no
+  case. Rare; a case only if it keeps turning up.
