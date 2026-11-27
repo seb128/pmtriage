@@ -1869,3 +1869,13 @@ an item when it lands, naming the commit in its slice's Status line.
   recovery records in the promotion report, including interactive
   answers where recoverable, without double-counting filings recovered
   later.
+- **A removal request that is not the only blocker** (2026-11-27,
+  Sebastien, at run 60's prompt for pg-background; design journal #31).
+  The `dropped-architecture` body says removing the NBS binaries lets
+  proposed-migration advance the package, which is false when the
+  candidate also fails to build on other architectures. When `ftbfs`
+  matched the same package (whatever its outcome, out of scope
+  included), the body says this removal is one of the blockers and
+  names the other (the architectures and the failure kind), without
+  asking for its fix. Same check for `leftover-binary`, whose body has
+  the same sentence.

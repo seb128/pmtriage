@@ -1807,3 +1807,29 @@ had not run since, so the excuses still named the old version.
   -proposed than the excuses name"), to settle before `ftbfs` is
   promoted.
 
+
+---
+
+## #31 — A removal request that is not the only blocker
+
+**Date:** 2026-11-27
+
+During the first interactive run with filing (run 60), on
+`dropped-architecture`'s would-file for pg-background 2.0.5-1: armhf
+waits on `architecture-is-64-bit`, and the 2.0.3-1 binary
+`postgresql-18-pg-background` is still published there. The candidate
+also fails to build on all six 64-bit architectures (compiler errors, a
+regression), which `ftbfs` matched and reported as out of scope
+(assigned to jbicha).
+
+- **The request is right on its own**: armhf can never build again, so
+  the removal is needed whatever happens to the compiler error. `y`.
+- **The body overstates**: "Please remove these NBS binaries so that
+  proposed-migration can advance the package" reads as the removal
+  being enough. It is not; the "other architectures: Failed to build"
+  list shows it, but nothing says so.
+- **Addressing the build failure in this bug would be wrong**: another
+  owner and another fix. The body should only say the removal is one
+  blocker and name the other.
+- Left to a backlog item in the build plan ("a removal request that is
+  not the only blocker").
