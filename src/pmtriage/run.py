@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Callable
 
 from . import annotations as annotation_writer
 from . import builds, dedupe, excuses, own_bugs
@@ -23,7 +23,7 @@ from .cases import (
 )
 from .facts import PackageFacts
 from .lp_read import LookupFailedError, Reader
-from .model import Outcome
+from .model import Answer, Outcome
 from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
 from .proposals import UpdateOwnProposal
@@ -309,7 +309,7 @@ def _answer_records(result: RuleResult, found: dedupe.DedupeResult | None) -> li
     ]
 
 
-def _answered(response: annotation_writer.ProposalResponse | None) -> Literal["yes", "no"] | None:
+def _answered(response: annotation_writer.ProposalResponse | None) -> Answer | None:
     """What the person said at the prompt (ticket 05: y/n counts)."""
     if response is None:
         return None

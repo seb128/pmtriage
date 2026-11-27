@@ -31,7 +31,7 @@ from typing import Any, Callable, Iterator, Literal, ParamSpec, Sequence, TypeVa
 from pydantic import BaseModel
 
 from . import payloads
-from .model import Outcome, RunMode, WriteKind
+from .model import Answer, Outcome, RunMode, WriteKind
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -255,7 +255,7 @@ class WriteDecisionRow:
     #: dependency), part of its own-bug key.
     subject: str | None = None
     #: An interactive prompt's answer, ``yes`` or ``no``; None if not asked.
-    answered: Literal["yes", "no"] | None = None
+    answered: Answer | None = None
 
 
 @dataclass(frozen=True)
@@ -289,7 +289,7 @@ class CaseRow:
     failed_lookups: list[str]
     bug: int | None
     #: An interactive prompt's answer, ``yes`` or ``no``; None if not asked.
-    answered: Literal["yes", "no"] | None = None
+    answered: Answer | None = None
 
 
 @dataclass(frozen=True)
@@ -820,7 +820,7 @@ class Store:
         answers: list[AnswerRecord] | None = None,
         created_at: datetime.datetime | None = None,
         subject: str | None = None,
-        answered: Literal["yes", "no"] | None = None,
+        answered: Answer | None = None,
     ) -> int:
         """Record one case evaluation and its interpretation answers, in one
         transaction. ``created_at`` stamps the answers; ``subject`` tells

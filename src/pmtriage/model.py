@@ -20,6 +20,10 @@ WriteOutcome = Literal["would-file", "filed", "would-update", "updated"]
 #: Case evaluation outcomes (ticket 03, GLOSSARY.md).
 Outcome = Literal["not-matched", "lookup-failed", "report-only", "covered", WriteOutcome]
 
+#: What a person answered at an interactive prompt (``case_evaluation.answered``,
+#: the promotion report's y/n counts).
+Answer = Literal["yes", "no"]
+
 
 class Model(BaseModel):
     """Base for every record class: unknown keys, type coercion and
