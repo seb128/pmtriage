@@ -1895,4 +1895,7 @@ an item when it lands, naming the commit in its slice's Status line.
   stdin is a terminal; nothing when piped), so only a key pressed after
   the question shows answers it. Matters most the other way round: a
   `y` typed ahead must never write. The `--verbose` progress counter
-  makes the silence shorter to sit through, not safe.
+  makes the silence shorter to sit through, not safe. Same run, expect:
+  `yy` read as No, since anything but `y` or `yes` is one. `[y/N]`
+  takes `y`, `yes`, `n`, `no` and an empty answer (No), and asks again
+  for anything else, as the "What was wrong?" menu already does.
