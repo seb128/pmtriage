@@ -1910,3 +1910,14 @@ an item when it lands, naming the commit in its slice's Status line.
   `s` and `q` to guess, while the "What was wrong?" menus spell theirs
   out. Same keys, spelled out: `[y]es, [n]o, [s]kip, [q]uit`, and
   `[v]iew stage` on extraction items (`review._QUESTION`).
+- **Review corrects one part of an extraction only** (2026-11-27,
+  Sebastien, at the review of run 63: apache-arrow 26.0.1-1 on arm64).
+  The excerpt stopped one line short of the unrecognised
+  `pyproject.toml` option (6062, not 6062-6063) and the label said
+  `compiler-error` for a build backend refusing its configuration
+  (`configure-error`). `[e]xcerpt` keeps the answer's label unasked, and
+  `[l]abel` its excerpt, so a wrong pair is recorded with one part in
+  the free-text note. After correcting one part, ask whether the other
+  is right ("Is the label `compiler-error` right? [y]es, [n]o") and ask
+  for it on `n`; the annotation's part names the one picked first, or a
+  new `both`.
