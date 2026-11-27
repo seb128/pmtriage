@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Literal
 
 from . import annotations as annotation_writer
 from . import builds, dedupe, excuses, own_bugs
@@ -309,6 +309,13 @@ def _answer_records(result: RuleResult, found: dedupe.DedupeResult | None) -> li
     ]
 
 
+def _answered(response: annotation_writer.ProposalResponse | None) -> Literal["yes", "no"] | None:
+    """What the person said at the prompt (ticket 05: y/n counts)."""
+    if response is None:
+        return None
+    return "yes" if response.assessment == "right" else "no"
+
+
 def _annotate(
     store: Store,
     case_id: int,
@@ -422,6 +429,7 @@ def run_pipeline(
                 answers=_answer_records(result, found),
                 created_at=now(),
                 subject=result.condition.stored_subject() if result.condition else None,
+                answered=_answered(decision.response),
             )
             if decision.response is not None:
                 # Once the records judged exist (ticket 10).

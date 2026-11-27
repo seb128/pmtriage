@@ -94,8 +94,8 @@ class RunLine:
     started_at: datetime.datetime
     pipeline_commit: str
     mode: RunMode
-    #: An interactive run's answers: ``y`` (the write was made, or tried
-    #: and failed) and ``n`` (declined). 0 in other runs.
+    #: An interactive run's answers at the prompt, ``y`` and ``n``, whatever
+    #: then happened to the write. 0 in other runs.
     yes: int = 0
     no: int = 0
     #: Writes made, interactive or unattended.
@@ -120,6 +120,8 @@ class WrongLine:
     note: str | None
     who: str
     created_at: datetime.datetime
+    #: For a case with several results per package: what each is about.
+    subject: str | None = None
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,7 @@ def promotion(store: Store, runs: int = DEFAULT_RUNS) -> list[PromotionGroup]:
                     n.note,
                     n.who,
                     n.created_at,
+                    row.subject,
                 )
             )
     kinds = list(get_args(WriteKind))
@@ -176,14 +179,13 @@ def _run_line(rows: list[WriteDecisionRow]) -> RunLine:
     first = rows[0]
     held = [r for r in rows if r.outcome in ("would-file", "would-update")]
     written = sum(1 for r in rows if r.outcome in ("filed", "updated"))
-    asked = first.run_mode == "interactive"
     return RunLine(
         first.run_id,
         first.run_started_at,
         first.pipeline_commit,
         first.run_mode,
-        yes=written + sum(1 for r in rows if r.reason == "write-failed") if asked else 0,
-        no=sum(1 for r in rows if r.reason == "declined") if asked else 0,
+        yes=sum(1 for r in rows if r.answered == "yes"),
+        no=sum(1 for r in rows if r.answered == "no"),
         written=written,
         new=sum(1 for r in held if not r.seen_before),
         pending=sum(1 for r in held if r.seen_before),
@@ -206,10 +208,8 @@ def _run_text(line: RunLine, kind: WriteKind) -> str:
 def _wrong_text(w: WrongLine) -> str:
     start = w.blockage_start.isoformat(" ", "seconds") if w.blockage_start else "no blockage start"
     reason = f"{w.part}: {w.note}" if w.note else f"{w.part}"
-    return (
-        f"    {w.created_at.date().isoformat()} run {w.run_id}, {w.source} {w.case} {start}: "
-        f"{reason} ({w.who})"
-    )
+    key = " ".join(k for k in (w.source, w.case, w.subject, start) if k)
+    return f"    {w.created_at.date().isoformat()} run {w.run_id}, {key}: {reason} ({w.who})"
 
 
 def render_promotion(groups: list[PromotionGroup], *, runs: int) -> str:

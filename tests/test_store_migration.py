@@ -502,3 +502,37 @@ def test_migration_0015_gives_old_mir_case_evaluations_their_subject(tmp_path):
         "SELECT case_name, subject FROM case_evaluation ORDER BY id"
     ).fetchall()
     assert subjects == [("mir-requirement", "python-invoke"), ("ftbfs", None)]
+
+
+def test_migration_0017_reads_old_interactive_answers_from_their_outcomes(tmp_path):
+    from .fakes import package_facts
+    from .test_writer_filing import NOW
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:16])
+    rows = [
+        ("interactive", "filed", None),
+        ("interactive", "updated", "follow-up-failed"),
+        ("interactive", "report-only", "write-failed"),
+        ("interactive", "would-file", "declined"),
+        ("interactive", "would-update", "declined"),
+        ("interactive", "covered", "own-bug"),
+        ("unattended", "filed", None),
+        ("dry-run", "would-file", "dry-run"),
+    ]
+    for mode, outcome, reason in rows:
+        run_id = _old_run(old, NOW)
+        old._conn.execute("UPDATE run SET mode = ? WHERE id = ?", (mode, run_id))
+        package = old.add_package_evaluation(run_id, "eclib", "2", package_facts("eclib"))
+        old._conn.execute(
+            "INSERT INTO case_evaluation (package_evaluation_id, case_name, outcome, reason) "
+            "VALUES (?, 'leftover-binary', ?, ?)",
+            (package, outcome, reason),
+        )
+    old.close()
+
+    store = Store.open(state)
+    answered = [
+        r[0] for r in store._conn.execute("SELECT answered FROM case_evaluation ORDER BY id")
+    ]
+    assert answered == ["yes", "yes", "yes", "no", "no", None, None, None]

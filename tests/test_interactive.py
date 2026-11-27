@@ -91,6 +91,7 @@ def test_n_with_case_or_other_lands_wrong_on_the_case_evaluation_and_files_nothi
     assert _annotations(store, run_id) == [
         (eclib.id, None, "wrong", part, None, "binary still built")
     ]
+    assert eclib.answered == "no"
     assert summary.load(store, run_id).launchpad_writes == 0
 
 
@@ -289,6 +290,8 @@ def test_a_stop_file_created_while_the_filing_prompt_waits_holds_back_a_yes(tmp_
     assert lp.bugs_created == []
     eclib = _case(store, run_id, "eclib")
     assert (eclib.outcome, eclib.reason) == ("would-file", "stopped")
+    # The person's answer is on record, whatever happened to the write.
+    assert eclib.answered == "yes"
 
 
 def _numbered_pending(tmp_path, lp):

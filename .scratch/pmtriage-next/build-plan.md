@@ -1457,7 +1457,7 @@ no Launchpad client is ever built; a correction is a new row.
 
 Status: done, cb7984a..04e4ef8; tests and `check` green (1,163 tests, none old). Done-when checked on the real store (run 58): `report accuracy` shows bug-coverage `alpha-4` to `alpha-6` and failure-extraction `alpha-1` (859 inputs, 14 annotated, right 10, wrong 4, unsure 121); `report promotion` shows leftover-binary `file` with interactive run 26 (y 4, n 0, written 4), the only interactive run that decided a leftover-binary write (runs 24, 25, 27 and 28 have covered or not-confirmed outcomes only); about 1 s each. `git grep pmtriage_lib` finds only this plan and the tickets, which record history.
 
-Decided with Sebastien during the slice: accuracy counts distinct inputs per (point, answerer kind, version), not answer rows (5,015 rows for 859 inputs over 58 runs); an unsure answer is never right or wrong, a reviewed one is *rightly unsure* or *missed*; `--runs N` is the last N runs that decided a write for that case and write kind, not the last N runs; interactive y/n are counted from outcomes (written or `write-failed`, `declined`), not annotation rows; the wrong list takes wrongs on write decisions and their answers only; all of `corpus/` deleted, not only `expected.yaml`. Promotion is per case, not per policy row: the two dropped-architecture rows share one group, since the stored record does not keep the row.
+Decided with Sebastien during the slice: accuracy counts distinct inputs per (point, answerer kind, version), not answer rows (5,015 rows for 859 inputs over 58 runs); an unsure answer is never right or wrong, a reviewed one is *rightly unsure* or *missed*; `--runs N` is the last N runs that decided a write for that case and write kind, not the last N runs; interactive y/n are counted from outcomes (written or `write-failed`, `declined`), not annotation rows; the wrong list takes wrongs on write decisions and their answers only; all of `corpus/` deleted, not only `expected.yaml`. Promotion is per case, not per policy row: the two dropped-architecture rows share one group, since the stored record does not keep the row. Review (Kimi, Gemini) fixes: the would-write look-back also matches the write kind (shared by the summary), the wrong list shows the subject, y/n come from a new `case_evaluation.answered` column (migration 0017, old interactive runs backfilled from their outcomes) so a `y` counts whatever then happened to the write, `open_read_only` tidied; a crash leaving no case evaluation went to the backlog; corrected wrong annotations, the accuracy counts' dict, and the plan's `git grep` wording left as they are.
 
 **Risky**: no.
 
@@ -1859,3 +1859,13 @@ an item when it lands, naming the commit in its slice's Status line.
   terminal). `--verbose` is the flag for what a person running the tool
   wants to see; developer diagnostics, if ever wanted, get their own
   (`--debug`). Test the line's figures with an injected clock.
+- **Filings a crash left without a case evaluation** (2026-11-27, slice
+  16 review, Kimi). The case evaluation is written only after the writer
+  returns, so a crash anywhere after the bug is created (before its
+  number is recorded, or during the follow-up writes) leaves a real
+  filing, and an interactive `y`, that `pmtriage report promotion` never
+  sees; the next run's evaluation is `covered`, which it leaves out.
+  Reconstruct filings missing their case evaluation from the intent and
+  recovery records in the promotion report, including interactive
+  answers where recoverable, without double-counting filings recovered
+  later.

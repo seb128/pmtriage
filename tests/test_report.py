@@ -3,7 +3,7 @@ promotion report, read-only views of the store."""
 
 import datetime
 
-from pmtriage import cli, report
+from pmtriage import cli, report, summary
 from pmtriage.points import bug_coverage, failure_extraction
 from pmtriage.points.bug_coverage import BugCoverageAnswer, BugCoverageInput, Problem
 from pmtriage.points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
@@ -241,6 +241,8 @@ def _decide(
     proposal=FILING,
     start=AT,
     answers=(),
+    subject=None,
+    answered=None,
 ):
     """One package with a case evaluation the writer decided."""
     package = store.add_package_evaluation(run_id, source, "2", package_facts(source=source))
@@ -255,6 +257,8 @@ def _decide(
         blockage_start=start,
         answers=list(answers),
         created_at=AT,
+        subject=subject,
+        answered=answered,
     )
 
 
@@ -332,12 +336,13 @@ def test_interactive_runs_count_answers_and_unattended_runs_count_writes(tmp_pat
         "aa",
         outcome="filed",
         reason=None,
+        answered="yes",
         answers=[_extraction(source="aa"), _extraction(source="ab")],
     )
-    _decide(store, asked, "ab", outcome="filed", reason="follow-up-failed")
+    _decide(store, asked, "ab", outcome="filed", reason="follow-up-failed", answered="yes")
     # Answered y, then Launchpad refused the bug.
-    _decide(store, asked, "ac", outcome="report-only", reason="write-failed")
-    _decide(store, asked, "ad", outcome="would-file", reason="declined")
+    _decide(store, asked, "ac", outcome="report-only", reason="write-failed", answered="yes")
+    _decide(store, asked, "ad", outcome="would-file", reason="declined", answered="no")
     # One y annotates the case evaluation and every answer it was built from.
     _annotate(store, case_evaluation_id=accepted)
     for answer in store.answers(accepted):
@@ -356,6 +361,44 @@ def test_interactive_runs_count_answers_and_unattended_runs_count_writes(tmp_pat
         ("unattended", 0, 0, 1),
         ("dry-run", 0, 0, 0),
     ]
+
+
+def test_a_yes_counts_whatever_then_happened_to_the_write(tmp_path):
+    store = Store.open(str(tmp_path))
+    asked = _run(store, "interactive")
+    _decide(store, asked, "aa", outcome="would-file", reason="stopped", answered="yes")
+    # The write target could not be read after the yes.
+    _decide(store, asked, "ab", outcome="lookup-failed", reason=None, answered="yes")
+    _decide(store, asked, "ac", outcome="would-file", reason="declined", answered="no")
+    # The bug re-read after the yes now covers the package.
+    _decide(
+        store,
+        asked,
+        "ba",
+        case="mir-requirement",
+        proposal=EDITING,
+        outcome="covered",
+        reason="covers",
+        answered="yes",
+    )
+    # Never asked: review later judged this covered row right.
+    reviewed = _decide(
+        store,
+        asked,
+        "bb",
+        case="mir-requirement",
+        proposal=EDITING,
+        outcome="covered",
+        reason="own-bug",
+    )
+    _annotate(store, case_evaluation_id=reviewed)
+
+    groups = report.promotion(store)
+
+    [filing] = _group(groups, "leftover-binary", "file").lines
+    assert (filing.yes, filing.no, filing.written, filing.stopped) == (2, 1, 0, 1)
+    [editing] = _group(groups, "mir-requirement", "update-other").lines
+    assert (editing.yes, editing.no) == (1, 0)
 
 
 def test_the_last_five_wrong_annotations_show_their_key_and_reason(tmp_path):
@@ -399,6 +442,44 @@ def test_the_last_five_wrong_annotations_show_their_key_and_reason(tmp_path):
     assert (wrong[0].case, wrong[0].blockage_start) == (
         "leftover-binary",
         AT + datetime.timedelta(hours=1),
+    )
+
+
+def test_a_would_update_of_one_write_kind_leaves_the_other_kind_new(tmp_path):
+    """update-other and update-own are both would-update: an earlier one of
+    one kind does not make the first of the other still pending."""
+    store = Store.open(str(tmp_path))
+    first = _run(store)
+    _decide(store, first, "aa", case="mir-requirement", proposal=EDITING, outcome="would-update")
+    second = _run(store, day=1)
+    _decide(store, second, "aa", case="mir-requirement", proposal=JOINING, outcome="would-update")
+
+    own = _group(report.promotion(store), "mir-requirement", "update-own").lines
+    [line] = summary.load(store, second).cases
+
+    assert [(x.new, x.pending) for x in own] == [(1, 0)]
+    assert line.pending == "new"
+
+
+def test_a_wrong_annotation_names_the_subject_that_tells_decisions_apart(tmp_path):
+    store = Store.open(str(tmp_path))
+    asked = _run(store, "interactive")
+    for dependency in ("libbar", "libbaz"):
+        declined = _decide(
+            store,
+            asked,
+            case="mir-requirement",
+            outcome="would-file",
+            reason="declined",
+            subject=f"mir:{dependency}",
+        )
+        _annotate(store, case_evaluation_id=declined, assessment="wrong", part="case")
+
+    wrong = _group(report.promotion(store), "mir-requirement", "file").wrong
+
+    assert [w.subject for w in wrong] == ["mir:libbaz", "mir:libbar"]
+    assert "foo mir-requirement mir:libbaz 2026-11-26" in report.render_promotion(
+        report.promotion(store), runs=10
     )
 
 

@@ -251,6 +251,11 @@ class WriteDecisionRow:
     #: For a would-file or would-update: an earlier run had one for the key.
     seen_before: bool
     blockage_start: datetime.datetime | None
+    #: What tells apart several results of one case for a package (a MIR's
+    #: dependency), part of its own-bug key.
+    subject: str | None = None
+    #: An interactive prompt's answer, ``yes`` or ``no``; None if not asked.
+    answered: Literal["yes", "no"] | None = None
 
 
 @dataclass(frozen=True)
@@ -283,6 +288,8 @@ class CaseRow:
     coverage: BaseModel | None
     failed_lookups: list[str]
     bug: int | None
+    #: An interactive prompt's answer, ``yes`` or ``no``; None if not asked.
+    answered: Literal["yes", "no"] | None = None
 
 
 @dataclass(frozen=True)
@@ -448,21 +455,29 @@ def _migrations_or_default(given: list[str] | None) -> list[str]:
     return migrations() if given is None else given
 
 
-#: A run's case evaluations; for a would-file, whether an earlier run had a
-#: would-file for the same (source, case, blockage start). Only would-file
-#: rows look back, through indexes (migration 0004). Rows from before
-#: slice 3 have no blockage start, so they match nothing.
-CASE_EVALUATIONS_SQL = """
+#: For a would-file or would-update ``c`` of package evaluation ``p``:
+#: whether an earlier run had the same outcome for the same (source, case,
+#: blockage start, subject) and write kind, by its proposal's class, since
+#: ``update-own`` and ``update-other`` are both would-update (ticket 05).
+#: Only such rows look back, through indexes (migration 0004). Rows from
+#: before slice 3 have no blockage start, so they match nothing.
+SEEN_BEFORE_SQL = """
+CASE WHEN c.outcome IN ('would-file', 'would-update') THEN EXISTS (
+    SELECT 1 FROM package_evaluation p2
+    JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id
+    WHERE p2.source = p.source AND p2.run_id < p.run_id
+      AND c2.case_name = c.case_name AND c2.outcome = c.outcome
+      AND c2.blockage_start = c.blockage_start AND c2.subject IS c.subject
+      AND (SELECT class_name FROM snapshot WHERE hash = c2.proposal_hash)
+          IS (SELECT class_name FROM snapshot WHERE hash = c.proposal_hash)
+) ELSE 0 END
+"""
+
+#: A run's case evaluations, with ``SEEN_BEFORE_SQL``.
+CASE_EVALUATIONS_SQL = f"""
 SELECT p.source, p.new_version, c.case_name, c.outcome, c.reason, c.detail,
-       c.condition_hash, c.proposal_hash,
-       CASE WHEN c.outcome IN ('would-file', 'would-update') THEN EXISTS (
-           SELECT 1 FROM package_evaluation p2
-           JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id
-           WHERE p2.source = p.source AND p2.run_id < p.run_id
-             AND c2.case_name = c.case_name AND c2.outcome = c.outcome
-             AND c2.blockage_start = c.blockage_start AND c2.subject IS c.subject
-       ) ELSE 0 END,
-       c.id, c.blockage_start, c.coverage_hash, c.failed_lookups, c.bug
+       c.condition_hash, c.proposal_hash, {SEEN_BEFORE_SQL},
+       c.id, c.blockage_start, c.coverage_hash, c.failed_lookups, c.bug, c.answered
 FROM case_evaluation c
 JOIN package_evaluation p ON p.id = c.package_evaluation_id
 WHERE p.run_id = ?
@@ -559,6 +574,8 @@ class Store:
         path = os.path.join(state_dir, DB_NAME)
         if not os.path.exists(path):
             raise StoreError(f"no store in {state_dir}")
+        known = len(_migrations_or_default(None))
+        conn: sqlite3.Connection | None = None
         try:
             conn = sqlite3.connect(
                 f"file:{urllib.parse.quote(path)}?mode=ro",
@@ -566,23 +583,18 @@ class Store:
                 isolation_level=None,
                 timeout=BUSY_TIMEOUT,
             )
-        except sqlite3.Error as exc:
-            raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
-        known = len(_migrations_or_default(None))
-        try:
             current = _check_version(conn, known)
-        except sqlite3.Error as exc:
-            conn.close()
-            raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
-        except BaseException:
-            conn.close()
+            if current < known:
+                raise StoreError(
+                    f"database is at version {current}, older than this code ({known}); "
+                    "the next run migrates it"
+                )
+        except BaseException as exc:
+            if conn is not None:
+                conn.close()
+            if isinstance(exc, sqlite3.Error):
+                raise StoreError(f"cannot open the store in {state_dir}: {exc}") from exc
             raise
-        if current < known:
-            conn.close()
-            raise StoreError(
-                f"database is at version {current}, older than this code ({known}); "
-                "the next run migrates it"
-            )
         return cls(conn, state_dir)
 
     @classmethod
@@ -808,6 +820,7 @@ class Store:
         answers: list[AnswerRecord] | None = None,
         created_at: datetime.datetime | None = None,
         subject: str | None = None,
+        answered: Literal["yes", "no"] | None = None,
     ) -> int:
         """Record one case evaluation and its interpretation answers, in one
         transaction. ``created_at`` stamps the answers; ``subject`` tells
@@ -820,8 +833,8 @@ class Store:
             cur = self._conn.execute(
                 "INSERT INTO case_evaluation (package_evaluation_id, case_name, outcome, "
                 "reason, detail, condition_hash, proposal_hash, blockage_start, "
-                "coverage_hash, failed_lookups, bug, subject) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "coverage_hash, failed_lookups, bug, subject, answered) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     package_evaluation_id,
                     case,
@@ -835,6 +848,7 @@ class Store:
                     json.dumps(failed_lookups) if failed_lookups else None,
                     bug,
                     subject,
+                    answered,
                 ),
             )
             case_id = _row_id(cur)
@@ -1420,6 +1434,7 @@ class Store:
                 coverage=self._get(r[11]),
                 failed_lookups=json.loads(r[12]) if r[12] else [],
                 bug=r[13],
+                answered=r[14],
             )
             for r in rows
         ]
@@ -1536,23 +1551,18 @@ class Store:
     @_translated
     def write_decisions(self) -> list[WriteDecisionRow]:
         """Every case evaluation of every run the writer decided a write for:
-        written, held back as a would-write, or attempted and failed."""
+        written, held back as a would-write, attempted and failed, or put to
+        a person at an interactive prompt, whatever then happened to it."""
         rows = self._conn.execute(
             "SELECT c.id, r.id, r.started_at, r.mode, r.pipeline_commit, p.source, "
             "c.case_name, c.outcome, c.reason, s.class_name, "
-            "CASE WHEN c.outcome IN ('would-file', 'would-update') THEN EXISTS ("
-            "  SELECT 1 FROM package_evaluation p2 "
-            "  JOIN case_evaluation c2 ON c2.package_evaluation_id = p2.id "
-            "  WHERE p2.source = p.source AND p2.run_id < p.run_id "
-            "    AND c2.case_name = c.case_name AND c2.outcome = c.outcome "
-            "    AND c2.blockage_start = c.blockage_start AND c2.subject IS c.subject"
-            ") ELSE 0 END, c.blockage_start "
+            f"{SEEN_BEFORE_SQL}, c.blockage_start, c.subject, c.answered "
             "FROM case_evaluation c "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
             "JOIN run r ON r.id = p.run_id "
             "JOIN snapshot s ON s.hash = c.proposal_hash "
             "WHERE c.outcome IN ('filed', 'would-file', 'updated', 'would-update') "
-            "   OR c.reason = 'write-failed' "
+            "   OR c.reason = 'write-failed' OR c.answered IS NOT NULL "
             "ORDER BY r.id, c.id",
         ).fetchall()
         return [
@@ -1569,6 +1579,8 @@ class Store:
                 proposal_class=r[9],
                 seen_before=bool(r[10]),
                 blockage_start=_ts(r[11]),
+                subject=r[12],
+                answered=r[13],
             )
             for r in rows
         ]
