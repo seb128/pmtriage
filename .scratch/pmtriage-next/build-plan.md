@@ -1510,7 +1510,7 @@ interactive and unattended runs; both views open the store read-only.
 
 ### Slice 17: closing its own bugs
 
-Status: started at 7eb55ed (17 own bugs filed by then, every case). **Start only after the first round of real filings.**
+Status: done, 7eb55ed..7ba469e; tests and `check` green (1,221 tests). Done-when checked on the real store (run 64, dry run, 24 min): 17 own bugs, 24 tasks; 2 `would close (dry-run) Fix Released` with the migration comment (ifcopenshell, secsipidx, migrated 2026-11-20 and still open), 15 `still holds`, none condition gone; 5 tasks closed by a person left alone, the 2 MIR tasks never checked (journal #33). Sebastien's first real close is an interactive run. Choices left open by the tickets are a dated comment on ticket 04 (closed bugs hold their key, FTBFS's latest failing set, MIR's excuse read, no scope or wait, status then comment, `n` not annotated, deletion read in the development series). Also: dry-run `close` rows for every case in `policy.toml`; `Writer.check_mode` removed (every write kind is built); closes not yet in the promotion report (backlog).
 
 **Risky**: yes.
 
