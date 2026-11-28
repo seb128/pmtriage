@@ -25,7 +25,7 @@ from .lp_read import parse_target
 from .partition import MissedBlockage
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput, CoveringBug
 from .points.failure_extraction import FailureExtractionAnswer, FailureExtractionInput
-from .proposals import FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
+from .proposals import CloseBugProposal, FileBugProposal, UpdateOtherProposal, UpdateOwnProposal
 
 #: class name -> (class, current schema version)
 CURRENT: dict[str, tuple[type[BaseModel], int]] = {
@@ -39,6 +39,7 @@ CURRENT: dict[str, tuple[type[BaseModel], int]] = {
     "FileBugProposal": (FileBugProposal, 3),
     "UpdateOtherProposal": (UpdateOtherProposal, 2),
     "UpdateOwnProposal": (UpdateOwnProposal, 1),
+    "CloseBugProposal": (CloseBugProposal, 1),
     "Coverage": (Coverage, 2),
     "BugCoverageInput": (BugCoverageInput, 3),
     "BugCoverageAnswer": (BugCoverageAnswer, 1),

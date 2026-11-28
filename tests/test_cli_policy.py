@@ -68,7 +68,7 @@ def test_unattended_with_every_row_in_dry_run_writes_nothing(tmp_path, capsys):
     assert "0 Launchpad writes" in capsys.readouterr().out
 
 
-#: An automatic close: a write kind with no writer behind it yet.
+#: An automatic close (slice 17).
 AUTOMATIC_CLOSE = POLICY.replace('close = { mode = "dry-run"', 'close = { mode = "automatic"', 1)
 
 #: Leftover binary filing automatically.
@@ -78,11 +78,10 @@ AUTOMATIC_FILE = POLICY.replace(
 )
 
 
-def test_unattended_with_an_automatic_row_of_an_unbuilt_kind_exits_not_built(tmp_path, capsys):
-    code, state = _main(tmp_path, AUTOMATIC_CLOSE, "--unattended")
-    assert code == 2
-    assert "not built yet" in capsys.readouterr().err
-    assert _no_run_recorded(state)
+def test_unattended_with_an_automatic_close_row_runs_now_closing_is_built(tmp_path, capsys):
+    code, _ = _main(tmp_path, AUTOMATIC_CLOSE, "--unattended")
+    assert code == 0
+    assert "0 Launchpad writes" in capsys.readouterr().out
 
 
 def test_unattended_files_and_the_next_run_recovers_a_crashed_filing(
@@ -106,12 +105,6 @@ def test_unattended_files_and_the_next_run_recovers_a_crashed_filing(
     assert f"adopted: {bug.title.split()[0]} leftover-binary" in out
     assert bug.subscribers == ["~ubuntu-archive"]
     assert len(lp.bugs_created) == 2  # the other package, filed once
-
-
-def test_a_refused_mode_does_not_read_the_team_mapping(tmp_path, capsys):
-    code, _ = _main(tmp_path, AUTOMATIC_CLOSE, "--unattended")
-    assert code == 2
-    assert "package-team-mapping" not in capsys.readouterr().err
 
 
 def test_a_dry_run_never_looks_for_the_write_credential(tmp_path, monkeypatch):

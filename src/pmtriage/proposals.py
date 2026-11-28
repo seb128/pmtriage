@@ -44,9 +44,12 @@ class FileBugProposal(Model):
 
 
 class CloseBugProposal(Model):
-    """``close``: an own bug set Fix Released or Invalid, with its evidence."""
+    """``close``: one task of an own bug set Fix Released or Invalid, then
+    the comment naming the evidence (ticket 04). Only the task pmtriage
+    filed or added for ``target`` is changed."""
 
     bug: int = Field(gt=0)
+    target: str = Field(pattern=TARGET_PATTERN)
     status: Literal["Fix Released", "Invalid"]
     comment: str = Field(min_length=1)
 

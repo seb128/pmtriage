@@ -1,0 +1,241 @@
+"""Closing pmtriage's own bugs as a run sees them (ticket 04; slice 17):
+what a dry run lists, what an unattended run closes, and what people did
+to a closed bug since."""
+
+import datetime
+
+from pmtriage import closing, summary
+
+from .fakes import FakeWriteLaunchpad, live_like_reader, make_bug, spub
+from .test_pipeline import _run, _writer
+from .test_recovery_pipeline import _automatic, _outcomes, _unattended
+
+UTC = datetime.timezone.utc
+TAGS = ["tenacious", "update-excuse", "nbs", "leftover-binary"]
+GONE = "The leftover binaries are no longer published in tenacious-proposed: libec14 20250627-1."
+
+
+def _filed(tmp_path):
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, live_like_reader(), writer=_unattended(tmp_path, lp))
+    return lp, {b.title.split()[0]: b.id for b in lp.bugs_created}
+
+
+def _reader(bugs, eclib_status="New", leftover_gone=True):
+    """Launchpad as a later run reads it: eclib's leftover binaries gone
+    from -proposed (its fix evidence), brial's still there."""
+    reader = live_like_reader(
+        bugs=[
+            make_bug(bugs["brial"], "brial", tags=TAGS),
+            make_bug(bugs["eclib"], "eclib", tags=TAGS, status=eclib_status),
+        ]
+    )
+    if leftover_gone:
+        reader.publications["libec14"] = []
+    return reader
+
+
+def _closing(tmp_path, lp):
+    """An unattended writer whose leftover-binary row closes automatically."""
+    path = _automatic(tmp_path)
+    with open(path) as f:
+        text = f.read()
+    marker = 'file  = { mode = "automatic", cap = 20 }\nclose = { mode = "dry-run"'
+    assert text.count(marker) == 1
+    with open(path, "w") as f:
+        f.write(text.replace(marker, marker.replace('"dry-run"', '"automatic"')))
+    return _writer(tmp_path, path, mode="unattended", connect=lambda: lp)
+
+
+def test_a_dry_run_lists_would_close_with_the_evidence_and_still_holds(tmp_path):
+    lp, bugs = _filed(tmp_path)
+
+    store, run_id = _run(tmp_path, _reader(bugs), writer=_writer(tmp_path))
+
+    text = summary.render(summary.load(store, run_id))
+    assert "Closing own bugs: 2 open tasks checked: would close 1, still holds 1" in text
+    assert (
+        f"  would close (dry-run) Fix Released: eclib leftover-binary, LP: #{bugs['eclib']}"
+        in text
+    )
+    assert f"    {GONE}" in text
+    assert f"  still holds: brial leftover-binary, LP: #{bugs['brial']}" in text
+    # nothing written: the task is open on Launchpad and on record
+    assert all(b.status == "New" for b in lp.bugs_created)
+    assert store.own_bug(bugs["eclib"]).tasks[0].closed_at is None
+
+
+def test_an_unattended_run_closes_on_evidence_and_counts_the_write(tmp_path):
+    lp, bugs = _filed(tmp_path)
+
+    store, run_id = _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+
+    [eclib] = [b for b in lp.bugs_created if b.id == bugs["eclib"]]
+    assert eclib.status == "Fix Released"
+    assert eclib.comments[-1].startswith(GONE)
+    assert store.own_bug(bugs["eclib"]).closed_status == "Fix Released"
+    result = summary.load(store, run_id)
+    assert result.launchpad_writes == 1
+    assert f"  closed Fix Released: eclib leftover-binary, LP: #{bugs['eclib']}" in (
+        summary.render(result)
+    )
+
+
+def test_a_closed_own_bug_holds_its_key_and_is_not_closed_again(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+    calls = len(lp.calls)
+
+    # the leftover back in -proposed, in the same blockage
+    reader = _reader(bugs, eclib_status="Fix Released", leftover_gone=False)
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+
+    # the same blockage files nothing new, and nothing is written
+    assert _outcomes(store, run_id)["eclib"] == ("report-only", "own-bug-closed", bugs["eclib"])
+    assert len(lp.bugs_created) == 2
+    assert [c for c in lp.calls[calls:] if c[0] in ("status", "comment", "createBug")] == []
+    text = summary.render(summary.load(store, run_id))
+    assert "closed by a human" not in text
+    assert "eclib" not in text.split("Closing own bugs")[-1].split("\n\n")[0]
+
+
+def test_a_human_reopen_is_sticky_and_the_evidence_is_listed(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+    [eclib] = [b for b in lp.bugs_created if b.id == bugs["eclib"]]
+    eclib.status = "Confirmed"  # a person reopened it
+    calls = len(lp.calls)
+
+    store, run_id = _run(
+        tmp_path, _reader(bugs, eclib_status="Confirmed"), writer=_closing(tmp_path, lp)
+    )
+
+    own = store.own_bug(bugs["eclib"])
+    assert own.human_reopened and own.tasks[0].human_reopened
+    assert [c for c in lp.calls[calls:] if c[0] in ("status", "comment")] == []
+    text = summary.render(summary.load(store, run_id))
+    assert "reopened by a human after pmtriage closed it: eclib leftover-binary" in text
+    assert (
+        "  reopened by a human, not closed again; fix evidence for Fix Released: "
+        f"eclib leftover-binary, LP: #{bugs['eclib']}" in text
+    )
+
+    # sticky, and open again: the key's own bug, never a refiling
+    store, run_id = _run(
+        tmp_path,
+        _reader(bugs, eclib_status="New", leftover_gone=False),
+        writer=_closing(tmp_path, lp),
+    )
+    assert _outcomes(store, run_id)["eclib"] == ("covered", "own-bug", bugs["eclib"])
+    store, run_id = _run(
+        tmp_path, _reader(bugs, eclib_status="New"), writer=_closing(tmp_path, lp)
+    )
+    assert [c for c in lp.calls[calls:] if c[0] in ("status", "comment")] == []
+    assert len(lp.bugs_created) == 2
+
+
+def test_a_deleted_upload_is_closed_invalid_and_a_later_blockage_refers_to_it(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    deleted = spub(
+        "20260707-4",
+        datetime.datetime(2026, 11, 2, 11, 12, 3, tzinfo=UTC),
+        datetime.datetime(2026, 11, 18, 9, 0, tzinfo=UTC),
+        "Deleted",
+        removed_by="archive-admin",
+        removal_comment="stuck for a year",
+    )
+    reader = _reader(bugs, leftover_gone=False)
+    reader.sources["eclib"] = [deleted]
+
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+
+    [eclib] = [b for b in lp.bugs_created if b.id == bugs["eclib"]]
+    assert eclib.status == "Invalid"
+    assert "deleted from tenacious-proposed by ~archive-admin" in eclib.comments[-1]
+
+    # a later upload, blocked again: a new blockage, a new bug naming the old
+    later = datetime.datetime(2026, 11, 19, 9, 0, tzinfo=UTC)
+    reader = _reader(bugs, eclib_status="Invalid", leftover_gone=False)
+    reader.sources["eclib"] = [deleted, spub("20260707-4", later)]
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+
+    assert _outcomes(store, run_id)["eclib"][0] == "filed"
+    new = lp.bugs_created[-1]
+    assert new.id not in bugs.values()
+    assert (
+        f"an earlier one, of 20260707-4, was reported as LP: #{bugs['eclib']} and closed"
+        in new.description
+    )
+
+
+def test_a_failed_read_back_records_lookup_failed_and_closes_nothing(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs)
+    reader.failing = {f"bug:{bugs['eclib']}"}
+    calls = len(lp.calls)
+
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+
+    rows = {c.key.source: c for c in store.close_evaluations(run_id)}
+    assert (rows["eclib"].outcome, rows["eclib"].failed_lookups) == ("lookup-failed", ["own-bug"])
+    assert [c for c in lp.calls[calls:] if c[0] in ("status", "comment")] == []
+
+
+def test_a_failed_evidence_read_is_lookup_failed(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs)
+    reader.failing = {"release:eclib"}
+
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+
+    rows = {c.key.source: c for c in store.close_evaluations(run_id)}
+    assert (rows["eclib"].outcome, rows["eclib"].failed_lookups) == (
+        "lookup-failed",
+        [closing.CLOSE_EVIDENCE_LOOKUP],
+    )
+
+
+def test_a_condition_gone_without_evidence_stays_open_and_is_listed(tmp_path):
+    """A package no longer matching, with nothing to show it was fixed (it
+    left the excuses, say): the bug stays open."""
+    lp, bugs = _filed(tmp_path)
+    store, run_id = _run(
+        tmp_path, _reader(bugs, leftover_gone=False), writer=_writer(tmp_path), packages=["brial"]
+    )
+    rows = {c.key.source: c for c in store.close_evaluations(run_id)}
+    # a partial run checks only the bugs of the packages it evaluated
+    assert set(rows) == {"brial"}
+    assert rows["brial"].outcome == "still-holds"
+
+    view = closing.RunView()  # nothing evaluated: every condition gone
+    run_id = store.start_run(
+        started_at=datetime.datetime(2026, 11, 30, tzinfo=UTC),
+        mode="dry-run",
+        excuses_generated=datetime.datetime(2026, 11, 30, tzinfo=UTC),
+        devel_series="tenacious",
+        pipeline_commit="test",
+        config_hash="x",
+        partial=False,
+    )
+    from pmtriage import own_bugs
+
+    reader = _reader(bugs, leftover_gone=False)
+    own_bugs.observe(store, reader, run_id)
+    closing.check(
+        store=store,
+        reader=reader,
+        writer=_writer(tmp_path),
+        run_id=run_id,
+        series="tenacious",
+        view=view,
+        packages=None,
+        now=lambda: datetime.datetime(2026, 11, 30, tzinfo=UTC),
+    )
+    rows = {c.key.source: c.outcome for c in store.close_evaluations(run_id)}
+    assert rows == {"brial": "condition-gone", "eclib": "condition-gone"}
+    lines = summary._close_lines(summary.load(store, run_id))
+    assert (
+        f"  condition gone, no evidence: eclib leftover-binary, LP: #{bugs['eclib']}  "
+        + (f"https://bugs.launchpad.net/bugs/{bugs['eclib']}")
+        in lines
+    )

@@ -78,11 +78,12 @@ CREDENTIALS_ENV = "PMTRIAGE_LP_CREDENTIALS"
 
 _TARGET_PREFIX = "ubuntu/+source/"
 
-DecisionOutcome = Literal[WriteOutcome, "report-only", "lookup-failed", "covered"]
+#: A close's outcomes besides the case evaluation's (slice 17).
+CloseWriteOutcome = Literal["would-close", "closed"]
 
-
-class WriterNotBuiltError(RuntimeError):
-    """The requested run mode has no writer yet."""
+DecisionOutcome = Literal[
+    WriteOutcome, CloseWriteOutcome, "report-only", "lookup-failed", "covered"
+]
 
 
 class WriteRefusedError(RuntimeError):
@@ -352,8 +353,12 @@ def keyed(key: OwnBugKey, condition: BaseModel | None) -> OwnBugKey:
 #: shared key by ``update-own``; a filing it holds is never made.
 JOIN_REASON = "joins-own-bug"
 
+#: The record's answer for a key whose own bug pmtriage closed (slice 17).
+OWN_BUG_CLOSED = "own-bug-closed"
+
 OWN_RECORD_REASONS = (
     "own-bug",
+    OWN_BUG_CLOSED,
     "human-closed",
     "intent-pending",
     "shared-task-closed",
@@ -370,6 +375,8 @@ NEW_TASK_STATUS = "New"
 #: The intent steps of an edit besides its task and subscriptions.
 TAGS_STEP = "tags"
 COMMENT_STEP = "comment"
+#: A close's first step: the task's status (its comment is ``COMMENT_STEP``).
+CLOSE_STATUS_STEP = "status"
 
 
 def update_steps_left(proposal: BugEdit, done: list[str]) -> list[str]:
@@ -380,6 +387,16 @@ def update_steps_left(proposal: BugEdit, done: list[str]) -> list[str]:
     if proposal.add_tags and TAGS_STEP not in done:
         left.append(f"add tags {' '.join(proposal.add_tags)}")
     if proposal.comment and COMMENT_STEP not in done:
+        left.append(f"comment {proposal.comment!r}")
+    return left
+
+
+def close_steps_left(proposal: CloseBugProposal, done: list[str]) -> list[str]:
+    """The writes of a close not in ``done``, as a person reads them."""
+    left = []
+    if CLOSE_STATUS_STEP not in done:
+        left.append(f"set {_package(proposal.target)} {proposal.status}")
+    if COMMENT_STEP not in done:
         left.append(f"comment {proposal.comment!r}")
     return left
 
@@ -492,26 +509,6 @@ class Writer:
         """Run-level reads the writer was built without (the team mapping)."""
         return [TEAM_MAPPING_LOOKUP] if self.team_mapping is None else []
 
-    @staticmethod
-    def check_mode(mode: RunMode, policy: Policy) -> None:
-        """Refuse a run mode this build must not run; cheap, so the run calls
-        it before reading anything. Unattended runs may file and make
-        ``update-own`` and ``update-other`` edits (recovery at run start
-        keeps a crash from repeating any); an automatic row of a write kind
-        with no writer yet (close) stops the run rather than being silently
-        ignored. An interactive run never writes such a kind: no case
-        proposes one yet."""
-        unbuilt = [
-            (row, kind)
-            for row, kind in policy.automatic_rules()
-            if kind not in ("file", "update-own", "update-other")
-        ]
-        if mode == "unattended" and unbuilt:
-            names = ", ".join(f"{row} {kind}" for row, kind in unbuilt)
-            raise WriterNotBuiltError(
-                f"unattended writes of these kinds are not built yet: automatic rows ({names})"
-            )
-
     def check_stop_file(self) -> bool:
         """Whether the stop file exists now; records in ``writes_stopped`` that
         it was seen. Checked before every write, so it takes effect mid-run."""
@@ -583,19 +580,33 @@ class Writer:
                 keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings
             ):
                 return WriteDecision(outcome="report-only", reason=JOIN_REASON)
-            return None
+            # A bug pmtriage closed still holds its key: the same blockage
+            # files nothing new; a person reopening it makes it the key's
+            # own bug again (ticket 04).
+            own = self.store.closed_own_bug(key)
+            if own is None:
+                return None
+            if not any(t.human_reopened for t in own.tasks):
+                return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=own.bug)
         # A closed status pmtriage did not set is a human close. From the
         # latest read that succeeded, so a failed read changes nothing.
         seen = self.store.last_read(own.id)
         statuses = seen.tasks if seen is not None else {}
+        by_package = {t.package: t for t in own.tasks}
 
         def closed(package: str) -> bool:
             status = statuses.get(package)
             return status is not None and status not in OPEN_STATUSES
 
+        def by_pmtriage(package: str) -> bool:
+            task = by_package.get(package)
+            return task is not None and task.closed_at is not None and not task.human_reopened
+
         if key.shared is None or any(t.package == key.source for t in own.tasks):
             # No refiling for the key: a new blockage start is a new key.
             if closed(key.source):
+                if by_pmtriage(key.source):
+                    return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=own.bug)
                 return WriteDecision(outcome="report-only", reason="human-closed", bug=own.bug)
             return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
         if own.management_ended:
@@ -621,15 +632,27 @@ class Writer:
     ) -> WriteDecision | None:
         """The decision, or None when the write is to be made now: held by
         pmtriage's own record (``own_record_hold``, in the pipeline's
-        order; not with ``record=False``, for an ``update-own``, which the
-        record leads to), then by the write's own ``hold``."""
-        would: WriteOutcome = "would-file" if kind == "file" else "would-update"
+        order; not with ``record=False``, for an ``update-own`` or a
+        ``close``, which the record leads to), then by the write's own
+        ``hold``. A ``close`` has neither scope nor wait: it touches only
+        an own bug, filed in scope, and is made on the first run that sees
+        the evidence (ticket 04)."""
+        would: DecisionOutcome = "would-update"
+        if kind == "file":
+            would = "would-file"
+        elif kind == "close":
+            would = "would-close"
         # The pipeline asks precheck before its bug lookups, and the own-bug
         # record before "is it already reported"; asked again here so that
         # the writer enforces the whole policy on its own.
-        held = self.precheck(row_name, kind, key.source)
-        if held is not None:
-            return held
+        if kind == "close":
+            row_rule = self.policy.row(row_name)
+            if row_rule is None or row_rule.rule(kind) is None:
+                return WriteDecision(outcome="report-only", reason="no-policy-row")
+        else:
+            held = self.precheck(row_name, kind, key.source)
+            if held is not None:
+                return held
         held = self.own_record_hold(key, condition) if record else None
         if held is None and hold is not None:
             held = hold()
@@ -638,7 +661,7 @@ class Writer:
         row = self.policy.cases[row_name]
         rule = row.rule(kind)
         assert rule is not None  # checked by precheck
-        if current_age is None or current_age < row.wait_days:
+        if kind != "close" and (current_age is None or current_age < row.wait_days):
             return WriteDecision(outcome="report-only", reason="waiting")
         if self.check_stop_file():
             return WriteDecision(outcome=would, reason="stopped")
@@ -673,10 +696,142 @@ class Writer:
         if own is None:
             raise WriteRefusedError(f"{kind} on bug {bug}: not an own bug")
 
-    def close_bug(self, row: str, proposal: CloseBugProposal) -> WriteDecision:
+    def close_bug(self, row: str, proposal: CloseBugProposal, *, run_id: int) -> WriteDecision:
+        """Close one task of an own bug: its status, then the evidence
+        comment (ticket 04). Refused on a bug not in the own-bug record, a
+        task not on record as pmtriage's, or another case's bug. The bug is
+        read again first: a task a person closed meanwhile stands."""
         self._check_type("close_bug", proposal, CloseBugProposal)
         self._check_own("close", proposal.bug)
-        raise WriterNotBuiltError("close is not built yet")
+        own = self.store.own_bug(proposal.bug)
+        assert own is not None
+        package = _package(proposal.target)
+        task = next((t for t in own.tasks if t.package == package), None)
+        if task is None:
+            raise WriteRefusedError(f"close on bug {proposal.bug}: no task on {package} on record")
+        if own.key.case != ROW_CASES.get(row):
+            raise WriteRefusedError(
+                f"close on bug {proposal.bug}: filed for {own.key.case}, not policy row {row}"
+            )
+
+        def hold() -> WriteDecision | None:
+            if own.management_ended:
+                return WriteDecision(outcome="report-only", reason="management-ended", bug=own.bug)
+            if task.human_reopened:
+                # A person reopened what pmtriage closed: never again (ticket 04).
+                return WriteDecision(outcome="report-only", reason="human-reopened", bug=own.bug)
+            if task.closed_at is not None:
+                return WriteDecision(outcome="report-only", reason="closed-already", bug=own.bug)
+            if self.store.pending_close(own.bug, package) is not None:
+                return WriteDecision(outcome="report-only", reason="intent-pending", bug=own.bug)
+            return None
+
+        decision = self._decide(row, "close", own.key, None, None, hold=hold, record=False)
+        if decision is not None:
+            return decision.model_copy(update={"bug": decision.bug or own.bug})
+        if self.prompter is None:
+            return self._close(row, proposal, run_id=run_id)
+        context = f"{package}: {own.key.case} (policy row {row}), LP: #{own.bug}"
+        response = interactive.ask_close(
+            self.prompter,
+            interactive.render_close(proposal, context=context),
+            interactive.close_question(proposal),
+        )
+        if response.assessment == "wrong":
+            return WriteDecision(
+                outcome="would-close", reason="declined", bug=own.bug, response=response
+            )
+        decision = self._close(row, proposal, run_id=run_id)
+        if decision.outcome == "closed":
+            self.prompter.show(interactive.closed_line(own.bug, proposal.status))
+        return decision.model_copy(update={"response": response})
+
+    def _close(self, row: str, proposal: CloseBugProposal, *, run_id: int) -> WriteDecision:
+        lp = self._client()
+        own = self.store.own_bug(proposal.bug)
+        assert own is not None
+        try:
+            bug, tasks = _read_bug(lp, proposal.bug)
+        except LookupFailedError as exc:
+            log.warning("cannot read bug %s: %s", proposal.bug, exc)
+            return WriteDecision(
+                outcome="lookup-failed", reason=None, failed_lookup=WRITE_TARGET_LOOKUP
+            )
+        ours = _tasks_in(tasks, proposal.target)
+        if len(ours) != 1:
+            return WriteDecision(outcome="report-only", reason="no-own-task", bug=proposal.bug)
+        if str(ours[0].status) not in OPEN_STATUSES:
+            # A person closed it since the read-back: their status stands.
+            return WriteDecision(outcome="report-only", reason="task-closed", bug=proposal.bug)
+        if self.check_stop_file():
+            return WriteDecision(outcome="would-close", reason="stopped", bug=proposal.bug)
+        self.counts[(row, "close")] += 1
+        intent = self.store.add_close_intent(
+            run_id,
+            own=own,
+            package=_package(proposal.target),
+            proposal=proposal,
+            created_at=self._now(),
+        )
+        if not self._finish_close(intent, bug, proposal, done=[], since=self._now()):
+            return WriteDecision(outcome="closed", reason="follow-up-failed", bug=proposal.bug)
+        return WriteDecision(outcome="closed", reason=None, bug=proposal.bug)
+
+    def _finish_close(
+        self,
+        intent: int,
+        bug: Any,
+        proposal: CloseBugProposal,
+        *,
+        done: list[str],
+        since: datetime.datetime,
+    ) -> bool:
+        """The status, then the comment, each checked on the bug first and
+        committed as it returns (ticket 03), then the record; False if one
+        failed. A status Launchpad set before a crash is recorded, not set
+        again; a comment it took is not posted twice."""
+        lp = self._client()
+        try:
+            task = _own_task(bug, proposal.target)
+            if CLOSE_STATUS_STEP not in done:
+                if str(task.status) != proposal.status:
+                    task.status = proposal.status
+                    task.lp_save()
+                self.store.add_intent_step(intent, CLOSE_STATUS_STEP, done_at=self._now())
+            if COMMENT_STEP not in done:
+                if not self._commented(lp, bug, proposal.comment, since):
+                    bug.newMessage(content=proposal.comment)
+                self.store.add_intent_step(intent, COMMENT_STEP, done_at=self._now())
+            tasks = entries(bug.bug_tasks)
+        except Exception as exc:
+            log.warning("bug %s: a close write failed: %s", bug.id, exc)
+            return False
+        self._finish_close_record(intent, tasks, proposal, status=proposal.status)
+        return True
+
+    def _finish_close_record(
+        self, intent: int, tasks: list[Any], proposal: CloseBugProposal, *, status: Any
+    ) -> None:
+        """The intent ``done``, the task's close on record, and the bug's
+        once no task on record is left open (a task gone counts as closed)."""
+        own = self.store.own_bug(proposal.bug)
+        assert own is not None
+        package = _package(proposal.target)
+
+        def still_open(other: str) -> bool:
+            if other == package:
+                return status is None and any(
+                    str(t.status) in OPEN_STATUSES for t in _tasks_in(tasks, proposal.target)
+                )
+            found = _tasks_in(tasks, f"{_TARGET_PREFIX}{other}")
+            return any(str(t.status) in OPEN_STATUSES for t in found)
+
+        self.store.finish_close(
+            intent,
+            finished_at=self._now(),
+            status=status,
+            bug_closed=not any(still_open(t.package) for t in own.tasks),
+        )
 
     def update_own(
         self,
@@ -1092,7 +1247,66 @@ class Writer:
         """Look at every pending intent, at run start (ticket 03): filings,
         then edits of either kind."""
         filings = [self._recover(intent) for intent in self.store.pending_filings()]
-        return filings + [self._recover_update(i) for i in self.store.pending_updates()]
+        updates = [self._recover_update(i) for i in self.store.pending_updates()]
+        return filings + updates + [self._recover_close(i) for i in self.store.pending_closes()]
+
+    def _recover_close(self, intent: IntentRow) -> Recovery:
+        """Finish a close from its recorded steps (ticket 03): the bug's
+        state is read again first. A status Launchpad set before the crash
+        is recorded, not set again; a task a person set otherwise since
+        stands, with no comment."""
+        proposal = intent.proposal
+        number = intent.bug
+        if not isinstance(proposal, CloseBugProposal) or number is None:
+            raise AssertionError(f"intent {intent.id}: a close without its bug or proposal")
+
+        def result(outcome: RecoveryOutcome, reason: str | None = None, **kw: Any) -> Recovery:
+            return Recovery(
+                intent_id=intent.id,
+                key=intent.key,
+                outcome=outcome,
+                reason=reason,
+                bug=number,
+                matches=None,
+                failed_lookup=kw.get("failed_lookup"),
+            )
+
+        if self.mode == "dry-run":
+            return result("blocked", "dry-run")
+        if self.check_stop_file():
+            return result("blocked", "stopped")
+        left = close_steps_left(proposal, intent.steps)
+        if self.prompter is not None and left:
+            self.prompter.show(interactive.render_close_recovery(intent, proposal, left))
+            if not interactive.confirmed(
+                self.prompter, interactive.recovery_question(number, left)
+            ):
+                return result("blocked", "declined")
+        try:
+            bug, tasks = _read_bug(self._client(), number)
+        except LookupFailedError as exc:
+            log.warning("recovery of intent %d: %s", intent.id, exc)
+            return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
+        ours = _tasks_in(tasks, proposal.target)
+        if len(ours) != 1:
+            return result("blocked", "no-own-task")
+        status = str(ours[0].status)
+        if (
+            CLOSE_STATUS_STEP not in intent.steps
+            and status != proposal.status
+            and status not in OPEN_STATUSES
+        ):
+            # A person closed it otherwise since the crash: theirs stands,
+            # and pmtriage closed nothing.
+            self._finish_close_record(intent.id, tasks, proposal, status=None)
+            return result("finished", "task-closed")
+        if self.check_stop_file():
+            return result("blocked", "stopped")
+        if not self._finish_close(
+            intent.id, bug, proposal, done=intent.steps, since=intent.created_at
+        ):
+            return result("blocked", "follow-up-failed")
+        return result("finished")
 
     def _recover_update(self, intent: IntentRow) -> Recovery:
         """Finish an update of either kind from its recorded steps. Each step left

@@ -168,7 +168,7 @@ Per case and write kind, one line for each of the last runs that decided such a 
 A bug pmtriage filed and keeps a record of; the only kind of bug it may close. Recorded with its own-bug key, at most one open per key: per package (source, case, blockage start), per shared key (case and subject, whichever package filed it), or per declined key (case, package and subject, whatever the blockage start: the bug asking a package to stop using a dependency whose request was declined). Each of its tasks is recorded and read back on its own, with the blockage start of the package it is for; a task that blocks nothing (a MIR's dependency task) has none.
 
 **Intent**:
-The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row; for an update, `pending` with the bug number and the full proposal, each edit as a step, then `done` (with the task it added, for an update of an own bug). A pending intent is what recovery looks at.
+The row committed before a Launchpad write and completed as the write goes: for a filing, `pending` with the own-bug key and the full proposal, then the bug number as soon as the create returns, each follow-up write as a step, then `done` with the own-bug row; for an update, `pending` with the bug number and the full proposal, each edit as a step, then `done` (with the task it added, for an update of an own bug); for a close, `pending` with the bug and the full proposal (task, status, comment), the status then the comment as steps, then `done` with the task's close on record. A pending intent is what recovery looks at.
 _Avoid_: Journal, transaction
 
 **Recovery**:
@@ -179,6 +179,15 @@ An own bug whose task a person closed: its status, read back each run, is closed
 
 **Management ended**:
 The sticky flag set on an own bug once a person removes its case tag; listed in the run summary, and the bug still holds its key.
+
+**Fix evidence**:
+What lets pmtriage close a task of its own bug, read from publication records and never from the package leaving the excuses: for every case, the version filed for (or a later one) in the release pocket (Fix Released), or that version deleted from -proposed with nothing as new there (Invalid, citing the deletion record); then the case's own fact (FTBFS: a version at least the filed one built on every architecture failing in the latest matching run; leftover binary: the leftover versions gone from -proposed; dropped architecture: the stale binaries gone from their pockets; missing from Ubuntu: every unmet relation met in the release pocket or -proposed; new MIR requirement: the package's excuse, read this run, no longer naming the dependency); for allowlist needed's dependency task, a build on the partial architecture (Fix Released), or every blocked task closed and none (Invalid, "no longer needed"). A MIR's own task is never pmtriage's to close.
+
+**Close check**:
+The step after the packages of a run that looks at every open task of every own bug: `would close` or `closed` with the status and evidence comment; `still holds` (no evidence, the case still matches); `condition gone` (no evidence, it does not: the bug stays open); `lookup failed`. A partial run checks only the bugs with a task on its packages. Closing has no wait and takes no scope. An own bug whose every task pmtriage closed still holds its key (report-only, reason `own-bug-closed`): the same blockage files nothing new.
+
+**Human reopen**:
+A task pmtriage closed that a read-back finds open: the sticky flag set on it is never cleared, the task is never closed again, and its fix evidence is still listed in the summary; the bug holds its key as an open own bug.
 
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.

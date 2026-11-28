@@ -42,13 +42,14 @@ def pub(arch, source, version, binary_version=None, pocket="Proposed"):
     )
 
 
-def spub(version, created, ended=None, status=None, series="tenacious"):
+def spub(version, created, ended=None, status=None, series="tenacious", **fields):
     return SourcePublication(
         series=series,
         version=version,
         status=status or ("Published" if ended is None else "Superseded"),
         created=created,
         ended=ended,
+        **fields,
     )
 
 
@@ -90,7 +91,7 @@ class FakeReader:
     by any open task's package. Any lookup whose name is in ``failing``
     raises ``LookupFailedError``: a binary name, ``"source:<src>"``,
     ``"builds:<src>/<version>"``, ``"dsc:<src>/<version>"``, ``"revdeps:<src>"``,
-    ``"bug:<id>"``, ``"log:<url>"``,
+    ``"bug:<id>"``, ``"log:<url>"``, ``"release:<src>"``,
     ``"upload:<src>/<version>"``, ``"component:<src>"``,
     ``"search:<src>"`` for every search, ``"debian:<src>"`` (madison), or ``"tags:<tag>"``,
     ``"text:<phrase>"`` and ``"recent"`` for one kind of search."""
@@ -111,7 +112,10 @@ class FakeReader:
         components=None,
         architectures=("amd64", "arm64", "armhf", "i386", "ppc64el", "riscv64", "s390x"),
         debian=None,
+        release=None,
     ):
+        #: Release-pocket source publications, ``{source: [...]}``.
+        self.release = release or {}
         #: Debian statuses by source; any other is in testing.
         self.debian = debian or {}
         #: The devel series' architectures.
@@ -169,6 +173,11 @@ class FakeReader:
         self.calls.append(("source", source))
         self._fail(f"source:{source}")
         return list(self.sources.get(source, []))
+
+    def release_source_publications(self, source):
+        self.calls.append(("release", source))
+        self._fail(f"release:{source}")
+        return list(self.release.get(source, []))
 
     def source_builds(self, source, version, architectures=None):
         self.calls.append(("builds", source, version, architectures))

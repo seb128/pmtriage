@@ -1867,3 +1867,29 @@ the run's 13 writes.
 - **A blockage no case is for.** baloo-widgets5, new, 308 days in
   -proposed, its builds "Failed to upload" everywhere: recorded with no
   case. Rare; a case only if it keeps turning up.
+
+---
+
+## #33 — The first close check
+
+**Date:** 2026-11-28
+
+Run 64, a dry run with slice 17's close check over the 17 own bugs filed
+in runs 26 to 63 (24 tasks).
+
+- **Two bugs nobody closed.** ifcopenshell and secsipidx migrated on
+  2026-11-20 and their leftover-binary bugs were still open eight days
+  later: britney does not close `update-excuse` bugs, and the archive
+  admin who removed the binaries did not either. Both are listed
+  `would close (dry-run) Fix Released` with the migration as evidence.
+- **Three a person closed first.** eclib, bear and brial were set Fix
+  Released by hand, and libplacebo's allowlist bug Invalid on both
+  tasks: the read-back lists them as human closes and the close check
+  leaves them alone, as it should.
+- **No evidence, still blocked: 15 tasks.** Every other own bug's
+  package was blocked by the same case again; none had the condition
+  gone without evidence. The MIR tasks on dotnet11 and python3.15 are
+  never checked (the MIR team's).
+- The run took 24 minutes (3,580 Launchpad requests), the close check's
+  publication reads included: closing adds about three reads per open
+  task.

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import annotations as annotation_writer
-from . import builds, dedupe, excuses, own_bugs
+from . import builds, closing, dedupe, excuses, own_bugs, texts
 from .cases import (
     REPORT_ONLY_STATUSES,
     RuleResult,
@@ -26,7 +26,7 @@ from .lp_read import LookupFailedError, Reader
 from .model import Answer, Outcome
 from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
-from .proposals import UpdateOwnProposal
+from .proposals import FileBugProposal, UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
 from .writer import JOIN_REASON, Filing, Update, WriteDecision, Writer
 
@@ -79,8 +79,9 @@ class Decision:
     #: In an interactive run, the person's answer to the proposal.
     response: annotation_writer.ProposalResponse | None = None
     #: The write proposed, when not the rule result's own: the join of an
-    #: own bug (``update-own``).
-    proposal: UpdateOwnProposal | None = None
+    #: own bug (``update-own``), or a filing that refers to the bug of a
+    #: deleted upload's blockage.
+    proposal: UpdateOwnProposal | FileBugProposal | None = None
 
 
 def _coverage(found: dedupe.DedupeResult) -> Decision | None:
@@ -145,6 +146,7 @@ def _decide(
             if failure_extraction.in_proposal(e.answer, e.unsure_source)
         )
     )
+    proposal = _refer_to_deleted(result.proposal, facts.source, result.case, start, writer.store)
     filing = Filing(
         run_id=run_id,
         key=key,
@@ -152,9 +154,29 @@ def _decide(
         condition=result.condition,
         extracted=quoted,
     )
-    return _from_writer(
-        writer.file_bug(result.row, result.proposal, filing, current_age=facts.current_age)
+    decision = _from_writer(
+        writer.file_bug(result.row, proposal, filing, current_age=facts.current_age)
     )
+    return decision if proposal is result.proposal else replace(decision, proposal=proposal)
+
+
+def _refer_to_deleted(
+    proposal: FileBugProposal,
+    source: str,
+    case: str,
+    start: datetime.datetime,
+    store: Store,
+) -> FileBugProposal:
+    """A blockage after one whose bug pmtriage closed Invalid (deleted from
+    -proposed) is a new bug that refers to the old one (ticket 04)."""
+    old = store.closed_invalid(source, case)
+    if old is None:
+        return proposal
+    task = next(t for t in old.tasks if t.package == source)
+    if task.blockage_start == start:
+        return proposal
+    line = texts.render("previous_bug", bug=str(old.bug), version=task.version or "")
+    return proposal.model_copy(update={"body": f"{proposal.body.rstrip()}\n\n{line}"})
 
 
 def _decide_update(
@@ -227,8 +249,11 @@ def _held(
 
 
 def _from_writer(decision: WriteDecision) -> Decision:
+    outcome = decision.outcome
+    # A close is decided after the packages, never for a case evaluation.
+    assert outcome != "would-close" and outcome != "closed", outcome
     return Decision(
-        decision.outcome,
+        outcome,
         decision.reason,
         bug=decision.bug,
         failed_lookup=decision.failed_lookup,
@@ -378,6 +403,7 @@ def run_pipeline(
     # After recovery, so that an adopted bug is read back too.
     run_failed += own_bugs.observe(store, reader, run_id)
     filed = 0
+    view = closing.RunView()
     for excuse_facts in selected:
         found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
         facts = excuse_facts.model_copy(
@@ -387,6 +413,7 @@ def run_pipeline(
             }
         )
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
+        view.facts[facts.source] = facts
         for result in (
             r
             for case in CASES
@@ -434,6 +461,28 @@ def run_pipeline(
             if decision.response is not None:
                 # Once the records judged exist (ticket 10).
                 _annotate(store, case_id, decision.response, now())
+            view.add(
+                facts.source,
+                result.case,
+                closing.Result(
+                    outcome=decision.outcome,
+                    reason=decision.reason,
+                    subject=result.condition.stored_subject() if result.condition else None,
+                    condition=result.condition,
+                ),
+            )
+    # Once every package is evaluated: whether a case still matches is
+    # this run's to say (slice 17).
+    filed += closing.check(
+        store=store,
+        reader=reader,
+        writer=writer,
+        run_id=run_id,
+        series=series,
+        view=view,
+        packages=packages,
+        now=now,
+    )
     # Each architecture's indexes are read once per run: a failure is one
     # failed read, whatever the number of cases it held back.
     run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())

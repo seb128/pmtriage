@@ -112,6 +112,10 @@ class SourcePublication(Model):
     status: str
     created: datetime.datetime
     ended: datetime.datetime | None
+    #: For a Deleted publication: who deleted it and why (slice 17's
+    #: Invalid comment); None otherwise, or when Launchpad gives none.
+    removed_by: str | None = None
+    removal_comment: str | None = None
 
 
 #: The Launchpad account that copies packages from Debian (the auto-sync).
@@ -177,6 +181,11 @@ class Reader(Protocol):
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
         """Every publication of ``source`` in -proposed, in every series,
         whatever its status."""
+        ...
+
+    def release_source_publications(self, source: str) -> list[SourcePublication]:
+        """Every publication of ``source`` in the release pocket, in every
+        series, whatever its status: a migration is one (slice 17)."""
         ...
 
     def source_components(self, series: str, source: str) -> dict[str, str]:
@@ -389,6 +398,10 @@ def _ended(pub: Any) -> datetime.datetime | None:
     return None
 
 
+def _text(value: Any) -> str | None:
+    return None if value is None or str(value).strip() == "" else str(value).strip()
+
+
 def _person(link: Any) -> str | None:
     return None if link is None else _link_id(link).removeprefix("~")
 
@@ -562,9 +575,15 @@ class LaunchpadReader:
         return self._read(read, f"publications of {binary} in {where}")
 
     def proposed_source_publications(self, source: str) -> list[SourcePublication]:
+        return self._source_publications(source, "Proposed")
+
+    def release_source_publications(self, source: str) -> list[SourcePublication]:
+        return self._source_publications(source, "Release")
+
+    def _source_publications(self, source: str, pocket: str) -> list[SourcePublication]:
         def read() -> list[SourcePublication]:
             pubs = self._main_archive().getPublishedSources(
-                source_name=source, exact_match=True, pocket="Proposed"
+                source_name=source, exact_match=True, pocket=pocket
             )
             return [
                 SourcePublication(
@@ -573,11 +592,15 @@ class LaunchpadReader:
                     status=str(p.status),
                     created=aware(p.date_created),
                     ended=_ended(p),
+                    removed_by=_person(getattr(p, "removed_by_link", None)),
+                    removal_comment=_text(getattr(p, "removal_comment", None)),
                 )
                 for p in entries(pubs)
             ]
 
-        return self._read(read, f"source publications of {source}")
+        where = "-proposed" if pocket == "Proposed" else "the release pocket"
+        what = f"source publications of {source}"
+        return self._read(read, what if pocket == "Proposed" else f"{what} in {where}")
 
     def source_components(self, series: str, source: str) -> dict[str, str]:
         def read() -> dict[str, str]:

@@ -1,0 +1,9 @@
+# source: eclib
+# version: 20260707-4
+# series: tenacious
+# who: ~ubuntu-archive-admin
+# date: 2026-11-30
+# removal: Removal comment: "FTBFS, removed from -proposed".
+$source $version was deleted from $series-proposed by $who on $date, and no newer version is there. $removal
+
+Closing as Invalid: the package, and so this blockage, is no longer in -proposed. If a later upload is blocked again, pmtriage files a new bug referring to this one.

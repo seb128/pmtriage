@@ -1,0 +1,6 @@
+# dependency: rust-dolby-vision
+# architecture: i386
+# blocked: libplacebo
+$dependency is no longer needed on $architecture: every package that needed it there ($blocked) no longer blocks on it, and $dependency was never built on $architecture.
+
+Closing as Invalid; closed by pmtriage.

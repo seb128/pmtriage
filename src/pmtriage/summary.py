@@ -17,7 +17,15 @@ from .model import Outcome, RunMode
 from .points import bug_coverage, failure_extraction
 from .points.bug_coverage import BugCoverageAnswer, BugCoverageInput
 from .proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
-from .store import AnswerRow, ObservationRow, RecoveryRow, Store, StoreError
+from .store import (
+    AnswerRow,
+    CloseOutcome,
+    CloseRow,
+    ObservationRow,
+    RecoveryRow,
+    Store,
+    StoreError,
+)
 from .writer import OWN_RECORD_REASONS, TEAM_MAPPING_LOOKUP, update_steps_left
 
 BUG_URL = "https://bugs.launchpad.net/bugs/{}"
@@ -111,8 +119,10 @@ class RunSummary:
     writes_stopped: bool | None = None
     #: What recovery did with each pending filing intent at run start.
     recoveries: list[RecoveryRow] = field(default_factory=list)
-    #: What the run read back about each own bug pmtriage has not closed.
+    #: What the run read back about each own bug.
     own_bugs: list[ObservationRow] = field(default_factory=list)
+    #: The close check of each open task of an own bug (slice 17).
+    closes: list[CloseRow] = field(default_factory=list)
     #: Sources with missing builds by build group, in the groups' order.
     build_groups: dict[builds.Group, list[BuildLine]] = field(default_factory=dict)
     #: Every source evaluated, in the one place the partition gives it.
@@ -203,6 +213,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         writes_stopped=run.writes_stopped,
         recoveries=store.recoveries(run_id),
         own_bugs=store.observations(run_id),
+        closes=store.close_evaluations(run_id),
         build_groups=_build_groups(all_facts),
         sources=_source_lines(all_facts, cases),
         packages_requested=run.packages,
@@ -396,6 +407,9 @@ def _recovery_lines(s: RunSummary) -> list[str]:
     for r in s.recoveries:
         label = r.outcome if r.reason is None else f"{r.outcome} ({r.reason})"
         bug = f", LP: #{r.bug}" if r.bug is not None else ""
+        if r.kind == "close":
+            out.append(f"  {label}: close of {r.source} {r.case}, intent {r.intent_id}{bug}")
+            continue
         if r.kind in ("update-other", "update-own"):
             # An edit made for this package: of someone else's bug, or of
             # pmtriage's own it joins.
@@ -426,8 +440,10 @@ def _own_bug_notes(o: ObservationRow) -> list[str]:
         on = "" if package == o.key.source else f" on {package}"
         if status is None:
             notes.append(f"no task on {package} any more")
-        elif status not in OPEN_STATUSES:
+        elif status not in OPEN_STATUSES and package not in o.closed_by_pmtriage:
             notes.append(f"closed by a human ({status}){on}")
+        elif status in OPEN_STATUSES and package in o.reopened:
+            notes.append(f"reopened by a human after pmtriage closed it{on}")
     return notes
 
 
@@ -441,6 +457,48 @@ def _own_bug_lines(s: RunSummary) -> list[str]:
             out.append(
                 f"  {note}: {o.key.source} {o.key.case}, LP: #{o.bug}  {BUG_URL.format(o.bug)}"
             )
+    return out
+
+
+#: How each close check is listed (slice 17's done-when).
+_CLOSE_LABELS: dict[CloseOutcome, str] = {
+    "closed": "closed",
+    "would-close": "would close",
+    "report-only": "not closed",
+    "still-holds": "still holds",
+    "condition-gone": "condition gone, no evidence",
+    "lookup-failed": "lookup failed",
+}
+
+
+def _close_label(c: CloseRow) -> str:
+    if c.reason == "human-reopened":
+        return f"reopened by a human, not closed again; fix evidence for {c.status}"
+    label = _CLOSE_LABELS[c.outcome]
+    if c.reason is not None:
+        label += f" ({c.reason})"
+    return label + (f" {c.status}" if c.status else "")
+
+
+def _close_lines(s: RunSummary) -> list[str]:
+    if not s.closes:
+        return []
+    counts = Counter(c.outcome for c in s.closes)
+    out = [
+        "",
+        f"Closing own bugs: {len(s.closes)} open tasks checked: "
+        + ", ".join(f"{_CLOSE_LABELS[k]} {counts[k]}" for k in _CLOSE_LABELS if counts[k]),
+    ]
+    for c in s.closes:
+        on = "" if c.package == c.key.source else f" (task on {c.package})"
+        out.append(
+            f"  {_close_label(c)}: {c.key.source} {c.key.case}{on}, LP: #{c.bug}  "
+            f"{BUG_URL.format(c.bug)}"
+        )
+        if c.failed_lookups:
+            out.append(f"    failed: {', '.join(c.failed_lookups)}")
+        if c.comment:
+            out += [f"    {line}" if line else "" for line in c.comment.splitlines()]
     return out
 
 
@@ -518,6 +576,7 @@ def render(s: RunSummary) -> str:
     out.append(_totals_line(s))
     out += _recovery_lines(s)
     out += _own_bug_lines(s)
+    out += _close_lines(s)
     for case in sorted({c.case for c in s.cases}):
         shown = [c for c in s.cases if c.case == case and partition.is_case_outcome(c)]
         header = f"{case}: {len(shown)} matched"

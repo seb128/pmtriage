@@ -3,13 +3,14 @@
 Launchpad's current state is a fact, recorded per run; human actions are
 derived by comparing it with the record, never from the activity log:
 a closed status pmtriage did not set is a human close, a removed case
-tag ends pmtriage's management of the bug.
+tag ends pmtriage's management of the bug, and an open task pmtriage
+closed was reopened by a person (sticky: never closed again).
 """
 
 from __future__ import annotations
 
 from . import tags
-from .lp_read import LookupFailedError, Reader
+from .lp_read import OPEN_STATUSES, LookupFailedError, Reader
 from .store import Store
 
 #: The name a failed read of an own bug is counted under.
@@ -17,10 +18,10 @@ OWN_BUG_LOOKUP = "own-bug"
 
 
 def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
-    """Read every own bug pmtriage has not closed and record what Launchpad
-    says; return the failed reads, one name per failure."""
+    """Read every own bug, those pmtriage closed included, and record what
+    Launchpad says; return the failed reads, one name per failure."""
     failed = []
-    for own in store.own_bugs_not_closed():
+    for own in store.own_bugs():
         try:
             bug = reader.bug(own.bug)
         except LookupFailedError:
@@ -50,4 +51,11 @@ def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
         )
         if ended and not own.management_ended:
             store.end_management(own.id)
+        for task in own.tasks:
+            if (
+                task.closed_at is not None
+                and not task.human_reopened
+                and statuses.get(task.package) in OPEN_STATUSES
+            ):
+                store.reopen_task(task.id)
     return failed

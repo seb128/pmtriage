@@ -25,9 +25,30 @@ def _with_own_bug(tmp_path):
 
 def test_close_is_refused_on_a_bug_pmtriage_did_not_file(tmp_path):
     writer = _with_own_bug(tmp_path)
-    proposal = CloseBugProposal(bug=42, status="Fix Released", comment="gone")
+    proposal = CloseBugProposal(
+        bug=42, target="ubuntu/+source/hello", status="Fix Released", comment="gone"
+    )
     with pytest.raises(WriteRefusedError, match="not an own bug"):
-        writer.close_bug("leftover-binary", proposal)
+        writer.close_bug("leftover-binary", proposal, run_id=1)
+
+
+def test_close_is_refused_on_a_task_not_on_record(tmp_path):
+    """Only the task pmtriage filed or added is ever changed (ticket 04)."""
+    writer = _with_own_bug(tmp_path)
+    proposal = CloseBugProposal(
+        bug=OWN, target="ubuntu/+source/glibc", status="Fix Released", comment="gone"
+    )
+    with pytest.raises(WriteRefusedError, match="no task on glibc on record"):
+        writer.close_bug("leftover-binary", proposal, run_id=1)
+
+
+def test_close_is_refused_under_another_case_row(tmp_path):
+    writer = _with_own_bug(tmp_path)
+    proposal = CloseBugProposal(
+        bug=OWN, target="ubuntu/+source/hello", status="Fix Released", comment="gone"
+    )
+    with pytest.raises(WriteRefusedError, match="filed for leftover-binary"):
+        writer.close_bug("ftbfs", proposal, run_id=1)
 
 
 def test_update_own_is_refused_on_a_bug_pmtriage_did_not_file(tmp_path):
@@ -74,7 +95,6 @@ def test_a_proposal_that_is_a_dict_is_refused(tmp_path, method):
     takes_age = method in ("file_bug", "update_own", "update_other")
     if takes_age:
         args += (None,)
+    kwargs = {"current_age": 5.0} if takes_age else {"run_id": 1}
     with pytest.raises(TypeError, match="not dict"):
-        getattr(writer, method)(
-            "leftover-binary", *args, **({"current_age": 5.0} if takes_age else {})
-        )
+        getattr(writer, method)("leftover-binary", *args, **kwargs)

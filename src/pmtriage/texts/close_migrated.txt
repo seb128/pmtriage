@@ -1,0 +1,10 @@
+# source: eclib
+# version: 20260707-5
+# series: tenacious
+# date: 2026-11-30
+# filed_version: 20260707-4
+$source $version migrated to $series on $date: this blockage is over (the bug was filed for $filed_version).
+
+https://launchpad.net/ubuntu/+source/$source/$version
+
+Closed by pmtriage.

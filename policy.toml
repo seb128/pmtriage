@@ -21,6 +21,7 @@ close = { mode = "dry-run", cap = 20 }
 scope = "all"
 wait  = "0h"
 file  = { mode = "dry-run", cap = 10 }
+close = { mode = "dry-run", cap = 10 }
 
 [cases.leftover-binary]                  # britney reason cruft
 scope = "all"
@@ -39,6 +40,7 @@ update-own = { mode = "dry-run", cap = 30 }
 scope = { teams = ["debcrafters-packages"] }
 wait  = "3d"
 file  = { mode = "dry-run", cap = 10 }
+close = { mode = "dry-run", cap = 10 }
 
 [cases.mir-requirement]
 scope = "all"
@@ -46,6 +48,7 @@ wait  = "0h"
 file         = { mode = "dry-run", cap = 10 }
 update-own   = { mode = "dry-run", cap = 10 }
 update-other = { mode = "dry-run", cap = 10 }
+close        = { mode = "dry-run", cap = 10 }
 
 [cases.allowlist-needed]                 # the request goes to ~ubuntu-archive (ticket 13)
 scope = "all"
@@ -53,3 +56,4 @@ wait  = "0h"
 file         = { mode = "dry-run", cap = 10 }
 update-own   = { mode = "dry-run", cap = 10 }
 update-other = { mode = "dry-run", cap = 10 }
+close        = { mode = "dry-run", cap = 10 }

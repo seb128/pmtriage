@@ -1510,7 +1510,7 @@ interactive and unattended runs; both views open the store read-only.
 
 ### Slice 17: closing its own bugs
 
-Status: not started. **Start only after the first round of real filings.**
+Status: started at 7eb55ed (17 own bugs filed by then, every case). **Start only after the first round of real filings.**
 
 **Risky**: yes.
 
@@ -1711,6 +1711,13 @@ None was asked as a question; object to any of them and the plan changes.
 Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
+
+- **Closes in the promotion report** (2026-11-28, slice 17). `pmtriage
+  report promotion` counts case evaluations only, so a `close` row has no
+  figures to quote yet. The close check's records (`close_evaluation`,
+  with `answered` for interactive y/n) give them: per case, one line per
+  run that decided a close (y/n, closed, would-close new and still
+  pending, cap-exceeded, stopped), and the `n` reasons.
 
 - **Promotion request for a dependency whose source is in main**
   (2026-11-23, Sebastien, at slice 13). A binary in main depending on a

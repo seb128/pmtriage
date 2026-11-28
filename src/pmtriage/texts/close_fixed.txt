@@ -1,0 +1,7 @@
+# fact: c2esp 27-13 built on amd64, arm64.
+# links: https://launchpad.net/ubuntu/+source/c2esp/27-13
+$fact
+
+$links
+
+What this bug was filed for is fixed; closed by pmtriage. If the package still does not migrate, the reason is another one.

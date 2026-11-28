@@ -10,7 +10,7 @@ import time
 from . import excuses, fetch, interactive, policy, report, review, run, summary, teams
 from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
-from .writer import Writer, WriterError, WriterNotBuiltError
+from .writer import Writer, WriterError
 
 DEFAULT_POLICY = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "policy.toml"
@@ -114,15 +114,11 @@ def _team_mapping(path: str | None) -> teams.TeamMapping | None:
 def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     try:
         pol = policy.load(args.policy)
-        Writer.check_mode(args.mode, pol)
         mapping = _team_mapping(args.team_mapping)
         if mapping is not None:
             pol.check_teams(mapping)
     except policy.PolicyError as exc:
         print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
-        return 2
-    except WriterNotBuiltError as exc:
-        print(f"pmtriage: {exc}", file=sys.stderr)
         return 2
     store = Store.open(state_dir)
     writer = Writer(

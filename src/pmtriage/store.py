@@ -380,6 +380,10 @@ class ObservationRow:
     tags: list[str] | None
     #: The sticky flag as it stood after this read, not as it stands now.
     management_ended: bool
+    #: The packages whose task pmtriage had closed before this read, and of
+    #: those, the ones a person reopened (slice 17).
+    closed_by_pmtriage: frozenset[str] = frozenset()
+    reopened: frozenset[str] = frozenset()
 
     @property
     def task_status(self) -> str | None:
@@ -398,6 +402,41 @@ class OwnTaskRow:
     #: The blockage start of the package it is for; None for a task that
     #: blocks nothing (a MIR's dependency).
     blockage_start: datetime.datetime | None
+    #: The version of the package the task was filed or added for; None
+    #: for a task that blocks nothing.
+    version: str | None = None
+    #: Set when pmtriage closed the task (slice 17).
+    closed_at: datetime.datetime | None = None
+    closed_status: str | None = None
+    #: Sticky: a person reopened the task after pmtriage closed it.
+    human_reopened: bool = False
+
+
+#: The statuses pmtriage closes a task with (ticket 04).
+CloseStatus = Literal["Fix Released", "Invalid"]
+
+#: What a close check found for one own-bug task (migration 0018).
+CloseOutcome = Literal[
+    "closed", "would-close", "report-only", "still-holds", "condition-gone", "lookup-failed"
+]
+
+
+@dataclass(frozen=True)
+class CloseRow:
+    """One close check of one own-bug task in one run."""
+
+    id: int
+    run_id: int
+    bug: int
+    key: OwnBugKey
+    #: The package of the task checked.
+    package: str
+    outcome: CloseOutcome
+    reason: str | None
+    status: CloseStatus | None
+    comment: str | None
+    failed_lookups: list[str]
+    answered: Answer | None
 
 
 @dataclass(frozen=True)
@@ -1230,10 +1269,24 @@ class Store:
 
     def _own_bug_row(self, row: tuple[Any, ...]) -> OwnBugRow:
         tasks = [
-            OwnTaskRow(id=t[0], package=t[1], task_link=t[2], blockage_start=_ts(t[3]))
+            OwnTaskRow(
+                id=t[0],
+                package=t[1],
+                task_link=t[2],
+                blockage_start=_ts(t[3]),
+                version=t[4],
+                closed_at=_ts(t[5]),
+                closed_status=t[6],
+                human_reopened=bool(t[7]),
+            )
             for t in self._conn.execute(
-                "SELECT id, package, task_link, blockage_start FROM own_bug_task "
-                "WHERE own_bug_id = ? ORDER BY id",
+                # The version: the intent that filed or added the task was
+                # made for its package; a task that blocks nothing has none.
+                "SELECT t.id, t.package, t.task_link, t.blockage_start, "
+                "CASE WHEN t.blockage_start IS NOT NULL THEN i.filed_version END, "
+                "t.closed_at, t.closed_status, t.human_reopened FROM own_bug_task t "
+                "JOIN intent i ON i.id = t.intent_id "
+                "WHERE t.own_bug_id = ? ORDER BY t.id",
                 (row[0],),
             )
         ]
@@ -1277,6 +1330,214 @@ class Store:
             f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE closed_at IS NULL ORDER BY id"
         ).fetchall()
         return [self._own_bug_row(r) for r in rows]
+
+    @_translated
+    def own_bugs(self) -> list[OwnBugRow]:
+        """Every own bug, closed by pmtriage or not, oldest first: a bug
+        pmtriage closed is read back too, so a person reopening it is seen."""
+        rows = self._conn.execute(f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug ORDER BY id").fetchall()
+        return [self._own_bug_row(r) for r in rows]
+
+    @_translated
+    def closed_own_bug(self, key: OwnBugKey) -> OwnBugRow | None:
+        """The latest own bug for ``key`` that pmtriage closed, if any."""
+        row = self._conn.execute(
+            f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE own_key = ? AND closed_at IS NOT NULL "
+            "ORDER BY id DESC LIMIT 1",
+            (key.text,),
+        ).fetchone()
+        return None if row is None else self._own_bug_row(row)
+
+    @_translated
+    def closed_invalid(self, source: str, case: str) -> OwnBugRow | None:
+        """The latest own bug for ``source`` and ``case`` whose task on
+        ``source`` pmtriage closed Invalid (deleted from -proposed): a later
+        blockage's bug refers to it (ticket 04)."""
+        row = self._conn.execute(
+            f"SELECT {', '.join('b.' + c for c in _OWN_BUG_COLUMNS.split(', '))} "
+            "FROM own_bug b JOIN own_bug_task t ON t.own_bug_id = b.id "
+            "WHERE t.package = ? AND b.case_name = ? AND t.closed_status = 'Invalid' "
+            "AND t.blockage_start IS NOT NULL ORDER BY t.closed_at DESC LIMIT 1",
+            (source, case),
+        ).fetchone()
+        return None if row is None else self._own_bug_row(row)
+
+    @_translated
+    def add_close_intent(
+        self,
+        run_id: int,
+        *,
+        own: OwnBugRow,
+        package: str,
+        proposal: BaseModel,
+        created_at: datetime.datetime,
+    ) -> int:
+        """Commit a ``pending`` close intent on ``own``'s task on
+        ``package``, before its first write."""
+        if not any(t.package == package for t in own.tasks):
+            raise StoreError(f"bug {own.bug} has no task on {package} on record")
+        added: list[str] = []
+        with self._conn:
+            self._conn.execute("BEGIN")
+            cur = self._conn.execute(
+                "INSERT INTO intent (run_id, kind, state, own_key, source, case_name, "
+                "blockage_start, proposal_hash, created_at, bug) "
+                "VALUES (?, 'close', 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    run_id,
+                    own.key.text,
+                    package,
+                    own.key.case,
+                    # The own bug's: the intent's key reads back as its key.
+                    own.key.blockage_start.isoformat(),
+                    self._put(proposal, added),
+                    created_at.isoformat(),
+                    own.bug,
+                ),
+            )
+        self._new_snapshots += len(added)
+        return _row_id(cur)
+
+    @_translated
+    def finish_close(
+        self,
+        intent_id: int,
+        *,
+        finished_at: datetime.datetime,
+        status: CloseStatus | None,
+        bug_closed: bool,
+    ) -> None:
+        """Mark a close intent ``done``, in one transaction with the task's
+        close (``status``; None when a person closed it first, so pmtriage
+        closed nothing) and, with ``bug_closed`` (no task on record left
+        open), the own bug's."""
+        with self._conn:
+            self._conn.execute("BEGIN")
+            row = self._conn.execute(
+                "SELECT bug, source, run_id FROM intent WHERE id = ? AND kind = 'close' "
+                "AND state = 'pending'",
+                (intent_id,),
+            ).fetchone()
+            if row is None:
+                raise StoreError(f"intent {intent_id} is not a pending close intent")
+            when = finished_at.isoformat()
+            self._conn.execute(
+                "UPDATE intent SET state = 'done', finished_at = ? WHERE id = ?", (when, intent_id)
+            )
+            if status is not None:
+                self._conn.execute(
+                    "UPDATE own_bug_task SET closed_at = ?, closed_status = ?, closed_in_run = ? "
+                    "WHERE package = ? AND own_bug_id = (SELECT id FROM own_bug WHERE bug = ?)",
+                    (when, status, row[2], row[1], row[0]),
+                )
+            if bug_closed:
+                # The bug's status: the latest close pmtriage made on it;
+                # none if pmtriage closed no task (a person closed them all).
+                latest = self._conn.execute(
+                    "SELECT closed_status FROM own_bug_task WHERE closed_status IS NOT NULL "
+                    "AND own_bug_id = (SELECT id FROM own_bug WHERE bug = ?) "
+                    "ORDER BY closed_at DESC, id DESC LIMIT 1",
+                    (row[0],),
+                ).fetchone()
+                if latest is not None:
+                    self._conn.execute(
+                        "UPDATE own_bug SET closed_at = ?, closed_status = ? "
+                        "WHERE bug = ? AND closed_at IS NULL",
+                        (when, latest[0], row[0]),
+                    )
+
+    @_translated
+    def pending_closes(self) -> list[IntentRow]:
+        """Every close intent not ``done``, oldest first."""
+        ids = [
+            r[0]
+            for r in self._conn.execute(
+                "SELECT id FROM intent WHERE kind = 'close' AND state = 'pending' ORDER BY id"
+            )
+        ]
+        return [self.intent(i) for i in ids]
+
+    @_translated
+    def pending_close(self, bug: int, package: str) -> IntentRow | None:
+        row = self._conn.execute(
+            "SELECT id FROM intent WHERE kind = 'close' AND state = 'pending' "
+            "AND bug = ? AND source = ? ORDER BY id LIMIT 1",
+            (bug, package),
+        ).fetchone()
+        return None if row is None else self.intent(row[0])
+
+    @_translated
+    def reopen_task(self, task_id: int) -> None:
+        """Set the sticky ``human reopened`` flag on a task pmtriage closed,
+        and on its bug."""
+        with self._conn:
+            self._conn.execute("BEGIN")
+            self._conn.execute(
+                "UPDATE own_bug_task SET human_reopened = 1 "
+                "WHERE id = ? AND closed_at IS NOT NULL",
+                (task_id,),
+            )
+            self._conn.execute(
+                "UPDATE own_bug SET human_reopened = 1 "
+                "WHERE id = (SELECT own_bug_id FROM own_bug_task WHERE id = ?)",
+                (task_id,),
+            )
+
+    @_translated
+    def add_close_evaluation(
+        self,
+        run_id: int,
+        task_id: int,
+        *,
+        outcome: CloseOutcome,
+        reason: str | None,
+        status: CloseStatus | None,
+        comment: str | None,
+        failed_lookups: list[str],
+        created_at: datetime.datetime,
+        answered: Answer | None = None,
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO close_evaluation (run_id, own_bug_task_id, outcome, reason, status, "
+            "comment, failed_lookups, answered, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                run_id,
+                task_id,
+                outcome,
+                reason,
+                status,
+                comment,
+                json.dumps(failed_lookups) if failed_lookups else None,
+                answered,
+                created_at.isoformat(),
+            ),
+        )
+
+    @_translated
+    def close_evaluations(self, run_id: int) -> list[CloseRow]:
+        rows = self._conn.execute(
+            "SELECT c.id, c.run_id, b.bug, b.source, b.case_name, b.blockage_start, b.own_key, "
+            "t.package, c.outcome, c.reason, c.status, c.comment, c.failed_lookups, c.answered "
+            "FROM close_evaluation c JOIN own_bug_task t ON t.id = c.own_bug_task_id "
+            "JOIN own_bug b ON b.id = t.own_bug_id WHERE c.run_id = ? ORDER BY c.id",
+            (run_id,),
+        ).fetchall()
+        return [
+            CloseRow(
+                id=r[0],
+                run_id=r[1],
+                bug=r[2],
+                key=_key(r[3], r[4], r[5], r[6]),
+                package=r[7],
+                outcome=r[8],
+                reason=r[9],
+                status=r[10],
+                comment=r[11],
+                failed_lookups=json.loads(r[12]) if r[12] else [],
+                answered=r[13],
+            )
+            for r in rows
+        ]
 
     @_translated
     def add_observation(
@@ -1336,6 +1597,11 @@ class Store:
                 (r[0], r[1]),
             )
         }
+        closed = self._conn.execute(
+            "SELECT package, human_reopened FROM own_bug_task "
+            "WHERE closed_in_run < ? AND own_bug_id = ?",
+            (r[0], r[1]),
+        ).fetchall()
         return ObservationRow(
             run_id=r[0],
             own_bug_id=r[1],
@@ -1345,6 +1611,8 @@ class Store:
             tasks=tasks,
             tags=None if r[7] is None else json.loads(r[7]),
             management_ended=bool(r[8]),
+            closed_by_pmtriage=frozenset(c[0] for c in closed),
+            reopened=frozenset(c[0] for c in closed if c[1]),
         )
 
     @_translated

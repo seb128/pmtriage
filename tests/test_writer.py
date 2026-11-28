@@ -9,7 +9,7 @@ from pmtriage import policy, teams
 from pmtriage.cases.leftover_binary import LeftoverCondition
 from pmtriage.proposals import FileBugProposal
 from pmtriage.store import OwnBugKey, Store
-from pmtriage.writer import STOP_FILE, Filing, Writer, WriterNotBuiltError
+from pmtriage.writer import STOP_FILE, Filing, Writer
 
 from .fakes import no_client
 
@@ -169,22 +169,6 @@ def test_unattended_with_every_row_in_dry_run_writes_nothing(tmp_path):
     assert _file(w) == ("would-file", "dry-run")
 
 
-#: An automatic write kind with no writer behind it yet.
-AUTOMATIC_CLOSE = POLICY.replace(
-    '"2d"\nfile  = { mode = "dry-run", cap = 10 }',
-    '"2d"\nfile  = { mode = "dry-run", cap = 10 }\nclose = { mode = "automatic", cap = 10 }',
-)
-
-
-def test_unattended_with_an_automatic_file_row_is_accepted_now_recovery_exists(tmp_path):
-    Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC))
-
-
-def test_unattended_with_an_automatic_row_of_an_unbuilt_kind_is_refused(tmp_path):
-    with pytest.raises(WriterNotBuiltError, match="leftover-binary close"):
-        Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC_CLOSE))
-
-
 def test_dry_run_flag_overrides_an_automatic_row(tmp_path):
     text = AUTOMATIC
     assert _file(_writer(tmp_path, text=text)) == ("would-file", "dry-run")
@@ -195,13 +179,6 @@ def test_the_writer_takes_only_a_proposal_object(tmp_path):
         _writer(tmp_path).file_bug(
             "leftover-binary", {"target": "x"}, _filing("hello"), current_age=5.0
         )
-
-
-def test_check_mode_refuses_before_any_mapping_is_read(tmp_path):
-    with pytest.raises(WriterNotBuiltError, match="not built yet"):
-        Writer.check_mode("unattended", _policy(tmp_path, AUTOMATIC_CLOSE))
-    Writer.check_mode("interactive", _policy(tmp_path, AUTOMATIC_CLOSE))
-    Writer.check_mode("dry-run", _policy(tmp_path, AUTOMATIC))
 
 
 NO_FILE = POLICY.replace(
