@@ -155,7 +155,9 @@ def test_a_failed_status_write_leaves_the_intent_pending(tmp_path):
 
     decision = writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
 
-    assert (decision.outcome, decision.reason) == ("closed", "follow-up-failed")
+    # the task is not closed: reported as a failed write, never as a close
+    assert (decision.outcome, decision.reason) == ("report-only", "write-failed")
+    assert store.own_bug(OWN).tasks[0].closed_at is None
     [intent] = store.pending_closes()
     assert intent.steps == []
     # a pending close holds the task
@@ -274,3 +276,72 @@ def test_on_a_multi_task_bug_only_the_task_filed_for_is_closed(tmp_path):
         ("hello", "Fix Released"),
         ("glibc", None),
     ]
+
+
+def test_a_failed_comment_after_the_status_is_a_close_with_a_follow_up_failed(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, run_id = _filed(tmp_path, lp)
+    lp._fail["comment"] = LaunchpadWriteError("timeout")
+    decision = writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    assert (decision.outcome, decision.reason) == ("closed", "follow-up-failed")
+    assert store.pending_closes()[0].steps == ["status"]
+
+
+def test_a_removed_case_tag_seen_at_the_write_stops_the_close(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, _, run_id = _filed(tmp_path, lp)
+    _bug(lp).tags = ["tenacious", "update-excuse", "nbs"]
+    before = len(lp.calls)
+    decision = writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    assert (decision.outcome, decision.reason) == ("report-only", "management-ended")
+    assert [c for c in lp.calls[before:] if c[0] in ("status", "comment")] == []
+
+
+def test_recovery_never_closes_again_a_task_a_person_reopened_after_the_crash(tmp_path):
+    """Launchpad took the status, the process died before recording it,
+    and a person reopened the task: recovery writes nothing more."""
+    lp = FakeWriteLaunchpad()
+    writer, store, run_id = _filed(tmp_path, lp)
+    lp._fail_after["status"] = Crash()
+    with pytest.raises(Crash):
+        writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    lp._fail_after.clear()
+    _bug(lp).status = "Confirmed"
+    before = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "task-changed")
+    assert [c for c in lp.calls[before:] if c[0] in ("status", "comment")] == []
+    assert _bug(lp).status == "Confirmed" and _bug(lp).comments == []
+    # pmtriage did close it: the next read-back sees the person's reopen
+    assert store.own_bug(OWN).tasks[0].closed_status == "Fix Released"
+
+
+def test_recovery_posts_no_comment_once_a_person_changed_the_recorded_status(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, run_id = _filed(tmp_path, lp)
+    lp._fail_after["comment"] = Crash()
+    lp._fail["comment"] = Crash()
+    with pytest.raises(Crash):
+        writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    lp._fail.clear()
+    lp._fail_after.clear()
+    _bug(lp).status = "New"
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "task-changed")
+    assert _bug(lp).comments == []
+
+
+def test_recovery_stops_on_a_removed_case_tag(tmp_path):
+    lp = FakeWriteLaunchpad(fail={"status": Crash()})
+    writer, store, run_id = _filed(tmp_path, lp)
+    with pytest.raises(Crash):
+        writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    lp._fail.clear()
+    _bug(lp).tags = ["tenacious"]
+    [recovery] = _next_writer(writer, lp).recover()
+    assert (recovery.outcome, recovery.reason) == ("finished", "management-ended")
+    assert _bug(lp).comments == []

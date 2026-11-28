@@ -215,23 +215,6 @@ How does pmtriage decide a problem is already reported (excuse-linked bugs, Laun
   targets become per task. After a decline the key is (blocked package,
   dependency source, architecture).
 
-- 2026-11-28, slice 17 (closing), choices the decisions above leave open,
-  for review: (1) an own bug pmtriage closed on every task still holds
-  its key (report-only, `own-bug-closed`), so the same blockage files
-  nothing new; a person's reopen makes it the key's open own bug again.
-  (2) "Architectures failing in the latest run" (FTBFS) is this run's
-  matched condition, else the filed one: a run in which the case no
-  longer matched has no set to read. (3) New MIR requirement's evidence
-  is this run's read of the package's excuse: no result of the case
-  names the dependency, and none failed. (4) Closing takes no scope (it
-  only touches own bugs, filed in scope) and no wait. (5) A task is
-  closed status first, then the comment, each an intent step. (6) An
-  interactive close asks only for a reason on `n`, recorded on the
-  close check, not as an annotation (it judges no interpretation
-  answer). (7) Invalid on deletion reads the filed version's
-  publication in the development series only: an older series' copy is
-  often Deleted after a series opens.
-
 ## Answer
 
 Resolved 2026-11-11 with Sebastien. Detail is in the Comments above.

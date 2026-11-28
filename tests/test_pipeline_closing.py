@@ -239,3 +239,52 @@ def test_a_condition_gone_without_evidence_stays_open_and_is_listed(tmp_path):
         + (f"https://bugs.launchpad.net/bugs/{bugs['eclib']}")
         in lines
     )
+
+
+def test_a_reopened_bug_is_open_again_on_record(tmp_path):
+    """A shared bug a person reopened is found as the key's open own bug
+    again, for joining (slice 17 review)."""
+    lp, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+    store, _ = _run(
+        tmp_path, _reader(bugs, eclib_status="Confirmed"), writer=_closing(tmp_path, lp)
+    )
+    own = store.own_bug(bugs["eclib"])
+    assert own.closed_at is None and own.human_reopened
+    assert store.open_own_bug(own.key).bug == bugs["eclib"]
+
+
+def test_a_bug_filed_in_the_run_is_not_close_checked(tmp_path):
+    lp = FakeWriteLaunchpad()
+    store, run_id = _run(tmp_path, live_like_reader(), writer=_closing(tmp_path, lp))
+    assert len(lp.bugs_created) == 2
+    assert store.close_evaluations(run_id) == []
+
+
+def test_close_evidence_lookup_failures_are_counted_on_the_run(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs)
+    reader.failing = {"release:eclib"}
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+    assert summary.load(store, run_id).failed_lookups[closing.CLOSE_EVIDENCE_LOOKUP] == 1
+
+
+def test_the_reason_for_an_interactive_no_is_kept_and_shown(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    store, run_id = _run(tmp_path, _reader(bugs), writer=_writer(tmp_path))
+    task = store.own_bug(bugs["brial"]).tasks[0]
+    store.add_close_evaluation(
+        run_id,
+        task.id,
+        outcome="would-close",
+        reason="declined",
+        status="Fix Released",
+        comment="gone",
+        failed_lookups=[],
+        created_at=datetime.datetime(2026, 11, 30, tzinfo=UTC),
+        answered="no",
+        note="the binary is back",
+    )
+    rows = [c for c in store.close_evaluations(run_id) if c.note]
+    assert [(c.answered, c.note) for c in rows] == [("no", "the binary is back")]
+    assert "    reason given: the binary is back" in summary.render(summary.load(store, run_id))

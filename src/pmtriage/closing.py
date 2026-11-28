@@ -54,6 +54,9 @@ OWN_BUG_UNREAD = "own-bug"
 
 _ACTIVE = ("Pending", "Published")
 
+#: Release-pocket statuses that are no migration (finding K9).
+_NOT_MIGRATED = ("Pending", "Deleted")
+
 _SOURCE_URL = "https://launchpad.net/ubuntu/+source/{}/{}"
 
 
@@ -81,9 +84,20 @@ class RunView:
     facts: dict[str, PackageFacts] = field(default_factory=dict)
     #: Each case's results, by (source, case).
     results: dict[tuple[str, str], list[Result]] = field(default_factory=dict)
+    #: The latest stored filing condition of (source, case), any run.
+    latest_condition: Callable[[str, str], BaseModel | None] = lambda source, case: None
 
     def add(self, source: str, case: str, result: Result) -> None:
         self.results.setdefault((source, case), []).append(result)
+
+
+@dataclass(frozen=True)
+class Checked:
+    """What a run's close check did: the closes written, and the failed
+    reads to count on the run (``OWN_BUG_UNREAD`` is counted by the read-back)."""
+
+    written: int
+    failed_lookups: list[str]
 
 
 def _newer(version: str, than: str) -> bool:
@@ -96,11 +110,12 @@ def _date(when: datetime.datetime) -> str:
 
 
 def _migrated(reader: Reader, series: str, package: str, version: str) -> Evidence | None:
-    """The version, or a later one, published in the release pocket."""
+    """The version, or a later one, published in the release pocket: a
+    Pending publication is not there yet, a Deleted one was never kept."""
     pubs = [
         p
         for p in reader.release_source_publications(package)
-        if p.series == series and _newer(p.version, version)
+        if p.series == series and p.status not in _NOT_MIGRATED and _newer(p.version, version)
     ]
     if not pubs:
         return None
@@ -123,13 +138,18 @@ def _proposed(reader: Reader, series: str, package: str) -> list[SourcePublicati
 
 
 def _deleted(reader: Reader, series: str, package: str, version: str) -> Evidence | None:
-    """The version deleted from -proposed, with no version as new active
-    there: being superseded is the same blockage (ticket 04)."""
+    """The blockage's newest upload (the version filed for or a later one)
+    deleted from -proposed, with no version as new active there: being
+    superseded is the same blockage (ticket 04)."""
     pubs = _proposed(reader, series, package)
-    deleted = [p for p in pubs if p.version == version and p.status == "Deleted"]
-    if not deleted or any(p.status in _ACTIVE and _newer(p.version, version) for p in pubs):
+    if any(p.status in _ACTIVE and _newer(p.version, version) for p in pubs):
         return None
-    last = max(deleted, key=lambda p: p.ended or p.created)
+    deleted = [p for p in pubs if p.status == "Deleted" and _newer(p.version, version)]
+    if not deleted:
+        return None
+    newest = max((p.version for p in deleted), key=_VersionKey)
+    last = max((p for p in deleted if p.version == newest), key=lambda p: p.ended or p.created)
+    version = newest
     removal = f'Removal comment: "{last.removal_comment}".' if last.removal_comment else ""
     return Evidence(
         "Invalid",
@@ -181,12 +201,14 @@ class _Context:
 def _ftbfs(c: _Context) -> Evidence | None:
     """A version at least the filed one built on every architecture failing
     in the latest run that matched: this run's, else the filed one's."""
-    current = [
-        r.condition
-        for r in c.view.results.get((c.task.package, c.own.key.case), [])
-        if isinstance(r.condition, FtbfsCondition)
-    ]
-    condition = current[0] if current else c.own.condition
+    this_run = c.view.results.get((c.task.package, c.own.key.case), [])
+    if any(r.outcome == "lookup-failed" for r in this_run):
+        # This run could not say which architectures fail: no close on a
+        # stale set (ticket 04, lookup failure).
+        raise LookupFailedError(f"{c.task.package}: ftbfs lookup failed this run")
+    current = [r.condition for r in this_run if isinstance(r.condition, FtbfsCondition)]
+    latest = c.view.latest_condition(c.task.package, c.own.key.case)
+    condition = current[0] if current else latest or c.own.condition
     if not isinstance(condition, FtbfsCondition) or c.task.version is None:
         return None
     archs = condition.architectures()
@@ -263,8 +285,9 @@ def _missing(c: _Context) -> Evidence | None:
     )
 
 
-#: MIR results with no subject that say the package needs no MIR.
-_NO_MIR = (("not-matched", None), ("report-only", "source-in-main"))
+#: MIR results with no subject that say the package needs no MIR; not
+#: ``source-in-main``, whose excuse still names a universe binary.
+_NO_MIR = (("not-matched", None),)
 
 
 def _mir(c: _Context) -> Evidence | None:
@@ -315,42 +338,45 @@ def _dependency(
     if candidate is None:
         return None
     arch = condition.architecture
+    # A needed binary built on the partial architecture, from a version
+    # that meets the need: a version at least the candidate's, still
+    # building one of its binaries (ticket 13, amendment 2).
+    for binary in candidate.binaries:
+        for p in c.reader.series_binary_publications(c.series, binary):
+            if (
+                p.architecture == arch
+                and p.source == c.task.package
+                and _newer(p.source_version, candidate.version)
+            ):
+                return _fixed(
+                    f"{binary} from {c.task.package} {p.source_version} is built on {arch}.",
+                    _SOURCE_URL.format(c.task.package, p.source_version),
+                )
+    blocked = [t for t in c.own.tasks if t.blockage_start is not None]
+    if not blocked or not all(
+        t.package in closing or _closed(statuses.get(t.package)) for t in blocked
+    ):
+        return None
+    # "Never built": no successful build on the architecture of any version
+    # at least the candidate's, whatever its publication's status now.
     pubs = c.reader.release_source_publications(c.task.package) + _proposed(
         c.reader, c.series, c.task.package
     )
-    versions = sorted(
-        {
-            p.version
-            for p in pubs
-            if p.series == c.series
-            and p.status in _ACTIVE
-            and _newer(p.version, candidate.version)
-        },
-        key=_VersionKey,
-        reverse=True,
-    )
-    for version in versions:
+    for version in {
+        p.version for p in pubs if p.series == c.series and _newer(p.version, candidate.version)
+    }:
         chosen = builds.selected(c.reader.source_builds(c.task.package, version, [arch]))
         if arch in chosen and chosen[arch].state == builds.SUCCESS_STATE:
-            return _fixed(
-                f"{c.task.package} {version} built successfully on {arch}.",
-                _SOURCE_URL.format(c.task.package, version),
-            )
-    blocked = [t for t in c.own.tasks if t.blockage_start is not None]
-    if blocked and all(
-        t.closed_at is not None or t.package in closing or _closed(statuses.get(t.package))
-        for t in blocked
-    ):
-        return Evidence(
-            "Invalid",
-            texts.render(
-                "close_not_needed",
-                dependency=c.task.package,
-                architecture=arch,
-                blocked=", ".join(t.package for t in blocked),
-            ),
-        )
-    return None
+            return None  # built, its binary gone since: a person's to judge
+    return Evidence(
+        "Invalid",
+        texts.render(
+            "close_not_needed",
+            dependency=c.task.package,
+            architecture=arch,
+            blocked=", ".join(t.package for t in blocked),
+        ),
+    )
 
 
 def evidence(
@@ -402,7 +428,9 @@ def policy_row(own: OwnBugRow) -> str:
     dropped architecture its variant's (build plan, decision 1)."""
     condition = own.condition
     if isinstance(condition, DroppedArchitectureCondition) and condition.dropped:
-        return DROPPED_ROWS[condition.dropped[0].variant]
+        # As filing chooses: narrowed if any architecture is (dropped_architecture).
+        narrowed = any(d.variant == "narrowed" for d in condition.dropped)
+        return DROPPED_ROWS["narrowed" if narrowed else "virtual"]
     return own.key.case
 
 
@@ -416,14 +444,19 @@ def check(
     view: RunView,
     packages: list[str] | None,
     now: Callable[[], datetime.datetime],
-) -> int:
+) -> Checked:
     """Check every open task of every own bug, close what has evidence as
-    the policy allows, record each check; return the closes written.
-    ``packages``: a partial run checks only the bugs with a task on them."""
+    the policy allows, record each check; return the closes written and
+    the failed reads to count on the run. ``packages``: a partial run
+    checks only the bugs with a task on them."""
     written = 0
+    failed: list[str] = []
+    view.latest_condition = store.latest_condition
     for own in store.own_bugs():
         if own.management_ended:
             continue  # listed with the read-back; pmtriage writes nothing more
+        if own.filed_in_run == run_id:
+            continue  # filed by this run: nothing to close yet
         if packages and not any(t.package in packages for t in own.tasks):
             continue
         seen = store.last_read(own.id)
@@ -455,6 +488,7 @@ def check(
                     closing=closing,
                 )
             except LookupFailedError:
+                failed.append(CLOSE_EVIDENCE_LOOKUP)
                 _record(
                     store, run_id, task, "lookup-failed", None, None, [CLOSE_EVIDENCE_LOOKUP], now
                 )
@@ -494,13 +528,20 @@ def check(
             outcome: CloseOutcome = "report-only"
             if decision.outcome == "closed" or decision.outcome == "would-close":
                 outcome = decision.outcome
-                closing.add(task.package)
-                written += decision.outcome == "closed"
             elif decision.outcome == "lookup-failed":
                 outcome = "lookup-failed"
+            if decision.outcome == "closed":
+                # Only a status Launchpad took counts as closed: a
+                # would-close, declined or held back, leaves the task open.
+                closing.add(task.package)
+                written += 1
+            if decision.failed_lookup:
+                failed.append(decision.failed_lookup)
             answered: Answer | None = None
+            note = None
             if decision.response is not None:
                 answered = "yes" if decision.response.assessment == "right" else "no"
+                note = decision.response.note
             _record(
                 store,
                 run_id,
@@ -511,8 +552,9 @@ def check(
                 [decision.failed_lookup] if decision.failed_lookup else [],
                 now,
                 answered=answered,
+                note=note,
             )
-    return written
+    return Checked(written, failed)
 
 
 def _record(
@@ -526,6 +568,7 @@ def _record(
     now: Callable[[], datetime.datetime],
     *,
     answered: Answer | None = None,
+    note: str | None = None,
 ) -> None:
     store.add_close_evaluation(
         run_id,
@@ -537,4 +580,5 @@ def _record(
         failed_lookups=failed,
         created_at=now(),
         answered=answered,
+        note=note,
     )

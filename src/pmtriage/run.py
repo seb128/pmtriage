@@ -473,7 +473,7 @@ def run_pipeline(
             )
     # Once every package is evaluated: whether a case still matches is
     # this run's to say (slice 17).
-    filed += closing.check(
+    checked = closing.check(
         store=store,
         reader=reader,
         writer=writer,
@@ -483,6 +483,8 @@ def run_pipeline(
         packages=packages,
         now=now,
     )
+    filed += checked.written
+    run_failed += checked.failed_lookups
     # Each architecture's indexes are read once per run: a failure is one
     # failed read, whatever the number of cases it held back.
     run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())

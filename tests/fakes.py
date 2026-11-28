@@ -418,6 +418,8 @@ class _FakeTask:
         self._assignee_set = False
         self.status = "New"
         self._saved = (None, "New")
+        #: When Launchpad last closed the task, as its ``date_closed``.
+        self.date_closed = None
 
     @property
     def assignee(self):
@@ -445,6 +447,8 @@ class _FakeTask:
             self._assignee_set = False
             raise
         self._assignee_set = False
+        if self.status != status and self.status not in OPEN:
+            self.date_closed = lp.now
         self._saved = (self.assignee, self.status)
         lp._after("status" if self.status != status else "assign")
 

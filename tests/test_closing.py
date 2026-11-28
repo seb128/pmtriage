@@ -397,15 +397,40 @@ def _allowlist_own():
     )
 
 
-def test_a_dependency_built_on_the_partial_architecture_is_fix_released():
+def test_a_needed_binary_built_on_the_partial_architecture_is_fix_released():
     own = _allowlist_own()
     reader = FakeReader(
-        release={"rust-dolby-vision": [spub("3.3.1-1", START)]},
-        builds={("rust-dolby-vision", "3.3.1-1"): [build("i386", "Successfully built")]},
+        {"libdovi-dev": [pub("i386", "rust-dolby-vision", "3.3.1-1", pocket="Release")]}
     )
     found = _evidence(own, reader, task=own.tasks[1], statuses={"libplacebo": "New"})
     assert found.status == "Fix Released"
-    assert "rust-dolby-vision 3.3.1-1 built successfully on i386" in found.comment
+    assert "libdovi-dev from rust-dolby-vision 3.3.1-1 is built on i386" in found.comment
+
+
+def test_a_build_that_no_longer_gives_the_needed_binary_is_no_evidence():
+    """A newer version built on i386 but without libdovi-dev meets no need
+    (ticket 13, amendment 2)."""
+    own = _allowlist_own()
+    reader = FakeReader(
+        {"libdovi-dev": [pub("amd64", "rust-dolby-vision", "3.4-1", pocket="Release")]},
+        release={"rust-dolby-vision": [spub("3.4-1", START)]},
+        builds={("rust-dolby-vision", "3.4-1"): [build("i386", "Successfully built")]},
+    )
+    task = own.tasks[1]
+    assert _evidence(own, reader, task=task, statuses={"libplacebo": "New"}) is None
+    # and a successful build, its binary gone, is never "never built"
+    closed = {"libplacebo": "Fix Released"}
+    assert _evidence(own, reader, task=task, statuses=closed) is None
+
+
+def test_a_superseded_successful_build_is_not_never_built():
+    own = _allowlist_own()
+    reader = FakeReader(
+        release={"rust-dolby-vision": [spub("3.3.1-1", START, LATER)]},
+        builds={("rust-dolby-vision", "3.3.1-1"): [build("i386", "Successfully built")]},
+    )
+    task = own.tasks[1]
+    assert _evidence(own, reader, task=task, statuses={"libplacebo": "Fix Released"}) is None
 
 
 def test_a_dependency_never_built_is_invalid_once_every_blocked_task_is_closed():
@@ -415,6 +440,8 @@ def test_a_dependency_never_built_is_invalid_once_every_blocked_task_is_closed()
     assert _evidence(own, reader, task=task, statuses={"libplacebo": "New"}) is None
     found = _evidence(own, reader, task=task, statuses={"libplacebo": "Fix Released"})
     assert found.status == "Invalid"
+    # a blocked task pmtriage closed and a person reopened is open
+    assert _evidence(own, reader, task=task, statuses={"libplacebo": "Confirmed"}) is None
     assert "rust-dolby-vision is no longer needed on i386" in found.comment
     # a blocked task this run closes counts as closed
     closed_now = _evidence(
@@ -428,3 +455,54 @@ def test_a_blocked_allowlist_task_closes_only_on_its_blockage_clearing():
     assert _evidence(own, FakeReader()) is None
     reader = FakeReader(release={"libplacebo": [spub("7.387.0-2", LATER)]})
     assert _evidence(own, reader).status == "Fix Released"
+
+
+def test_a_pending_release_publication_is_no_migration():
+    reader = FakeReader(
+        {"libhello1": [pub("amd64", "hello", "1.0-1")]},
+        release={"hello": [spub("2.0-1", LATER, status="Pending")]},
+    )
+    assert _evidence(_own(LEFTOVER), reader) is None
+
+
+def test_a_deleted_superseding_upload_ends_the_blockage():
+    """The blockage's newest upload deleted, nothing newer: Invalid, naming it."""
+    pubs = [spub("2.0-1", START, FILED), spub("2.1-1", FILED, LATER, "Deleted")]
+    reader = FakeReader({"libhello1": [pub("amd64", "hello", "1.0-1")]}, sources={"hello": pubs})
+    found = _evidence(_own(LEFTOVER), reader)
+    assert found.status == "Invalid"
+    assert "hello 2.1-1 was deleted" in found.comment
+
+
+def test_a_mixed_dropped_architecture_bug_closes_under_the_narrowed_row():
+    virtual = DROPPED.dropped[0].model_copy(update={"variant": "virtual", "architecture": "i386"})
+    mixed = DROPPED.model_copy(update={"dropped": [virtual, *DROPPED.dropped]})
+    own = _own(mixed, case="dropped-architecture")
+    assert closing.policy_row(own) == "dropped-architecture-narrowed"
+
+
+def test_an_ftbfs_lookup_failure_this_run_is_a_lookup_failure_not_the_filed_set():
+    view = closing.RunView()
+    view.add("hello", "ftbfs", closing.Result("lookup-failed", None, None, None))
+    reader = _ftbfs_reader(
+        [build("amd64", "Successfully built"), build("arm64", "Successfully built")]
+    )
+    with pytest.raises(LookupFailedError):
+        _evidence(_own(FTBFS, case="ftbfs"), reader, view)
+
+
+def test_ftbfs_uses_the_latest_stored_failing_set_when_this_run_did_not_match():
+    """A retry building on arm64: this run's ftbfs does not match; the
+    latest stored condition (amd64 and arm64) still needs arm64 built."""
+    view = closing.RunView()
+    view.latest_condition = lambda source, case: FTBFS
+    only_amd64 = FTBFS.model_copy(update={"failed": FTBFS.failed[:1]})
+    reader = _ftbfs_reader(
+        [build("amd64", "Successfully built"), build("arm64", "Currently building")]
+    )
+    assert _evidence(_own(only_amd64, case="ftbfs"), reader, view) is None
+
+
+def test_a_source_in_main_mismatch_still_listed_is_no_mir_evidence():
+    view = _mir_view(closing.Result("report-only", "source-in-main", None, None))
+    assert _evidence(_mir_own(), FakeReader(), view) is None

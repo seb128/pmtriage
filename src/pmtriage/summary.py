@@ -497,6 +497,8 @@ def _close_lines(s: RunSummary) -> list[str]:
         )
         if c.failed_lookups:
             out.append(f"    failed: {', '.join(c.failed_lookups)}")
+        if c.note:
+            out.append(f"    reason given: {c.note}")
         if c.comment:
             out += [f"    {line}" if line else "" for line in c.comment.splitlines()]
     return out

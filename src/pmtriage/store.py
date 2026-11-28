@@ -437,6 +437,8 @@ class CloseRow:
     comment: str | None
     failed_lookups: list[str]
     answered: Answer | None
+    #: The reason a person gave for an interactive ``n``.
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1482,6 +1484,15 @@ class Store:
                 "WHERE id = (SELECT own_bug_id FROM own_bug_task WHERE id = ?)",
                 (task_id,),
             )
+            # Open again, so the record finds it as the key's open own bug,
+            # unless another holds the key by now (the unique index).
+            self._conn.execute(
+                "UPDATE own_bug SET closed_at = NULL, closed_status = NULL "
+                "WHERE id = (SELECT own_bug_id FROM own_bug_task WHERE id = ?) "
+                "AND NOT EXISTS (SELECT 1 FROM own_bug o WHERE o.own_key = own_bug.own_key "
+                "AND o.closed_at IS NULL)",
+                (task_id,),
+            )
 
     @_translated
     def add_close_evaluation(
@@ -1496,10 +1507,12 @@ class Store:
         failed_lookups: list[str],
         created_at: datetime.datetime,
         answered: Answer | None = None,
+        note: str | None = None,
     ) -> None:
         self._conn.execute(
             "INSERT INTO close_evaluation (run_id, own_bug_task_id, outcome, reason, status, "
-            "comment, failed_lookups, answered, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "comment, failed_lookups, answered, created_at, note) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 run_id,
                 task_id,
@@ -1510,6 +1523,7 @@ class Store:
                 json.dumps(failed_lookups) if failed_lookups else None,
                 answered,
                 created_at.isoformat(),
+                note,
             ),
         )
 
@@ -1517,7 +1531,8 @@ class Store:
     def close_evaluations(self, run_id: int) -> list[CloseRow]:
         rows = self._conn.execute(
             "SELECT c.id, c.run_id, b.bug, b.source, b.case_name, b.blockage_start, b.own_key, "
-            "t.package, c.outcome, c.reason, c.status, c.comment, c.failed_lookups, c.answered "
+            "t.package, c.outcome, c.reason, c.status, c.comment, c.failed_lookups, c.answered, "
+            "c.note "
             "FROM close_evaluation c JOIN own_bug_task t ON t.id = c.own_bug_task_id "
             "JOIN own_bug b ON b.id = t.own_bug_id WHERE c.run_id = ? ORDER BY c.id",
             (run_id,),
@@ -1535,9 +1550,23 @@ class Store:
                 comment=r[11],
                 failed_lookups=json.loads(r[12]) if r[12] else [],
                 answered=r[13],
+                note=r[14],
             )
             for r in rows
         ]
+
+    @_translated
+    def latest_condition(self, source: str, case: str) -> BaseModel | None:
+        """The filing condition of the latest case evaluation of ``source``
+        and ``case`` that had one, in any run."""
+        row = self._conn.execute(
+            "SELECT c.condition_hash FROM case_evaluation c "
+            "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "WHERE p.source = ? AND c.case_name = ? AND c.condition_hash IS NOT NULL "
+            "ORDER BY c.id DESC LIMIT 1",
+            (source, case),
+        ).fetchone()
+        return None if row is None else self._get(row[0])
 
     @_translated
     def add_observation(

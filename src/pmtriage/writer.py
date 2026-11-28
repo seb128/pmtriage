@@ -247,6 +247,41 @@ def _read_for_update(
     return bug, None
 
 
+def _read_for_close(
+    lp: Any,
+    proposal: CloseBugProposal,
+    case: str,
+    *,
+    since: datetime.datetime | None,
+    status_done: bool,
+) -> tuple[Any, str | None]:
+    """The one read and recheck before a close writes, first attempt and
+    recovery alike, after any prompt: the bug, and why no write may be
+    made. ``management-ended``: the case tag is gone (ticket 04);
+    ``no-own-task``; ``task-closed``: a person closed it otherwise, before
+    pmtriage's status; ``task-changed``: the task is not as pmtriage left
+    it, its status set (recorded, ``status_done``, or seen closed by
+    Launchpad since the intent ``since`` and open again): a person changed
+    or reopened it since."""
+    bug, tasks = _read_bug(lp, proposal.bug)
+    if case and tags.CASE_TAG.get(case, case) not in [str(t) for t in bug.tags]:
+        return bug, "management-ended"
+    ours = _tasks_in(tasks, proposal.target)
+    if len(ours) != 1:
+        return bug, "no-own-task"
+    status = str(ours[0].status)
+    if status_done:
+        return bug, None if status == proposal.status else "task-changed"
+    if status == proposal.status:
+        return bug, None  # Launchpad took it before a crash: recorded, not set again
+    if status not in OPEN_STATUSES:
+        return bug, "task-closed"
+    closed_at = getattr(ours[0], "date_closed", None)
+    if since is not None and closed_at is not None and aware(closed_at) >= since:
+        return bug, "task-changed"  # closed since the intent, open again: a reopen
+    return bug, None
+
+
 def _person_name(person: Any) -> str:
     """A person's Launchpad name, without the ``~``: from launchpadlib's
     entry, or the ``~name`` string the tests' fake gives."""
@@ -580,14 +615,17 @@ class Writer:
                 keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings
             ):
                 return WriteDecision(outcome="report-only", reason=JOIN_REASON)
-            # A bug pmtriage closed still holds its key: the same blockage
-            # files nothing new; a person reopening it makes it the key's
-            # own bug again (ticket 04).
-            own = self.store.closed_own_bug(key)
-            if own is None:
+            # A bug pmtriage closed holds its package's same blockage: it
+            # files nothing new. Never a shared key, which any package may
+            # need again, nor another blockage start (slice 17 review). A
+            # person's reopen makes it open again (``Store.reopen_task``).
+            closed_bug = None if key.shared is not None else self.store.closed_own_bug(key)
+            if closed_bug is None:
                 return None
-            if not any(t.human_reopened for t in own.tasks):
-                return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=own.bug)
+            task = next((t for t in closed_bug.tasks if t.package == key.source), None)
+            if task is None or task.blockage_start != key.blockage_start:
+                return None
+            return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=closed_bug.bug)
         # A closed status pmtriage did not set is a human close. From the
         # latest read that succeeded, so a failed read changes nothing.
         seen = self.store.last_read(own.id)
@@ -751,18 +789,15 @@ class Writer:
         own = self.store.own_bug(proposal.bug)
         assert own is not None
         try:
-            bug, tasks = _read_bug(lp, proposal.bug)
+            bug, why = _read_for_close(lp, proposal, own.key.case, since=None, status_done=False)
         except LookupFailedError as exc:
             log.warning("cannot read bug %s: %s", proposal.bug, exc)
             return WriteDecision(
                 outcome="lookup-failed", reason=None, failed_lookup=WRITE_TARGET_LOOKUP
             )
-        ours = _tasks_in(tasks, proposal.target)
-        if len(ours) != 1:
-            return WriteDecision(outcome="report-only", reason="no-own-task", bug=proposal.bug)
-        if str(ours[0].status) not in OPEN_STATUSES:
-            # A person closed it since the read-back: their status stands.
-            return WriteDecision(outcome="report-only", reason="task-closed", bug=proposal.bug)
+        if why is not None:
+            # What a person did since the read-back stands (tickets 04, 05).
+            return WriteDecision(outcome="report-only", reason=why, bug=proposal.bug)
         if self.check_stop_file():
             return WriteDecision(outcome="would-close", reason="stopped", bug=proposal.bug)
         self.counts[(row, "close")] += 1
@@ -773,7 +808,12 @@ class Writer:
             proposal=proposal,
             created_at=self._now(),
         )
-        if not self._finish_close(intent, bug, proposal, done=[], since=self._now()):
+        failed = self._finish_close(intent, bug, proposal, done=[], since=self._now())
+        if failed == CLOSE_STATUS_STEP:
+            # The status was not set, or not known to be: the task is not
+            # closed; the intent stays pending for recovery (slice 17 review).
+            return WriteDecision(outcome="report-only", reason="write-failed", bug=proposal.bug)
+        if failed is not None:
             return WriteDecision(outcome="closed", reason="follow-up-failed", bug=proposal.bug)
         return WriteDecision(outcome="closed", reason=None, bug=proposal.bug)
 
@@ -785,12 +825,13 @@ class Writer:
         *,
         done: list[str],
         since: datetime.datetime,
-    ) -> bool:
+    ) -> str | None:
         """The status, then the comment, each checked on the bug first and
-        committed as it returns (ticket 03), then the record; False if one
-        failed. A status Launchpad set before a crash is recorded, not set
-        again; a comment it took is not posted twice."""
+        committed as it returns (ticket 03), then the record; the step that
+        failed, if one did. A status Launchpad set before a crash is
+        recorded, not set again; a comment it took is not posted twice."""
         lp = self._client()
+        step = CLOSE_STATUS_STEP
         try:
             task = _own_task(bug, proposal.target)
             if CLOSE_STATUS_STEP not in done:
@@ -798,6 +839,7 @@ class Writer:
                     task.status = proposal.status
                     task.lp_save()
                 self.store.add_intent_step(intent, CLOSE_STATUS_STEP, done_at=self._now())
+            step = COMMENT_STEP
             if COMMENT_STEP not in done:
                 if not self._commented(lp, bug, proposal.comment, since):
                     bug.newMessage(content=proposal.comment)
@@ -805,9 +847,9 @@ class Writer:
             tasks = entries(bug.bug_tasks)
         except Exception as exc:
             log.warning("bug %s: a close write failed: %s", bug.id, exc)
-            return False
+            return step
         self._finish_close_record(intent, tasks, proposal, status=proposal.status)
-        return True
+        return None
 
     def _finish_close_record(
         self, intent: int, tasks: list[Any], proposal: CloseBugProposal, *, status: Any
@@ -1282,27 +1324,32 @@ class Writer:
                 self.prompter, interactive.recovery_question(number, left)
             ):
                 return result("blocked", "declined")
+        status_done = CLOSE_STATUS_STEP in intent.steps
         try:
-            bug, tasks = _read_bug(self._client(), number)
+            bug, why = _read_for_close(
+                self._client(),
+                proposal,
+                intent.case or "",
+                since=intent.created_at,
+                status_done=status_done,
+            )
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
-        ours = _tasks_in(tasks, proposal.target)
-        if len(ours) != 1:
-            return result("blocked", "no-own-task")
-        status = str(ours[0].status)
-        if (
-            CLOSE_STATUS_STEP not in intent.steps
-            and status != proposal.status
-            and status not in OPEN_STATUSES
-        ):
-            # A person closed it otherwise since the crash: theirs stands,
-            # and pmtriage closed nothing.
-            self._finish_close_record(intent.id, tasks, proposal, status=None)
-            return result("finished", "task-closed")
+        if why == "no-own-task":
+            return result("blocked", why)
+        if why is not None:
+            # A person acted since the crash: no further write (tickets 04,
+            # 05). If pmtriage's status was set (``task-changed``), the close
+            # is on record as pmtriage's and the next read-back sees the
+            # person's reopen; otherwise pmtriage closed nothing.
+            tasks = entries(bug.bug_tasks)
+            closed = proposal.status if why == "task-changed" else None
+            self._finish_close_record(intent.id, tasks, proposal, status=closed)
+            return result("finished", why)
         if self.check_stop_file():
             return result("blocked", "stopped")
-        if not self._finish_close(
+        if self._finish_close(
             intent.id, bug, proposal, done=intent.steps, since=intent.created_at
         ):
             return result("blocked", "follow-up-failed")
