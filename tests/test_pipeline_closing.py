@@ -163,8 +163,8 @@ def test_a_deleted_upload_is_closed_invalid_and_a_later_blockage_refers_to_it(tm
     new = lp.bugs_created[-1]
     assert new.id not in bugs.values()
     assert (
-        f"an earlier one, of 20260707-4, was reported as LP: #{bugs['eclib']} and closed"
-        in new.description
+        f"an earlier one was reported as LP: #{bugs['eclib']} and closed when its upload "
+        "was deleted from -proposed" in new.description
     )
 
 
@@ -288,3 +288,47 @@ def test_the_reason_for_an_interactive_no_is_kept_and_shown(tmp_path):
     rows = [c for c in store.close_evaluations(run_id) if c.note]
     assert [(c.answered, c.note) for c in rows] == [("no", "the binary is back")]
     assert "    reason given: the binary is back" in summary.render(summary.load(store, run_id))
+
+
+def test_a_reopen_blocked_by_another_bug_is_retried_on_a_later_read(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+    store = _writer(tmp_path).store
+    eclib = store.own_bug(bugs["eclib"])
+    # another own bug held the key when the person reopened it
+    store._conn.execute("UPDATE own_bug SET human_reopened = 1 WHERE id = ?", (eclib.id,))
+    store._conn.execute(
+        "UPDATE own_bug_task SET human_reopened = 1 WHERE own_bug_id = ?", (eclib.id,)
+    )
+    store._conn.commit()
+    assert store.own_bug(bugs["eclib"]).closed_at is not None
+
+    store, _ = _run(
+        tmp_path, _reader(bugs, eclib_status="Confirmed"), writer=_closing(tmp_path, lp)
+    )
+
+    assert store.own_bug(bugs["eclib"]).closed_at is None
+
+
+def test_a_status_a_person_changed_after_pmtriage_closed_it_is_listed(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+    store, run_id = _run(
+        tmp_path, _reader(bugs, eclib_status="Won't Fix"), writer=_closing(tmp_path, lp)
+    )
+    text = summary.render(summary.load(store, run_id))
+    assert "changed by a human (Won't Fix) after pmtriage closed it (Fix Released): eclib" in text
+
+
+def test_a_failed_archive_index_is_counted_once(tmp_path):
+    from pmtriage.cases.missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP
+
+    from .fakes import FakeArchive
+
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs)
+    reader.archive = FakeArchive(failing={"amd64"})
+    store, run_id = _run(tmp_path, reader, writer=_closing(tmp_path, lp))
+    failed = summary.load(store, run_id).failed_lookups
+    assert closing.CLOSE_EVIDENCE_LOOKUP not in failed
+    assert failed.get(ARCHIVE_INDEX_LOOKUP, 0) <= 1

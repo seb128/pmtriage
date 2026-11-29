@@ -30,6 +30,7 @@ from debian.debian_support import version_compare
 from pydantic import BaseModel
 
 from . import builds, texts
+from .archive import ArchiveLookupFailedError
 from .cases.allowlist_needed import AllowlistNeededCondition
 from .cases.dropped_architecture import ROWS as DROPPED_ROWS
 from .cases.dropped_architecture import DroppedArchitectureCondition
@@ -54,10 +55,13 @@ OWN_BUG_UNREAD = "own-bug"
 
 _ACTIVE = ("Pending", "Published")
 
-#: Release-pocket statuses that are no migration (finding K9).
+#: Release-pocket statuses that are no migration: a Pending publication
+#: is not there yet, a Deleted one was never kept.
 _NOT_MIGRATED = ("Pending", "Deleted")
 
 _SOURCE_URL = "https://launchpad.net/ubuntu/+source/{}/{}"
+
+RELEASE = "Release"
 
 
 @dataclass(frozen=True)
@@ -84,8 +88,6 @@ class RunView:
     facts: dict[str, PackageFacts] = field(default_factory=dict)
     #: Each case's results, by (source, case).
     results: dict[tuple[str, str], list[Result]] = field(default_factory=dict)
-    #: The latest stored filing condition of (source, case), any run.
-    latest_condition: Callable[[str, str], BaseModel | None] = lambda source, case: None
 
     def add(self, source: str, case: str, result: Result) -> None:
         self.results.setdefault((source, case), []).append(result)
@@ -189,6 +191,15 @@ class _VersionKey:
         return version_compare(self.version, other.version) < 0
 
 
+#: The latest stored filing condition of (source, case, blockage start),
+#: in any run: ``Store.latest_condition``.
+LatestCondition = Callable[[str, str, datetime.datetime], BaseModel | None]
+
+
+def _no_latest(source: str, case: str, start: datetime.datetime) -> BaseModel | None:
+    return None
+
+
 @dataclass(frozen=True)
 class _Context:
     reader: Reader
@@ -196,19 +207,26 @@ class _Context:
     view: RunView
     own: OwnBugRow
     task: OwnTaskRow
+    latest: LatestCondition = _no_latest
+
+    def latest_condition(self) -> BaseModel | None:
+        """The task's package's latest stored condition in its blockage."""
+        start = self.task.blockage_start
+        return None if start is None else self.latest(self.task.package, self.own.key.case, start)
 
 
 def _ftbfs(c: _Context) -> Evidence | None:
     """A version at least the filed one built on every architecture failing
-    in the latest run that matched: this run's, else the filed one's."""
+    in the latest run that matched, in the task's blockage: this run's
+    match, else the latest stored, else the filed condition. A lookup
+    failure this run raises: no close on a set it could not read."""
     this_run = c.view.results.get((c.task.package, c.own.key.case), [])
     if any(r.outcome == "lookup-failed" for r in this_run):
         # This run could not say which architectures fail: no close on a
         # stale set (ticket 04, lookup failure).
         raise LookupFailedError(f"{c.task.package}: ftbfs lookup failed this run")
     current = [r.condition for r in this_run if isinstance(r.condition, FtbfsCondition)]
-    latest = c.view.latest_condition(c.task.package, c.own.key.case)
-    condition = current[0] if current else latest or c.own.condition
+    condition = current[0] if current else c.latest_condition() or c.own.condition
     if not isinstance(condition, FtbfsCondition) or c.task.version is None:
         return None
     archs = condition.architectures()
@@ -249,23 +267,24 @@ def _dropped(c: _Context) -> Evidence | None:
     condition = c.own.condition
     if not isinstance(condition, DroppedArchitectureCondition):
         return None
-    for d in condition.dropped:
-        for b in d.binaries:
-            pubs = c.reader.series_binary_publications(c.series, b.binary)
-            if any(
-                p.architecture == d.architecture
-                and p.binary_version == b.version
-                and p.pocket in b.pockets
-                for p in pubs
-            ):
-                return None
-    gone = "; ".join(
-        f"{d.architecture}: " + ", ".join(f"{b.binary} {b.version}" for b in d.binaries)
-        for d in condition.dropped
-    )
+    # The release pocket only (ticket 04): a copy left in -proposed is
+    # leftover binary's case, with its own bug.
+    stale = [(d, b) for d in condition.dropped for b in d.binaries if RELEASE in b.pockets]
+    if not stale:
+        return None
+    for d, b in stale:
+        pubs = c.reader.series_binary_publications(c.series, b.binary)
+        if any(
+            p.architecture == d.architecture
+            and p.binary_version == b.version
+            and p.pocket == RELEASE
+            for p in pubs
+        ):
+            return None
+    gone = "; ".join(f"{d.architecture}: {b.binary} {b.version}" for d, b in stale)
     return _fixed(
-        f"The binaries left on the dropped architectures are no longer published in "
-        f"{c.series}: {gone}.",
+        f"The binaries left on the dropped architectures are no longer in the "
+        f"{c.series} release pocket: {gone}.",
         _SOURCE_URL.format(c.task.package, condition.new_version),
     )
 
@@ -301,6 +320,14 @@ def _mir(c: _Context) -> Evidence | None:
     for r in c.view.results.get((c.task.package, c.own.key.case), []):
         if r.subject == dependency or (r.subject is None and (r.outcome, r.reason) not in _NO_MIR):
             return None
+    # A line the case set aside (its source in main already, beside another
+    # source's) still names the dependency: each universe binary left in
+    # the excuse is mapped to its source, and one not mapped is no evidence.
+    for need in facts.component_mismatches or []:
+        pubs = c.reader.series_binary_publications(c.series, need.dependency)
+        sources = {p.source for p in pubs}
+        if len(sources) != 1 or dependency in sources:
+            return None
     return _fixed(
         f"The excuse of {c.task.package} {facts.new_version} no longer lists a dependency "
         f"on {dependency} in universe.",
@@ -308,8 +335,56 @@ def _mir(c: _Context) -> Evidence | None:
     )
 
 
+def _allowlist_blocked(c: _Context) -> Evidence | None:
+    """A blocked package's task on an allowlist bug (ticket 13): its
+    blockage cleared, whichever remedy was taken, from build and archive
+    records, never the excuses. A build need: a version at least the one
+    the task is for built on the partial architecture. A runtime need: the
+    relation now met there, or the newest upload's binary there no longer
+    depending on it. Every need of the package's latest condition."""
+    condition = c.latest_condition() or c.own.condition
+    if not isinstance(condition, AllowlistNeededCondition) or c.task.version is None:
+        return None
+    arch = condition.architecture
+    version = _newest_active(c.reader, c.series, c.task.package, c.task.version)
+    if version is None or not condition.needs:
+        return None
+    facts: list[str] = []
+    for need in condition.needs:
+        if need.path == "build":
+            records = c.reader.source_builds(c.task.package, version)
+            if not any(
+                r.architecture == arch and r.state == builds.SUCCESS_STATE for r in records
+            ):
+                return None
+            facts.append(f"{c.task.package} {version} built successfully on {arch}")
+            continue
+        index = c.reader.archive_index(arch)
+        found = index.resolve(need.relation)
+        if found and all(r.where in ("release", "proposed") for r in found):
+            facts.append(f"{need.relation} is now in {c.series} on {arch}")
+            continue
+        depends = (
+            index.binary_depends(need.binary, c.task.package, version) if need.binary else None
+        )
+        if depends is None or version == c.task.version or _names(need.relation) & _names(depends):
+            return None
+        facts.append(f"{need.binary} {version} on {arch} no longer depends on {need.relation}")
+    return _fixed(
+        "; ".join(dict.fromkeys(facts)) + ".", _SOURCE_URL.format(c.task.package, version)
+    )
+
+
+def _names(relations: str) -> set[str]:
+    """The package names a relation field names, alternatives included."""
+    from .archive import _relations
+
+    return {alt["name"] for clause in _relations(relations) for alt in clause}
+
+
 #: Each case's own fix evidence, for the task of the package it is about.
 CASE_EVIDENCE: dict[str, Callable[[_Context], Evidence | None]] = {
+    "allowlist-needed": _allowlist_blocked,
     "ftbfs": _ftbfs,
     "leftover-binary": _leftover,
     "dropped-architecture": _dropped,
@@ -320,7 +395,7 @@ CASE_EVIDENCE: dict[str, Callable[[_Context], Evidence | None]] = {
 #: Cases whose own evidence holds for a joined package's task too (the
 #: excuse of the package itself is read); the others' evidence is about
 #: the filing package only.
-_PER_PACKAGE = {"mir-requirement"}
+_PER_PACKAGE = {"mir-requirement", "allowlist-needed"}
 
 
 def _closed(status: str | None) -> bool:
@@ -338,20 +413,22 @@ def _dependency(
     if candidate is None:
         return None
     arch = condition.architecture
-    # A needed binary built on the partial architecture, from a version
-    # that meets the need: a version at least the candidate's, still
-    # building one of its binaries (ticket 13, amendment 2).
-    for binary in candidate.binaries:
-        for p in c.reader.series_binary_publications(c.series, binary):
-            if (
-                p.architecture == arch
-                and p.source == c.task.package
-                and _newer(p.source_version, candidate.version)
-            ):
-                return _fixed(
-                    f"{binary} from {c.task.package} {p.source_version} is built on {arch}.",
-                    _SOURCE_URL.format(c.task.package, p.source_version),
-                )
+    # The need met on the partial architecture, by the dependency's binary
+    # there in a version that meets the relation (ticket 13, amendment 2).
+    index = c.reader.archive_index(arch)
+    met: list[str] = []
+    for need in condition.needs:
+        found = index.resolve(need.relation)
+        if not found or any(r.where not in ("release", "proposed") for r in found):
+            met = []
+            break
+        met.append(need.relation)
+    if met:
+        return _fixed(
+            f"What the blocked packages need from {c.task.package} is now in {c.series} on "
+            f"{arch}: {', '.join(dict.fromkeys(met))}.",
+            _SOURCE_URL.format(c.task.package, candidate.version),
+        )
     blocked = [t for t in c.own.tasks if t.blockage_start is not None]
     if not blocked or not all(
         t.package in closing or _closed(statuses.get(t.package)) for t in blocked
@@ -365,8 +442,10 @@ def _dependency(
     for version in {
         p.version for p in pubs if p.series == c.series and _newer(p.version, candidate.version)
     }:
-        chosen = builds.selected(c.reader.source_builds(c.task.package, version, [arch]))
-        if arch in chosen and chosen[arch].state == builds.SUCCESS_STATE:
+        # Every record, not the one that counts: a success behind a later
+        # failure was still a build.
+        records = c.reader.source_builds(c.task.package, version)
+        if any(r.architecture == arch and r.state == builds.SUCCESS_STATE for r in records):
             return None  # built, its binary gone since: a person's to judge
     return Evidence(
         "Invalid",
@@ -388,11 +467,12 @@ def evidence(
     view: RunView,
     statuses: dict[str, str | None],
     closing: Set[str] = frozenset(),
+    latest: LatestCondition = _no_latest,
 ) -> Evidence | None:
     """The fix evidence for one open task, or None. ``statuses``: the bug's
     tasks as read this run; ``closing``: the packages whose task this run
     closes (or would). Raises ``LookupFailedError``."""
-    c = _Context(reader, series, view, own, task)
+    c = _Context(reader, series, view, own, task, latest)
     if task.blockage_start is None:
         if own.key.case == "allowlist-needed":
             return _dependency(c, statuses, closing)
@@ -428,9 +508,7 @@ def policy_row(own: OwnBugRow) -> str:
     dropped architecture its variant's (build plan, decision 1)."""
     condition = own.condition
     if isinstance(condition, DroppedArchitectureCondition) and condition.dropped:
-        # As filing chooses: narrowed if any architecture is (dropped_architecture).
-        narrowed = any(d.variant == "narrowed" for d in condition.dropped)
-        return DROPPED_ROWS["narrowed" if narrowed else "virtual"]
+        return DROPPED_ROWS[condition.variant()]
     return own.key.case
 
 
@@ -444,6 +522,7 @@ def check(
     view: RunView,
     packages: list[str] | None,
     now: Callable[[], datetime.datetime],
+    latest: LatestCondition = _no_latest,
 ) -> Checked:
     """Check every open task of every own bug, close what has evidence as
     the policy allows, record each check; return the closes written and
@@ -451,7 +530,6 @@ def check(
     checks only the bugs with a task on them."""
     written = 0
     failed: list[str] = []
-    view.latest_condition = store.latest_condition
     for own in store.own_bugs():
         if own.management_ended:
             continue  # listed with the read-back; pmtriage writes nothing more
@@ -486,9 +564,12 @@ def check(
                     view=view,
                     statuses=statuses,
                     closing=closing,
+                    latest=latest,
                 )
-            except LookupFailedError:
-                failed.append(CLOSE_EVIDENCE_LOOKUP)
+            except LookupFailedError as exc:
+                if not isinstance(exc, ArchiveLookupFailedError):
+                    # An archive index is counted once per run, by the run.
+                    failed.append(CLOSE_EVIDENCE_LOOKUP)
                 _record(
                     store, run_id, task, "lookup-failed", None, None, [CLOSE_EVIDENCE_LOOKUP], now
                 )

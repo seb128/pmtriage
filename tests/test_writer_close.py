@@ -345,3 +345,55 @@ def test_recovery_stops_on_a_removed_case_tag(tmp_path):
     [recovery] = _next_writer(writer, lp).recover()
     assert (recovery.outcome, recovery.reason) == ("finished", "management-ended")
     assert _bug(lp).comments == []
+
+
+def test_a_person_setting_the_proposed_status_while_asked_is_their_close(tmp_path):
+    """Nothing written yet: a closed task, whatever its status, is a person's."""
+    lp = FakeWriteLaunchpad()
+    prompter = ScriptedPrompter(
+        ["y"], on_ask=lambda q: setattr(_bug(lp), "status", "Fix Released")
+    )
+    writer, store, run_id = _filed(tmp_path, lp, mode="interactive", prompter=prompter)
+
+    decision = writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+
+    assert (decision.outcome, decision.reason) == ("report-only", "task-closed")
+    assert _bug(lp).comments == []
+    assert store.own_bug(OWN).tasks[0].closed_at is None
+    assert store.pending_closes() == []
+
+
+def test_recovery_keeps_pmtriages_close_when_the_tag_went_after_its_status(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, run_id = _filed(tmp_path, lp)
+    lp._fail["comment"] = Crash()
+    with pytest.raises(Crash):
+        writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    lp._fail.clear()
+    _bug(lp).tags = ["tenacious"]
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "management-ended")
+    assert _bug(lp).comments == []
+    assert store.own_bug(OWN).tasks[0].closed_status == "Fix Released"
+
+
+def test_a_failed_read_after_the_writes_leaves_the_close_for_recovery(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, run_id = _filed(tmp_path, lp)
+    calls = {"n": 0}
+
+    def flaky(name, arg):
+        if name == "bug_tasks":
+            calls["n"] += 1
+            if calls["n"] == 3:  # the read after the comment
+                raise LaunchpadWriteError("timeout")
+
+    lp._on_call = flaky
+    decision = writer.close_bug("leftover-binary", CLOSE, run_id=run_id)
+    assert (decision.outcome, decision.reason) == ("closed", "follow-up-failed")
+    lp._on_call = None
+    [recovery] = _next_writer(writer, lp).recover()
+    assert recovery.outcome == "finished"
+    assert _bug(lp).comments == [CLOSE.comment]

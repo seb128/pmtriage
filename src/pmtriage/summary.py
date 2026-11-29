@@ -442,6 +442,11 @@ def _own_bug_notes(o: ObservationRow) -> list[str]:
             notes.append(f"no task on {package} any more")
         elif status not in OPEN_STATUSES and package not in o.closed_by_pmtriage:
             notes.append(f"closed by a human ({status}){on}")
+        elif status not in OPEN_STATUSES and status != o.closed_by_pmtriage[package]:
+            notes.append(
+                f"changed by a human ({status}) after pmtriage closed it "
+                f"({o.closed_by_pmtriage[package]}){on}"
+            )
         elif status in OPEN_STATUSES and package in o.reopened:
             notes.append(f"reopened by a human after pmtriage closed it{on}")
     return notes

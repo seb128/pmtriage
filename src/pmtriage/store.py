@@ -24,7 +24,7 @@ import re
 import sqlite3
 import tempfile
 import urllib.parse
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator, Literal, ParamSpec, Sequence, TypeVar
 
@@ -380,9 +380,9 @@ class ObservationRow:
     tags: list[str] | None
     #: The sticky flag as it stood after this read, not as it stands now.
     management_ended: bool
-    #: The packages whose task pmtriage had closed before this read, and of
-    #: those, the ones a person reopened (slice 17).
-    closed_by_pmtriage: frozenset[str] = frozenset()
+    #: The packages whose task pmtriage had closed before this read, with
+    #: the status it set, and of those, the ones a person reopened (slice 17).
+    closed_by_pmtriage: dict[str, str] = field(default_factory=dict)
     reopened: frozenset[str] = frozenset()
 
     @property
@@ -1556,15 +1556,18 @@ class Store:
         ]
 
     @_translated
-    def latest_condition(self, source: str, case: str) -> BaseModel | None:
+    def latest_condition(
+        self, source: str, case: str, blockage_start: datetime.datetime
+    ) -> BaseModel | None:
         """The filing condition of the latest case evaluation of ``source``
-        and ``case`` that had one, in any run."""
+        and ``case`` in the blockage that starts at ``blockage_start``, in
+        any run."""
         row = self._conn.execute(
             "SELECT c.condition_hash FROM case_evaluation c "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
             "WHERE p.source = ? AND c.case_name = ? AND c.condition_hash IS NOT NULL "
-            "ORDER BY c.id DESC LIMIT 1",
-            (source, case),
+            "AND c.blockage_start = ? ORDER BY c.id DESC LIMIT 1",
+            (source, case, blockage_start.isoformat()),
         ).fetchone()
         return None if row is None else self._get(row[0])
 
@@ -1627,7 +1630,7 @@ class Store:
             )
         }
         closed = self._conn.execute(
-            "SELECT package, human_reopened FROM own_bug_task "
+            "SELECT package, human_reopened, closed_status FROM own_bug_task "
             "WHERE closed_in_run < ? AND own_bug_id = ?",
             (r[0], r[1]),
         ).fetchall()
@@ -1640,7 +1643,7 @@ class Store:
             tasks=tasks,
             tags=None if r[7] is None else json.loads(r[7]),
             management_ended=bool(r[8]),
-            closed_by_pmtriage=frozenset(c[0] for c in closed),
+            closed_by_pmtriage={c[0]: c[2] for c in closed},
             reopened=frozenset(c[0] for c in closed if c[1]),
         )
 

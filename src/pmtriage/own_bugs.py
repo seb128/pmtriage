@@ -52,10 +52,12 @@ def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
         if ended and not own.management_ended:
             store.end_management(own.id)
         for task in own.tasks:
+            # Again on every read while the bug is closed on record: another
+            # own bug may have held the key the first time (``reopen_task``).
             if (
                 task.closed_at is not None
-                and not task.human_reopened
                 and statuses.get(task.package) in OPEN_STATUSES
+                and (not task.human_reopened or own.closed_at is not None)
             ):
                 store.reopen_task(task.id)
     return failed

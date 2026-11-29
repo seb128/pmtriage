@@ -68,6 +68,11 @@ class DroppedArchitectureCondition(Condition):
     def architectures(self) -> list[str]:
         return sorted(d.architecture for d in self.dropped)
 
+    def variant(self) -> Variant:
+        """The bug's variant, and so its policy row: narrowed if any
+        architecture is, since it then rests on the unproven narrowed rule."""
+        return "narrowed" if any(d.variant == "narrowed" for d in self.dropped) else "virtual"
+
 
 #: Version constraints, architecture and profile qualifiers in a dependency.
 _QUALIFIERS_RE = re.compile(r"\([^)]*\)|\[[^\]]*\]|<[^>]*>")
@@ -250,10 +255,8 @@ def _evaluate(
             case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=["reverse-depends"]
         )
 
-    variants = {d.variant for d in dropped}
-    # Both variants on one package: one bug, under the stricter row, since
-    # it then rests on the unproven narrowed rule too.
-    variant: Variant = "narrowed" if "narrowed" in variants else "virtual"
+    # Both variants on one package: one bug, under the stricter row.
+    variant = condition.variant()
     others = {
         r.architecture: r.state
         for r in reversed(builds.candidate)  # the newest series' record wins
@@ -272,7 +275,7 @@ def _evaluate(
         status="matched",
         detail="; ".join(
             f"{v}: {', '.join(d.architecture for d in dropped if d.variant == v)}"
-            for v in sorted(variants, reverse=True)
+            for v in sorted({d.variant for d in dropped}, reverse=True)
         ),
         condition=condition,
         proposal=proposal,

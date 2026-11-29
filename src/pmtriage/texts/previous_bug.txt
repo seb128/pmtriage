@@ -1,3 +1,2 @@
 # bug: 2175102
-# version: 20260707-4
-This is a new blockage: an earlier one, of $version, was reported as LP: #$bug and closed when that version was deleted from -proposed.
+This is a new blockage: an earlier one was reported as LP: #$bug and closed when its upload was deleted from -proposed.

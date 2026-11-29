@@ -1,4 +1,4 @@
--- Slice 17 review (Kimi, Gemini): the reason a person gave for an
+-- Slice 17 (review): the reason a person gave for an
 -- interactive "n" on a close, kept on the close check.
 ALTER TABLE close_evaluation ADD COLUMN note TEXT;
 

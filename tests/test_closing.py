@@ -67,7 +67,10 @@ def _own(condition, source="hello", case="leftover-binary", version="2.0-1", tas
     )
 
 
-def _evidence(own, reader, view=None, task=None, statuses=None, closing_now=frozenset()):
+def _evidence(
+    own, reader, view=None, task=None, statuses=None, closing_now=frozenset(), latest=None
+):
+    kwargs = {} if latest is None else {"latest": lambda source, case, start: latest}
     return closing.evidence(
         own,
         task or own.tasks[0],
@@ -76,6 +79,7 @@ def _evidence(own, reader, view=None, task=None, statuses=None, closing_now=froz
         view=view or closing.RunView(),
         statuses=statuses or {},
         closing=set(closing_now),
+        **kwargs,
     )
 
 
@@ -397,14 +401,27 @@ def _allowlist_own():
     )
 
 
-def test_a_needed_binary_built_on_the_partial_architecture_is_fix_released():
+def test_the_need_met_on_the_partial_architecture_is_fix_released():
     own = _allowlist_own()
-    reader = FakeReader(
-        {"libdovi-dev": [pub("i386", "rust-dolby-vision", "3.3.1-1", pocket="Release")]}
+    archive = FakeArchive({"i386": {"release": [deb_stanza("libdovi-dev", "3.3.1-1")]}})
+    found = _evidence(
+        own, FakeReader(archive=archive), task=own.tasks[1], statuses={"libplacebo": "New"}
     )
-    found = _evidence(own, reader, task=own.tasks[1], statuses={"libplacebo": "New"})
     assert found.status == "Fix Released"
-    assert "libdovi-dev from rust-dolby-vision 3.3.1-1 is built on i386" in found.comment
+    assert "now in tenacious on i386: libdovi-dev" in found.comment
+
+
+def test_a_binary_on_the_partial_architecture_that_misses_the_version_is_no_evidence():
+    """A version constraint the built binary does not meet: the need stays
+    unmet (ticket 13, amendment 2)."""
+    need = ALLOWLIST.needs[0].model_copy(update={"relation": "libdovi-dev (<< 3)"})
+    own = _allowlist_own()
+    own = own.__class__(
+        **{**own.__dict__, "condition": ALLOWLIST.model_copy(update={"needs": [need]})}
+    )
+    archive = FakeArchive({"i386": {"release": [deb_stanza("libdovi-dev", "3.3.1-1")]}})
+    reader = FakeReader(archive=archive)
+    assert _evidence(own, reader, task=own.tasks[1], statuses={"libplacebo": "New"}) is None
 
 
 def test_a_build_that_no_longer_gives_the_needed_binary_is_no_evidence():
@@ -494,15 +511,129 @@ def test_an_ftbfs_lookup_failure_this_run_is_a_lookup_failure_not_the_filed_set(
 def test_ftbfs_uses_the_latest_stored_failing_set_when_this_run_did_not_match():
     """A retry building on arm64: this run's ftbfs does not match; the
     latest stored condition (amd64 and arm64) still needs arm64 built."""
-    view = closing.RunView()
-    view.latest_condition = lambda source, case: FTBFS
     only_amd64 = FTBFS.model_copy(update={"failed": FTBFS.failed[:1]})
     reader = _ftbfs_reader(
         [build("amd64", "Successfully built"), build("arm64", "Currently building")]
     )
-    assert _evidence(_own(only_amd64, case="ftbfs"), reader, view) is None
+    assert _evidence(_own(only_amd64, case="ftbfs"), reader, latest=FTBFS) is None
 
 
 def test_a_source_in_main_mismatch_still_listed_is_no_mir_evidence():
     view = _mir_view(closing.Result("report-only", "source-in-main", None, None))
     assert _evidence(_mir_own(), FakeReader(), view) is None
+
+
+def test_a_successful_build_behind_a_later_failure_is_not_never_built():
+    own = _allowlist_own()
+    reader = FakeReader(
+        release={"rust-dolby-vision": [spub("3.3.1-1", START)]},
+        builds={
+            ("rust-dolby-vision", "3.3.1-1"): [
+                build("i386", "Failed to build", series="tenacious"),
+                build("i386", "Successfully built", series="stonking"),
+            ]
+        },
+    )
+    task = own.tasks[1]
+    assert _evidence(own, reader, task=task, statuses={"libplacebo": "Fix Released"}) is None
+
+
+def test_a_blocked_allowlist_task_closes_once_its_build_need_built():
+    """Either remedy ends in a build on the partial architecture (K10)."""
+    own = _allowlist_own()
+    pubs = {"libplacebo": [spub("7.387.0-2", START)]}
+    failing = FakeReader(
+        sources=pubs, builds={("libplacebo", "7.387.0-2"): [build("i386", "Dependency wait")]}
+    )
+    assert _evidence(own, failing) is None
+    building = FakeReader(
+        sources=pubs, builds={("libplacebo", "7.387.0-2"): [build("i386", "Needs building")]}
+    )
+    assert _evidence(own, building) is None
+    built = FakeReader(
+        sources=pubs, builds={("libplacebo", "7.387.0-2"): [build("i386", "Successfully built")]}
+    )
+    found = _evidence(own, built)
+    assert found.status == "Fix Released"
+    assert "libplacebo 7.387.0-2 built successfully on i386" in found.comment
+
+
+RUNTIME = ALLOWLIST.model_copy(
+    update={
+        "needs": [
+            ALLOWLIST.needs[0].model_copy(
+                update={"path": "runtime", "binary": "libplacebo349", "relation": "libdovi3"}
+            )
+        ]
+    }
+)
+
+
+def _runtime_own():
+    own = _allowlist_own()
+    return own.__class__(**{**own.__dict__, "condition": RUNTIME})
+
+
+def test_a_runtime_need_now_met_on_the_partial_architecture_closes_the_blocked_task():
+    archive = FakeArchive({"i386": {"release": [deb_stanza("libdovi3", "3.3.1-1")]}})
+    reader = FakeReader(sources={"libplacebo": [spub("7.387.0-2", START)]}, archive=archive)
+    found = _evidence(_runtime_own(), reader)
+    assert "libdovi3 is now in tenacious on i386" in found.comment
+
+
+def test_a_new_upload_whose_binary_no_longer_depends_closes_the_blocked_task():
+    stanza = deb_stanza(
+        "libplacebo349", "7.387.0-3", Source="libplacebo", Architecture="i386", Depends="libc6"
+    )
+    archive = FakeArchive({"i386": {"proposed": [stanza]}})
+    pubs = [spub("7.387.0-2", START, LATER), spub("7.387.0-3", LATER)]
+    reader = FakeReader(sources={"libplacebo": pubs}, archive=archive)
+    found = _evidence(_runtime_own(), reader)
+    assert "libplacebo349 7.387.0-3 on i386 no longer depends on libdovi3" in found.comment
+    # the same upload, still depending: no evidence
+    still = deb_stanza(
+        "libplacebo349", "7.387.0-3", Source="libplacebo", Architecture="i386", Depends="libdovi3"
+    )
+    reader.archive = FakeArchive({"i386": {"proposed": [still]}})
+    assert _evidence(_runtime_own(), reader) is None
+
+
+def test_dropped_architecture_reads_the_release_pocket_only():
+    """A copy left in -proposed is leftover binary's case, with its own bug."""
+    data = DROPPED.model_dump()
+    data["dropped"][0]["binaries"][0]["pockets"] = ["Proposed", "Release"]
+    both = DroppedArchitectureCondition.model_validate(data)
+    reader = FakeReader({"hello": [pub("armhf", "hello", "1.0-1", pocket="Proposed")]})
+    found = _evidence(_own(both, case="dropped-architecture"), reader)
+    assert found.status == "Fix Released"
+    assert "no longer in the tenacious release pocket: armhf: hello 1.0-1" in found.comment
+
+
+def test_a_mir_dependency_set_aside_beside_another_is_still_listed():
+    """python-invoke's line is still in the excuse, set aside by the case
+    (its source in main by now) beside another source's: no evidence."""
+    view = _mir_view(closing.Result("would-file", "dry-run", "python-fabric", None))
+    view.facts["hello"] = package_facts(
+        "hello",
+        new_version="2.0-1",
+        component_mismatches=[
+            ComponentMismatch(binary="hello", dependency="python3-invoke", architectures=["all"]),
+            ComponentMismatch(binary="hello", dependency="python3-fabric", architectures=["all"]),
+        ],
+    )
+    reader = FakeReader(
+        {
+            "python3-invoke": [pub("amd64", "python-invoke", "2.2-1", pocket="Release")],
+            "python3-fabric": [pub("amd64", "python-fabric", "3.2-1", pocket="Release")],
+        }
+    )
+    assert _evidence(_mir_own(), reader, view) is None
+    # gone from the excuse: evidence
+    view.facts["hello"] = package_facts(
+        "hello",
+        new_version="2.0-1",
+        component_mismatches=[
+            ComponentMismatch(binary="hello", dependency="python3-fabric", architectures=["all"])
+        ],
+    )
+    assert _evidence(_mir_own(), reader, view).status == "Fix Released"

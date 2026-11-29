@@ -173,9 +173,9 @@ def _refer_to_deleted(
     if old is None:
         return proposal
     task = next(t for t in old.tasks if t.package == source)
-    if task.blockage_start == start:
+    if task.blockage_start == start:  # the same blockage: not a later one
         return proposal
-    line = texts.render("previous_bug", bug=str(old.bug), version=task.version or "")
+    line = texts.render("previous_bug", bug=str(old.bug))
     return proposal.model_copy(update={"body": f"{proposal.body.rstrip()}\n\n{line}"})
 
 
@@ -482,6 +482,7 @@ def run_pipeline(
         view=view,
         packages=packages,
         now=now,
+        latest=store.latest_condition,
     )
     filed += checked.written
     run_failed += checked.failed_lookups
