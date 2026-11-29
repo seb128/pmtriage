@@ -35,7 +35,7 @@ from .. import tags
 from ..archive import PARTIAL_ARCHITECTURES, ArchiveLookupFailedError, BuiltHere, Resolution
 from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed, selected
 from ..facts import PackageFacts
-from ..fix_evidence import SOURCE_URL, Evidence, FixContext, fixed
+from ..fix_evidence import SOURCE_URL, Evidence, FixContext, fixed, met
 from ..lp_read import LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
@@ -359,19 +359,14 @@ def _nothing_to_file(
 
 
 def fix_evidence(c: FixContext) -> Evidence | None:
+    """Every relation nothing met is now met in the index (ticket 04)."""
     condition = c.own.condition
     if not isinstance(condition, MissingFromUbuntuCondition):
         return None
-    for u in condition.unmet:
-        found = c.reader.archive_index(u.architecture).resolve(u.relation)
-        if not found or any(r.where not in ("release", "proposed") for r in found):
-            return None
-    met = ", ".join(f"{u.relation} on {u.architecture}" for u in condition.unmet)
+    if not all(met(c.reader.archive_index(u.architecture), u.relation) for u in condition.unmet):
+        return None
+    now_met = ", ".join(f"{u.relation} on {u.architecture}" for u in condition.unmet)
     return fixed(
-        f"What {c.task.package} needs is now in {c.series} or {c.series}-proposed: {met}.",
+        f"What {c.task.package} needs is now in {c.series} or {c.series}-proposed: {now_met}.",
         SOURCE_URL.format(c.task.package, condition.new_version),
     )
-
-
-#: MIR results with no subject that say the package needs no MIR; not
-#: ``source-in-main``, whose excuse still names a universe binary.

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from .. import tags
 from ..facts import ComponentMismatch, PackageFacts
-from ..fix_evidence import Evidence, FixContext, fixed
+from ..fix_evidence import Evidence, FixContext, binary_sources, fixed
 from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
@@ -96,8 +96,7 @@ def _sources(
     unconfirmed: list[str] = []
     try:
         for need in needs:
-            pubs = reader.series_binary_publications(series, need.dependency)
-            sources = sorted({p.source for p in pubs})
+            sources = sorted(binary_sources(reader, series, need.dependency))
             if len(sources) != 1:
                 unconfirmed.append(_unresolved(need.dependency, sources))
                 continue
@@ -254,6 +253,8 @@ def _existing(source: str, mir_bugs: list[Bug]) -> RuleResult | None:
     return None
 
 
+#: MIR results with no subject that say the package needs no MIR; not
+#: ``source-in-main``, whose excuse still names a universe binary.
 _NO_MIR = (("not-matched", None),)
 
 
@@ -272,8 +273,7 @@ def fix_evidence(c: FixContext) -> Evidence | None:
     # source's) still names the dependency: each universe binary left in
     # the excuse is mapped to its source, and one not mapped is no evidence.
     for need in facts.component_mismatches or []:
-        pubs = c.reader.series_binary_publications(c.series, need.dependency)
-        sources = {p.source for p in pubs}
+        sources = binary_sources(c.reader, c.series, need.dependency)
         if len(sources) != 1 or dependency in sources:
             return None
     return fixed(

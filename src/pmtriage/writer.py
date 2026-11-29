@@ -628,27 +628,22 @@ class Writer:
         if intent is not None:
             return WriteDecision(outcome="report-only", reason="intent-pending", bug=intent.bug)
         own = self.store.open_own_bug(key)
+        if own is None or not any(t.package == key.source for t in own.tasks):
+            # A bug pmtriage closed holds the same blockage of a package
+            # with a task on it: it files nothing new, nor joins another bug
+            # for the key. Never another package, nor another blockage
+            # start (slice 17). Every closed bug for the key is looked at: a
+            # shared key can have had several. A person's reopen makes one
+            # open again (``Store.reopen_task``).
+            held = self._closed_hold(key)
+            if held is not None:
+                return held
         if own is None:
             if key.shared is not None and any(
                 keyed(f.key, f.condition).text == key.text for f in self.dry_run_filings
             ):
                 return WriteDecision(outcome="report-only", reason=JOIN_REASON)
-            # A bug pmtriage closed holds the same blockage of a package
-            # with a task on it: it files nothing new. Never another
-            # package, nor another blockage start (slice 17). A person's
-            # reopen makes it open again (``Store.reopen_task``).
-            closed_bug = self.store.closed_own_bug(key)
-            if closed_bug is None:
-                return None
-            task = next((t for t in closed_bug.tasks if t.package == key.source), None)
-            if task is None or task.blockage_start != key.blockage_start:
-                return None
-            if task.closed_at is None:
-                # A person closed the package's task; pmtriage the last one.
-                return WriteDecision(
-                    outcome="report-only", reason="human-closed", bug=closed_bug.bug
-                )
-            return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=closed_bug.bug)
+            return None
         # A closed status pmtriage did not set is a human close. From the
         # latest read that succeeded, so a failed read changes nothing.
         seen = self.store.last_read(own.id)
@@ -679,6 +674,21 @@ class Writer:
             # decides what the next package gets, never a second bug.
             return WriteDecision(outcome="report-only", reason="shared-task-closed", bug=own.bug)
         return WriteDecision(outcome="report-only", reason=JOIN_REASON, bug=own.bug)
+
+    def _closed_hold(self, key: OwnBugKey) -> WriteDecision | None:
+        """What a closed own bug for ``key`` holds for its package's same
+        blockage, if one does."""
+        for closed_bug in self.store.closed_own_bugs(key):
+            task = next((t for t in closed_bug.tasks if t.package == key.source), None)
+            if task is None or task.blockage_start != key.blockage_start:
+                continue
+            if task.closed_at is None:
+                # A person closed the package's task; pmtriage the last one.
+                return WriteDecision(
+                    outcome="report-only", reason="human-closed", bug=closed_bug.bug
+                )
+            return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=closed_bug.bug)
+        return None
 
     def _decide(
         self,

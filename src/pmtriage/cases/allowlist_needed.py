@@ -31,7 +31,7 @@ from typing import Callable, Literal
 
 from debian.debian_support import version_compare
 
-from .. import builds, tags, texts
+from .. import tags, texts
 from ..archive import (
     PARTIAL_ARCHITECTURES,
     ArchiveIndex,
@@ -50,11 +50,15 @@ from ..builds import (
 )
 from ..facts import PackageFacts
 from ..fix_evidence import (
+    MET,
     SOURCE_URL,
     Evidence,
     FixContext,
+    built_on,
     closed,
+    ever_built_on,
     fixed,
+    met,
     newer,
     newest_active,
     proposed,
@@ -814,9 +818,10 @@ def fix_evidence(c: FixContext) -> Evidence | None:
     """A blocked package's task on an allowlist bug (ticket 13): its
     blockage cleared, whichever remedy was taken, from build and archive
     records, never the excuses. A build need: a version at least the one
-    the task is for built on the partial architecture. A runtime need: the
-    relation now met there, or the newest upload's binary there no longer
-    depending on it. Every need of the package's latest condition."""
+    the task is for built on the partial architecture (the newest series'
+    record). A runtime need: the relation now met there, or the newest
+    upload's binary there no longer depending on it. Every need of the
+    package's latest condition for this bug's dependency."""
     condition = c.latest_condition() or c.own.condition
     if not isinstance(condition, AllowlistNeededCondition) or c.task.version is None:
         return None
@@ -827,16 +832,12 @@ def fix_evidence(c: FixContext) -> Evidence | None:
     facts: list[str] = []
     for need in condition.needs:
         if need.path == "build":
-            records = c.reader.source_builds(c.task.package, version)
-            if not any(
-                r.architecture == arch and r.state == builds.SUCCESS_STATE for r in records
-            ):
+            if not built_on(c.reader, c.task.package, version, arch):
                 return None
             facts.append(f"{c.task.package} {version} built successfully on {arch}")
             continue
         index = c.reader.archive_index(arch)
-        found = index.resolve(need.relation)
-        if found and all(r.where in ("release", "proposed") for r in found):
+        if met(index, need.relation):
             facts.append(f"{need.relation} is now in {c.series} on {arch}")
             continue
         depends = (
@@ -853,11 +854,31 @@ def _names(relations: str) -> set[str]:
     return {alt["name"] for clause in _relations(relations) for alt in clause}
 
 
-#: Each case's own fix evidence, for the task of the package it is about.
+def _met_by(index: ArchiveIndex, need: Need, candidate: CandidateSource) -> bool:
+    """The need met on the partial architecture by the dependency's own
+    binary, from a version at least the candidate's: another source
+    meeting it says nothing of this one. Through a chain, the relation
+    recorded is the blocked package's, not the dependency's: its own
+    binaries there are the evidence."""
+    wanted = candidate.binaries if need.chain else [need.relation]
+    return all(
+        any(
+            p.source == candidate.source
+            and p.where in MET
+            and newer(p.source_version, candidate.version)
+            for p in index.providers(relation)
+        )
+        for relation in wanted
+    )
+
+
 def dependency_fix_evidence(
     c: FixContext, statuses: dict[str, str | None], closing: Set[str]
 ) -> Evidence | None:
-    """Allowlist needed's dependency task (ticket 13)."""
+    """Allowlist needed's dependency task (ticket 13): Fix Released once
+    its own binaries meet every need on the partial architecture; Invalid,
+    no longer needed, once every blocked task is closed and no version at
+    least the candidate's ever built there."""
     condition = c.own.condition
     if not isinstance(condition, AllowlistNeededCondition):
         return None
@@ -865,20 +886,12 @@ def dependency_fix_evidence(
     if candidate is None:
         return None
     arch = condition.architecture
-    # The need met on the partial architecture, by the dependency's binary
-    # there in a version that meets the relation (ticket 13, amendment 2).
     index = c.reader.archive_index(arch)
-    met: list[str] = []
-    for need in condition.needs:
-        found = index.resolve(need.relation)
-        if not found or any(r.where not in ("release", "proposed") for r in found):
-            met = []
-            break
-        met.append(need.relation)
-    if met:
+    if condition.needs and all(_met_by(index, n, candidate) for n in condition.needs):
+        met_now = ", ".join(dict.fromkeys(n.relation for n in condition.needs))
         return fixed(
-            f"What the blocked packages need from {c.task.package} is now in {c.series} on "
-            f"{arch}: {', '.join(dict.fromkeys(met))}.",
+            f"What the blocked packages need from {c.task.package} is now built on {arch} "
+            f"in {c.series}: {met_now}.",
             SOURCE_URL.format(c.task.package, candidate.version),
         )
     blocked = [t for t in c.own.tasks if t.blockage_start is not None]
@@ -886,18 +899,13 @@ def dependency_fix_evidence(
         t.package in closing or closed(statuses.get(t.package)) for t in blocked
     ):
         return None
-    # "Never built": no successful build on the architecture of any version
-    # at least the candidate's, whatever its publication's status now.
     pubs = c.reader.release_source_publications(c.task.package) + proposed(
         c.reader, c.series, c.task.package
     )
     for version in {
         p.version for p in pubs if p.series == c.series and newer(p.version, candidate.version)
     }:
-        # Every record, not the one that counts: a success behind a later
-        # failure was still a build.
-        records = c.reader.source_builds(c.task.package, version)
-        if any(r.architecture == arch and r.state == builds.SUCCESS_STATE for r in records):
+        if ever_built_on(c.reader, c.task.package, version, arch):
             return None  # built, its binary gone since: a person's to judge
     return Evidence(
         "Invalid",

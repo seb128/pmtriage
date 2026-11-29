@@ -14,11 +14,12 @@ from typing import TYPE_CHECKING
 from debian.debian_support import version_compare
 from pydantic import BaseModel
 
-from . import texts
+from . import builds, texts
 from .lp_read import OPEN_STATUSES, Reader, SourcePublication
 from .model import Outcome
 
 if TYPE_CHECKING:
+    from .archive import ArchiveIndex
     from .facts import PackageFacts
     from .store import CloseStatus, OwnBugRow, OwnTaskRow
 
@@ -153,10 +154,12 @@ class VersionKey:
 
 #: The latest stored filing condition of (source, case, blockage start),
 #: in any run: ``Store.latest_condition``.
-LatestCondition = Callable[[str, str, datetime.datetime], BaseModel | None]
+LatestCondition = Callable[[str, str, datetime.datetime, str | None], BaseModel | None]
 
 
-def no_latest(source: str, case: str, start: datetime.datetime) -> BaseModel | None:
+def no_latest(
+    source: str, case: str, start: datetime.datetime, subject: str | None
+) -> BaseModel | None:
     return None
 
 
@@ -172,9 +175,46 @@ class FixContext:
     def latest_condition(self) -> BaseModel | None:
         """The task's package's latest stored condition in its blockage."""
         start = self.task.blockage_start
-        return None if start is None else self.latest(self.task.package, self.own.key.case, start)
+        if start is None:
+            return None
+        key = self.own.key
+        # As ``Condition.stored_subject`` writes it.
+        subject = key.shared or (f"declined {key.declined}" if key.declined else None)
+        return self.latest(self.task.package, key.case, start, subject)
 
 
 def closed(status: str | None) -> bool:
     """A task status read back that is closed."""
     return status is not None and status not in OPEN_STATUSES
+
+
+#: Where a met relation is: built, in either pocket of the series.
+MET = ("release", "proposed")
+
+
+def met(index: ArchiveIndex, relation: str) -> bool:
+    """Every clause of ``relation`` met in the index, built."""
+    found = index.resolve(relation)
+    return bool(found) and all(r.where in MET for r in found)
+
+
+def built_on(reader: Reader, source: str, version: str, architecture: str) -> bool:
+    """The build that counts on ``architecture`` (the newest series'
+    record) succeeded."""
+    chosen = builds.selected(reader.source_builds(source, version, [architecture]))
+    record = chosen.get(architecture)
+    return record is not None and record.state == builds.SUCCESS_STATE
+
+
+def ever_built_on(reader: Reader, source: str, version: str, architecture: str) -> bool:
+    """Any build record of the version on ``architecture`` succeeded, in any
+    series: a success behind a later failure was still a build."""
+    return any(
+        r.architecture == architecture and r.state == builds.SUCCESS_STATE
+        for r in reader.source_builds(source, version)
+    )
+
+
+def binary_sources(reader: Reader, series: str, binary: str) -> set[str]:
+    """The sources publishing ``binary`` in ``series``."""
+    return {p.source for p in reader.series_binary_publications(series, binary)}

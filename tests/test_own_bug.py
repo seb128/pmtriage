@@ -149,3 +149,31 @@ def test_a_declined_key_holds_one_open_bug_per_blocked_package_and_reads_back(tm
     assert store.own_bug(3).key == other
     shared = OwnBugKey("sqlite3", "allowlist-needed", KEY.blockage_start, "tcl9.1/i386")
     assert store.open_own_bug(shared) is None
+
+
+
+def test_the_latest_condition_is_the_one_for_the_subject(tmp_path):
+    """harfbuzz in one blockage, with a glew and a glfw3 allowlist result:
+    each subject reads its own, whichever was stored last."""
+    from .fakes import package_facts
+
+    store, run_id = _store(tmp_path)
+    package = store.add_package_evaluation(run_id, "harfbuzz", "2", package_facts("harfbuzz"))
+    glew = _condition().model_copy(update={"new_version": "glew"})
+    glfw = _condition().model_copy(update={"new_version": "glfw3"})
+    for subject, condition in (("glew/i386", glew), ("glfw3/i386", glfw)):
+        store.add_case_evaluation(
+            package,
+            case="allowlist-needed",
+            outcome="would-file",
+            reason="dry-run",
+            detail=None,
+            condition=condition,
+            proposal=None,
+            blockage_start=KEY.blockage_start,
+            subject=subject,
+        )
+    latest = store.latest_condition
+    assert latest("harfbuzz", "allowlist-needed", KEY.blockage_start, "glew/i386") == glew
+    assert latest("harfbuzz", "allowlist-needed", KEY.blockage_start, "glfw3/i386") == glfw
+    assert latest("harfbuzz", "allowlist-needed", KEY.blockage_start, None) is None

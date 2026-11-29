@@ -59,3 +59,30 @@ def test_a_closed_shared_bug_holds_the_same_blockage_of_its_package(tmp_path):
 def test_a_shared_bug_a_person_closed_the_package_task_of_holds_it_as_human_closed(tmp_path):
     writer, key = _closed_shared(tmp_path, pmtriage_closed_the_task=False)
     assert writer.own_record_hold(key, None).reason == "human-closed"
+
+
+def _second_bug(store, run_id, package, bug):
+    key = OwnBugKey(package, "allowlist-needed", KEY.blockage_start, SHARED)
+    _file(store, run_id, key, bug)
+    return key
+
+
+def test_an_open_bug_for_the_key_does_not_hide_a_closed_one_holding_the_package(tmp_path):
+    """P's task closed on bug 9; bug 10 for the same key is open: P's same
+    blockage is held, not joined to bug 10."""
+    writer, key = _closed_shared(tmp_path, pmtriage_closed_the_task=True)
+    _second_bug(writer.store, 1, "mpv", 10)
+    hold = writer.own_record_hold(key, None)
+    assert (hold.reason, hold.bug) == ("own-bug-closed", 9)
+
+
+def test_a_newer_closed_bug_does_not_hide_an_older_one_holding_the_package(tmp_path):
+    writer, key = _closed_shared(tmp_path, pmtriage_closed_the_task=True)
+    _second_bug(writer.store, 1, "mpv", 10)
+    writer.store._conn.execute(
+        "UPDATE own_bug SET closed_at = '2026-11-29', closed_status = 'Fix Released' "
+        "WHERE bug = 10"
+    )
+    writer.store._conn.commit()
+    hold = writer.own_record_hold(key, None)
+    assert (hold.reason, hold.bug) == ("own-bug-closed", 9)

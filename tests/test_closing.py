@@ -70,7 +70,7 @@ def _own(condition, source="hello", case="leftover-binary", version="2.0-1", tas
 def _evidence(
     own, reader, view=None, task=None, statuses=None, closing_now=frozenset(), latest=None
 ):
-    kwargs = {} if latest is None else {"latest": lambda source, case, start: latest}
+    kwargs = {} if latest is None else {"latest": lambda source, case, start, subject: latest}
     return closing.evidence(
         own,
         task or own.tasks[0],
@@ -401,14 +401,41 @@ def _allowlist_own():
     )
 
 
+DOVI_I386 = deb_stanza("libdovi-dev", "3.3.1-1", Source="rust-dolby-vision", Architecture="i386")
+
+
 def test_the_need_met_on_the_partial_architecture_is_fix_released():
     own = _allowlist_own()
-    archive = FakeArchive({"i386": {"release": [deb_stanza("libdovi-dev", "3.3.1-1")]}})
+    archive = FakeArchive({"i386": {"release": [DOVI_I386]}})
     found = _evidence(
         own, FakeReader(archive=archive), task=own.tasks[1], statuses={"libplacebo": "New"}
     )
     assert found.status == "Fix Released"
-    assert "now in tenacious on i386: libdovi-dev" in found.comment
+    assert "is now built on i386 in tenacious: libdovi-dev" in found.comment
+
+
+def test_the_need_met_by_another_source_is_not_the_dependencys_fix():
+    """Another provider meets it on i386: says nothing of this source."""
+    own = _allowlist_own()
+    other = deb_stanza("libdovi-dev", "3.3.1-1", Source="dovi-fork", Architecture="i386")
+    archive = FakeArchive({"i386": {"release": [other]}})
+    reader = FakeReader(archive=archive)
+    assert _evidence(own, reader, task=own.tasks[1], statuses={"libplacebo": "New"}) is None
+
+
+def test_through_a_chain_the_dependencys_own_binaries_are_the_evidence():
+    need = ALLOWLIST.needs[0].model_copy(
+        update={"relation": "libplacebo-dev-deps", "chain": ["middle"]}
+    )
+    own = _allowlist_own()
+    own = own.__class__(
+        **{**own.__dict__, "condition": ALLOWLIST.model_copy(update={"needs": [need]})}
+    )
+    task = own.tasks[1]
+    assert _evidence(own, FakeReader(), task=task, statuses={"libplacebo": "New"}) is None
+    reader = FakeReader(archive=FakeArchive({"i386": {"release": [DOVI_I386]}}))
+    found = _evidence(own, reader, task=task, statuses={"libplacebo": "New"})
+    assert found.status == "Fix Released"
 
 
 def test_a_binary_on_the_partial_architecture_that_misses_the_version_is_no_evidence():
@@ -419,7 +446,7 @@ def test_a_binary_on_the_partial_architecture_that_misses_the_version_is_no_evid
     own = own.__class__(
         **{**own.__dict__, "condition": ALLOWLIST.model_copy(update={"needs": [need]})}
     )
-    archive = FakeArchive({"i386": {"release": [deb_stanza("libdovi-dev", "3.3.1-1")]}})
+    archive = FakeArchive({"i386": {"release": [DOVI_I386]}})
     reader = FakeReader(archive=archive)
     assert _evidence(own, reader, task=own.tasks[1], statuses={"libplacebo": "New"}) is None
 
@@ -646,3 +673,41 @@ def test_every_case_defines_its_fix_evidence_and_closing_checks_it():
     for case in run.CASES:
         assert callable(getattr(case, "fix_evidence", None)), case.CASE
     assert {m.CASE for m in closing.CASE_MODULES} == {c.CASE for c in run.CASES}
+
+
+def test_a_build_need_reads_the_newest_series_record():
+    """tenacious waiting, an older series built: not built (newest series wins)."""
+    own = _allowlist_own()
+    reader = FakeReader(
+        sources={"libplacebo": [spub("7.387.0-2", START)]},
+        builds={
+            ("libplacebo", "7.387.0-2"): [
+                build("i386", "Dependency wait", series="tenacious"),
+                build("i386", "Successfully built", series="stonking"),
+            ]
+        },
+    )
+    assert _evidence(own, reader) is None
+
+
+def test_each_allowlist_bug_of_a_package_reads_its_own_condition():
+    """harfbuzz needs glew and glfw3: the glew bug's task reads glew's
+    condition, never glfw3's stored later (subject)."""
+    asked = []
+
+    def latest(source, case, start, subject):
+        asked.append(subject)
+        return None
+
+    own = _allowlist_own()
+    reader = FakeReader(sources={"libplacebo": [spub("7.387.0-2", START)]})
+    closing.evidence(
+        own,
+        own.tasks[0],
+        reader=reader,
+        series="tenacious",
+        view=closing.RunView(),
+        statuses={},
+        latest=latest,
+    )
+    assert asked == ["rust-dolby-vision/i386"]

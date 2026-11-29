@@ -1341,14 +1341,15 @@ class Store:
         return [self._own_bug_row(r) for r in rows]
 
     @_translated
-    def closed_own_bug(self, key: OwnBugKey) -> OwnBugRow | None:
-        """The latest own bug for ``key`` that pmtriage closed, if any."""
-        row = self._conn.execute(
+    def closed_own_bugs(self, key: OwnBugKey) -> list[OwnBugRow]:
+        """Every own bug for ``key`` that pmtriage closed, newest first: a
+        shared key can have had several."""
+        rows = self._conn.execute(
             f"SELECT {_OWN_BUG_COLUMNS} FROM own_bug WHERE own_key = ? AND closed_at IS NOT NULL "
-            "ORDER BY id DESC LIMIT 1",
+            "ORDER BY id DESC",
             (key.text,),
-        ).fetchone()
-        return None if row is None else self._own_bug_row(row)
+        ).fetchall()
+        return [self._own_bug_row(r) for r in rows]
 
     @_translated
     def closed_invalid(self, source: str, case: str) -> OwnBugRow | None:
@@ -1557,17 +1558,18 @@ class Store:
 
     @_translated
     def latest_condition(
-        self, source: str, case: str, blockage_start: datetime.datetime
+        self, source: str, case: str, blockage_start: datetime.datetime, subject: str | None
     ) -> BaseModel | None:
         """The filing condition of the latest case evaluation of ``source``
-        and ``case`` in the blockage that starts at ``blockage_start``, in
-        any run."""
+        and ``case`` in the blockage that starts at ``blockage_start``, about
+        ``subject`` (``case_evaluation.subject``: one package can have two
+        allowlist bugs), in any run."""
         row = self._conn.execute(
             "SELECT c.condition_hash FROM case_evaluation c "
             "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
             "WHERE p.source = ? AND c.case_name = ? AND c.condition_hash IS NOT NULL "
-            "AND c.blockage_start = ? ORDER BY c.id DESC LIMIT 1",
-            (source, case, blockage_start.isoformat()),
+            "AND c.blockage_start = ? AND c.subject IS ? ORDER BY c.id DESC LIMIT 1",
+            (source, case, blockage_start.isoformat(), subject),
         ).fetchone()
         return None if row is None else self._get(row[0])
 
