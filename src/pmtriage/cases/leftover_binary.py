@@ -13,6 +13,7 @@ from debian.debian_support import version_compare
 
 from .. import tags
 from ..facts import PackageFacts
+from ..fix_evidence import SOURCE_URL, Evidence, FixContext, fixed
 from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
@@ -154,3 +155,23 @@ def _evaluate(
         subscribers=["ubuntu-archive"],
     )
     return RuleResult(case=CASE, status="matched", condition=condition, proposal=proposal)
+
+
+def fix_evidence(c: FixContext) -> Evidence | None:
+    condition = c.own.condition
+    if not isinstance(condition, LeftoverCondition):
+        return None
+    for lo in condition.leftovers:
+        pubs = c.reader.proposed_binary_publications(c.series, lo.binary)
+        if any(
+            p.source == c.task.package
+            and p.binary_version == lo.binary_version
+            and p.architecture in lo.architectures
+            for p in pubs
+        ):
+            return None
+    gone = ", ".join(f"{lo.binary} {lo.binary_version}" for lo in condition.leftovers)
+    return fixed(
+        f"The leftover binaries are no longer published in {c.series}-proposed: {gone}.",
+        SOURCE_URL.format(c.task.package, condition.new_version),
+    )

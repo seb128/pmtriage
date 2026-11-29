@@ -25,6 +25,7 @@ from .. import tags
 from ..archive import matches_wildcard
 from ..builds import DEPENDENCY_WAIT_STATE, BuildFacts, BuildsReadFailed
 from ..facts import PackageFacts
+from ..fix_evidence import RELEASE, SOURCE_URL, Evidence, FixContext, fixed
 from ..lp_read import BinaryPublication, LookupFailedError, Reader
 from ..model import Model
 from ..proposals import FileBugProposal
@@ -279,4 +280,30 @@ def _evaluate(
         ),
         condition=condition,
         proposal=proposal,
+    )
+
+
+def fix_evidence(c: FixContext) -> Evidence | None:
+    condition = c.own.condition
+    if not isinstance(condition, DroppedArchitectureCondition):
+        return None
+    # The release pocket only (ticket 04): a copy left in -proposed is
+    # leftover binary's case, with its own bug.
+    stale = [(d, b) for d in condition.dropped for b in d.binaries if RELEASE in b.pockets]
+    if not stale:
+        return None
+    for d, b in stale:
+        pubs = c.reader.series_binary_publications(c.series, b.binary)
+        if any(
+            p.architecture == d.architecture
+            and p.binary_version == b.version
+            and p.pocket == RELEASE
+            for p in pubs
+        ):
+            return None
+    gone = "; ".join(f"{d.architecture}: {b.binary} {b.version}" for d, b in stale)
+    return fixed(
+        f"The binaries left on the dropped architectures are no longer in the "
+        f"{c.series} release pocket: {gone}.",
+        SOURCE_URL.format(c.task.package, condition.new_version),
     )

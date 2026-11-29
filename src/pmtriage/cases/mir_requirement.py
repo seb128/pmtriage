@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from .. import tags
 from ..facts import ComponentMismatch, PackageFacts
+from ..fix_evidence import Evidence, FixContext, fixed
 from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
@@ -251,3 +252,32 @@ def _existing(source: str, mir_bugs: list[Bug]) -> RuleResult | None:
         numbers = ", ".join(str(b.id) for b in mir_bugs)
         return RuleResult(case=CASE, status="several-mir-bugs", detail=f"MIR bugs {numbers}")
     return None
+
+
+_NO_MIR = (("not-matched", None),)
+
+
+def fix_evidence(c: FixContext) -> Evidence | None:
+    """The package's excuse, still there, no longer lists the dependency
+    (ticket 04): this run read it and no result of the case names it."""
+    condition = c.own.condition
+    facts = c.view.facts.get(c.task.package)
+    if not isinstance(condition, MirRequirementCondition) or facts is None:
+        return None
+    dependency = condition.dependency_source
+    for r in c.view.results.get((c.task.package, c.own.key.case), []):
+        if r.subject == dependency or (r.subject is None and (r.outcome, r.reason) not in _NO_MIR):
+            return None
+    # A line the case set aside (its source in main already, beside another
+    # source's) still names the dependency: each universe binary left in
+    # the excuse is mapped to its source, and one not mapped is no evidence.
+    for need in facts.component_mismatches or []:
+        pubs = c.reader.series_binary_publications(c.series, need.dependency)
+        sources = {p.source for p in pubs}
+        if len(sources) != 1 or dependency in sources:
+            return None
+    return fixed(
+        f"The excuse of {c.task.package} {facts.new_version} no longer lists a dependency "
+        f"on {dependency} in universe.",
+        f"https://ubuntu-archive-team.ubuntu.com/proposed-migration/update_excuses.html#{c.task.package}",
+    )

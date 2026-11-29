@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from .. import buildlog, tags
+from .. import buildlog, builds, tags
 from ..builds import (
     BUILDING_STATES,
     SUCCESS_STATE,
@@ -28,6 +28,7 @@ from ..builds import (
     failing_in_release,
 )
 from ..facts import PackageFacts
+from ..fix_evidence import SOURCE_URL, Evidence, FixContext, fixed, newest_active
 from ..lp_read import LookupFailedError, Reader, Upload
 from ..model import Model
 from ..points import failure_extraction
@@ -215,3 +216,31 @@ def who(assignee: str | None, subscribers: list[str]) -> str:
         return "unassigned (automatic sync)"
     sponsor = f", subscribe {', '.join(subscribers)}" if subscribers else ""
     return f"assign {assignee}{sponsor}"
+
+
+def fix_evidence(c: FixContext) -> Evidence | None:
+    """A version at least the filed one built on every architecture failing
+    in the latest run that matched, in the task's blockage: this run's
+    match, else the latest stored, else the filed condition. A lookup
+    failure this run raises: no close on a set it could not read."""
+    this_run = c.view.results.get((c.task.package, c.own.key.case), [])
+    if any(r.outcome == "lookup-failed" for r in this_run):
+        # This run could not say which architectures fail: no close on a
+        # stale set (ticket 04, lookup failure).
+        raise LookupFailedError(f"{c.task.package}: ftbfs lookup failed this run")
+    current = [r.condition for r in this_run if isinstance(r.condition, FtbfsCondition)]
+    condition = current[0] if current else c.latest_condition() or c.own.condition
+    if not isinstance(condition, FtbfsCondition) or c.task.version is None:
+        return None
+    archs = condition.architectures()
+    version = newest_active(c.reader, c.series, c.task.package, c.task.version)
+    if version is None or not archs:
+        return None
+    chosen = builds.selected(c.reader.source_builds(c.task.package, version, archs))
+    if not all(a in chosen and chosen[a].state == builds.SUCCESS_STATE for a in archs):
+        return None
+    return fixed(
+        f"{c.task.package} {version} built successfully on {', '.join(archs)}, "
+        "the architectures it failed to build on.",
+        SOURCE_URL.format(c.task.package, version),
+    )

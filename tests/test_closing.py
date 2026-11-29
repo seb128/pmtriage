@@ -637,3 +637,12 @@ def test_a_mir_dependency_set_aside_beside_another_is_still_listed():
         ],
     )
     assert _evidence(_mir_own(), reader, view).status == "Fix Released"
+
+
+def test_every_case_defines_its_fix_evidence_and_closing_checks_it():
+    """A new case is incomplete until its module says what fixes its bugs."""
+    from pmtriage import run
+
+    for case in run.CASES:
+        assert callable(getattr(case, "fix_evidence", None)), case.CASE
+    assert {m.CASE for m in closing.CASE_MODULES} == {c.CASE for c in run.CASES}

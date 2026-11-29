@@ -24,13 +24,14 @@ per dependency source to enable, each with its own bug.
 from __future__ import annotations
 
 import re
+from collections.abc import Set
 from dataclasses import dataclass, field, replace
 from functools import cmp_to_key
 from typing import Callable, Literal
 
 from debian.debian_support import version_compare
 
-from .. import tags
+from .. import builds, tags, texts
 from ..archive import (
     PARTIAL_ARCHITECTURES,
     ArchiveIndex,
@@ -38,6 +39,7 @@ from ..archive import (
     BuiltHere,
     Provider,
     SourceIndex,
+    _relations,
     closure,
 )
 from ..builds import (
@@ -47,6 +49,16 @@ from ..builds import (
     BuildsReadFailed,
 )
 from ..facts import PackageFacts
+from ..fix_evidence import (
+    SOURCE_URL,
+    Evidence,
+    FixContext,
+    closed,
+    fixed,
+    newer,
+    newest_active,
+    proposed,
+)
 from ..lp_read import OPEN_STATUSES, WONT_FIX, Bug, LookupFailedError, Reader, Upload
 from ..model import Model
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
@@ -796,3 +808,103 @@ def _declined(
 
 def _lookup_failed(exc: LookupFailedError, name: str) -> RuleResult:
     return RuleResult(case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=[name])
+
+
+def fix_evidence(c: FixContext) -> Evidence | None:
+    """A blocked package's task on an allowlist bug (ticket 13): its
+    blockage cleared, whichever remedy was taken, from build and archive
+    records, never the excuses. A build need: a version at least the one
+    the task is for built on the partial architecture. A runtime need: the
+    relation now met there, or the newest upload's binary there no longer
+    depending on it. Every need of the package's latest condition."""
+    condition = c.latest_condition() or c.own.condition
+    if not isinstance(condition, AllowlistNeededCondition) or c.task.version is None:
+        return None
+    arch = condition.architecture
+    version = newest_active(c.reader, c.series, c.task.package, c.task.version)
+    if version is None or not condition.needs:
+        return None
+    facts: list[str] = []
+    for need in condition.needs:
+        if need.path == "build":
+            records = c.reader.source_builds(c.task.package, version)
+            if not any(
+                r.architecture == arch and r.state == builds.SUCCESS_STATE for r in records
+            ):
+                return None
+            facts.append(f"{c.task.package} {version} built successfully on {arch}")
+            continue
+        index = c.reader.archive_index(arch)
+        found = index.resolve(need.relation)
+        if found and all(r.where in ("release", "proposed") for r in found):
+            facts.append(f"{need.relation} is now in {c.series} on {arch}")
+            continue
+        depends = (
+            index.binary_depends(need.binary, c.task.package, version) if need.binary else None
+        )
+        if depends is None or version == c.task.version or _names(need.relation) & _names(depends):
+            return None
+        facts.append(f"{need.binary} {version} on {arch} no longer depends on {need.relation}")
+    return fixed("; ".join(dict.fromkeys(facts)) + ".", SOURCE_URL.format(c.task.package, version))
+
+
+def _names(relations: str) -> set[str]:
+    """The package names a relation field names, alternatives included."""
+    return {alt["name"] for clause in _relations(relations) for alt in clause}
+
+
+#: Each case's own fix evidence, for the task of the package it is about.
+def dependency_fix_evidence(
+    c: FixContext, statuses: dict[str, str | None], closing: Set[str]
+) -> Evidence | None:
+    """Allowlist needed's dependency task (ticket 13)."""
+    condition = c.own.condition
+    if not isinstance(condition, AllowlistNeededCondition):
+        return None
+    candidate = next((x for x in condition.candidates if x.source == c.task.package), None)
+    if candidate is None:
+        return None
+    arch = condition.architecture
+    # The need met on the partial architecture, by the dependency's binary
+    # there in a version that meets the relation (ticket 13, amendment 2).
+    index = c.reader.archive_index(arch)
+    met: list[str] = []
+    for need in condition.needs:
+        found = index.resolve(need.relation)
+        if not found or any(r.where not in ("release", "proposed") for r in found):
+            met = []
+            break
+        met.append(need.relation)
+    if met:
+        return fixed(
+            f"What the blocked packages need from {c.task.package} is now in {c.series} on "
+            f"{arch}: {', '.join(dict.fromkeys(met))}.",
+            SOURCE_URL.format(c.task.package, candidate.version),
+        )
+    blocked = [t for t in c.own.tasks if t.blockage_start is not None]
+    if not blocked or not all(
+        t.package in closing or closed(statuses.get(t.package)) for t in blocked
+    ):
+        return None
+    # "Never built": no successful build on the architecture of any version
+    # at least the candidate's, whatever its publication's status now.
+    pubs = c.reader.release_source_publications(c.task.package) + proposed(
+        c.reader, c.series, c.task.package
+    )
+    for version in {
+        p.version for p in pubs if p.series == c.series and newer(p.version, candidate.version)
+    }:
+        # Every record, not the one that counts: a success behind a later
+        # failure was still a build.
+        records = c.reader.source_builds(c.task.package, version)
+        if any(r.architecture == arch and r.state == builds.SUCCESS_STATE for r in records):
+            return None  # built, its binary gone since: a person's to judge
+    return Evidence(
+        "Invalid",
+        texts.render(
+            "close_not_needed",
+            dependency=c.task.package,
+            architecture=arch,
+            blocked=", ".join(t.package for t in blocked),
+        ),
+    )
