@@ -2,6 +2,7 @@
 from publication records, per case, never from the package leaving the
 excuses; and its near-misses."""
 
+import dataclasses
 import datetime
 
 import pytest
@@ -386,6 +387,10 @@ ALLOWLIST = AllowlistNeededCondition.model_validate(
 )
 
 
+def _with_condition(own, condition):
+    return dataclasses.replace(own, condition=condition)
+
+
 def _allowlist_own():
     tasks = [
         OwnTaskRow(1, "libplacebo", "link/libplacebo", START, "7.387.0-2"),
@@ -428,9 +433,7 @@ def test_through_a_chain_the_dependencys_own_binaries_are_the_evidence():
         update={"relation": "libplacebo-dev-deps", "chain": ["middle"]}
     )
     own = _allowlist_own()
-    own = own.__class__(
-        **{**own.__dict__, "condition": ALLOWLIST.model_copy(update={"needs": [need]})}
-    )
+    own = _with_condition(own, ALLOWLIST.model_copy(update={"needs": [need]}))
     task = own.tasks[1]
     assert _evidence(own, FakeReader(), task=task, statuses={"libplacebo": "New"}) is None
     reader = FakeReader(archive=FakeArchive({"i386": {"release": [DOVI_I386]}}))
@@ -443,9 +446,7 @@ def test_a_binary_on_the_partial_architecture_that_misses_the_version_is_no_evid
     unmet (ticket 13, amendment 2)."""
     need = ALLOWLIST.needs[0].model_copy(update={"relation": "libdovi-dev (<< 3)"})
     own = _allowlist_own()
-    own = own.__class__(
-        **{**own.__dict__, "condition": ALLOWLIST.model_copy(update={"needs": [need]})}
-    )
+    own = _with_condition(own, ALLOWLIST.model_copy(update={"needs": [need]}))
     archive = FakeArchive({"i386": {"release": [DOVI_I386]}})
     reader = FakeReader(archive=archive)
     assert _evidence(own, reader, task=own.tasks[1], statuses={"libplacebo": "New"}) is None
@@ -566,7 +567,7 @@ def test_a_successful_build_behind_a_later_failure_is_not_never_built():
 
 
 def test_a_blocked_allowlist_task_closes_once_its_build_need_built():
-    """Either remedy ends in a build on the partial architecture (K10)."""
+    """Either remedy ends in a build on the partial architecture."""
     own = _allowlist_own()
     pubs = {"libplacebo": [spub("7.387.0-2", START)]}
     failing = FakeReader(
@@ -598,7 +599,7 @@ RUNTIME = ALLOWLIST.model_copy(
 
 def _runtime_own():
     own = _allowlist_own()
-    return own.__class__(**{**own.__dict__, "condition": RUNTIME})
+    return _with_condition(own, RUNTIME)
 
 
 def test_a_runtime_need_now_met_on_the_partial_architecture_closes_the_blocked_task():

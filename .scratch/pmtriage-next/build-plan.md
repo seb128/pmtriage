@@ -1611,7 +1611,7 @@ None was asked as a question; object to any of them and the plan changes.
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
 | Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12). Built with no URL at all: the target is `distributions["ubuntu"].getSourcePackage(name=…)` on the authenticated client |
 | `--unattended` with an `automatic` row was refused by the CLI after slice 5; slice 6 lifts it for `file` rows only, and an `automatic` `close`, `update-own` or `update-other` row still stops the run ("not built yet") until its writer exists; slice 13 lifts it for `update-other`; slice 17 removes the check (`Writer.check_mode`), every write kind having its writer and recovery | 5, 6, 13 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; the other kinds have neither writer nor recovery yet |
-| A bug pmtriage closed on every task holds the same blockage of a package with a task on it (report-only, `own-bug-closed`, or `human-closed` if a person closed that task): that blockage files nothing new. Another package, or a later blockage start, is free, shared key or not; every closed bug for the key is looked at, before joining an open one; a person's reopen clears the bug's close, retried on each read-back while another own bug holds the key, so it is the key's open own bug again | 17 (review) | 04 says closing ends a blockage's bug, not what the record does with the key afterwards; holding a shared key would stop every later package needing the same dependency |
+| A bug pmtriage closed on every task holds the same blockage of a package with a task on it (report-only, `own-bug-closed`, or `human-closed` if a person closed that task): that blockage files nothing new. Another package, or a later blockage start, is free, shared key or not, with one exception: a later blockage of a package whose task is on a still-open shared bug stays held (one open bug per key, and Launchpad allows one task per package), until update-own can reopen that task (backlog); every closed bug for the key is looked at, before joining an open one; a person's reopen clears the bug's close, retried on each read-back while another own bug holds the key, so it is the key's open own bug again | 17 (review) | 04 says closing ends a blockage's bug, not what the record does with the key afterwards; holding a shared key would stop every later package needing the same dependency |
 | FTBFS fix evidence: the architectures of this run's FTBFS match, else of the latest stored one in the task's blockage and for the bug's subject, else the filed one; an FTBFS lookup failure this run is a failed close lookup | 17 (review) | 04's "failing in the latest run" when the latest run did not match |
 | New MIR requirement's evidence is this run's read of the package's excuse: no result of the case names the dependency, none failed, none is `source-in-main`, and no main-on-universe line left in the excuse names a binary of the dependency source or one whose source is unknown | 17 (review) | 04 says "the excuse no longer lists the dependency", which only the excuse shows |
 | Closing takes no scope and no wait | 17 | it only touches own bugs, filed in scope; 04 says closing has no wait |
@@ -1721,6 +1721,14 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **A later blockage on an open shared bug reopens its task** (2026-11-30,
+  slice 17's third review). A package whose task on a shared bug (MIR,
+  allowlist needed) was closed in an earlier blockage, while the bug
+  stays open for other packages, is held in its later blockage: the key
+  allows one open bug and Launchpad one task per package. Reopen its task
+  for the new blockage by `update-own` (status back to New, a comment
+  naming the new upload, the task's blockage start updated on record).
+  Not covered by slice 18, which only comments on condition changes.
 - **One request for a dropped architecture and its leftover in -proposed**
   (2026-11-28, Sebastien, at slice 17's review). An old binary left in
   -proposed on an architecture the package dropped matches leftover

@@ -316,6 +316,14 @@ class OwnBugKey:
             raise ValueError("an own-bug key is shared or declined, not both")
 
     @property
+    def stored_subject(self) -> str | None:
+        """The subject a case evaluation for this key is stored with, as
+        ``Condition.stored_subject`` writes it."""
+        if self.shared is not None:
+            return self.shared
+        return None if self.declined is None else f"declined {self.declined}"
+
+    @property
     def text(self) -> str:
         """The key as stored, one non-null text per shape (migration 15)."""
         if self.shared is not None:

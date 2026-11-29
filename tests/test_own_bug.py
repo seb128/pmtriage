@@ -151,7 +151,6 @@ def test_a_declined_key_holds_one_open_bug_per_blocked_package_and_reads_back(tm
     assert store.open_own_bug(shared) is None
 
 
-
 def test_the_latest_condition_is_the_one_for_the_subject(tmp_path):
     """harfbuzz in one blockage, with a glew and a glfw3 allowlist result:
     each subject reads its own, whichever was stored last."""

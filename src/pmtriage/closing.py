@@ -127,11 +127,11 @@ def _holds(own: OwnBugRow, task: OwnTaskRow, view: RunView, open_blocked: bool) 
     """Whether the case still matches what the task is for, this run."""
     if task.blockage_start is None:
         return open_blocked
-    subject = own.key.shared or own.key.declined
+    subject = own.key.stored_subject
     for r in view.results.get((task.package, own.key.case), []):
         if r.outcome == "not-matched":
             continue
-        if subject is None or r.subject is None or r.subject in (subject, f"declined {subject}"):
+        if subject is None or r.subject is None or r.subject == subject:
             return True
     return False
 

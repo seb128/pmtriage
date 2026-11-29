@@ -178,9 +178,7 @@ class FixContext:
         if start is None:
             return None
         key = self.own.key
-        # As ``Condition.stored_subject`` writes it.
-        subject = key.shared or (f"declined {key.declined}" if key.declined else None)
-        return self.latest(self.task.package, key.case, start, subject)
+        return self.latest(self.task.package, key.case, start, key.stored_subject)
 
 
 def closed(status: str | None) -> bool:
