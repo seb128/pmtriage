@@ -1893,3 +1893,9 @@ in runs 26 to 63 (24 tasks).
 - The run took 24 minutes (3,580 Launchpad requests), the close check's
   publication reads included: closing adds about three reads per open
   task.
+
+Run 66 (2026-11-30, after the three review rounds, at 2d8d400), on a
+slow Launchpad day (53 minutes for 1,599 packages): the same close
+check as run 64. ifcopenshell and secsipidx `would close (dry-run) Fix
+Released` on their migration, 15 tasks still hold, the 5 tasks people
+closed left alone, the 2 MIR tasks not checked; no close lookup failed.
