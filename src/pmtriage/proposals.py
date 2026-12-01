@@ -70,15 +70,26 @@ class BugEdit(Model):
 
 class UpdateOwnProposal(BugEdit):
     """``update-own``: a later blocked package joins a bug pmtriage filed
-    for the same shared key, with its task and a comment (slice 13a).
-    Slice 18 adds the condition-changed comment."""
+    for the same shared key, with its task and a comment (slice 13a); or,
+    with the comment alone, the condition-changed comment (slice 18)."""
 
     #: None: the bug a would-file of this run proposes, which has no
     #: number; the writer never writes such an edit.
     bug: int | None = Field(default=None, gt=0)
-    #: ``Condition.shared_key`` of the bug joined: checked against the
-    #: own bug's record before any write.
-    shared_key: str = Field(min_length=1)
+    #: ``Condition.shared_key`` of the bug: checked against the own bug's
+    #: record before any write. None for a bug filed for one package.
+    shared_key: str | None = Field(default=None, min_length=1)
+
+    @property
+    def condition_comment(self) -> bool:
+        """The condition-changed comment: a comment and no other edit."""
+        return (
+            self.comment is not None
+            and self.add_task is None
+            and not self.subscribers
+            and not self.add_tags
+            and self.open_task is None
+        )
 
 
 class UpdateOtherProposal(BugEdit):

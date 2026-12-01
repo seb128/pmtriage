@@ -700,6 +700,7 @@ class Writer:
         *,
         hold: Callable[[], WriteDecision | None] | None = None,
         record: bool = True,
+        wait: bool = True,
     ) -> WriteDecision | None:
         """The decision, or None when the write is to be made now: held by
         pmtriage's own record (``own_record_hold``, in the pipeline's
@@ -707,7 +708,8 @@ class Writer:
         ``close``, which the record leads to), then by the write's own
         ``hold``. A ``close`` has neither scope nor wait: it touches only
         an own bug, filed in scope, and is made on the first run that sees
-        the evidence (ticket 04)."""
+        the evidence (ticket 04). ``wait=False``: no wait either (the
+        condition-changed comment, ticket 04 amended 2026-11-13)."""
         would: DecisionOutcome = "would-update"
         if kind == "file":
             would = "would-file"
@@ -732,7 +734,7 @@ class Writer:
         row = self.policy.cases[row_name]
         rule = row.rule(kind)
         assert rule is not None  # checked by precheck
-        if kind != "close" and (current_age is None or current_age < row.wait_days):
+        if wait and kind != "close" and (current_age is None or current_age < row.wait_days):
             return WriteDecision(outcome="report-only", reason="waiting")
         if self.check_stop_file():
             return WriteDecision(outcome=would, reason="stopped")
@@ -932,6 +934,9 @@ class Writer:
                     f"update-own on bug {proposal.bug}: filed for {own.key.case} "
                     f"{own.key.shared}, not {case} {proposal.shared_key}"
                 )
+        if proposal.shared_key is None or proposal.add_task is None:
+            # The condition comment is ``comment_own``'s: no wait, no task.
+            raise WriteRefusedError("update-own joins a shared key with a task: see comment_own")
         key = OwnBugKey(update.source, case, update.blockage_start, proposal.shared_key)
 
         def hold() -> WriteDecision | None:
@@ -969,6 +974,56 @@ class Writer:
         decision = self._update(row, proposal, update, joins=key)
         if decision.outcome == "updated":
             self.prompter.show(interactive.updated_line(proposal.bug))
+        return decision.model_copy(update={"response": response})
+
+    def comment_own(self, row: str, proposal: UpdateOwnProposal, update: Update) -> WriteDecision:
+        """The condition-changed comment on an own bug (ticket 04; slice
+        18): the comment alone, whatever the task's status (a person's
+        close stands, the comment says it still fails), with no wait. On
+        record as the own bug's ``last commented`` once written. Refused on
+        a bug not in the own-bug record, or filed for another case or
+        shared key. The bug is read again first: a removed case tag stops it."""
+        self._check_type("comment_own", proposal, UpdateOwnProposal)
+        if not proposal.condition_comment or proposal.bug is None:
+            raise WriteRefusedError("a condition comment is a comment on a bug, and nothing else")
+        self._check_own("update-own", proposal.bug)
+        own = self.store.own_bug(proposal.bug)
+        assert own is not None
+        case = ROW_CASES.get(row)
+        if (own.key.case, own.key.shared) != (case, proposal.shared_key):
+            raise WriteRefusedError(
+                f"update-own on bug {proposal.bug}: filed for {own.key.case} "
+                f"{own.key.shared}, not {case} {proposal.shared_key}"
+            )
+        bug = own.bug
+
+        def hold() -> WriteDecision | None:
+            if own.management_ended:
+                return WriteDecision(outcome="report-only", reason="management-ended", bug=bug)
+            if self.store.pending_update(bug, update.source) is not None:
+                return WriteDecision(outcome="report-only", reason="intent-pending", bug=bug)
+            return None
+
+        decision = self._decide(
+            row, "update-own", own.key, update.condition, None, hold=hold, record=False, wait=False
+        )
+        if decision is not None:
+            return decision.model_copy(update={"bug": decision.bug or bug})
+        if self.prompter is None:
+            return self._update(row, proposal, update, joins=own.key)
+        context = f"{update.source} {update.version}: {own.key.case} (policy row {row})"
+        response = interactive.ask_close(
+            self.prompter,
+            interactive.render_comment(proposal, context=context),
+            interactive.comment_question(proposal),
+        )
+        if response.assessment == "wrong":
+            return WriteDecision(
+                outcome="would-update", reason="declined", bug=bug, response=response
+            )
+        decision = self._update(row, proposal, update, joins=own.key)
+        if decision.outcome == "updated":
+            self.prompter.show(interactive.updated_line(bug))
         return decision.model_copy(update={"response": response})
 
     def update_other(
@@ -1115,7 +1170,14 @@ class Writer:
         if isinstance(proposal, UpdateOwnProposal) and proposal.add_task is not None:
             found = _tasks_on(bug, proposal.add_task.target)
             link = str(found[0].self_link) if found else None
-        self.store.finish_update(intent, finished_at=self._now(), task_link=link)
+        commented = (
+            isinstance(proposal, UpdateOwnProposal)
+            and proposal.condition_comment
+            and COMMENT_STEP in self.store.intent(intent).steps
+        )
+        self.store.finish_update(
+            intent, finished_at=self._now(), task_link=link, commented=commented
+        )
 
     @staticmethod
     def _commented(lp: Any, bug: Any, comment: str, since: datetime.datetime) -> bool:
@@ -1426,7 +1488,12 @@ class Writer:
                     return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
                 self._finish_update_record(intent.id, bug, proposal)
             else:
-                self.store.finish_update(intent.id, finished_at=self._now())
+                self.store.finish_update(
+                    intent.id,
+                    finished_at=self._now(),
+                    commented=isinstance(proposal, UpdateOwnProposal)
+                    and proposal.condition_comment,
+                )
             return result("finished")
         # The same order as the first attempt: the person answers from the
         # record, then the bug is read, so a close while the prompt waits

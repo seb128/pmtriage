@@ -1562,7 +1562,7 @@ the status change and the comment is finished once.
 
 ### Slice 18: update comments
 
-Status: not started. **After slice 17.**
+Status: in progress, started at 71121c1. **After slice 17.**
 
 **Risky**: yes.
 

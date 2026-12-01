@@ -89,6 +89,8 @@ class Checked:
 
     written: int
     failed_lookups: list[str]
+    #: The tasks closed, or that would be: no update comment on them.
+    closing: frozenset[int] = frozenset()
 
 
 def evidence(
@@ -164,6 +166,7 @@ def check(
     checks only the bugs with a task on them."""
     written = 0
     failed: list[str] = []
+    found_closing: set[int] = set()
     for own in store.own_bugs():
         if own.management_ended:
             continue  # listed with the read-back; pmtriage writes nothing more
@@ -245,6 +248,8 @@ def check(
                 outcome = decision.outcome
             elif decision.outcome == "lookup-failed":
                 outcome = "lookup-failed"
+            if outcome in ("closed", "would-close"):
+                found_closing.add(task.id)
             if decision.outcome == "closed":
                 # Only a status Launchpad took counts as closed: a
                 # would-close, declined or held back, leaves the task open.
@@ -269,7 +274,7 @@ def check(
                 answered=answered,
                 note=note,
             )
-    return Checked(written, failed)
+    return Checked(written, failed, frozenset(found_closing))
 
 
 def _record(

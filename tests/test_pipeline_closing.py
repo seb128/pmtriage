@@ -6,7 +6,7 @@ import datetime
 
 from pmtriage import closing, summary
 
-from .fakes import FakeWriteLaunchpad, live_like_reader, make_bug, spub
+from .fakes import FakeWriteLaunchpad, live_like_reader, make_bug, pub, spub
 from .test_pipeline import _run, _writer
 from .test_recovery_pipeline import _automatic, _outcomes, _unattended
 
@@ -332,3 +332,22 @@ def test_a_failed_archive_index_is_counted_once(tmp_path):
     failed = summary.load(store, run_id).failed_lookups
     assert closing.CLOSE_EVIDENCE_LOOKUP not in failed
     assert failed.get(ARCHIVE_INDEX_LOOKUP, 0) <= 1
+
+
+def test_a_dry_run_lists_would_comment_with_the_comment_for_a_changed_condition(tmp_path):
+    """eclib's leftover binaries are now on two architectures, no longer
+    six: a material change in the same blockage (slice 18)."""
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs, leftover_gone=False)
+    reader.publications["libec14"] = [pub(a, "eclib", "20250627-1") for a in ("amd64", "arm64")]
+
+    store, run_id = _run(tmp_path, reader, writer=_writer(tmp_path))
+
+    text = summary.render(summary.load(store, run_id))
+    assert "Update comments on own bugs: 1 changed: would comment 1" in text
+    assert f"  would comment (dry-run): eclib leftover-binary, LP: #{bugs['eclib']}" in text
+    assert (
+        "    - architectures: now amd64, arm64 "
+        "(was amd64, amd64v3, arm64, ppc64el, riscv64, s390x)" in text
+    )
+    assert all(b.comments == [] for b in lp.bugs_created)

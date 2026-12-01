@@ -123,9 +123,24 @@ def close_question(proposal: CloseBugProposal) -> str:
     )
 
 
+def render_comment(proposal: UpdateOwnProposal, *, context: str) -> str:
+    """Everything a ``y`` writes for a condition comment: the comment, in full."""
+    assert proposal.bug is not None and proposal.comment is not None
+    comment = "\n".join(f"    {line}" if line else "" for line in proposal.comment.splitlines())
+    return (
+        f"\n{context}\n"
+        f"  comment on LP: #{proposal.bug}  {bug_url(proposal.bug)}\n"
+        f"  comment:\n{comment}"
+    )
+
+
+def comment_question(proposal: UpdateOwnProposal) -> str:
+    return f"Write this on bug #{proposal.bug}, pmtriage's own, its condition changed, now? [y/N] "
+
+
 def ask_close(prompter: Prompter, text: str, question: str) -> ProposalResponse:
-    """Show ``text``, ask ``question``; a no asks only for a reason: a close
-    judges no interpretation answer."""
+    """Show ``text``, ask ``question``; a no asks only for a reason: a close,
+    or a condition comment, judges no interpretation answer."""
     prompter.show(text)
     if confirmed(prompter, question):
         return ProposalResponse(assessment="right")

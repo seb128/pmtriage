@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Callable
 
 from . import annotations as annotation_writer
-from . import builds, closing, dedupe, excuses, own_bugs, texts
+from . import builds, closing, dedupe, excuses, own_bugs, texts, update_comments
 from .cases import (
     REPORT_ONLY_STATUSES,
     RuleResult,
@@ -469,6 +469,7 @@ def run_pipeline(
                     reason=decision.reason,
                     subject=result.condition.stored_subject() if result.condition else None,
                     condition=result.condition,
+                    bug=decision.bug,
                 ),
             )
     # Once every package is evaluated: whether a case still matches is
@@ -486,6 +487,19 @@ def run_pipeline(
     )
     filed += checked.written
     run_failed += checked.failed_lookups
+    # After closing: a task closed this run needs no update comment.
+    commented = update_comments.check(
+        store=store,
+        writer=writer,
+        run_id=run_id,
+        series=series,
+        view=view,
+        packages=packages,
+        now=now,
+        closing=checked.closing,
+    )
+    filed += commented.written
+    run_failed += commented.failed_lookups
     # Each architecture's indexes are read once per run: a failure is one
     # failed read, whatever the number of cases it held back.
     run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())

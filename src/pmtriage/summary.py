@@ -21,6 +21,8 @@ from .store import (
     AnswerRow,
     CloseOutcome,
     CloseRow,
+    CommentOutcome,
+    CommentRow,
     ObservationRow,
     RecoveryRow,
     Store,
@@ -123,6 +125,8 @@ class RunSummary:
     own_bugs: list[ObservationRow] = field(default_factory=list)
     #: The close check of each open task of an own bug (slice 17).
     closes: list[CloseRow] = field(default_factory=list)
+    #: Each own-bug task whose condition changed, and its comment (slice 18).
+    comments: list[CommentRow] = field(default_factory=list)
     #: Sources with missing builds by build group, in the groups' order.
     build_groups: dict[builds.Group, list[BuildLine]] = field(default_factory=dict)
     #: Every source evaluated, in the one place the partition gives it.
@@ -214,6 +218,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         recoveries=store.recoveries(run_id),
         own_bugs=store.observations(run_id),
         closes=store.close_evaluations(run_id),
+        comments=store.comment_evaluations(run_id),
         build_groups=_build_groups(all_facts),
         sources=_source_lines(all_facts, cases),
         packages_requested=run.packages,
@@ -509,6 +514,41 @@ def _close_lines(s: RunSummary) -> list[str]:
     return out
 
 
+#: How each update comment is listed (slice 18's done-when).
+_COMMENT_LABELS: dict[CommentOutcome, str] = {
+    "commented": "commented",
+    "would-comment": "would comment",
+    "report-only": "not commented",
+    "lookup-failed": "lookup failed",
+}
+
+
+def _comment_lines(s: RunSummary) -> list[str]:
+    if not s.comments:
+        return []
+    counts = Counter(c.outcome for c in s.comments)
+    out = [
+        "",
+        f"Update comments on own bugs: {len(s.comments)} changed: "
+        + ", ".join(f"{_COMMENT_LABELS[k]} {counts[k]}" for k in _COMMENT_LABELS if counts[k]),
+    ]
+    for c in s.comments:
+        label = _COMMENT_LABELS[c.outcome]
+        if c.reason is not None:
+            label += f" ({c.reason})"
+        if c.human_closed:
+            label += ", human said fixed, still failing"
+        out.append(
+            f"  {label}: {c.key.source} {c.key.case}, LP: #{c.bug}  {BUG_URL.format(c.bug)}"
+        )
+        if c.failed_lookups:
+            out.append(f"    failed: {', '.join(c.failed_lookups)}")
+        if c.note:
+            out.append(f"    reason given: {c.note}")
+        out += [f"    {line}" if line else "" for line in c.comment.splitlines()]
+    return out
+
+
 #: The headings of the places other than the case outcomes, in order.
 _PLACE_HEADINGS: dict[partition.Place, str] = {
     "recognised": "Recognised, nothing to file",
@@ -584,6 +624,7 @@ def render(s: RunSummary) -> str:
     out += _recovery_lines(s)
     out += _own_bug_lines(s)
     out += _close_lines(s)
+    out += _comment_lines(s)
     for case in sorted({c.case for c in s.cases}):
         shown = [c for c in s.cases if c.case == case and partition.is_case_outcome(c)]
         header = f"{case}: {len(shown)} matched"

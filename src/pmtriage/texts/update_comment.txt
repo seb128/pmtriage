@@ -1,0 +1,13 @@
+# source: hello
+# version: 2.1-1
+# series: tenacious
+# case: leftover-binary
+# changes: - version: now 2.1-1 (was 2.0-1)\n- architectures: now amd64, arm64 (was amd64)
+# closed: \nThis task was closed, but the problem is still there; pmtriage leaves its status as it is.
+$source $version is still blocked in $series-proposed by what this bug was filed for ($case), and it changed since it was last described here:
+
+$changes
+
+https://launchpad.net/ubuntu/+source/$source/$version
+$closed
+Update from pmtriage.

@@ -16,18 +16,21 @@ scope = "all"
 wait  = "0h"
 file  = { mode = "dry-run", cap = 20 }
 close = { mode = "dry-run", cap = 20 }
+update-own = { mode = "dry-run", cap = 20 }
 
 [cases.dropped-architecture-narrowed]    # narrowed Architecture field
 scope = "all"
 wait  = "0h"
 file  = { mode = "dry-run", cap = 10 }
 close = { mode = "dry-run", cap = 10 }
+update-own = { mode = "dry-run", cap = 10 }
 
 [cases.leftover-binary]                  # britney reason cruft
 scope = "all"
 wait  = "0h"
 file  = { mode = "dry-run", cap = 20 }
 close = { mode = "dry-run", cap = 20 }
+update-own = { mode = "dry-run", cap = 20 }
 
 [cases.ftbfs]
 scope = { teams = ["debcrafters-packages"] }
@@ -41,6 +44,7 @@ scope = { teams = ["debcrafters-packages"] }
 wait  = "3d"
 file  = { mode = "dry-run", cap = 10 }
 close = { mode = "dry-run", cap = 10 }
+update-own = { mode = "dry-run", cap = 10 }
 
 [cases.mir-requirement]
 scope = "all"

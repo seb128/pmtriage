@@ -48,6 +48,8 @@ class Result:
     reason: str | None
     subject: str | None
     condition: BaseModel | None
+    #: The bug the decision named: for an own bug's key, the own bug.
+    bug: int | None = None
 
 
 @dataclass

@@ -449,6 +449,30 @@ class CloseRow:
     note: str | None = None
 
 
+#: What a run did about an own-bug task whose condition changed (migration 0020).
+CommentOutcome = Literal["commented", "would-comment", "report-only", "lookup-failed"]
+
+
+@dataclass(frozen=True)
+class CommentRow:
+    """One condition-changed comment of one own-bug task in one run (slice 18)."""
+
+    id: int
+    run_id: int
+    bug: int
+    key: OwnBugKey
+    #: The package of the task commented on.
+    package: str
+    outcome: CommentOutcome
+    reason: str | None
+    comment: str
+    #: The task is closed, not by pmtriage: "human said fixed, still failing".
+    human_closed: bool
+    failed_lookups: list[str]
+    answered: Answer | None
+    note: str | None = None
+
+
 @dataclass(frozen=True)
 class OwnBugRow:
     id: int
@@ -1142,11 +1166,18 @@ class Store:
 
     @_translated
     def finish_update(
-        self, intent_id: int, *, finished_at: datetime.datetime, task_link: str | None = None
+        self,
+        intent_id: int,
+        *,
+        finished_at: datetime.datetime,
+        task_link: str | None = None,
+        commented: bool = False,
     ) -> None:
         """Mark an update intent ``done``; for an ``update-own``, record the
         task it added (``task_link``, None if it has none), for its package
-        and blockage start, in the same transaction."""
+        and blockage start, or with ``commented`` (a condition comment
+        posted) its condition as the own bug's ``last commented``, in the
+        same transaction."""
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
@@ -1163,6 +1194,15 @@ class Store:
                     "SELECT b.id, i.source, ?, i.blockage_start, i.id, ? FROM intent i "
                     "JOIN own_bug b ON b.bug = i.bug WHERE i.id = ? AND i.kind = 'update-own'",
                     (task_link, finished_at.isoformat(), intent_id),
+                )
+                if cur.rowcount != 1:
+                    raise StoreError(f"intent {intent_id} is not an update-own of an own bug")
+            if commented:
+                cur = self._conn.execute(
+                    "UPDATE own_bug SET last_commented_hash = "
+                    "(SELECT condition_hash FROM intent WHERE id = ?) "
+                    "WHERE bug = (SELECT bug FROM intent WHERE id = ? AND kind = 'update-own')",
+                    (intent_id, intent_id),
                 )
                 if cur.rowcount != 1:
                     raise StoreError(f"intent {intent_id} is not an update-own of an own bug")
@@ -1557,6 +1597,67 @@ class Store:
                 reason=r[9],
                 status=r[10],
                 comment=r[11],
+                failed_lookups=json.loads(r[12]) if r[12] else [],
+                answered=r[13],
+                note=r[14],
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def add_comment_evaluation(
+        self,
+        run_id: int,
+        task_id: int,
+        *,
+        outcome: CommentOutcome,
+        reason: str | None,
+        comment: str,
+        human_closed: bool,
+        failed_lookups: list[str],
+        created_at: datetime.datetime,
+        answered: Answer | None = None,
+        note: str | None = None,
+    ) -> None:
+        self._conn.execute(
+            "INSERT INTO comment_evaluation (run_id, own_bug_task_id, outcome, reason, comment, "
+            "human_closed, failed_lookups, answered, note, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                run_id,
+                task_id,
+                outcome,
+                reason,
+                comment,
+                int(human_closed),
+                json.dumps(failed_lookups) if failed_lookups else None,
+                answered,
+                note,
+                created_at.isoformat(),
+            ),
+        )
+
+    @_translated
+    def comment_evaluations(self, run_id: int) -> list[CommentRow]:
+        rows = self._conn.execute(
+            "SELECT c.id, c.run_id, b.bug, b.source, b.case_name, b.blockage_start, b.own_key, "
+            "t.package, c.outcome, c.reason, c.comment, c.human_closed, c.failed_lookups, "
+            "c.answered, c.note "
+            "FROM comment_evaluation c JOIN own_bug_task t ON t.id = c.own_bug_task_id "
+            "JOIN own_bug b ON b.id = t.own_bug_id WHERE c.run_id = ? ORDER BY c.id",
+            (run_id,),
+        ).fetchall()
+        return [
+            CommentRow(
+                id=r[0],
+                run_id=r[1],
+                bug=r[2],
+                key=_key(r[3], r[4], r[5], r[6]),
+                package=r[7],
+                outcome=r[8],
+                reason=r[9],
+                comment=r[10],
+                human_closed=bool(r[11]),
                 failed_lookups=json.loads(r[12]) if r[12] else [],
                 answered=r[13],
                 note=r[14],
