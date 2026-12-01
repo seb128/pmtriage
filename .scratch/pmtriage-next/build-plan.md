@@ -1806,13 +1806,14 @@ an item when it lands, naming the commit in its slice's Status line.
   Allowlist needed's declined-key bugs (ticket 13) may come back the same
   way; check them with it.
 - **An update comment skipped with no row** (2026-12-01, slice 18
-  review). `update_comments.check` ends in the writer's precheck, which
-  wants the row's `file` kind: a case row with no `file`, or a scoped
-  case whose team mapping failed to load, skips the comment silently
-  (no `comment_evaluation` row). No row in `policy.toml` lacks `file`
+  review). The pipeline's precheck (`run._precheck`, on the result's
+  `file` kind) holds a result before the own-bug record is read, so the
+  result names no own bug and `update_comments.check` skips it: a case
+  row with no `file`, or a scoped case whose team mapping failed to
+  load, gets no comment and no `comment_evaluation` row. No row in `policy.toml` lacks `file`
   today, and a failed mapping is a failed lookup on the run already.
-  Record such a skip as report-only (or let `comment_own` skip the
-  `file` precheck), with a test.
+  Let a result on an own bug's key through to the record when
+  `update-own` is due (as `result.join` does), with a test.
 - **A later blockage on an open shared bug reopens its task** (2026-11-30,
   slice 17's third review). A package whose task on a shared bug (MIR,
   allowlist needed) was closed in an earlier blockage, while the bug
