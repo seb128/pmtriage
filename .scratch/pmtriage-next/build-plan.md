@@ -1633,6 +1633,11 @@ workshop run dev pmtriage report promotion
 
 shows the `close` lines of run 68 (y 2, closed 2) for leftover binary.
 
+On the run before it (`pmtriage run --dry-run`), check the summary's
+"Update comments" section: slice 18's "would comment" lines were shown
+by its tests only, run 69 having no own bug whose condition changed
+(journal #34).
+
 **Tests**: a connection reset mid-run makes that write `lookup-failed`
 and the run finishes; a refused token still stops it; close lines in the
 promotion report (interactive and dry-run runs, `n` reasons); a later
@@ -1781,6 +1786,13 @@ an item when it lands, naming the commit in its slice's Status line.
   trying again. A missing or invalid credentials file, or a token
   Launchpad refuses (401/403), still stops the run. With a test of a
   reset connection mid-run.
+- **MIR bugs never get an update comment** (2026-12-01, slice 18, run
+  69). A package on pmtriage's MIR bug comes back `covered (mir-bug)`,
+  and a covered result carries no condition, so `update_comments.check`
+  has nothing to compare with the filed condition: a new version or a
+  changed architecture set on dotnet10's or mod-wsgi's MIR bug says
+  nothing. Give the covered result its condition (or compare in the MIR
+  case) so the material change is seen, with a test (journal #34).
 - **A later blockage on an open shared bug reopens its task** (2026-11-30,
   slice 17's third review). A package whose task on a shared bug (MIR,
   allowlist needed) was closed in an earlier blockage, while the bug
