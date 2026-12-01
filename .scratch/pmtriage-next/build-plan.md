@@ -1562,7 +1562,7 @@ the status change and the comment is finished once.
 
 ### Slice 18: update comments
 
-Status: in progress, started at 71121c1. **After slice 17.**
+Status: code done, 71121c1..07d0b5f; tests and `check` green (1,291 tests). Done-when not shown on real data: run 69 (dry run, 39 min) found no own bug whose condition changed, so no "would comment" line (journal #34); MIR bugs come back `covered (mir-bug)` with no condition and never get a comment. Choice: only the filing package's task is compared, with the bug's condition. **After slice 17.**
 
 **Risky**: yes.
 

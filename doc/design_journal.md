@@ -1899,3 +1899,21 @@ slow Launchpad day (53 minutes for 1,599 packages): the same close
 check as run 64. ifcopenshell and secsipidx `would close (dry-run) Fix
 Released` on their migration, 15 tasks still hold, the 5 tasks people
 closed left alone, the 2 MIR tasks not checked; no close lookup failed.
+
+## #34 — The first update-comment check
+
+2026-12-01. Run 69, a dry run with slice 18's update comments (at
+07d0b5f), 1,392 packages in 39 minutes (2,520 Launchpad requests).
+
+- **No condition changed.** All 10 open own bugs whose package was held
+  by its own-bug record this run (c2esp's FTBFS, five dropped
+  architecture, four allowlist needed) had the same version and
+  architecture set as when filed: nothing to comment on, so the summary
+  has no "Update comments" section. The done-when's "would comment"
+  line is shown only by the tests so far.
+- **MIR bugs never get one.** dotnet10's and mod-wsgi's MIR bugs come
+  back `covered (mir-bug)`: a covered result carries no condition, so
+  the update-comment check has nothing to compare with the filed
+  condition. A new version of a package on a MIR bug says nothing.
+- The three leftover-binary bugs people closed (eclib, bear, brial) were
+  not matched again by their case: no "human said fixed, still failing".
