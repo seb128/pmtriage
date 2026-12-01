@@ -180,9 +180,9 @@ def check(
 
         facts = view.facts.get(task.package)
         if facts is not None and isinstance(facts.builds, builds.BuildsReadFailed):
-            # Builds not read are not finished builds: nothing is said.
+            # Builds not read are not finished builds: nothing is said. The
+            # package's facts count the failed read on the run already.
             record("lookup-failed", None, [facts.builds.failed_lookup])
-            failed.append(facts.builds.failed_lookup)
             continue
         if building(facts):
             record("report-only", BUILDS_PENDING)

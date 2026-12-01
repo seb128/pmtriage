@@ -393,3 +393,19 @@ def test_a_dry_run_lists_would_comment_with_the_comment_for_a_changed_condition(
         "(was amd64, amd64v3, arm64, ppc64el, riscv64, s390x)" in text
     )
     assert all(b.comments == [] for b in lp.bugs_created)
+
+
+def test_a_failed_build_read_holding_an_update_comment_is_counted_once(tmp_path):
+    """The package's facts count the failed read on the run; the comment's
+    row only names it (slice 18, second review)."""
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs, leftover_gone=False)
+    reader.publications["libec14"] = [pub(a, "eclib", "20250627-1") for a in ("amd64", "arm64")]
+    reader.failing = {"builds:eclib/20260707-4"}
+
+    store, run_id = _run(tmp_path, reader, writer=_writer(tmp_path))
+
+    [row] = store.comment_evaluations(run_id)
+    assert (row.outcome, row.failed_lookups) == ("lookup-failed", ["candidate-builds"])
+    assert summary.load(store, run_id).failed_lookups["candidate-builds"] == 1
+    assert all(b.comments == [] for b in lp.bugs_created)

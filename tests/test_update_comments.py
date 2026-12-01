@@ -196,7 +196,8 @@ def test_builds_not_read_are_a_failed_lookup_not_finished_builds(tmp_path):
 
     checked = _check(writer, store, run_id, view)
 
-    assert (checked.written, checked.failed_lookups) == (0, ["candidate-builds"])
+    # on the comment's row only: the package's facts count it on the run
+    assert (checked.written, checked.failed_lookups) == (0, [])
     assert lp.all_bugs[0].comments == []
     assert _rows(store, run_id) == [(OWN, "hello", "lookup-failed", None, False)]
     assert store.comment_evaluations(run_id)[0].failed_lookups == ["candidate-builds"]
