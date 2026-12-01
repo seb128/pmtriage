@@ -1598,7 +1598,7 @@ is refused.
 
 ### Slice 18a: writer and report follow-ups
 
-Status: in progress, from ffd26ba. **After slice 18.**
+Status: done, ffd26ba..b8e7f0a; tests and `check` green (1,316 tests). `pmtriage report promotion` shows run 68's `leftover-binary close` line (y 2, n 0, closed 2). Run 70 (dry run, 30 min, 1,565 packages) has no "Update comments" section: no own bug's condition changed, as in run 69, and no later blockage reopened a task; both are shown by the tests only. Backlog items landed: the failed write connection, closes and update comments in the promotion report, the reopen on a later blockage. Choices in [Choices this plan makes](#choices-this-plan-makes). **After slice 18.**
 
 **Risky**: no.
 
