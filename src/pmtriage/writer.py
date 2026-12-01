@@ -1010,7 +1010,7 @@ class Writer:
         if decision is not None:
             return decision.model_copy(update={"bug": decision.bug or bug})
         if self.prompter is None:
-            return self._update(row, proposal, update, joins=own.key)
+            return self._comment_own(row, proposal, update, own.key)
         context = f"{update.source} {update.version}: {own.key.case} (policy row {row})"
         response = interactive.ask_close(
             self.prompter,
@@ -1021,10 +1021,20 @@ class Writer:
             return WriteDecision(
                 outcome="would-update", reason="declined", bug=bug, response=response
             )
-        decision = self._update(row, proposal, update, joins=own.key)
+        decision = self._comment_own(row, proposal, update, own.key)
         if decision.outcome == "updated":
             self.prompter.show(interactive.updated_line(bug))
         return decision.model_copy(update={"response": response})
+
+    def _comment_own(
+        self, row: str, proposal: UpdateOwnProposal, update: Update, key: OwnBugKey
+    ) -> WriteDecision:
+        """The comment is the whole write: one Launchpad did not take is no
+        update, and its intent stays pending for recovery (slice 18 review)."""
+        decision = self._update(row, proposal, update, joins=key)
+        if decision.reason == "follow-up-failed":
+            return decision.model_copy(update={"outcome": "report-only", "reason": "write-failed"})
+        return decision
 
     def update_other(
         self,

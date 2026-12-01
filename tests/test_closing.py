@@ -526,6 +526,16 @@ def test_a_mixed_dropped_architecture_bug_closes_under_the_narrowed_row():
     assert closing.policy_row(own) == "dropped-architecture-narrowed"
 
 
+def test_a_virtual_bug_now_narrowed_is_decided_by_the_narrowed_row():
+    """An update comment says this run's condition: its row is the current
+    variant's, not the filed one's (slice 18 review)."""
+    virtual = DROPPED.dropped[0].model_copy(update={"variant": "virtual"})
+    filed = DROPPED.model_copy(update={"dropped": [virtual]})
+    own = _own(filed, case="dropped-architecture")
+    assert closing.policy_row(own) == "dropped-architecture-virtual"
+    assert closing.policy_row(own, DROPPED) == "dropped-architecture-narrowed"
+
+
 def test_an_ftbfs_lookup_failure_this_run_is_a_lookup_failure_not_the_filed_set():
     view = closing.RunView()
     view.add("hello", "ftbfs", closing.Result("lookup-failed", None, None, None))

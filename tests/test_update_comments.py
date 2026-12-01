@@ -3,15 +3,17 @@ slice 18): a material change in the same blockage (a new version, a
 changed architecture set) is commented on the first run that sees it,
 with no wait, once builds have finished; once per change."""
 
+import datetime
+
 import pytest
 
 from pmtriage import update_comments
-from pmtriage.builds import BuildFacts
+from pmtriage.builds import BuildFacts, BuildsReadFailed
 from pmtriage.fix_evidence import Result, RunView
 
 from .fakes import FakeWriteLaunchpad, build, package_facts
 from .test_writer_close import OWN
-from .test_writer_filing import NOW, _condition
+from .test_writer_filing import NOW, START, _condition
 from .test_writer_update_comment import NEWER, _filed
 
 TAGS = ["tenacious", "update-excuse", "nbs", "leftover-binary"]
@@ -40,7 +42,9 @@ def _next_run(store, status="New", tags=TAGS, management_ended=False):
     return run_id
 
 
-def _view(condition=NEWER, states=("Successfully built",), reason="own-bug", bug=OWN):
+def _view(
+    condition=NEWER, states=("Successfully built",), reason="own-bug", bug=OWN, start=START
+):
     """This run's view of hello: its builds, and the case result the
     record held for the own bug."""
     view = RunView()
@@ -54,7 +58,8 @@ def _view(condition=NEWER, states=("Successfully built",), reason="own-bug", bug
         ),
     )
     outcome = "covered" if reason == "own-bug" else "report-only"
-    view.add("hello", "leftover-binary", Result(outcome, reason, None, condition, bug=bug))
+    result = Result(outcome, reason, None, condition, bug=bug, blockage_start=start)
+    view.add("hello", "leftover-binary", result)
     return view
 
 
@@ -158,6 +163,45 @@ def test_a_new_upload_with_builds_not_finished_comments_nothing_until_they_finis
     assert _check(writer, store, later, _view(states=("Successfully built",) * 2)).written == 1
 
 
+def test_a_build_pending_in_an_older_series_does_not_hold_the_comment(tmp_path):
+    """The record that counts on an architecture is the newest series' one."""
+    lp = FakeWriteLaunchpad()
+    writer, store, _ = _filed(tmp_path, lp)
+    run_id = _next_run(store)
+    view = _view()
+    view.facts["hello"] = view.facts["hello"].model_copy(
+        update={
+            "builds": BuildFacts(
+                candidate=[
+                    build("amd64", "Successfully built", series="tenacious"),
+                    build("amd64", "Needs building", series="steadfast"),
+                ],
+                release=None,
+                missing=[],
+            )
+        }
+    )
+
+    assert _check(writer, store, run_id, view).written == 1
+
+
+def test_builds_not_read_are_a_failed_lookup_not_finished_builds(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, _ = _filed(tmp_path, lp)
+    run_id = _next_run(store)
+    view = _view()
+    view.facts["hello"] = view.facts["hello"].model_copy(
+        update={"builds": BuildsReadFailed(failed_lookup="candidate-builds")}
+    )
+
+    checked = _check(writer, store, run_id, view)
+
+    assert (checked.written, checked.failed_lookups) == (0, ["candidate-builds"])
+    assert lp.all_bugs[0].comments == []
+    assert _rows(store, run_id) == [(OWN, "hello", "lookup-failed", None, False)]
+    assert store.comment_evaluations(run_id)[0].failed_lookups == ["candidate-builds"]
+
+
 def test_a_retry_in_progress_is_not_a_change(tmp_path):
     """FTBFS on armhf and arm64, arm64 retried: the set read this run lacks
     arm64 only because its retry has not finished."""
@@ -226,4 +270,16 @@ def test_a_result_held_for_another_bug_is_not_this_bugs_condition(tmp_path):
     writer, store, _ = _filed(tmp_path, lp)
     run_id = _next_run(store)
     assert _check(writer, store, run_id, _view(bug=None)).written == 0
+    assert _rows(store, run_id) == []
+
+
+def test_a_result_of_another_blockage_is_not_this_bugs_condition(tmp_path):
+    """A shared or declined key holds its bug across blockages: a later
+    blockage's condition is not a change in the one the bug was filed for
+    (slice 18 review)."""
+    lp = FakeWriteLaunchpad()
+    writer, store, _ = _filed(tmp_path, lp)
+    run_id = _next_run(store)
+    later = _view(start=START + datetime.timedelta(days=40))
+    assert _check(writer, store, run_id, later).written == 0
     assert _rows(store, run_id) == []

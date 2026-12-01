@@ -52,6 +52,9 @@ SharedKeyHeld = Callable[[str], HeldKey | None]
 class Condition(Model):
     """The filing condition of a case: the exact problem a bug is proposed for."""
 
+    #: The candidate version the problem is in.
+    new_version: str
+
     def architectures(self) -> list[str]:
         """The architectures the problem is on, for the bug-coverage point."""
         raise NotImplementedError

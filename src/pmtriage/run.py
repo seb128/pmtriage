@@ -470,6 +470,7 @@ def run_pipeline(
                     subject=result.condition.stored_subject() if result.condition else None,
                     condition=result.condition,
                     bug=decision.bug,
+                    blockage_start=found.coverage.blockage_start if found else None,
                 ),
             )
     # Once every package is evaluated: whether a case still matches is

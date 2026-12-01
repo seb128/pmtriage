@@ -42,7 +42,6 @@ class Leftover(Model):
 class LeftoverCondition(Condition):
     """The filing condition: what was left over when the bug was proposed."""
 
-    new_version: str
     leftovers: list[Leftover]
 
     def architectures(self) -> list[str]:

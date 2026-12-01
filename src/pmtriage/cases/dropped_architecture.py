@@ -63,7 +63,6 @@ class DroppedArchitecture(Model):
 class DroppedArchitectureCondition(Condition):
     """The filing condition: the architectures dropped, and what is left on them."""
 
-    new_version: str
     dropped: list[DroppedArchitecture]
 
     def architectures(self) -> list[str]:

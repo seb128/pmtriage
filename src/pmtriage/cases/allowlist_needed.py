@@ -124,7 +124,6 @@ class CandidateSource(Model):
 class AllowlistNeededCondition(Condition):
     """The filing condition: the needs one dependency source would meet."""
 
-    new_version: str
     architecture: str
     dependency_source: str
     needs: list[Need]

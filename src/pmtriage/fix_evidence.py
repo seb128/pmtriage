@@ -50,6 +50,8 @@ class Result:
     condition: BaseModel | None
     #: The bug the decision named: for an own bug's key, the own bug.
     bug: int | None = None
+    #: The blockage start the result was decided in, if known.
+    blockage_start: datetime.datetime | None = None
 
 
 @dataclass

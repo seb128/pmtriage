@@ -26,6 +26,8 @@ from collections.abc import Callable, Set
 from dataclasses import dataclass
 from types import ModuleType
 
+from pydantic import BaseModel
+
 from .archive import ArchiveLookupFailedError
 from .cases import (
     allowlist_needed,
@@ -89,7 +91,7 @@ class Checked:
 
     written: int
     failed_lookups: list[str]
-    #: The tasks closed, or that would be: no update comment on them.
+    #: The tasks closed, or a dry run would close: no update comment on them.
     closing: frozenset[int] = frozenset()
 
 
@@ -138,10 +140,12 @@ def _holds(own: OwnBugRow, task: OwnTaskRow, view: RunView, open_blocked: bool) 
     return False
 
 
-def policy_row(own: OwnBugRow) -> str:
-    """The policy row a close of ``own`` is decided by: the case's, or for
-    dropped architecture its variant's (build plan, decision 1)."""
-    condition = own.condition
+def policy_row(own: OwnBugRow, condition: BaseModel | None = None) -> str:
+    """The policy row a write on ``own`` is decided by: the case's, or for
+    dropped architecture its variant's (build plan, decision 1), in
+    ``condition`` if given (an update comment's, this run's), else the
+    filed one."""
+    condition = condition if condition is not None else own.condition
     if isinstance(condition, dropped_architecture.DroppedArchitectureCondition):
         if condition.dropped:
             return dropped_architecture.ROWS[condition.variant()]
@@ -248,7 +252,9 @@ def check(
                 outcome = decision.outcome
             elif decision.outcome == "lookup-failed":
                 outcome = "lookup-failed"
-            if outcome in ("closed", "would-close"):
+            if decision.outcome == "closed" or decision.reason == "dry-run":
+                # A close held back (stopped, capped, declined) leaves the
+                # task open: its update comment is still due (slice 18 review).
                 found_closing.add(task.id)
             if decision.outcome == "closed":
                 # Only a status Launchpad took counts as closed: a

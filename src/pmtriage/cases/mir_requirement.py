@@ -48,7 +48,6 @@ class MirRequirementCondition(Condition):
     """The filing condition: the package's binaries in main that depend on
     binaries of one universe source."""
 
-    new_version: str
     dependency_source: str
     needs: list[ComponentMismatch]
 

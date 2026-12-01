@@ -73,7 +73,6 @@ class Unmet(Model):
 class MissingFromUbuntuCondition(Condition):
     """The filing condition: the relations nothing in Ubuntu meets."""
 
-    new_version: str
     unmet: list[Unmet]
 
     def architectures(self) -> list[str]:

@@ -4,7 +4,9 @@ to a closed bug since."""
 
 import datetime
 
-from pmtriage import closing, summary
+import pytest
+
+from pmtriage import closing, own_bugs, summary
 
 from .fakes import FakeWriteLaunchpad, live_like_reader, make_bug, pub, spub
 from .test_pipeline import _run, _writer
@@ -217,8 +219,6 @@ def test_a_condition_gone_without_evidence_stays_open_and_is_listed(tmp_path):
         config_hash="x",
         partial=False,
     )
-    from pmtriage import own_bugs
-
     reader = _reader(bugs, leftover_gone=False)
     own_bugs.observe(store, reader, run_id)
     closing.check(
@@ -239,6 +239,48 @@ def test_a_condition_gone_without_evidence_stays_open_and_is_listed(tmp_path):
         + (f"https://bugs.launchpad.net/bugs/{bugs['eclib']}")
         in lines
     )
+
+
+@pytest.mark.parametrize("stopped, closing_tasks", [(True, 0), (False, 1)])
+def test_only_a_close_made_or_a_dry_runs_would_close_skips_the_update_comment(
+    tmp_path, stopped, closing_tasks
+):
+    """A close held back (stopped, capped, declined) leaves the task open:
+    an update comment is still its due (slice 18 review)."""
+    lp, bugs = _filed(tmp_path)
+    writer = _closing(tmp_path, lp) if stopped else _writer(tmp_path)
+    if stopped:
+        open(writer.stop_path, "w").close()
+    store = writer.store
+    when = datetime.datetime(2026, 11, 30, tzinfo=UTC)
+    run_id = store.start_run(
+        started_at=when,
+        mode="unattended" if stopped else "dry-run",
+        excuses_generated=when,
+        devel_series="tenacious",
+        pipeline_commit="test",
+        config_hash="x",
+        partial=False,
+    )
+    reader = _reader(bugs)
+    own_bugs.observe(store, reader, run_id)
+
+    checked = closing.check(
+        store=store,
+        reader=reader,
+        writer=writer,
+        run_id=run_id,
+        series="tenacious",
+        view=closing.RunView(),
+        packages=["eclib"],
+        now=lambda: when,
+    )
+
+    [row] = store.close_evaluations(run_id)
+    assert (row.outcome, row.reason) == (
+        ("would-close", "stopped") if stopped else ("would-close", "dry-run")
+    )
+    assert len(checked.closing) == closing_tasks
 
 
 def test_a_reopened_bug_is_open_again_on_record(tmp_path):

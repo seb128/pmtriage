@@ -1562,7 +1562,7 @@ the status change and the comment is finished once.
 
 ### Slice 18: update comments
 
-Status: done, 71121c1..07d0b5f; tests and `check` green (1,291 tests). The "would comment" path is shown by the tests only (decided with Sebastien, 2026-12-01): run 69 (dry run, 39 min) found no own bug whose condition changed, so no "would comment" line (journal #34); MIR bugs come back `covered (mir-bug)` with no condition and never get a comment. Choice: only the filing package's task is compared, with the bug's condition. **After slice 17.**
+Status: done, 71121c1..07d0b5f; tests and `check` green (1,291 tests; 1,298 after the review fixes). The "would comment" path is shown by the tests only (decided with Sebastien, 2026-12-01): run 69 (dry run, 39 min) found no own bug whose condition changed, so no "would comment" line (journal #34); MIR bugs come back `covered (mir-bug)` with no condition and never get a comment. Choices in [Choices this plan makes](#choices-this-plan-makes). Review (Kimi, Gemini) fixes: a failed comment is `write-failed`, its intent pending, never a comment; a failed build read is `lookup-failed`, not finished builds; pending builds judged on the newest series' record; only a written close or a dry run's would-close skips the comment; this run's condition taken only in the task's blockage; the policy row from this run's condition; `new_version` on `Condition`, so the comparison is typed. Backlog: a skip with no row (no `file` kind), the declined-key bugs beside MIR's; 18a's promotion item takes the update comments. **After slice 17.**
 
 **Risky**: yes.
 
@@ -1613,10 +1613,12 @@ place in the order):
   a read; if it still fails, that write is `lookup-failed`
   (`write-target`), the `y` stays recorded, and the run goes on. Missing
   or invalid credentials, or a refused token, still stop it.
-- **Closes in the promotion report**: `pmtriage report promotion` reads
-  `close_evaluation` too: per case, one line per run that decided a close
-  (y/n, closed, would-close new and still pending, cap-exceeded, stopped),
-  and the `n` reasons (`note`).
+- **Closes and update comments in the promotion report**: `pmtriage
+  report promotion` reads `close_evaluation` and `comment_evaluation`
+  too: per case, one line per run that decided a close or an update
+  comment (y/n, closed or commented, would-close or would-comment new and
+  still pending, cap-exceeded, stopped, write-failed), and the `n`
+  reasons (`note`).
 - **A later blockage on an open shared bug reopens its task**: by
   `update-own`, status back to New, a comment naming the new upload, the
   task's blockage start updated on record; the hold in slice 17's choice
@@ -1639,8 +1641,9 @@ by its tests only, run 69 having no own bug whose condition changed
 (journal #34).
 
 **Tests**: a connection reset mid-run makes that write `lookup-failed`
-and the run finishes; a refused token still stops it; close lines in the
-promotion report (interactive and dry-run runs, `n` reasons); a later
+and the run finishes; a refused token still stops it; close and
+update-comment lines in the promotion report (interactive and dry-run
+runs, `n` reasons); a later
 blockage reopening its task on an open shared bug, once, never on a bug
 whose case tag was removed.
 
@@ -1738,7 +1741,7 @@ None was asked as a question; object to any of them and the plan changes.
 | A bug and its tasks are one retried read (`_read_bug`) before an update or its recovery | 13 (second review) | launchpadlib reads collections lazily: a failure there must be a failed read, not an escape |
 | The own-bug key is stored as one JSON array: `["package", case, source, blockage start]` or `["shared", case, shared key]`; slice 13b adds its *declined* shape the same way | 13a | a unique index on open own bugs needs one non-null text per key (SQLite lets NULLs through); a new shape needs no schema change |
 | Outcome reasons of slice 13a: report-only `joins-own-bug` (the record's answer, never recorded: the pipeline turns it into `update-own`), `shared-task-closed`, `management-ended` (a removed case tag: the bug keeps its key, takes no join, recovery included), `own-bug-other-key` (an own bug on record under another key: a person retitled or retargeted it, neither edited nor joined); would-update `joins-would-file` (an automatic `update-own` whose bug is a would-file of this run). `update-own` reuses `would-update` and `updated` | 13a | Sebastien, at slice 13a: reuse the edit outcomes; the rest follow the pattern of slice 13's reasons |
-| `UpdateOwnProposal.bug` is optional (None: a would-file of this run), its `shared_key` required; the writer refuses a real write without a bug number | 13a | Sebastien, at slice 13a: a dry run shows the join of a would-file |
+| `UpdateOwnProposal.bug` is optional (None: a would-file of this run); the writer refuses a real write without a bug number. Its `shared_key` is optional since slice 18: `update_own` (a join) refuses one without a shared key and a task, `comment_own` (an update comment) takes the own bug's key, None for a per-package bug | 13a, 18 | Sebastien, at slice 13a: a dry run shows the join of a would-file |
 | For a case with shared keys, pmtriage's own bugs are left out of the coverage candidates: the record matches them by key | 13a | a MIR bug for one dependency carries the case tag, which coverage reads as `covers` for another |
 | A result that may join (`RuleResult.join`) passes the up-front precheck when `update-own` is due, even if its own kind (`file`, `update-other`) is not; the writer checks the kind the record leads to | 13a (review) | which write a result leads to is known only after the record is read; the lookups this may cost happen only with such a policy row |
 | The stop file is checked before every intent, never between its steps (ticket 05 amended 2026-11-24) | 13 (review) | a half-edited bug is worse than finishing one bug's steps; recovery checks again |
@@ -1751,6 +1754,13 @@ None was asked as a question; object to any of them and the plan changes.
 | Reviewing a `covered`: `b` with "none" lands `does-not-cover` on the answer that said `covers` (on the case evaluation when the bug is pmtriage's own record), and the blockage is listed as unreported; another bug lands `covers` on its answer if one was asked, else `CoveringBug` on the case evaluation | 15 | the bug-coverage figure is counted on answers (ticket 10); a case evaluation may now carry `does-not-cover` as its coverage correction |
 | An extraction correction keeps the part not judged wrong: `e` keeps the label, `l` the excerpt; from an unsure answer, a check-failed one included, both are asked; an empty failing stage offers no excerpt to select. `o` on an extraction answer is a `wrong` of part `other` on the answer (review). The excerpt range is in the log's own line numbers, inside the failing stage (the whole log when it has none) | 15 | |
 | Review samples with `random`, unseeded; the store is read in WAL mode and only annotations are written, so it works during a run | 15 | |
+| An update comment compares only the filing package's task, with the bug's condition (its last commented, else the filed one): a joined package's task gets none | 18 | a joined package's condition was never described on the bug as the bug's |
+| This run's condition counts only from a result that names the own bug, in the task's blockage start | 18 (review) | a shared or declined key holds its bug across blockages: a later one is no change in the blockage the bug was filed for |
+| A material change is a different `new_version` (now on `Condition`) or a different `architectures()` set | 18 | ticket 04's two changes, comparable in every case's condition |
+| "Builds finished": no candidate record that counts on an architecture (the newest series') is pending, queued or retrying; a failed build read is `lookup-failed`, never finished | 18 (review) | a retry in progress shows a smaller failing set that is no change; an unread list says nothing either way |
+| An update comment is `update-own` with no wait, under the policy row of this run's condition (dropped architecture's variant); a failed comment is `report-only` `write-failed`, its intent pending for recovery | 18 (review) | the comment is the whole write; a narrowed condition rests on the unproven rule whatever was filed |
+| Only a close Launchpad took, or a dry run's would-close, skips an update comment; a close held back (stopped, capped, declined) leaves the task open, so the comment is still due | 18 (review) | |
+| Update comments are recorded in `comment_evaluation` (migration 0020) with the comment text; a dry run says the same would-comment each run, until a written one is the own bug's last commented | 18 | the summary shows the text; "said once" is about Launchpad, not the report |
 
 ## Items the tickets left "to verify at implementation"
 
@@ -1793,6 +1803,16 @@ an item when it lands, naming the commit in its slice's Status line.
   changed architecture set on dotnet10's or mod-wsgi's MIR bug says
   nothing. Give the covered result its condition (or compare in the MIR
   case) so the material change is seen, with a test (journal #34).
+  Allowlist needed's declined-key bugs (ticket 13) may come back the same
+  way; check them with it.
+- **An update comment skipped with no row** (2026-12-01, slice 18
+  review). `update_comments.check` ends in the writer's precheck, which
+  wants the row's `file` kind: a case row with no `file`, or a scoped
+  case whose team mapping failed to load, skips the comment silently
+  (no `comment_evaluation` row). No row in `policy.toml` lacks `file`
+  today, and a failed mapping is a failed lookup on the run already.
+  Record such a skip as report-only (or let `comment_own` skip the
+  `file` precheck), with a test.
 - **A later blockage on an open shared bug reopens its task** (2026-11-30,
   slice 17's third review). A package whose task on a shared bug (MIR,
   allowlist needed) was closed in an earlier blockage, while the bug
@@ -1813,7 +1833,8 @@ an item when it lands, naming the commit in its slice's Status line.
   figures to quote yet. The close check's records (`close_evaluation`,
   with `answered` for interactive y/n) give them: per case, one line per
   run that decided a close (y/n, closed, would-close new and still
-  pending, cap-exceeded, stopped), and the `n` reasons.
+  pending, cap-exceeded, stopped), and the `n` reasons. The same for
+  update comments (`comment_evaluation`, slice 18; `update-own` rows).
 
 - **Promotion request for a dependency whose source is in main**
   (2026-11-23, Sebastien, at slice 13). A binary in main depending on a

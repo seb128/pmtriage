@@ -7,7 +7,7 @@ import pytest
 from pmtriage.proposals import UpdateOwnProposal
 from pmtriage.writer import Update, Writer, WriteRefusedError
 
-from .fakes import Crash, FakeWriteLaunchpad, ScriptedPrompter
+from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, ScriptedPrompter
 from .test_recovery import _next_writer
 from .test_writer_close import OWN
 from .test_writer_filing import NOW, PROPOSAL, START, _condition, _setup
@@ -137,6 +137,28 @@ def test_a_crash_after_the_comment_was_recorded_still_keeps_last_commented(tmp_p
     assert recovery.outcome == "finished"
     assert lp.calls[calls_before:] == []
     assert store.own_bug(OWN).last_commented == NEWER
+
+
+def test_a_failed_comment_is_a_failed_write_and_its_intent_stays_pending(tmp_path):
+    """The comment is the whole write: if Launchpad did not take it, nothing
+    was said (slice 18 review)."""
+    lp = FakeWriteLaunchpad()
+    writer, store, run_id = _filed(tmp_path, lp)
+    lp._fail["comment"] = LaunchpadWriteError("timeout")
+
+    decision = writer.comment_own("leftover-binary", _comment(), _update(run_id))
+
+    assert (decision.outcome, decision.reason, decision.bug) == (
+        "report-only",
+        "write-failed",
+        OWN,
+    )
+    assert store.own_bug(OWN).last_commented is None
+    [intent] = store.pending_updates()
+    assert intent.steps == []
+    lp._fail.clear()
+    again = writer.comment_own("leftover-binary", _comment(), _update(run_id))
+    assert (again.outcome, again.reason) == ("report-only", "intent-pending")
 
 
 def test_a_comment_on_a_bug_not_in_own_bug_is_refused(tmp_path):

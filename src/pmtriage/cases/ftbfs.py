@@ -54,7 +54,6 @@ class FailedArchitecture(Model):
 class FtbfsCondition(Condition):
     """The filing condition: the architectures that fail in the package's own build."""
 
-    new_version: str
     kind: Literal["regression", "new-package"]
     failed: list[FailedArchitecture]
 

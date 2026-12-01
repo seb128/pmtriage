@@ -13,6 +13,10 @@ retrying, nothing is said. A task a person closed gets the comment too,
 its status left alone ("human said fixed, still failing"); a bug whose
 case tag was removed, or a task pmtriage closed, gets nothing.
 
+The result must be the task's blockage's: a shared or declined key
+holds its bug across blockages, and a later one is no change in the one
+the bug was filed for.
+
 Only the filing package's task is compared, with the bug's condition: a
 joined package's task (a shared key) has its own condition, never
 described on the bug as the bug's.
@@ -24,9 +28,8 @@ import datetime
 from collections.abc import Callable, Set
 from dataclasses import dataclass
 
-from pydantic import BaseModel
-
 from . import builds, texts
+from .cases import Condition
 from .closing import policy_row
 from .facts import PackageFacts
 from .fix_evidence import RunView, closed
@@ -48,24 +51,17 @@ class Checked:
     failed_lookups: list[str]
 
 
-def changes(described: BaseModel, current: BaseModel) -> list[str]:
+def changes(described: Condition, current: Condition) -> list[str]:
     """What changed materially from the condition described to this run's:
     the version, the architecture set; one line each, empty if nothing."""
     lines = []
-    old_version = getattr(described, "new_version", None)
-    new_version = getattr(current, "new_version", None)
-    if old_version != new_version:
-        lines.append(f"- version: now {new_version} (was {old_version})")
-    old_archs = _architectures(described)
-    new_archs = _architectures(current)
+    if described.new_version != current.new_version:
+        lines.append(f"- version: now {current.new_version} (was {described.new_version})")
+    old_archs = sorted(described.architectures())
+    new_archs = sorted(current.architectures())
     if old_archs != new_archs:
         lines.append(f"- architectures: now {_listed(new_archs)} (was {_listed(old_archs)})")
     return lines
-
-
-def _architectures(condition: BaseModel) -> list[str]:
-    found = getattr(condition, "architectures", None)
-    return sorted(found()) if callable(found) else []
 
 
 def _listed(architectures: list[str]) -> str:
@@ -74,17 +70,20 @@ def _listed(architectures: list[str]) -> str:
 
 def building(facts: PackageFacts | None) -> bool:
     """A build of the package's candidate not finished: pending, queued,
-    or a retry in progress."""
+    or a retry in progress, in the record that counts on each architecture
+    (the newest series'). Builds not read are no answer: see ``check``."""
     found = facts.builds if facts is not None else None
     if not isinstance(found, builds.BuildFacts):
         return False
-    return any(r.state in builds.BUILDING_STATES for r in found.candidate)
+    return any(
+        r.state in builds.BUILDING_STATES for r in builds.selected(found.candidate).values()
+    )
 
 
 def comment(
     own: OwnBugRow,
     task: OwnTaskRow,
-    condition: BaseModel,
+    condition: Condition,
     lines: list[str],
     series: str,
     *,
@@ -99,7 +98,7 @@ def comment(
     return texts.render(
         "update_comment",
         source=task.package,
-        version=str(getattr(condition, "new_version", "")),
+        version=condition.new_version,
         series=series,
         case=own.key.case,
         changes="\n".join(lines),
@@ -144,13 +143,16 @@ def check(
             (
                 r.condition
                 for r in view.results.get((task.package, own.key.case), [])
-                if r.bug == own.bug and r.condition is not None
+                if r.bug == own.bug
+                and r.blockage_start == task.blockage_start
+                and r.condition is not None
             ),
             None,
         )
-        if current is None:
+        described = own.last_commented or own.condition
+        if not isinstance(current, Condition) or not isinstance(described, Condition):
             continue
-        lines = changes(own.last_commented or own.condition, current)
+        lines = changes(described, current)
         if not lines:
             continue
         human_closed = closed(status)
@@ -176,7 +178,13 @@ def check(
                 note=note,
             )
 
-        if building(view.facts.get(task.package)):
+        facts = view.facts.get(task.package)
+        if facts is not None and isinstance(facts.builds, builds.BuildsReadFailed):
+            # Builds not read are not finished builds: nothing is said.
+            record("lookup-failed", None, [facts.builds.failed_lookup])
+            failed.append(facts.builds.failed_lookup)
+            continue
+        if building(facts):
             record("report-only", BUILDS_PENDING)
             continue
         assert task.blockage_start is not None  # the filing package's task
@@ -184,11 +192,11 @@ def check(
         update = Update(
             run_id=run_id,
             source=task.package,
-            version=str(getattr(current, "new_version", "")),
+            version=current.new_version,
             condition=current,
             blockage_start=task.blockage_start,
         )
-        decision = writer.comment_own(policy_row(own), proposal, update)
+        decision = writer.comment_own(policy_row(own, current), proposal, update)
         outcome: CommentOutcome = "report-only"
         if decision.outcome == "updated":
             outcome = "commented"
