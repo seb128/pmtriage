@@ -256,7 +256,8 @@ Order: 1 tracer → 2 store → 3 dedupe → 4 policy → 5 writer → 6 recover
 7 interactive (**first real filing possible, leftover binary**) → 8 build
 facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
 12 missing from Ubuntu → 13 MIR → 13a shared bugs → 13b allowlist needed → 14 remaining states → 15 review →
-16 report and cleanup → 17 closing → 18 update comments.
+16 report and cleanup → 17 closing → 18 update comments → 18a writer and
+report follow-ups.
 
 After slice 12, before slice 13: the backlog item **failure-extraction
 heuristic `alpha-2`** (Sebastien, 2026-11-21), in its own session.
@@ -1592,6 +1593,51 @@ pending comments nothing until they finish; a retry in progress is not a
 change; human-closed bug gets the comment and keeps its status;
 `management ended` gets nothing; `update-own` on a bug not in `own_bug`
 is refused.
+
+### Slice 18a: writer and report follow-ups
+
+Status: not started. **After slice 18.**
+
+**Risky**: no.
+
+**Tickets**: 05 (writer, promotion report), 04 (own bugs), 10 (promotion
+report). Each item's full text is in the [Backlog](#backlog); remove it
+there when it lands, naming the commit here.
+
+**What it builds** (three backlog items, gathered here so they have a
+place in the order):
+
+- **A failed write connection stops the whole run**: retry connecting as
+  a read; if it still fails, that write is `lookup-failed`
+  (`write-target`), the `y` stays recorded, and the run goes on. Missing
+  or invalid credentials, or a refused token, still stop it.
+- **Closes in the promotion report**: `pmtriage report promotion` reads
+  `close_evaluation` too: per case, one line per run that decided a close
+  (y/n, closed, would-close new and still pending, cap-exceeded, stopped),
+  and the `n` reasons (`note`).
+- **A later blockage on an open shared bug reopens its task**: by
+  `update-own`, status back to New, a comment naming the new upload, the
+  task's blockage start updated on record; the hold in slice 17's choice
+  is lifted for it.
+
+**Existing modules**: `writer.py`, `report.py`, `store.py`; the
+`update-own` writer of slice 13a as slice 18 leaves it.
+
+**Done when**: tests green, then
+
+```
+workshop run dev pmtriage report promotion
+```
+
+shows the `close` lines of run 68 (y 2, closed 2) for leftover binary.
+
+**Tests**: a connection reset mid-run makes that write `lookup-failed`
+and the run finishes; a refused token still stops it; close lines in the
+promotion report (interactive and dry-run runs, `n` reasons); a later
+blockage reopening its task on an open shared bug, once, never on a bug
+whose case tag was removed.
+
+---
 
 ## Choices this plan makes
 
