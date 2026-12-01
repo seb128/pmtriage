@@ -259,6 +259,31 @@ class WriteDecisionRow:
 
 
 @dataclass(frozen=True)
+class OwnBugWriteRow:
+    """A close check or a condition-changed comment of an own-bug task that
+    went to the writer for a write (the promotion report, slice 18a), with
+    its run."""
+
+    run_id: int
+    run_started_at: datetime.datetime
+    run_mode: RunMode
+    pipeline_commit: str
+    kind: Literal["close", "update-own"]
+    case: str
+    bug: int
+    #: The package of the task.
+    package: str
+    outcome: str
+    reason: str | None
+    #: For a would-close or would-comment: an earlier run had one for the task.
+    seen_before: bool
+    answered: Answer | None
+    #: The reason a person gave for an interactive ``n``.
+    note: str | None
+    created_at: datetime.datetime
+
+
+@dataclass(frozen=True)
 class WrongAnnotationRow:
     """A ``wrong`` annotation on a case evaluation or on one of its answers."""
 
@@ -1172,12 +1197,14 @@ class Store:
         finished_at: datetime.datetime,
         task_link: str | None = None,
         commented: bool = False,
+        reopened: bool = False,
     ) -> None:
         """Mark an update intent ``done``; for an ``update-own``, record the
         task it added (``task_link``, None if it has none), for its package
         and blockage start, or with ``commented`` (a condition comment
-        posted) its condition as the own bug's ``last commented``, in the
-        same transaction."""
+        posted) its condition as the own bug's ``last commented``, or with
+        ``reopened`` the package's task as the intent's blockage and
+        version, its close cleared (slice 18a), in the same transaction."""
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
@@ -1197,6 +1224,26 @@ class Store:
                 )
                 if cur.rowcount != 1:
                     raise StoreError(f"intent {intent_id} is not an update-own of an own bug")
+            if reopened:
+                cur = self._conn.execute(
+                    "UPDATE own_bug_task SET blockage_start = i.blockage_start, "
+                    "intent_id = i.id, closed_at = NULL, closed_in_run = NULL, "
+                    "closed_status = NULL, human_reopened = 0 "
+                    "FROM intent i JOIN own_bug b ON b.bug = i.bug "
+                    "WHERE i.id = ? AND i.kind = 'update-own' "
+                    "AND own_bug_task.own_bug_id = b.id AND own_bug_task.package = i.source",
+                    (intent_id,),
+                )
+                if cur.rowcount != 1:
+                    raise StoreError(f"intent {intent_id} reopens no task of an own bug")
+                # The filing package's task: the reopen's comment described
+                # its condition, as a condition comment would have.
+                self._conn.execute(
+                    "UPDATE own_bug SET last_commented_hash = i.condition_hash "
+                    "FROM intent i WHERE i.id = ? AND own_bug.bug = i.bug "
+                    "AND own_bug.source = i.source",
+                    (intent_id,),
+                )
             if commented:
                 cur = self._conn.execute(
                     "UPDATE own_bug SET last_commented_hash = "
@@ -1992,6 +2039,50 @@ class Store:
                 blockage_start=_ts(r[11]),
                 subject=r[12],
                 answered=r[13],
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def own_bug_write_decisions(self) -> list[OwnBugWriteRow]:
+        """Every close and condition-changed comment of every run the
+        writer decided a write for: written, held back, attempted and
+        failed, or put to a person at an interactive prompt."""
+        selects = []
+        for table, kind, written, would in (
+            ("close_evaluation", "close", "closed", "would-close"),
+            ("comment_evaluation", "update-own", "commented", "would-comment"),
+        ):
+            selects.append(
+                f"SELECT r.id, r.started_at, r.mode, r.pipeline_commit, '{kind}', b.case_name, "
+                "b.bug, t.package, e.outcome, e.reason, "
+                f"e.outcome = '{would}' AND EXISTS (SELECT 1 FROM {table} e2 "
+                "  WHERE e2.own_bug_task_id = e.own_bug_task_id AND e2.run_id < e.run_id "
+                "  AND e2.outcome = e.outcome), "
+                "e.answered, e.note, e.created_at, e.id "
+                f"FROM {table} e JOIN run r ON r.id = e.run_id "
+                "JOIN own_bug_task t ON t.id = e.own_bug_task_id "
+                "JOIN own_bug b ON b.id = t.own_bug_id "
+                f"WHERE e.outcome IN ('{written}', '{would}') "
+                "   OR e.reason = 'write-failed' OR e.answered IS NOT NULL"
+            )
+        rows = self._conn.execute(" UNION ALL ".join(selects) + " ORDER BY 1, 5, 14").fetchall()
+        return [
+            OwnBugWriteRow(
+                run_id=r[0],
+                run_started_at=datetime.datetime.fromisoformat(r[1]),
+                run_mode=r[2],
+                pipeline_commit=r[3],
+                kind=r[4],
+                case=r[5],
+                bug=r[6],
+                package=r[7],
+                outcome=r[8],
+                reason=r[9],
+                seen_before=bool(r[10]),
+                answered=r[11],
+                note=r[12],
+                created_at=datetime.datetime.fromisoformat(r[13]),
             )
             for r in rows
         ]

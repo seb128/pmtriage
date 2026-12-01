@@ -157,6 +157,14 @@ UPDATE_OTHER_PROPOSAL_V1 = (
     '5.0.0-1 in tenacious-proposed now needs python-invoke in main.","subscribers":[]}'
 )
 
+#: A join as slice 13a stored it, before ``reopen_task``.
+UPDATE_OWN_PROPOSAL_V1 = (
+    '{"add_tags":[],"add_task":{"assignee":"debcrafters","status":null,'
+    '"target":"ubuntu/+source/python-fabric"},"bug":3000001,"comment":"python-fabric 3.2-1 '
+    'in tenacious-proposed needs python-invoke in main too.","open_task":'
+    '"ubuntu/+source/python-invoke","shared_key":"python-invoke","subscribers":[]}'
+)
+
 
 #: One stored example per old payload version: (class name, version) -> JSON.
 OLD_EXAMPLES = {
@@ -172,6 +180,7 @@ OLD_EXAMPLES = {
     ("FileBugProposal", 1): FILE_BUG_PROPOSAL_V1,
     ("FileBugProposal", 2): FILE_BUG_PROPOSAL_V2,
     ("UpdateOtherProposal", 1): UPDATE_OTHER_PROPOSAL_V1,
+    ("UpdateOwnProposal", 1): UPDATE_OWN_PROPOSAL_V1,
     ("BugCoverageInput", 1): BUG_COVERAGE_INPUT_V1,
     ("BugCoverageInput", 2): BUG_COVERAGE_INPUT_V2,
     ("Coverage", 1): COVERAGE_V1,

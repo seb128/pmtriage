@@ -280,7 +280,7 @@ _HTTPLIB2_TRANSIENT = ("ServerNotFoundError", "FailedToDecompressContent")
 _NETWORK_ERRNOS = {errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ENETDOWN, errno.ETIMEDOUT}
 
 
-def _transient(exc: BaseException) -> bool:
+def transient(exc: BaseException) -> bool:
     """Worth another attempt: a network failure, a short read, HTTP 500, 504
     or 429. Not 502 or 503: lazr.restfulclient already retries those six
     times itself. Not a 4xx, a missing key, a bad value, or a local error
@@ -326,7 +326,7 @@ def retrying_read(
         except LookupFailedError:
             raise
         except Exception as exc:
-            if not _transient(exc):
+            if not transient(exc):
                 raise LookupFailedError(f"could not read {what}: {exc}") from exc
             if attempt == attempts:
                 raise LookupFailedError(

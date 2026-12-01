@@ -309,3 +309,66 @@ def test_recovery_of_a_join_with_every_step_recorded_still_records_its_task(tmp_
     tasks = [(t.package, t.task_link) for t in store.own_bug(bug_id).tasks]
     assert tasks[-1] == ("python-fabric", task_link(bug_id, "ubuntu/+source/python-fabric"))
     assert store.intents()[-1].state == "done"
+
+
+# Slice 18a: a later blockage on an open shared bug reopens its task.
+
+REBLOCKED = LATER + datetime.timedelta(days=20)
+
+
+def _joined_then_closed(tmp_path, lp):
+    """python-fabric joined the MIR bug, then pmtriage closed its task;
+    the bug stays open for paramiko."""
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    writer.update_own(
+        "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
+    )
+    lp.all_bugs[0].task("ubuntu/+source/python-fabric").status = "Fix Released"
+    store._conn.execute(
+        "UPDATE own_bug_task SET closed_at = '2026-11-28T00:00:00+00:00', closed_in_run = 1, "
+        "closed_status = 'Fix Released' WHERE package = 'python-fabric'"
+    )
+    store._conn.commit()
+    return bug_id, writer, store
+
+
+def _reopen(bug):
+    return UpdateOwnProposal(
+        bug=bug,
+        shared_key="python-invoke",
+        reopen_task="ubuntu/+source/python-fabric",
+        comment="python-fabric 3.3-1 in tenacious-proposed needs python-invoke in main too.",
+        open_task="ubuntu/+source/python-invoke",
+    )
+
+
+def _reblocked(run_id):
+    return Update(
+        run_id=run_id,
+        source="python-fabric",
+        version="3.3-1",
+        condition=FABRIC.model_copy(update={"new_version": "3.3-1"}),
+        blockage_start=REBLOCKED,
+    )
+
+
+def test_a_later_blockage_reopens_the_package_task_with_a_comment(tmp_path):
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    [bug] = lp.bugs_created
+
+    decision = writer.update_own(
+        "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+    )
+
+    assert (decision.outcome, decision.reason, decision.bug) == ("updated", None, bug_id)
+    assert bug.task("ubuntu/+source/python-fabric").status == "New"
+    assert bug.comments[-1] == _reopen(bug_id).comment
+    [task] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    assert (task.blockage_start, task.version, task.closed_at, task.closed_status) == (
+        REBLOCKED,
+        "3.3-1",
+        None,
+        None,
+    )
+    assert store.intents()[-1].steps == ["reopen:python-fabric", "comment"]

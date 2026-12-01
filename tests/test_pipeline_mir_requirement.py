@@ -337,10 +337,11 @@ def test_a_person_closing_the_first_packages_task_does_not_hold_the_next(tmp_pat
     ]
     store, run_id = _run(tmp_path, writer=_unattended(tmp_path, lp), reader=_reader(bugs))
     cases = _cases(store, run_id)
-    # From the search's bug, else from the record's read-back.
+    # From the record's read-back, whether the search finds the bug or not
+    # (slice 18a): the bug is pmtriage's own.
     assert (cases["libdata-optlist-perl"].outcome, cases["libdata-optlist-perl"].reason) == (
         "report-only",
-        "human-closed" if renamed else "task-closed",
+        "human-closed",
     )
     joined = cases["libsub-exporter-perl"]
     assert (joined.outcome, joined.bug) == ("updated", own.id)
@@ -680,3 +681,134 @@ def test_a_human_mir_bug_for_one_dependency_does_not_hold_back_another(tmp_path)
         "[MIR] dotnet-host": ("would-file", "dry-run"),
         2190003: ("covered", "mir-bug"),
     }
+
+
+# Slice 18a: a later blockage on an open shared bug reopens its task.
+
+REUPLOADED = datetime.datetime(2026, 11, 15, tzinfo=UTC)
+
+
+def _closed_by_pmtriage(tmp_path, lp, own, package="libdata-optlist-perl"):
+    """pmtriage closed ``package``'s task; the MIR stays open."""
+    own.task(f"ubuntu/+source/{package}").status = "Fix Released"
+    store = _writer(tmp_path).store
+    store._conn.execute(
+        "UPDATE own_bug_task SET closed_at = '2026-11-10T00:00:00+00:00', closed_in_run = 1, "
+        "closed_status = 'Fix Released' WHERE package = ?",
+        (package,),
+    )
+    store._conn.commit()
+
+
+def _reblocked_reader(own, status="Fix Released", tags=OWN_TAGS):
+    """The first package blocked again: a later upload, a new blockage."""
+    reader = _reader(
+        [
+            *BUGS,
+            _bug(
+                own.id,
+                own.title,
+                ("libdata-optlist-perl", status),
+                ("libparams-someutil-perl", "Incomplete"),
+                tags=tags,
+            ),
+        ]
+    )
+    reader.sources["libdata-optlist-perl"] = [spub(VERSIONS["libdata-optlist-perl"], REUPLOADED)]
+    return reader
+
+
+def test_a_later_blockage_reopens_the_packages_task_on_the_open_shared_bug_once(tmp_path):
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    _closed_by_pmtriage(tmp_path, lp, own)
+
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_reblocked_reader(own),
+        packages=["libdata-optlist-perl"],
+    )
+
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("updated", None, own.id)
+    assert own.task("ubuntu/+source/libdata-optlist-perl").status == "New"
+    assert own.comments[-1] == case.update.comment
+    assert "libdata-optlist-perl 0.115-1" in own.comments[-1]
+    [task] = [t for t in store.own_bug(own.id).tasks if t.package == "libdata-optlist-perl"]
+    assert (task.blockage_start, task.closed_at) == (REUPLOADED, None)
+
+    # The next run: the task is open again, for this blockage; the search
+    # finds it covered, as any open task on a MIR bug.
+    store, again = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_reblocked_reader(own, status="New"),
+        packages=["libdata-optlist-perl"],
+    )
+    case = _cases(store, again)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("covered", "mir-bug", own.id)
+    assert own.comments.count(own.comments[-1]) == 1
+
+
+def test_a_later_blockage_reopens_nothing_on_a_bug_whose_case_tag_was_removed(tmp_path):
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    _closed_by_pmtriage(tmp_path, lp, own)
+    comments = list(own.comments)
+
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_reblocked_reader(own, tags=("tenacious", "update-excuse")),
+        packages=["libdata-optlist-perl"],
+    )
+
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("report-only", "management-ended", own.id)
+    assert own.task("ubuntu/+source/libdata-optlist-perl").status == "Fix Released"
+    assert own.comments == comments
+
+
+def test_a_reopen_with_a_new_version_is_the_runs_only_comment(tmp_path):
+    """The reopen's comment names the new upload: the condition comment of
+    the same run, on the filing package's task, says nothing more."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    _closed_by_pmtriage(tmp_path, lp, own)
+    excuses = tmp_path / "excuses.yaml"
+    excuses.write_text(
+        open(EXCUSES).read().replace("new-version: 0.115-1", "new-version: 0.116-1")
+    )
+    reader = _reblocked_reader(own)
+    reader.sources["libdata-optlist-perl"] = [spub("0.116-1", REUPLOADED)]
+    before = len(own.comments)
+
+    writer = _unattended(tmp_path, lp)
+    run_id = run.run_pipeline(
+        store=writer.store,
+        reader=reader,
+        writer=writer,
+        excuses_path=str(excuses),
+        packages=["libdata-optlist-perl"],
+        now=lambda: NOW,
+    )
+
+    case = _cases(writer.store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason) == ("updated", None)
+    assert "0.116-1" in own.comments[-1]
+    assert len(own.comments) == before + 1
+    assert writer.store.comment_evaluations(run_id) == []
+
+    # Nor the next run's: the reopen described this condition.
+    writer = _unattended(tmp_path, lp)
+    again = run.run_pipeline(
+        store=writer.store,
+        reader=_reblocked_reader(own, status="New"),
+        writer=writer,
+        excuses_path=str(excuses),
+        packages=["libdata-optlist-perl"],
+        now=lambda: NOW,
+    )
+    assert writer.store.comment_evaluations(again) == []
+    assert len(own.comments) == before + 1

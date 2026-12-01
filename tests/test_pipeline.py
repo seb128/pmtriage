@@ -653,3 +653,42 @@ def test_an_automatic_row_files_and_a_second_run_finds_the_own_bug(tmp_path):
     rows = {c.source: c for c in store.case_evaluations(second) if c.case == "leftover-binary"}
     assert rows["brial"].blockage_start is not None
     assert rows["brial"].coverage.candidates == []
+
+
+def test_a_write_connection_reset_mid_run_fails_that_write_and_the_run_finishes(tmp_path):
+    """Run 67: Launchpad reset the write connection; the run went on."""
+    automatic = tmp_path / "automatic.toml"
+    automatic.write_text(
+        open(POLICY)
+        .read()
+        .replace(
+            "[cases.leftover-binary]                  # britney reason cruft\n"
+            'scope = "all"\nwait  = "0h"\nfile  = { mode = "dry-run"',
+            '[cases.leftover-binary]\nscope = "all"\nwait  = "0h"\nfile  = { mode = "automatic"',
+        )
+    )
+    lp = FakeWriteLaunchpad()
+    attempts = []
+
+    def connect():
+        # the first write's three attempts are reset; the next write connects
+        attempts.append(1)
+        if len(attempts) <= 3:
+            raise ConnectionResetError(104, "Connection reset by peer")
+        return lp
+
+    writer = _writer(
+        tmp_path, str(automatic), mode="unattended", connect=connect, sleep=lambda s: None
+    )
+    store, run_id = _run(tmp_path, live_like_reader(), writer=writer)
+
+    outcomes = sorted(
+        (c.outcome, c.failed_lookups)
+        for c in leftovers(store, run_id)
+        if c.source in ("brial", "eclib")
+    )
+    assert outcomes == [("filed", []), ("lookup-failed", ["write-target"])]
+    result = summary.load(store, run_id)
+    assert result.failed_lookups == {"write-target": 1}
+    assert store.run(run_id).finished_at is not None
+    assert len(lp.bugs_created) == 1

@@ -28,7 +28,7 @@ from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
 from .proposals import FileBugProposal, UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
-from .writer import JOIN_REASON, Filing, Update, WriteDecision, Writer
+from .writer import JOIN_REASON, REOPEN_REASON, Filing, Update, WriteDecision, Writer
 
 CASES = [
     leftover_binary,
@@ -233,10 +233,15 @@ def _held(
 ) -> Decision:
     """What pmtriage's own record decides: a hold, or joining its own bug
     for the same shared key by ``update-own`` (slice 13a), on the bug the
-    record names (None: a would-file of this run's)."""
-    if hold.reason != JOIN_REASON or result.join is None:
+    record names (None: a would-file of this run's), or reopening the
+    package's task there for a later blockage (slice 18a)."""
+    if hold.reason not in (JOIN_REASON, REOPEN_REASON) or result.join is None:
         return _from_writer(hold)
     join = UpdateOwnProposal.model_validate({**result.join.model_dump(), "bug": hold.bug})
+    if hold.reason == REOPEN_REASON and join.add_task is not None:
+        # The package's task is on the bug, closed: set back to New, with
+        # the join's comment naming the new upload (slice 18a).
+        join = join.model_copy(update={"add_task": None, "reopen_task": join.add_task.target})
     update = Update(
         run_id=run_id,
         source=facts.source,

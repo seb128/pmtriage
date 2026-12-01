@@ -9,10 +9,10 @@ from __future__ import annotations
 
 import datetime
 from dataclasses import dataclass, field
-from typing import get_args
+from typing import Protocol, get_args
 
-from .model import RunMode, WriteKind
-from .store import Store, WriteDecisionRow
+from .model import Answer, RunMode, WriteKind
+from .store import Store
 
 #: Runs shown per case and write kind by default (ticket 10).
 DEFAULT_RUNS = 10
@@ -106,6 +106,34 @@ class RunLine:
     pending: int = 0
     cap_exceeded: int = 0
     stopped: int = 0
+    #: Writes attempted that Launchpad did not take (``write-failed``).
+    write_failed: int = 0
+
+
+class _Decided(Protocol):
+    """A write decision, of a case evaluation or of an own-bug task."""
+
+    @property
+    def run_id(self) -> int: ...
+    @property
+    def run_started_at(self) -> datetime.datetime: ...
+    @property
+    def run_mode(self) -> RunMode: ...
+    @property
+    def pipeline_commit(self) -> str: ...
+    @property
+    def outcome(self) -> str: ...
+    @property
+    def reason(self) -> str | None: ...
+    @property
+    def seen_before(self) -> bool: ...
+    @property
+    def answered(self) -> Answer | None: ...
+
+
+#: Outcomes of a write made, and of one held back, whatever the record.
+_WRITTEN = ("filed", "updated", "closed", "commented")
+_HELD = ("would-file", "would-update", "would-close", "would-comment")
 
 
 @dataclass(frozen=True)
@@ -125,6 +153,18 @@ class WrongLine:
 
 
 @dataclass(frozen=True)
+class DeclinedLine:
+    """The reason given for an interactive ``n`` on a close or an update
+    comment: kept on its check, not as an annotation (slice 17)."""
+
+    run_id: int
+    bug: int
+    package: str
+    note: str
+    created_at: datetime.datetime
+
+
+@dataclass(frozen=True)
 class PromotionGroup:
     case: str
     kind: WriteKind
@@ -132,15 +172,25 @@ class PromotionGroup:
     lines: list[RunLine] = field(default_factory=list)
     #: The latest ``wrong`` annotations on its decisions, in any run, newest first.
     wrong: list[WrongLine] = field(default_factory=list)
+    #: The latest reasons given for an ``n`` on a close or an update
+    #: comment, in any run, newest first.
+    declined: list[DeclinedLine] = field(default_factory=list)
 
 
 def promotion(store: Store, runs: int = DEFAULT_RUNS) -> list[PromotionGroup]:
-    by_group: dict[tuple[str, WriteKind], dict[int, list[WriteDecisionRow]]] = {}
-    decisions: dict[int, tuple[WriteKind, WriteDecisionRow]] = {}
+    by_group: dict[tuple[str, WriteKind], dict[int, list[_Decided]]] = {}
+    decisions = {}
     for row in store.write_decisions():
         kind = PROPOSAL_KINDS[row.proposal_class]
         by_group.setdefault((row.case, kind), {}).setdefault(row.run_id, []).append(row)
         decisions[row.case_evaluation_id] = (kind, row)
+    declined: dict[tuple[str, WriteKind], list[DeclinedLine]] = {}
+    for own in store.own_bug_write_decisions():
+        by_group.setdefault((own.case, own.kind), {}).setdefault(own.run_id, []).append(own)
+        if own.answered == "no" and own.note:
+            declined.setdefault((own.case, own.kind), []).append(
+                DeclinedLine(own.run_id, own.bug, own.package, own.note, own.created_at)
+            )
     wrong: dict[tuple[str, WriteKind], list[WrongLine]] = {}
     for n in store.wrong_annotations():
         if n.case_evaluation_id not in decisions:
@@ -167,18 +217,24 @@ def promotion(store: Store, runs: int = DEFAULT_RUNS) -> list[PromotionGroup]:
         by_group.items(), key=lambda g: (g[0][0], kinds.index(g[0][1]))
     ):
         kept = sorted(by_run)[-runs:]
+        # Rows come oldest first: the newest reasons are the last ones.
+        reasons = declined.get((case, kind), [])[::-1][:WRONG_SHOWN]
         groups.append(
             PromotionGroup(
-                case, kind, [_run_line(by_run[r]) for r in kept], wrong.get((case, kind), [])
+                case,
+                kind,
+                [_run_line(by_run[r]) for r in kept],
+                wrong.get((case, kind), []),
+                reasons,
             )
         )
     return groups
 
 
-def _run_line(rows: list[WriteDecisionRow]) -> RunLine:
+def _run_line(rows: list[_Decided]) -> RunLine:
     first = rows[0]
-    held = [r for r in rows if r.outcome in ("would-file", "would-update")]
-    written = sum(1 for r in rows if r.outcome in ("filed", "updated"))
+    held = [r for r in rows if r.outcome in _HELD]
+    written = sum(1 for r in rows if r.outcome in _WRITTEN)
     return RunLine(
         first.run_id,
         first.run_started_at,
@@ -191,17 +247,35 @@ def _run_line(rows: list[WriteDecisionRow]) -> RunLine:
         pending=sum(1 for r in held if r.seen_before),
         cap_exceeded=sum(1 for r in rows if r.reason == "cap-exceeded"),
         stopped=sum(1 for r in rows if r.reason == "stopped"),
+        write_failed=sum(1 for r in rows if r.reason == "write-failed"),
     )
 
 
+#: What a write held back is called, per write kind (a would-comment is
+#: an ``update-own`` held back).
+_WOULD: dict[WriteKind, str] = {
+    "file": "would-file",
+    "close": "would-close",
+    "update-own": "would-update",
+    "update-other": "would-update",
+}
+
+
 def _run_text(line: RunLine, kind: WriteKind) -> str:
-    would = "would-file" if kind == "file" else "would-update"
     answers = f"y {line.yes}, n {line.no}, " if line.mode == "interactive" else ""
+    written = "closed" if kind == "close" else "written"
     return (
         f"  run {line.run_id} {line.started_at.date().isoformat()} {line.mode} "
-        f"{line.pipeline_commit}: {answers}written {line.written}; "
-        f"{would} {line.new} new, {line.pending} pending; "
-        f"cap-exceeded {line.cap_exceeded}, stopped {line.stopped}"
+        f"{line.pipeline_commit}: {answers}{written} {line.written}; "
+        f"{_WOULD[kind]} {line.new} new, {line.pending} pending; "
+        f"cap-exceeded {line.cap_exceeded}, stopped {line.stopped}, "
+        f"write-failed {line.write_failed}"
+    )
+
+
+def _declined_text(d: DeclinedLine) -> str:
+    return (
+        f"    {d.created_at.date().isoformat()} run {d.run_id}, LP: #{d.bug} {d.package}: {d.note}"
     )
 
 
@@ -219,9 +293,18 @@ def render_promotion(groups: list[PromotionGroup], *, runs: int) -> str:
     for g in groups:
         out += ["", f"{g.case} {g.kind}"]
         out += [_run_text(line, g.kind) for line in g.lines]
-        if g.wrong:
-            out.append("  last wrong annotations:")
-            out += [_wrong_text(w) for w in g.wrong]
-        else:
-            out.append("  last wrong annotations: none")
+        # A close's n is no annotation (slice 17); an update-own is a join,
+        # annotated, or a condition comment, whose n is kept on its check.
+        if g.kind != "close":
+            if g.wrong:
+                out.append("  last wrong annotations:")
+                out += [_wrong_text(w) for w in g.wrong]
+            else:
+                out.append("  last wrong annotations: none")
+        if g.kind in ("close", "update-own"):
+            if g.declined:
+                out.append("  last n reasons:")
+                out += [_declined_text(d) for d in g.declined]
+            else:
+                out.append("  last n reasons: none")
     return "\n".join(out) + "\n"

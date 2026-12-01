@@ -71,7 +71,9 @@ class BugEdit(Model):
 class UpdateOwnProposal(BugEdit):
     """``update-own``: a later blocked package joins a bug pmtriage filed
     for the same shared key, with its task and a comment (slice 13a); or,
-    with the comment alone, the condition-changed comment (slice 18)."""
+    with the comment alone, the condition-changed comment (slice 18); or a
+    package whose task was closed in an earlier blockage reopens it, with
+    a comment naming the new upload (slice 18a)."""
 
     #: None: the bug a would-file of this run proposes, which has no
     #: number; the writer never writes such an edit.
@@ -79,6 +81,9 @@ class UpdateOwnProposal(BugEdit):
     #: ``Condition.shared_key`` of the bug: checked against the own bug's
     #: record before any write. None for a bug filed for one package.
     shared_key: str | None = Field(default=None, min_length=1)
+    #: The package's task to set back to New: closed in an earlier
+    #: blockage, the package is blocked again (slice 18a).
+    reopen_task: str | None = Field(default=None, pattern=TARGET_PATTERN)
 
     @property
     def condition_comment(self) -> bool:
@@ -89,6 +94,7 @@ class UpdateOwnProposal(BugEdit):
             and not self.subscribers
             and not self.add_tags
             and self.open_task is None
+            and self.reopen_task is None
         )
 
 

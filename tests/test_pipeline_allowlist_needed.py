@@ -305,3 +305,32 @@ def test_a_package_a_person_added_to_a_declined_own_bug_gets_nothing_new(tmp_pat
     [row] = _rows(store, run_id)
     assert (row.outcome, row.reason, row.bug) == ("report-only", "declined", filed.id)
     assert len(lp.bugs_created) == 1
+
+
+def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path):
+    """Slice 18a: expect's task was closed in an earlier blockage; the
+    request stays open for sqlite3."""
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3", "expect"])
+    [filed] = lp.bugs_created
+    filed.task("ubuntu/+source/expect").status = "Fix Released"
+    writer = _unattended(tmp_path, lp)
+    writer.store._conn.execute(
+        "UPDATE own_bug_task SET closed_at = '2026-11-10T00:00:00+00:00', closed_in_run = 1, "
+        "closed_status = 'Fix Released' WHERE package = 'expect'"
+    )
+    writer.store._conn.commit()
+    reader = _reader(
+        [_as_read(filed, ("sqlite3", "New"), ("tcl9.1", "New"), ("expect", "Fix Released"))]
+    )
+    reuploaded = UPLOADED + datetime.timedelta(days=12)
+    reader.sources["expect"] = [spub(VERSIONS["expect"][1], reuploaded)]
+
+    store, run_id = _run(tmp_path, writer=writer, reader=reader, packages=["expect"])
+
+    [row] = _rows(store, run_id)
+    assert (row.outcome, row.reason, row.bug) == ("updated", None, filed.id)
+    assert filed.task("ubuntu/+source/expect").status == "New"
+    assert filed.comments[-1] == row.update.comment
+    [task] = [t for t in store.own_bug(filed.id).tasks if t.package == "expect"]
+    assert (task.blockage_start, task.closed_at) == (reuploaded, None)

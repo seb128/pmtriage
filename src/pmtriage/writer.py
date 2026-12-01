@@ -19,6 +19,7 @@ import datetime
 import logging
 import os
 import sys
+import time
 from collections import Counter
 from dataclasses import dataclass, replace
 from typing import Any, Callable, Literal, NoReturn, get_args
@@ -29,6 +30,8 @@ from . import interactive, tags
 from .annotations import ProposalResponse
 from .cases import Condition, HeldKey
 from .lp_read import (
+    ATTEMPTS,
+    DELAY_S,
     OPEN_STATUSES,
     SERVICE_ROOT,
     TIMEOUT_S,
@@ -37,6 +40,7 @@ from .lp_read import (
     aware,
     entries,
     retrying_read,
+    transient,
 )
 from .model import Model, RunMode, WriteKind, WriteOutcome
 from .policy import ROW_CASES, Policy
@@ -49,7 +53,7 @@ from .proposals import (
     UpdateOtherProposal,
     UpdateOwnProposal,
 )
-from .store import IntentRow, OwnBugKey, Store
+from .store import IntentRow, OwnBugKey, OwnBugRow, Store
 from .teams import TeamMapping
 
 log = logging.getLogger(__name__)
@@ -138,6 +142,9 @@ def authenticated_client(path: str) -> Any:
             version="devel",
         )
     except Exception as exc:  # network, refused token, cache directory alike
+        if transient(exc):
+            # Worth another attempt, as a read is (``Writer._client``).
+            raise
         raise WriterError(f"cannot connect to Launchpad with {path}: {exc}") from exc
 
 
@@ -237,6 +244,18 @@ def _read_for_update(
     bug, tasks = _read_bug(lp, proposal.bug)
     if case_tag is not None and case_tag not in bug.tags:
         return bug, "management-ended"
+    reopen = proposal.reopen_task if isinstance(proposal, UpdateOwnProposal) else None
+    if reopen is not None:
+        # The task to reopen: closed is what is expected; open again (a
+        # person reopened it) covers the package, gone stops the edit.
+        found = _tasks_in(tasks, reopen)
+        if not found:
+            return bug, "no-own-task"
+        if _open_task_closed(tasks, proposal):
+            return bug, "bug-closed"
+        if str(found[0].status) in OPEN_STATUSES and not started:
+            return bug, "covered"
+        return bug, None
     ours = _tasks_in(tasks, proposal.add_task.target) if proposal.add_task else []
     if ours and str(ours[0].status) not in OPEN_STATUSES:
         return bug, "task-closed"
@@ -355,6 +374,10 @@ def assignment_left(proposal: FileBugProposal, done: list[str]) -> str | None:
     return name
 
 
+def reopen_step(target: str) -> str:
+    return f"reopen:{_package(target)}"
+
+
 def add_task_step(task: TaskProposal) -> str:
     return f"add-task:{_package(task.target)}"
 
@@ -409,6 +432,11 @@ JOIN_REASON = "joins-own-bug"
 #: The record's answer for a key whose own bug pmtriage closed (slice 17).
 OWN_BUG_CLOSED = "own-bug-closed"
 
+#: The record's answer for a package blocked again whose task on an open
+#: shared bug was closed in an earlier blockage: ``update-own`` reopens it
+#: (slice 18a).
+REOPEN_REASON = "reopens-own-task"
+
 OWN_RECORD_REASONS = (
     "own-bug",
     OWN_BUG_CLOSED,
@@ -417,6 +445,7 @@ OWN_RECORD_REASONS = (
     "shared-task-closed",
     "management-ended",
     JOIN_REASON,
+    REOPEN_REASON,
 )
 
 #: Any date: unused by a shared key's text.
@@ -436,6 +465,9 @@ def update_steps_left(proposal: BugEdit, done: list[str]) -> list[str]:
     """The writes of an edit of either kind not in ``done``, as a person reads
     them, in the order they are made."""
     left = _task_steps_left(proposal.add_task, done) if proposal.add_task else []
+    reopen = proposal.reopen_task if isinstance(proposal, UpdateOwnProposal) else None
+    if reopen is not None and reopen_step(reopen) not in done:
+        left.append(f"set {_package(reopen)} {NEW_TASK_STATUS}")
     left += [f"subscribe ~{name}" for name in subscriptions_left(proposal, done)]
     if proposal.add_tags and TAGS_STEP not in done:
         left.append(f"add tags {' '.join(proposal.add_tags)}")
@@ -530,6 +562,7 @@ class Writer:
         prompter: interactive.Prompter | None = None,
         crash_after_create: bool = False,
         crash: Callable[[], NoReturn] = _die,
+        sleep: Callable[[float], object] = time.sleep,
     ) -> None:
         if mode == "interactive" and prompter is None:
             raise ValueError("an interactive writer needs a prompter")
@@ -556,6 +589,7 @@ class Writer:
         self._connect = connect or (lambda: authenticated_client(path))
         self._lp: Any = None
         self._now = now
+        self._sleep = sleep
 
     @property
     def failed_lookups(self) -> list[str]:
@@ -619,8 +653,10 @@ class Writer:
         ``own-bug``, closed by a person ``human-closed``; with no task, a
         closed task that blocks nothing (the MIR's) is
         ``shared-task-closed``, else the package joins the bug
-        (``JOIN_REASON``, by ``update-own``). A dry run's would-files count
-        as pending filings, so a dry run shows what a live run would do.
+        (``JOIN_REASON``, by ``update-own``); the package's task closed in
+        an earlier blockage is reopened (``REOPEN_REASON``, slice 18a). A
+        dry run's would-files count as pending filings, so a dry run shows
+        what a live run would do.
         From the store, since Launchpad's search may not list a bug just
         filed, or one whose filing is still pending."""
         key = keyed(key, condition)
@@ -658,13 +694,34 @@ class Writer:
             task = by_package.get(package)
             return task is not None and task.closed_at is not None and not task.human_reopened
 
-        if key.shared is None or any(t.package == key.source for t in own.tasks):
+        task = by_package.get(key.source)
+        if (
+            key.shared is not None
+            and task is not None
+            and closed(key.source)
+            and task.blockage_start is not None
+            and key.blockage_start > task.blockage_start
+        ):
+            # Closed in an earlier blockage, the bug still open for others:
+            # one task per package, so the later blockage reopens it.
+            return self._shared_hold(own, closed) or WriteDecision(
+                outcome="report-only", reason=REOPEN_REASON, bug=own.bug
+            )
+        if key.shared is None or task is not None:
             # No refiling for the key: a new blockage start is a new key.
             if closed(key.source):
                 if by_pmtriage(key.source):
                     return WriteDecision(outcome="report-only", reason=OWN_BUG_CLOSED, bug=own.bug)
                 return WriteDecision(outcome="report-only", reason="human-closed", bug=own.bug)
             return WriteDecision(outcome="covered", reason="own-bug", bug=own.bug)
+        return self._shared_hold(own, closed) or WriteDecision(
+            outcome="report-only", reason=JOIN_REASON, bug=own.bug
+        )
+
+    @staticmethod
+    def _shared_hold(own: OwnBugRow, closed: Callable[[str], bool]) -> WriteDecision | None:
+        """What holds an ``update-own`` on a shared own bug, joining or
+        reopening a package's task."""
         if own.management_ended:
             # A person removed the case tag (ticket 04): the bug still holds
             # its key, but pmtriage writes nothing more on it.
@@ -673,7 +730,7 @@ class Writer:
             # The request itself was settled (a MIR declined): a person
             # decides what the next package gets, never a second bug.
             return WriteDecision(outcome="report-only", reason="shared-task-closed", bug=own.bug)
-        return WriteDecision(outcome="report-only", reason=JOIN_REASON, bug=own.bug)
+        return None
 
     def _closed_hold(self, key: OwnBugKey) -> WriteDecision | None:
         """What a closed own bug for ``key`` holds for its package's same
@@ -754,10 +811,29 @@ class Writer:
         return None
 
     def _client(self) -> Any:
-        """The authenticated client, created on the first real write."""
-        if self._lp is None:
-            self._lp = self._connect()
-        return self._lp
+        """The authenticated client, created on the first real write.
+        Connecting reads the service root, so a network failure is retried
+        as a read is; one that persists is ``LookupFailedError``, and the
+        next write tries again (slice 18a, run 67). Anything else (no or
+        invalid credentials, a refused token) is ``WriterError``: it stops
+        the run."""
+        if self._lp is not None:
+            return self._lp
+        for attempt in range(1, ATTEMPTS + 1):
+            try:
+                self._lp = self._connect()
+                return self._lp
+            except WriterError:
+                raise
+            except Exception as exc:
+                if not transient(exc):
+                    raise WriterError(f"cannot connect to Launchpad: {exc}") from exc
+                if attempt == ATTEMPTS:
+                    raise LookupFailedError(
+                        f"could not connect to Launchpad after {ATTEMPTS} attempts: {exc}"
+                    ) from exc
+                self._sleep(DELAY_S * 2 ** (attempt - 1))
+        raise AssertionError("unreachable")
 
     @staticmethod
     def _check_type(method: str, proposal: object, cls: type[Model]) -> None:
@@ -820,11 +896,10 @@ class Writer:
         return decision.model_copy(update={"response": response})
 
     def _close(self, row: str, proposal: CloseBugProposal, *, run_id: int) -> WriteDecision:
-        lp = self._client()
         own = self.store.own_bug(proposal.bug)
         assert own is not None
         try:
-            read = _read_for_close(lp, proposal, tags.CASE_TAG[own.key.case])
+            read = _read_for_close(self._client(), proposal, tags.CASE_TAG[own.key.case])
         except LookupFailedError as exc:
             log.warning("cannot read bug %s: %s", proposal.bug, exc)
             return WriteDecision(
@@ -934,9 +1009,13 @@ class Writer:
                     f"update-own on bug {proposal.bug}: filed for {own.key.case} "
                     f"{own.key.shared}, not {case} {proposal.shared_key}"
                 )
-        if proposal.shared_key is None or proposal.add_task is None:
+        if proposal.shared_key is None or (proposal.add_task is None) == (
+            proposal.reopen_task is None
+        ):
             # The condition comment is ``comment_own``'s: no wait, no task.
-            raise WriteRefusedError("update-own joins a shared key with a task: see comment_own")
+            raise WriteRefusedError(
+                "update-own joins a shared key with a task, or reopens one: see comment_own"
+            )
         key = OwnBugKey(update.source, case, update.blockage_start, proposal.shared_key)
 
         def hold() -> WriteDecision | None:
@@ -1096,14 +1175,13 @@ class Writer:
         joins: OwnBugKey | None = None,
     ) -> WriteDecision:
         """``joins``: the key of the own bug an ``update-own`` joins."""
-        lp = self._client()
         number = proposal.bug
         if number is None:
             raise WriteRefusedError("update-own with no bug number: a would-file's bug")
         kind: WriteKind = "update-other" if joins is None else "update-own"
         try:
             bug, why = _read_for_update(
-                lp,
+                self._client(),
                 proposal,
                 started=False,
                 case_tag=tags.CASE_TAG[ROW_CASES[row]] if joins is not None else None,
@@ -1153,6 +1231,13 @@ class Writer:
         try:
             if proposal.add_task is not None:
                 self._add_task(intent, bug, proposal.add_task, done)
+            reopen = proposal.reopen_task if isinstance(proposal, UpdateOwnProposal) else None
+            if reopen is not None and reopen_step(reopen) not in done:
+                task = _own_task(bug, reopen)
+                if str(task.status) not in OPEN_STATUSES:
+                    task.status = NEW_TASK_STATUS
+                    task.lp_save()
+                self.store.add_intent_step(intent, reopen_step(reopen), done_at=self._now())
             for name in subscriptions_left(proposal, done):
                 bug.subscribe(person=lp.people[name])
                 self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
@@ -1180,13 +1265,24 @@ class Writer:
         if isinstance(proposal, UpdateOwnProposal) and proposal.add_task is not None:
             found = _tasks_on(bug, proposal.add_task.target)
             link = str(found[0].self_link) if found else None
+        steps = self.store.intent(intent).steps
         commented = (
             isinstance(proposal, UpdateOwnProposal)
             and proposal.condition_comment
-            and COMMENT_STEP in self.store.intent(intent).steps
+            and COMMENT_STEP in steps
+        )
+        # Reopened on Launchpad: the task is the new blockage's on record.
+        reopened = (
+            isinstance(proposal, UpdateOwnProposal)
+            and proposal.reopen_task is not None
+            and reopen_step(proposal.reopen_task) in steps
         )
         self.store.finish_update(
-            intent, finished_at=self._now(), task_link=link, commented=commented
+            intent,
+            finished_at=self._now(),
+            task_link=link,
+            commented=commented,
+            reopened=reopened,
         )
 
     @staticmethod
@@ -1239,10 +1335,12 @@ class Writer:
         return decision.model_copy(update={"response": response})
 
     def _file(self, row: str, proposal: FileBugProposal, filing: Filing) -> WriteDecision:
-        lp = self._client()
         package = proposal.target.removeprefix(_TARGET_PREFIX)
         try:
+            lp = self._client()
             target = lp.distributions["ubuntu"].getSourcePackage(name=package)
+        except WriterError:
+            raise
         except Exception as exc:  # launchpadlib raises many kinds; nothing is written yet
             log.warning("cannot read %s: %s", proposal.target, exc)
             return WriteDecision(
@@ -1514,14 +1612,13 @@ class Writer:
                 self.prompter, interactive.recovery_question(number, left)
             ):
                 return result("blocked", "declined")
-        lp = self._client()
         try:
             case_tag = (
                 tags.CASE_TAG[intent.case]
                 if isinstance(proposal, UpdateOwnProposal) and intent.case is not None
                 else None
             )
-            bug, why = _read_for_update(lp, proposal, started=True, case_tag=case_tag)
+            bug, why = _read_for_update(self._client(), proposal, started=True, case_tag=case_tag)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)

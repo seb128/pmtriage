@@ -1598,7 +1598,7 @@ is refused.
 
 ### Slice 18a: writer and report follow-ups
 
-Status: not started. **After slice 18.**
+Status: in progress, from ffd26ba. **After slice 18.**
 
 **Risky**: no.
 
@@ -1667,9 +1667,12 @@ None was asked as a question; object to any of them and the plan changes.
 | Tags are passed to bug creation in one call where Launchpad allows it, so fewer follow-up writes can fail | 5 | fewer partial states; 03's intent row still records each step |
 | Production Launchpad only; target URLs built from the client's service root | 5 | 06 found a second, hard-coded production base; Sebastien needs no test instance (2026-11-12). Built with no URL at all: the target is `distributions["ubuntu"].getSourcePackage(name=…)` on the authenticated client |
 | `--unattended` with an `automatic` row was refused by the CLI after slice 5; slice 6 lifts it for `file` rows only, and an `automatic` `close`, `update-own` or `update-other` row still stops the run ("not built yet") until its writer exists; slice 13 lifts it for `update-other`; slice 17 removes the check (`Writer.check_mode`), every write kind having its writer and recovery | 5, 6, 13 | without recovery (slice 6), a crash between the create and the commit of its bug number could file twice; the other kinds have neither writer nor recovery yet |
-| A bug pmtriage closed on every task holds the same blockage of a package with a task on it (report-only, `own-bug-closed`, or `human-closed` if a person closed that task): that blockage files nothing new. Another package, or a later blockage start, is free, shared key or not, with one exception: a later blockage of a package whose task is on a still-open shared bug stays held (one open bug per key, and Launchpad allows one task per package), until update-own can reopen that task (backlog); every closed bug for the key is looked at, before joining an open one; a person's reopen clears the bug's close, retried on each read-back while another own bug holds the key, so it is the key's open own bug again | 17 (review) | 04 says closing ends a blockage's bug, not what the record does with the key afterwards; holding a shared key would stop every later package needing the same dependency |
+| A bug pmtriage closed on every task holds the same blockage of a package with a task on it (report-only, `own-bug-closed`, or `human-closed` if a person closed that task): that blockage files nothing new. Another package, or a later blockage start, is free, shared key or not, with one exception: a later blockage of a package whose task is on a still-open shared bug is not filed (one open bug per key, and Launchpad allows one task per package): update-own reopens that task (slice 18a); every closed bug for the key is looked at, before joining an open one; a person's reopen clears the bug's close, retried on each read-back while another own bug holds the key, so it is the key's open own bug again | 17 (review) | 04 says closing ends a blockage's bug, not what the record does with the key afterwards; holding a shared key would stop every later package needing the same dependency |
 | FTBFS fix evidence: the architectures of this run's FTBFS match, else of the latest stored one in the task's blockage and for the bug's subject, else the filed one; an FTBFS lookup failure this run is a failed close lookup | 17 (review) | 04's "failing in the latest run" when the latest run did not match |
 | New MIR requirement's evidence is this run's read of the package's excuse: no result of the case names the dependency, none failed, none is `source-in-main`, and no main-on-universe line left in the excuse names a binary of the dependency source or one whose source is unknown | 17 (review) | 04 says "the excuse no longer lists the dependency", which only the excuse shows |
+| A later blockage on an open shared own bug (the package's task closed, by pmtriage or a person, for an older blockage start) reopens the task by `update-own`: the record's hold `reopens-own-task`, then the case's join proposal with `reopen_task` in place of its task (status back to New, its subscriptions, its comment naming the new upload; `UpdateOwnProposal` v2). Not when management ended or the request's task is closed. On record: the task's blockage start and version are the new ones, its close cleared; on the filing package's task, the reopen's condition is the bug's last commented, so the run's condition comment says nothing more. The MIR rule leaves a closed task on pmtriage's own MIR bug to the record (`own-bug-closed`, `human-closed`, or the reopen), as when its search misses the bug, instead of `task-closed` | 18a | ticket 04: a human close holds until the blockage start changes, as a pmtriage close does; the task is the package's one place on the bug |
+| Connecting with the write credential is retried as a read is (three attempts, `lp_read`'s waits) for a network failure only; one that persists is `lookup-failed` (`write-target`) for that write, counted on the run, an interactive `y` kept on the decision, and the next write connects again; in recovery it is the read's usual blocked reason (`bug-read-failed`, `search-failed`). Missing or invalid credentials, a refused token (401, 403) or any other failure still stop the run | 18a | run 67: a reset connection ended the run before its close check |
+| The promotion report's `close` group comes from `close_evaluation`, and condition comments count in the `update-own` group beside joins (a would-comment is a would-update there). A check counts when a write was decided: written, held back, `write-failed`, or answered at a prompt (no evidence, builds pending and the like do not). A would-close or would-comment is still pending when an earlier run had the same outcome for the task. A close line says `closed N` where the others say `written N`; every line counts `write-failed`. The `n` reasons of closes and comments (kept on the check, not as annotations) are listed as "last n reasons" in the `close` and `update-own` groups; a `close` group lists no wrong annotations | 18a | tickets 05 and 10 name the figures; a close's `n` is no annotation (slice 17) |
 | Closing takes no scope and no wait | 17 | it only touches own bugs, filed in scope; 04 says closing has no wait |
 | A close is the task's status, then the evidence comment, two intent steps. Before writing, the bug is read: a removed case tag or any closed task (a person's, whatever its status) stops it. In recovery, pmtriage's status counts as set when its step is recorded, the task is in it, or Launchpad's `date_closed` follows the intent; a removed tag, a task closed otherwise or a task changed since pmtriage's status stop it with no further write, and a status pmtriage set stays on record as its close (the summary lists a person's later change). A failed status write is report-only `write-failed`, never counted as a close | 17 (review) | 03's "recovery re-checks the bug's state"; the reviews' crash-and-reopen cases |
 | An interactive `n` on a close asks only for a reason, kept on the close check (`close_evaluation.note`), not as an annotation | 17 | a close judges no interpretation answer |
@@ -1784,18 +1787,6 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
-- **A failed write connection stops the whole run** (2026-12-01, run 67).
-  The writer connects with the credential only when the first real write
-  is due; Launchpad reset that connection ("cannot connect to Launchpad
-  with …: [Errno 104] Connection reset by peer") right after a `y`, and
-  `WriterError` ended the run (803 packages evaluated, no close check, no
-  finish time). Nothing was written: the connection comes before the
-  intent. Retry connecting as a read (three attempts, with a wait); if it
-  still fails, that write is `lookup-failed` (`write-target`, counted on
-  the run), the `y` stays recorded, and the run goes on, the next write
-  trying again. A missing or invalid credentials file, or a token
-  Launchpad refuses (401/403), still stops the run. With a test of a
-  reset connection mid-run.
 - **MIR bugs never get an update comment** (2026-12-01, slice 18, run
   69). A package on pmtriage's MIR bug comes back `covered (mir-bug)`,
   and a covered result carries no condition, so `update_comments.check`
@@ -1814,14 +1805,6 @@ an item when it lands, naming the commit in its slice's Status line.
   today, and a failed mapping is a failed lookup on the run already.
   Let a result on an own bug's key through to the record when
   `update-own` is due (as `result.join` does), with a test.
-- **A later blockage on an open shared bug reopens its task** (2026-11-30,
-  slice 17's third review). A package whose task on a shared bug (MIR,
-  allowlist needed) was closed in an earlier blockage, while the bug
-  stays open for other packages, is held in its later blockage: the key
-  allows one open bug and Launchpad one task per package. Reopen its task
-  for the new blockage by `update-own` (status back to New, a comment
-  naming the new upload, the task's blockage start updated on record).
-  Not covered by slice 18, which only comments on condition changes.
 - **One request for a dropped architecture and its leftover in -proposed**
   (2026-11-28, Sebastien, at slice 17's review). An old binary left in
   -proposed on an architecture the package dropped matches leftover
@@ -1829,14 +1812,6 @@ an item when it lands, naming the commit in its slice's Status line.
   Recognise it, mention it in the dropped-architecture bug and handle the
   two as one archive-admin request. Not for v1: the second bug still
   tracks it.
-- **Closes in the promotion report** (2026-11-28, slice 17). `pmtriage
-  report promotion` counts case evaluations only, so a `close` row has no
-  figures to quote yet. The close check's records (`close_evaluation`,
-  with `answered` for interactive y/n) give them: per case, one line per
-  run that decided a close (y/n, closed, would-close new and still
-  pending, cap-exceeded, stopped), and the `n` reasons. The same for
-  update comments (`comment_evaluation`, slice 18; `update-own` rows).
-
 - **Promotion request for a dependency whose source is in main**
   (2026-11-23, Sebastien, at slice 13). A binary in main depending on a
   universe binary whose source is already in main (dotnet10 on its own

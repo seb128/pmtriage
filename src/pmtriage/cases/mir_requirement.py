@@ -77,7 +77,9 @@ def evaluate(
         return [decided]
     by_source, notes = decided
     return [
-        _for_source(facts, reader, series, team_mapping, dependency, dep_needs, notes)
+        _for_source(
+            facts, reader, series, team_mapping, dependency, dep_needs, notes, shared_key_held
+        )
         for dependency, dep_needs in sorted(by_source.items())
     ]
 
@@ -141,6 +143,7 @@ def _for_source(
     dependency: str,
     dep_needs: list[ComponentMismatch],
     notes: list[str],
+    shared_key_held: SharedKeyHeld | None = None,
 ) -> RuleResult:
     """The result for one dependency source: its MIR bugs, then a filing
     or an edit."""
@@ -157,7 +160,12 @@ def _for_source(
         )
     except LookupFailedError as exc:
         return _lookup_failed(exc, MIR_BUG_LOOKUP)
-    held = _existing(facts.source, mir_bugs)
+    # A closed task on pmtriage's own MIR bug is its record's to judge (a
+    # close of its own, a person's, or an earlier blockage's to reopen,
+    # slice 18a), as when the search misses the bug.
+    record = shared_key_held(condition.shared_key() or "") if shared_key_held else None
+    own = record.bug if record is not None and record.state == "open" else None
+    held = _existing(facts.source, mir_bugs, own)
     if held is not None:
         return held
     if team_mapping is None:
@@ -225,11 +233,12 @@ def _lookup_failed(exc: LookupFailedError, name: str) -> RuleResult:
     return RuleResult(case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=[name])
 
 
-def _existing(source: str, mir_bugs: list[Bug]) -> RuleResult | None:
+def _existing(source: str, mir_bugs: list[Bug], own: int | None = None) -> RuleResult | None:
     """What the open MIR bugs on the dependency decide, lowest number
     first: an open task on ``source`` covers; else a closed one means a
-    human decided (report-only); else several leave the bug to edit to a
-    guess. None: no bug, or one to update."""
+    human decided (report-only), except on ``own``, pmtriage's own bug for
+    the dependency, whose record decides; else several leave the bug to
+    edit to a guess. None: no bug, or one to update."""
 
     def task_on(bug: Bug) -> str | None:
         found = [t.status for t in bug.tasks if t.package == source and t.series is None]
@@ -238,7 +247,7 @@ def _existing(source: str, mir_bugs: list[Bug]) -> RuleResult | None:
     covering = [b for b in mir_bugs if (s := task_on(b)) is not None and s in OPEN_STATUSES]
     if covering:
         return RuleResult(case=CASE, status="covered", bug=covering[0].id)
-    closed = [b for b in mir_bugs if task_on(b) is not None]
+    closed = [b for b in mir_bugs if task_on(b) is not None and b.id != own]
     if closed:
         return RuleResult(
             case=CASE,

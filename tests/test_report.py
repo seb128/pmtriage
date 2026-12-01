@@ -497,6 +497,147 @@ def test_groups_come_by_case_then_in_the_write_kinds_order(tmp_path):
     ]
 
 
+def _own_task(store, run_id, source="hello", bug=3000001, case="leftover-binary"):
+    """An own bug filed for ``source``; its task's id."""
+    from pmtriage.cases.leftover_binary import LeftoverCondition
+    from pmtriage.store import OwnBugKey
+
+    condition = LeftoverCondition.model_validate({"new_version": "2", "leftovers": []})
+    intent = store.add_filing_intent(
+        run_id,
+        OwnBugKey(source=source, case=case, blockage_start=AT),
+        proposal=FILING,
+        filed_version="2",
+        condition=condition,
+        created_at=AT,
+    )
+    store.set_intent_bug(intent, bug)
+    store.finish_filing(
+        intent, task_link=f"https://lp/ubuntu/+source/{source}/+bug/{bug}", finished_at=AT
+    )
+    return store.own_bug(bug).tasks[0].id
+
+
+def _close(store, run_id, task, outcome="would-close", reason="dry-run", **kwargs):
+    store.add_close_evaluation(
+        run_id,
+        task,
+        outcome=outcome,
+        reason=reason,
+        status="Fix Released" if outcome in ("closed", "would-close") or reason else None,
+        comment="gone" if outcome in ("closed", "would-close") or reason else None,
+        failed_lookups=[],
+        created_at=AT,
+        **kwargs,
+    )
+
+
+def test_closes_get_one_line_per_run_that_decided_one(tmp_path):
+    store = Store.open(str(tmp_path))
+    filing = _run(store, "unattended")
+    tasks = [_own_task(store, filing, f"p{n}", 3000001 + n) for n in range(5)]
+    asked = _run(store, "interactive", day=1)
+    _close(store, asked, tasks[0], "closed", None, answered="yes")
+    _close(store, asked, tasks[1], "closed", "follow-up-failed", answered="yes")
+    _close(store, asked, tasks[2], "report-only", "write-failed", answered="yes")
+    _close(store, asked, tasks[3], "would-close", "declined", answered="no", note="back again")
+    # No evidence: no close decided.
+    _close(store, asked, tasks[4], "still-holds", None)
+    dry = _run(store, day=2)
+    _close(store, dry, tasks[3])
+    _close(store, dry, tasks[4])
+    _close(store, dry, tasks[2], "would-close", "cap-exceeded")
+    _close(store, dry, tasks[1], "would-close", "stopped")
+
+    [group] = report.promotion(store)
+
+    assert (group.case, group.kind) == ("leftover-binary", "close")
+    assert [(x.run_id, x.mode, x.yes, x.no, x.written, x.write_failed) for x in group.lines] == [
+        (asked, "interactive", 3, 1, 2, 1),
+        (dry, "dry-run", 0, 0, 0, 0),
+    ]
+    last = group.lines[-1]
+    # p3's would-close was declined in the run before: still pending.
+    assert (last.new, last.pending, last.cap_exceeded, last.stopped) == (3, 1, 1, 1)
+
+
+def _comment(store, run_id, task, outcome="would-comment", reason="dry-run", **kwargs):
+    store.add_comment_evaluation(
+        run_id,
+        task,
+        outcome=outcome,
+        reason=reason,
+        comment="still failing",
+        human_closed=False,
+        failed_lookups=[],
+        created_at=AT,
+        **kwargs,
+    )
+
+
+def test_update_comments_count_with_the_joins_of_their_case(tmp_path):
+    store = Store.open(str(tmp_path))
+    filing = _run(store, "unattended")
+    tasks = [_own_task(store, filing, f"p{n}", 3000001 + n, "mir-requirement") for n in range(4)]
+    first = _run(store, day=1)
+    _comment(store, first, tasks[0])
+    asked = _run(store, "interactive", day=2)
+    _decide(
+        store,
+        asked,
+        "aa",
+        case="mir-requirement",
+        proposal=JOINING,
+        outcome="updated",
+        reason=None,
+        answered="yes",
+    )
+    _comment(store, asked, tasks[0], "commented", None, answered="yes")
+    _comment(store, asked, tasks[1], "report-only", "write-failed", answered="yes")
+    _comment(store, asked, tasks[2], "would-comment", "declined", answered="no", note="flaky")
+    # Builds still pending: no comment decided.
+    _comment(store, asked, tasks[3], "report-only", "builds-pending")
+    dry = _run(store, day=3)
+    _comment(store, dry, tasks[2])
+    _comment(store, dry, tasks[0])
+
+    [group] = report.promotion(store)
+
+    assert (group.case, group.kind) == ("mir-requirement", "update-own")
+    assert [
+        (x.run_id, x.yes, x.no, x.written, x.write_failed, x.new, x.pending) for x in group.lines
+    ] == [
+        (first, 0, 0, 0, 0, 1, 0),
+        (asked, 3, 1, 2, 1, 1, 0),
+        (dry, 0, 0, 0, 0, 0, 2),
+    ]
+
+
+def test_the_reasons_for_an_n_on_a_close_or_a_comment_are_listed_newest_first(tmp_path):
+    store = Store.open(str(tmp_path))
+    filing = _run(store, "unattended")
+    tasks = [_own_task(store, filing, f"p{n}", 3000001 + n) for n in range(7)]
+    asked = _run(store, "interactive", day=1)
+    for n in range(6):
+        _close(store, asked, tasks[n], "would-close", "declined", answered="no", note=f"no {n}")
+    # An n with no reason given lists nothing.
+    _close(store, asked, tasks[6], "would-close", "declined", answered="no")
+    _comment(store, asked, tasks[0], "would-comment", "declined", answered="no", note="flaky")
+
+    groups = report.promotion(store)
+
+    close = _group(groups, "leftover-binary", "close")
+    assert [(d.run_id, d.package, d.bug, d.note) for d in close.declined] == [
+        (asked, "p5", 3000006, "no 5"),
+        (asked, "p4", 3000005, "no 4"),
+        (asked, "p3", 3000004, "no 3"),
+        (asked, "p2", 3000003, "no 2"),
+        (asked, "p1", 3000002, "no 1"),
+    ]
+    comment = _group(groups, "leftover-binary", "update-own")
+    assert [(d.package, d.note) for d in comment.declined] == [("p0", "flaky")]
+
+
 def test_promotion_renders_one_line_per_run_then_the_wrong_reasons():
     groups = [
         report.PromotionGroup(
@@ -531,17 +672,54 @@ def test_promotion_renders_one_line_per_run_then_the_wrong_reasons():
         "\n"
         "ftbfs file\n"
         "  run 38 2026-11-26 interactive 289b61f: y 1, n 2, written 1; "
-        "would-file 2 new, 0 pending; cap-exceeded 0, stopped 0\n"
+        "would-file 2 new, 0 pending; cap-exceeded 0, stopped 0, write-failed 0\n"
         "  run 58 2026-11-27 dry-run 916958b: written 0; "
-        "would-file 1 new, 2 pending; cap-exceeded 1, stopped 3\n"
+        "would-file 1 new, 2 pending; cap-exceeded 1, stopped 3, write-failed 0\n"
         "  last wrong annotations:\n"
         "    2026-11-26 run 38, libraw ftbfs 2026-11-26 10:00:00+00:00: "
         "label: dpkg-gensymbols (seb)\n"
         "\n"
         "mir-requirement update-other\n"
         "  run 40 2026-11-26 unattended 1bbed88: written 3; "
-        "would-update 0 new, 0 pending; cap-exceeded 0, stopped 0\n"
+        "would-update 0 new, 0 pending; cap-exceeded 0, stopped 0, write-failed 0\n"
         "  last wrong annotations: none\n"
+    )
+
+
+def test_closes_and_update_comments_render_their_own_words_and_the_n_reasons():
+    groups = [
+        report.PromotionGroup(
+            "leftover-binary",
+            "close",
+            [
+                report.RunLine(68, AT, "07d0b5f", "interactive", yes=2, written=2),
+                report.RunLine(69, AT, "07d0b5f", "dry-run", new=1, pending=1, write_failed=1),
+            ],
+            declined=[report.DeclinedLine(68, 2175001, "hello", "binary back", AT)],
+        ),
+        report.PromotionGroup(
+            "leftover-binary",
+            "update-own",
+            [report.RunLine(69, AT, "07d0b5f", "dry-run", new=1)],
+        ),
+    ]
+
+    assert report.render_promotion(groups, runs=10) == (
+        "Promotion: per case and write kind, the last 10 runs with a decision\n"
+        "\n"
+        "leftover-binary close\n"
+        "  run 68 2026-11-26 interactive 07d0b5f: y 2, n 0, closed 2; "
+        "would-close 0 new, 0 pending; cap-exceeded 0, stopped 0, write-failed 0\n"
+        "  run 69 2026-11-26 dry-run 07d0b5f: closed 0; "
+        "would-close 1 new, 1 pending; cap-exceeded 0, stopped 0, write-failed 1\n"
+        "  last n reasons:\n"
+        "    2026-11-26 run 68, LP: #2175001 hello: binary back\n"
+        "\n"
+        "leftover-binary update-own\n"
+        "  run 69 2026-11-26 dry-run 07d0b5f: written 0; "
+        "would-update 1 new, 0 pending; cap-exceeded 0, stopped 0, write-failed 0\n"
+        "  last wrong annotations: none\n"
+        "  last n reasons: none\n"
     )
 
 
