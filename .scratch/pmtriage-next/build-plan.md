@@ -1721,6 +1721,18 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **A failed write connection stops the whole run** (2026-12-01, run 67).
+  The writer connects with the credential only when the first real write
+  is due; Launchpad reset that connection ("cannot connect to Launchpad
+  with …: [Errno 104] Connection reset by peer") right after a `y`, and
+  `WriterError` ended the run (803 packages evaluated, no close check, no
+  finish time). Nothing was written: the connection comes before the
+  intent. Retry connecting as a read (three attempts, with a wait); if it
+  still fails, that write is `lookup-failed` (`write-target`, counted on
+  the run), the `y` stays recorded, and the run goes on, the next write
+  trying again. A missing or invalid credentials file, or a token
+  Launchpad refuses (401/403), still stops the run. With a test of a
+  reset connection mid-run.
 - **A later blockage on an open shared bug reopens its task** (2026-11-30,
   slice 17's third review). A package whose task on a shared bug (MIR,
   allowlist needed) was closed in an earlier blockage, while the bug
