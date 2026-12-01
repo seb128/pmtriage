@@ -1594,6 +1594,8 @@ change; human-closed bug gets the comment and keeps its status;
 `management ended` gets nothing; `update-own` on a bug not in `own_bug`
 is refused.
 
+---
+
 ### Slice 18a: writer and report follow-ups
 
 Status: not started. **After slice 18.**
