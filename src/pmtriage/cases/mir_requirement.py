@@ -185,7 +185,8 @@ def _for_source(
         open_task=f"ubuntu/+source/{dependency}",
     )
     if mir_bugs:
-        [bug] = mir_bugs
+        # pmtriage's own bug among several: the one its record names.
+        [bug] = [b for b in mir_bugs if b.id == own] or mir_bugs
         wanted = [series, tags.UPDATE_EXCUSE]
         update = UpdateOtherProposal(
             bug=bug.id,
@@ -238,7 +239,7 @@ def _existing(source: str, mir_bugs: list[Bug], own: int | None = None) -> RuleR
     first: an open task on ``source`` covers; else a closed one means a
     human decided (report-only), except on ``own``, pmtriage's own bug for
     the dependency, whose record decides; else several leave the bug to
-    edit to a guess. None: no bug, or one to update."""
+    edit to a guess, unless ``own`` is one of them. None: no bug, or one to update."""
 
     def task_on(bug: Bug) -> str | None:
         found = [t.status for t in bug.tasks if t.package == source and t.series is None]
@@ -255,7 +256,7 @@ def _existing(source: str, mir_bugs: list[Bug], own: int | None = None) -> RuleR
             detail=f"MIR bug {closed[0].id}: the task on {source} is {task_on(closed[0])}",
             bug=closed[0].id,
         )
-    if len(mir_bugs) > 1:
+    if len(mir_bugs) > 1 and all(b.id != own for b in mir_bugs):
         numbers = ", ".join(str(b.id) for b in mir_bugs)
         return RuleResult(case=CASE, status="several-mir-bugs", detail=f"MIR bugs {numbers}")
     return None

@@ -11,10 +11,23 @@ from __future__ import annotations
 
 from . import tags
 from .lp_read import OPEN_STATUSES, LookupFailedError, Reader
+from .proposals import UpdateOwnProposal
 from .store import Store
 
 #: The name a failed read of an own bug is counted under.
 OWN_BUG_LOOKUP = "own-bug"
+
+
+def _reopen_pending(store: Store, bug: int, package: str) -> bool:
+    """Whether pmtriage's own reopen of the task, for a later blockage, is
+    still pending: an open task is then its doing, not a person's (slice
+    18a review)."""
+    intent = store.pending_update(bug, package)
+    return (
+        intent is not None
+        and isinstance(intent.proposal, UpdateOwnProposal)
+        and intent.proposal.reopen_task is not None
+    )
 
 
 def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
@@ -58,6 +71,7 @@ def observe(store: Store, reader: Reader, run_id: int) -> list[str]:
                 task.closed_at is not None
                 and statuses.get(task.package) in OPEN_STATUSES
                 and (not task.human_reopened or own.closed_at is not None)
+                and not _reopen_pending(store, own.bug, task.package)
             ):
                 store.reopen_task(task.id)
     return failed

@@ -9,7 +9,7 @@ import pytest
 from pmtriage.proposals import TaskProposal, UpdateOwnProposal
 from pmtriage.writer import Update
 
-from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, task_link
+from .fakes import Crash, FakeWriteLaunchpad, LaunchpadWriteError, close_on_record, task_link
 from .test_recovery import _next_writer
 from .test_writer_filing import START
 from .test_writer_mir import CONDITION, _file
@@ -324,11 +324,7 @@ def _joined_then_closed(tmp_path, lp):
         "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
     )
     lp.all_bugs[0].task("ubuntu/+source/python-fabric").status = "Fix Released"
-    store._conn.execute(
-        "UPDATE own_bug_task SET closed_at = '2026-11-28T00:00:00+00:00', closed_in_run = 1, "
-        "closed_status = 'Fix Released' WHERE package = 'python-fabric'"
-    )
-    store._conn.commit()
+    close_on_record(store, bug_id, "python-fabric")
     return bug_id, writer, store
 
 
@@ -372,3 +368,99 @@ def test_a_later_blockage_reopens_the_package_task_with_a_comment(tmp_path):
         None,
     )
     assert store.intents()[-1].steps == ["reopen:python-fabric", "comment"]
+
+
+def test_a_reopen_keeps_a_persons_sticky_reopen(tmp_path):
+    """Review (Kimi): a task a person once reopened is never closed by
+    pmtriage again, whichever blockage it is for (ticket 04)."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    [fabric] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    store.reopen_task(fabric.id)
+
+    writer.update_own(
+        "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+    )
+
+    [task] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    assert (task.closed_at, task.human_reopened) == (None, True)
+
+
+def _crash_before_the_record(store):
+    """The process dies once every step is committed, before the intent
+    is finished: the store's ``finish_update`` never runs."""
+
+    def crash(*args, **kwargs):
+        raise Crash()
+
+    store.finish_update = crash
+
+
+def test_a_reopen_whose_steps_were_all_made_is_finished_on_record_by_recovery(tmp_path):
+    """Review (Gemini, Kimi)."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    finish = store.finish_update
+    _crash_before_the_record(store)
+    with pytest.raises(Crash):
+        writer.update_own(
+            "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+        )
+    store.finish_update = finish
+    assert store.intents()[-1].steps == ["reopen:python-fabric", "comment"]
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", None)
+    [task] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    assert (task.blockage_start, task.closed_at) == (REBLOCKED, None)
+
+
+def test_recovery_of_a_reopen_stops_when_a_person_closed_the_task_again(tmp_path):
+    """Review (Gemini, Kimi): reopened, the comment failed, then a person
+    closed the task: their close stands, nothing more is written."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    [bug] = lp.bugs_created
+    lp._fail["comment"] = LaunchpadWriteError("timeout")
+    writer.update_own(
+        "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+    )
+    lp._fail.clear()
+    bug.task("ubuntu/+source/python-fabric").status = "Invalid"
+    comments = list(bug.comments)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "task-closed")
+    assert bug.comments == comments
+    assert bug.task("ubuntu/+source/python-fabric").status == "Invalid"
+
+
+def test_a_reopen_whose_comment_was_never_posted_describes_nothing(tmp_path):
+    """Review (Kimi): the filing package's task reopened, its comment
+    failed, then recovery stopped (the MIR closed): the bug's last
+    commented condition is not the reopen's."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    bug.task("ubuntu/+source/paramiko").status = "Fix Released"
+    close_on_record(store, bug_id, "paramiko")
+    reopen = _reopen(bug_id).model_copy(update={"reopen_task": "ubuntu/+source/paramiko"})
+    update = _reblocked(store.latest_run_id())
+    update = Update(
+        run_id=update.run_id,
+        source="paramiko",
+        version="5.1-1",
+        condition=CONDITION.model_copy(update={"new_version": "5.1-1"}),
+        blockage_start=REBLOCKED,
+    )
+    lp._fail["comment"] = LaunchpadWriteError("timeout")
+    writer.update_own("mir-requirement", reopen, update, current_age=5.0)
+    lp._fail.clear()
+    bug.task("ubuntu/+source/python-invoke").status = "Won't Fix"
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "bug-closed")
+    assert store.own_bug(bug_id).last_commented is None

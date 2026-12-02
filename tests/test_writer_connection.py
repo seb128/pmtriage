@@ -163,3 +163,36 @@ def test_recovery_that_cannot_connect_leaves_the_intent_blocked(tmp_path):
         "bug-read-failed",
         "recovery-bug",
     )
+
+
+class _HTTPError(Exception):
+    def __init__(self, status):
+        super().__init__(f"HTTP Error {status}")
+        self.response = type("Response", (), {"status": status})()
+
+
+def test_a_server_error_a_read_would_retry_is_a_failed_lookup_too(tmp_path):
+    """Review (Kimi), kept as built: a 429, 500 or 504 while connecting is
+    retried and then fails that write, as it would fail a read."""
+    attempts = []
+
+    def busy():
+        attempts.append(1)
+        raise _HTTPError(429)
+
+    writer, store, filing = _writer(tmp_path, busy)
+
+    decision = writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
+
+    assert (decision.outcome, decision.failed_lookup) == ("lookup-failed", "write-target")
+    assert len(attempts) == 3
+
+
+def test_a_forbidden_token_still_stops_the_run(tmp_path):
+    def forbidden():
+        raise _HTTPError(403)
+
+    writer, _, filing = _writer(tmp_path, forbidden)
+
+    with pytest.raises(WriterError, match="403"):
+        writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)

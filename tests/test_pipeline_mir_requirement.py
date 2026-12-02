@@ -19,6 +19,7 @@ from .fakes import (
     FakeWriteLaunchpad,
     ScriptedPrompter,
     _Person,
+    close_on_record,
     pub,
     spub,
 )
@@ -691,13 +692,7 @@ REUPLOADED = datetime.datetime(2026, 11, 15, tzinfo=UTC)
 def _closed_by_pmtriage(tmp_path, lp, own, package="libdata-optlist-perl"):
     """pmtriage closed ``package``'s task; the MIR stays open."""
     own.task(f"ubuntu/+source/{package}").status = "Fix Released"
-    store = _writer(tmp_path).store
-    store._conn.execute(
-        "UPDATE own_bug_task SET closed_at = '2026-11-10T00:00:00+00:00', closed_in_run = 1, "
-        "closed_status = 'Fix Released' WHERE package = ?",
-        (package,),
-    )
-    store._conn.commit()
+    close_on_record(_writer(tmp_path).store, own.id, package)
 
 
 def _reblocked_reader(own, status="Fix Released", tags=OWN_TAGS):
@@ -737,6 +732,10 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_shared_bug_once(
     assert "libdata-optlist-perl 0.115-1" in own.comments[-1]
     [task] = [t for t in store.own_bug(own.id).tasks if t.package == "libdata-optlist-perl"]
     assert (task.blockage_start, task.closed_at) == (REUPLOADED, None)
+    # The run read the task closed by pmtriage: its summary says so, not a
+    # person's close, after the reopen as before.
+    text = summary.render(summary.load(store, run_id))
+    assert "closed by a human" not in text
 
     # The next run: the task is open again, for this blockage; the search
     # finds it covered, as any open task on a MIR bug.
@@ -812,3 +811,58 @@ def test_a_reopen_with_a_new_version_is_the_runs_only_comment(tmp_path):
     )
     assert writer.store.comment_evaluations(again) == []
     assert len(own.comments) == before + 1
+
+
+def test_a_reopen_still_pending_is_not_a_persons_reopen(tmp_path):
+    """Review (Gemini): reopened on Launchpad, its comment failed; a dry
+    run leaves the intent pending, and its read-back of the open task is
+    pmtriage's own reopen, not a person's."""
+    from .fakes import LaunchpadWriteError
+
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    _closed_by_pmtriage(tmp_path, lp, own)
+    lp._fail["comment"] = LaunchpadWriteError("timeout")
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=_reblocked_reader(own),
+        packages=["libdata-optlist-perl"],
+    )
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason) == ("updated", "follow-up-failed")
+    assert [i.steps for i in store.pending_updates()] == [["reopen:libdata-optlist-perl"]]
+
+    store, dry = _run(
+        tmp_path,
+        writer=_writer(tmp_path, mapping=MAPPING),
+        reader=_reblocked_reader(own, status="New"),
+        packages=["libdata-optlist-perl"],
+    )
+
+    [task] = [t for t in store.own_bug(own.id).tasks if t.package == "libdata-optlist-perl"]
+    assert not task.human_reopened
+    assert "reopened by a human" not in summary.render(summary.load(store, dry))
+
+
+def test_another_mir_bug_for_the_dependency_does_not_stop_the_reopen(tmp_path):
+    """Review (Kimi): pmtriage's own MIR bug is the one its record names,
+    whatever other MIR bug the search finds for the dependency."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    _closed_by_pmtriage(tmp_path, lp, own)
+    reader = _reblocked_reader(own)
+    reader.bugs[2199999] = _bug(
+        2199999, "[MIR] libparams-someutil-perl", ("libparams-someutil-perl",)
+    )
+
+    store, run_id = _run(
+        tmp_path,
+        writer=_unattended(tmp_path, lp),
+        reader=reader,
+        packages=["libdata-optlist-perl"],
+    )
+
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("updated", None, own.id)
+    assert own.task("ubuntu/+source/libdata-optlist-perl").status == "New"

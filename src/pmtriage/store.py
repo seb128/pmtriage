@@ -1225,10 +1225,20 @@ class Store:
                 if cur.rowcount != 1:
                     raise StoreError(f"intent {intent_id} is not an update-own of an own bug")
             if reopened:
+                # The close stays in its history; a person's reopen flag
+                # stays too: sticky (ticket 04).
+                self._conn.execute(
+                    "UPDATE own_bug_task_close SET reopened_in_run = i.run_id "
+                    "FROM intent i JOIN own_bug b ON b.bug = i.bug "
+                    "JOIN own_bug_task t ON t.own_bug_id = b.id AND t.package = i.source "
+                    "WHERE i.id = ? AND own_bug_task_close.own_bug_task_id = t.id "
+                    "AND own_bug_task_close.reopened_in_run IS NULL",
+                    (intent_id,),
+                )
                 cur = self._conn.execute(
                     "UPDATE own_bug_task SET blockage_start = i.blockage_start, "
                     "intent_id = i.id, closed_at = NULL, closed_in_run = NULL, "
-                    "closed_status = NULL, human_reopened = 0 "
+                    "closed_status = NULL "
                     "FROM intent i JOIN own_bug b ON b.bug = i.bug "
                     "WHERE i.id = ? AND i.kind = 'update-own' "
                     "AND own_bug_task.own_bug_id = b.id AND own_bug_task.package = i.source",
@@ -1236,12 +1246,14 @@ class Store:
                 )
                 if cur.rowcount != 1:
                     raise StoreError(f"intent {intent_id} reopens no task of an own bug")
-                # The filing package's task: the reopen's comment described
-                # its condition, as a condition comment would have.
+                # The filing package's task: the reopen's comment, once
+                # posted, described its condition, as a condition comment
+                # would have.
                 self._conn.execute(
                     "UPDATE own_bug SET last_commented_hash = i.condition_hash "
                     "FROM intent i WHERE i.id = ? AND own_bug.bug = i.bug "
-                    "AND own_bug.source = i.source",
+                    "AND own_bug.source = i.source AND EXISTS (SELECT 1 FROM intent_step s "
+                    "WHERE s.intent_id = i.id AND s.step = 'comment')",
                     (intent_id,),
                 )
             if commented:
@@ -1528,6 +1540,12 @@ class Store:
                     "WHERE package = ? AND own_bug_id = (SELECT id FROM own_bug WHERE bug = ?)",
                     (when, status, row[2], row[1], row[0]),
                 )
+                self._conn.execute(
+                    "INSERT INTO own_bug_task_close (own_bug_task_id, closed_in_run, closed_at, "
+                    "closed_status) SELECT id, ?, ?, ? FROM own_bug_task WHERE package = ? "
+                    "AND own_bug_id = (SELECT id FROM own_bug WHERE bug = ?)",
+                    (row[2], when, status, row[1], row[0]),
+                )
             if bug_closed:
                 # The bug's status: the latest close pmtriage made on it;
                 # none if pmtriage closed no task (a person closed them all).
@@ -1543,6 +1561,17 @@ class Store:
                         "WHERE bug = ? AND closed_at IS NULL",
                         (when, latest[0], row[0]),
                     )
+
+    @_translated
+    def reopened_in_run(self, run_id: int) -> set[int]:
+        """The own-bug tasks ``run_id`` reopened for a later blockage."""
+        return {
+            r[0]
+            for r in self._conn.execute(
+                "SELECT own_bug_task_id FROM own_bug_task_close WHERE reopened_in_run = ?",
+                (run_id,),
+            )
+        }
 
     @_translated
     def pending_closes(self) -> list[IntentRow]:
@@ -1787,10 +1816,14 @@ class Store:
                 (r[0], r[1]),
             )
         }
+        # pmtriage's closes made before this read and not reopened before
+        # it, from their history: a later reopen leaves the read as it was.
         closed = self._conn.execute(
-            "SELECT package, human_reopened, closed_status FROM own_bug_task "
-            "WHERE closed_in_run < ? AND own_bug_id = ?",
-            (r[0], r[1]),
+            "SELECT t.package, t.human_reopened, c.closed_status FROM own_bug_task_close c "
+            "JOIN own_bug_task t ON t.id = c.own_bug_task_id "
+            "WHERE c.closed_in_run < ? AND (c.reopened_in_run IS NULL OR c.reopened_in_run >= ?) "
+            "AND t.own_bug_id = ? ORDER BY c.id",
+            (r[0], r[0], r[1]),
         ).fetchall()
         return ObservationRow(
             run_id=r[0],
@@ -2066,7 +2099,7 @@ class Store:
                 f"WHERE e.outcome IN ('{written}', '{would}') "
                 "   OR e.reason = 'write-failed' OR e.answered IS NOT NULL"
             )
-        rows = self._conn.execute(" UNION ALL ".join(selects) + " ORDER BY 1, 5, 14").fetchall()
+        rows = self._conn.execute(" UNION ALL ".join(selects) + " ORDER BY 1, 5, 15").fetchall()
         return [
             OwnBugWriteRow(
                 run_id=r[0],

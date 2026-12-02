@@ -15,6 +15,7 @@ from .fakes import (
     FakeReader,
     FakeWriteLaunchpad,
     build,
+    close_on_record,
     deb_stanza,
     source_stanza,
     spub,
@@ -315,11 +316,7 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path
     [filed] = lp.bugs_created
     filed.task("ubuntu/+source/expect").status = "Fix Released"
     writer = _unattended(tmp_path, lp)
-    writer.store._conn.execute(
-        "UPDATE own_bug_task SET closed_at = '2026-11-10T00:00:00+00:00', closed_in_run = 1, "
-        "closed_status = 'Fix Released' WHERE package = 'expect'"
-    )
-    writer.store._conn.commit()
+    close_on_record(writer.store, filed.id, "expect")
     reader = _reader(
         [_as_read(filed, ("sqlite3", "New"), ("tcl9.1", "New"), ("expect", "Fix Released"))]
     )
@@ -334,3 +331,36 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path
     assert filed.comments[-1] == row.update.comment
     [task] = [t for t in store.own_bug(filed.id).tasks if t.package == "expect"]
     assert (task.blockage_start, task.closed_at) == (reuploaded, None)
+
+
+def test_a_reopened_task_is_open_for_the_close_check_of_its_run(tmp_path):
+    """Review (Gemini, Kimi): both blocked tasks closed earlier, expect
+    blocked again: its reopen keeps the dependency's task open, though the
+    run read expect's task closed."""
+    lp = FakeWriteLaunchpad()
+    _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3", "expect"])
+    [filed] = lp.bugs_created
+    path = tmp_path / "policy.toml"
+    path.write_text(AUTOMATIC + 'close        = { mode = "automatic", cap = 10 }\n')
+    writer = _writer(tmp_path, policy_path=str(path), mode="unattended", connect=lambda: lp)
+    for package in ("sqlite3", "expect"):
+        filed.task(f"ubuntu/+source/{package}").status = "Fix Released"
+        close_on_record(writer.store, filed.id, package)
+    reader = _reader(
+        [
+            _as_read(
+                filed, ("sqlite3", "Fix Released"), ("tcl9.1", "New"), ("expect", "Fix Released")
+            )
+        ]
+    )
+    reader.sources["expect"] = [
+        spub(VERSIONS["expect"][1], UPLOADED + datetime.timedelta(days=12))
+    ]
+
+    store, run_id = _run(tmp_path, writer=writer, reader=reader, packages=["expect"])
+
+    [row] = _rows(store, run_id)
+    assert (row.outcome, row.reason) == ("updated", None)
+    assert filed.task("ubuntu/+source/tcl9.1").status == "New"
+    checks = {c.package: c.outcome for c in store.close_evaluations(run_id)}
+    assert checks.get("tcl9.1") != "closed"

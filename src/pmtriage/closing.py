@@ -52,7 +52,7 @@ from .lp_read import LookupFailedError, Reader
 from .model import Answer
 from .proposals import CloseBugProposal
 from .store import CloseOutcome, OwnBugRow, OwnTaskRow, Store
-from .writer import Writer
+from .writer import NEW_TASK_STATUS, Writer
 
 __all__ = ["Checked", "Evidence", "Result", "RunView", "check", "evidence", "policy_row"]
 
@@ -171,6 +171,7 @@ def check(
     written = 0
     failed: list[str] = []
     found_closing: set[int] = set()
+    reopened_now = store.reopened_in_run(run_id)
     for own in store.own_bugs():
         if own.management_ended:
             continue  # listed with the read-back; pmtriage writes nothing more
@@ -187,7 +188,10 @@ def check(
                         store, run_id, task, "lookup-failed", None, None, [OWN_BUG_UNREAD], now
                     )
             continue
-        statuses = seen.tasks
+        # A task this run reopened is open, whatever the read-back found
+        # before the reopen (slice 18a review).
+        reopened = {t.package for t in own.tasks if t.id in reopened_now}
+        statuses = {p: NEW_TASK_STATUS if p in reopened else s for p, s in seen.tasks.items()}
         closing: set[str] = set()
         # Blocked tasks first: the dependency's task depends on them.
         for task in sorted(own.tasks, key=lambda t: t.blockage_start is None):

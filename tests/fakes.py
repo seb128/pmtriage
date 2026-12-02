@@ -851,3 +851,22 @@ class FakeArchive:
 
     def failed(self):
         return sorted(a for a in self.failing if a in self.calls)
+
+
+def close_on_record(store, bug, package, *, status="Fix Released", run_id=None):
+    """pmtriage's close of ``package``'s task on own bug ``bug``, through
+    the store's close path, as a close the writer finished."""
+    from pmtriage.proposals import CloseBugProposal
+
+    own = store.own_bug(bug)
+    when = datetime.datetime(2026, 11, 10, tzinfo=UTC)
+    intent = store.add_close_intent(
+        run_id or own.filed_in_run,
+        own=own,
+        package=package,
+        proposal=CloseBugProposal(
+            bug=bug, target=f"ubuntu/+source/{package}", status=status, comment="fixed"
+        ),
+        created_at=when,
+    )
+    store.finish_close(intent, finished_at=when, status=status, bug_closed=False)

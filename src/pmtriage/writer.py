@@ -226,6 +226,7 @@ def _read_for_update(
     *,
     started: bool,
     case_tag: str | None = None,
+    reopened: bool = False,
 ) -> tuple[Any, str | None]:
     """The one read and recheck before an edit of either kind writes, on the
     first attempt and in recovery alike, always after any prompt so what a
@@ -238,7 +239,8 @@ def _read_for_update(
     closed bug covers nothing, so it is checked before ``covered``.
     ``case_tag``: an ``update-own``'s, whose removal by a person ended
     pmtriage's management of the bug (ticket 04): ``management-ended``,
-    first."""
+    first. ``reopened``: the task to reopen was set New before a crash, so
+    closed again it is a person's close: ``task-closed``."""
     if proposal.bug is None:
         raise WriteRefusedError("an edit with no bug number: a would-file's bug")
     bug, tasks = _read_bug(lp, proposal.bug)
@@ -251,6 +253,8 @@ def _read_for_update(
         found = _tasks_in(tasks, reopen)
         if not found:
             return bug, "no-own-task"
+        if reopened and str(found[0].status) not in OPEN_STATUSES:
+            return bug, "task-closed"
         if _open_task_closed(tasks, proposal):
             return bug, "bug-closed"
         if str(found[0].status) in OPEN_STATUSES and not started:
@@ -1258,11 +1262,12 @@ class Writer:
         self._finish_update_record(intent, bug, proposal)
         return True
 
-    def _finish_update_record(self, intent: int, bug: Any, proposal: BugEdit) -> None:
+    def _finish_update_record(self, intent: int, bug: Any | None, proposal: BugEdit) -> None:
         """The intent ``done``; an ``update-own``'s task, if on the bug, on
         record as the own bug's."""
         link = None
         if isinstance(proposal, UpdateOwnProposal) and proposal.add_task is not None:
+            assert bug is not None  # read for the task's link
             found = _tasks_on(bug, proposal.add_task.target)
             link = str(found[0].self_link) if found else None
         steps = self.store.intent(intent).steps
@@ -1596,12 +1601,8 @@ class Writer:
                     return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
                 self._finish_update_record(intent.id, bug, proposal)
             else:
-                self.store.finish_update(
-                    intent.id,
-                    finished_at=self._now(),
-                    commented=isinstance(proposal, UpdateOwnProposal)
-                    and proposal.condition_comment,
-                )
+                # The comment or the reopen goes on record from the steps.
+                self._finish_update_record(intent.id, None, proposal)
             return result("finished")
         # The same order as the first attempt: the person answers from the
         # record, then the bug is read, so a close while the prompt waits
@@ -1618,7 +1619,14 @@ class Writer:
                 if isinstance(proposal, UpdateOwnProposal) and intent.case is not None
                 else None
             )
-            bug, why = _read_for_update(self._client(), proposal, started=True, case_tag=case_tag)
+            reopened = (
+                isinstance(proposal, UpdateOwnProposal)
+                and proposal.reopen_task is not None
+                and reopen_step(proposal.reopen_task) in intent.steps
+            )
+            bug, why = _read_for_update(
+                self._client(), proposal, started=True, case_tag=case_tag, reopened=reopened
+            )
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)

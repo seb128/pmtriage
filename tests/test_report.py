@@ -638,6 +638,20 @@ def test_the_reasons_for_an_n_on_a_close_or_a_comment_are_listed_newest_first(tm
     assert [(d.package, d.note) for d in comment.declined] == [("p0", "flaky")]
 
 
+def test_n_reasons_recorded_at_the_same_moment_keep_their_order(tmp_path):
+    """Review (Gemini): ties on the time are broken by the row, newest first."""
+    store = Store.open(str(tmp_path))
+    filing = _run(store, "unattended")
+    tasks = [_own_task(store, filing, f"p{n}", 3000001 + n) for n in range(3)]
+    asked = _run(store, "interactive", day=1)
+    for n in (2, 0, 1):
+        _close(store, asked, tasks[n], "would-close", "declined", answered="no", note=f"no {n}")
+
+    close = _group(report.promotion(store), "leftover-binary", "close")
+
+    assert [d.note for d in close.declined] == ["no 1", "no 0", "no 2"]
+
+
 def test_promotion_renders_one_line_per_run_then_the_wrong_reasons():
     groups = [
         report.PromotionGroup(
