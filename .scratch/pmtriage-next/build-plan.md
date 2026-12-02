@@ -530,7 +530,7 @@ file appearing mid-run; the config hash changes when the file changes.
 
 ### Slice 5: the writer and intent rows
 
-Status: done, 6864a39..b621f4d; review fixes: a746e2f, d3af4a3, c8d9042; second review fix: dfd9485
+Status: done, 6864a39..b621f4d; review fixes: a746e2f, d3af4a3, c8d9042; second review fix: dfd9485; missing `--excuses` file (backlog): 3dcd219
 
 **Risky**: yes.
 
@@ -1777,11 +1777,6 @@ None was asked as a question; object to any of them and the plan changes.
 | Whether assigning a bug to someone else needs `ubuntu-bugcontrol` | 01 | 10 (learned 2026-11-21 from the first real FTBFS filing, LP: #2175474: yes, bug-supervisor rights; comment on 01) |
 
 ## Backlog
-
-- **A missing `--excuses` file is a traceback** (2026-11-19, slice 5).
-  `pmtriage run --excuses /no/such/file` ends in an uncaught exception
-  from the excuses parser instead of `pmtriage: …` and exit 1. Catch it
-  in `cli._locked_run` like the download failure, with a CLI test.
 
 Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
