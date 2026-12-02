@@ -9,7 +9,7 @@ import pytest
 from pmtriage import closing, own_bugs, summary
 
 from .fakes import FakeWriteLaunchpad, live_like_reader, make_bug, pub, spub
-from .test_pipeline import _run, _writer
+from .test_pipeline import MAPPING, POLICY, _run, _writer
 from .test_recovery_pipeline import _automatic, _outcomes, _unattended
 
 UTC = datetime.timezone.utc
@@ -409,3 +409,109 @@ def test_a_failed_build_read_holding_an_update_comment_is_counted_once(tmp_path)
     assert (row.outcome, row.failed_lookups) == ("lookup-failed", ["candidate-builds"])
     assert summary.load(store, run_id).failed_lookups["candidate-builds"] == 1
     assert all(b.comments == [] for b in lp.bugs_created)
+
+
+def _policy_without(tmp_path, old, new):
+    """The committed policy with leftover-binary's ``old`` line replaced."""
+    with open(POLICY) as f:
+        text = f.read()
+    start = text.index("[cases.leftover-binary]")
+    at = text.index(old, start)
+    path = tmp_path / "policy-variant.toml"
+    path.write_text(text[:at] + new + text[at + len(old) :])
+    return str(path)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "mapping", "outcome"),
+    [
+        # A row with no `file`: the record still leads to the comment.
+        ('file  = { mode = "dry-run", cap = 20 }\n', "", MAPPING, "would-comment"),
+        # A scoped row whose team mapping failed: a lookup-failed row.
+        ('scope = "all"', 'scope = { teams = ["debcrafters-packages"] }', None, "lookup-failed"),
+    ],
+)
+def test_an_own_bug_whose_filing_is_not_due_still_gets_its_comment_row(
+    tmp_path, old, new, mapping, outcome
+):
+    """Backlog (slice 18 review): the precheck on the `file` kind held the
+    result before the own-bug record was read, so the changed condition
+    got no comment and no row."""
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs, leftover_gone=False)
+    reader.publications["libec14"] = [pub(a, "eclib", "20250627-1") for a in ("amd64", "arm64")]
+    writer = _writer(tmp_path, _policy_without(tmp_path, old, new), mapping=mapping)
+
+    store, run_id = _run(tmp_path, reader, writer=writer)
+
+    [row] = store.comment_evaluations(run_id)
+    assert (row.bug, row.package, row.outcome) == (bugs["eclib"], "eclib", outcome)
+    assert all(b.comments == [] for b in lp.bugs_created)
+    # One failed mapping read, counted once (second review, Kimi).
+    assert summary.load(store, run_id).failed_lookups.get("team-mapping", 0) == (
+        1 if mapping is None else 0
+    )
+
+
+NO_FILE = ('file  = { mode = "dry-run", cap = 20 }\n', "")
+
+
+def test_a_later_blockage_with_no_filing_due_keeps_its_policy_outcome(tmp_path):
+    """Review (Kimi): an own bug from an earlier blockage, a person's close,
+    is no reason to search for this one; a human bug covering it must not
+    replace the row's no-policy-row."""
+    lp, bugs = _filed(tmp_path)
+    reader = live_like_reader(
+        bugs=[
+            make_bug(bugs["brial"], "brial", tags=TAGS),
+            make_bug(bugs["eclib"], "eclib", tags=TAGS, status="Won't Fix"),
+            make_bug(
+                2199999,
+                "eclib",
+                tags=TAGS,
+                created=datetime.datetime(2026, 11, 25, tzinfo=UTC),
+            ),
+        ]
+    )
+    reader.sources["eclib"] = [spub("20260707-4", datetime.datetime(2026, 11, 20, tzinfo=UTC))]
+    writer = _writer(tmp_path, _policy_without(tmp_path, *NO_FILE))
+
+    store, run_id = _run(tmp_path, reader, writer=writer)
+
+    assert _outcomes(store, run_id)["eclib"] == ("report-only", "no-policy-row", None)
+    assert store.comment_evaluations(run_id) == []
+
+
+def test_a_task_pmtriage_closed_with_no_filing_due_keeps_its_policy_outcome(tmp_path):
+    """Review (Kimi, Gemini): a task pmtriage closed gets no comment, so it
+    is no reason to read the record."""
+    lp, bugs = _filed(tmp_path)
+    _run(tmp_path, _reader(bugs), writer=_closing(tmp_path, lp))
+    reader = _reader(bugs, eclib_status="Fix Released", leftover_gone=False)
+    writer = _writer(tmp_path, _policy_without(tmp_path, *NO_FILE))
+
+    store, run_id = _run(tmp_path, reader, writer=writer)
+
+    assert _outcomes(store, run_id)["eclib"] == ("report-only", "no-policy-row", None)
+    assert store.comment_evaluations(run_id) == []
+
+
+def test_a_failed_blockage_start_read_for_the_comment_is_counted(tmp_path):
+    """Second review (Kimi, Gemini): the policy outcome stands, and the
+    failed read is on the case row and the run's count."""
+    lp, bugs = _filed(tmp_path)
+    reader = _reader(bugs, leftover_gone=False)
+    reader.failing = {"source:eclib"}
+    writer = _writer(tmp_path, _policy_without(tmp_path, *NO_FILE))
+
+    store, run_id = _run(tmp_path, reader, writer=writer)
+
+    [case] = [
+        c
+        for c in summary.load(store, run_id).cases
+        if c.source == "eclib" and c.case == "leftover-binary"
+    ]
+    assert (case.outcome, case.reason) == ("report-only", "no-policy-row")
+    assert "source-publications" in case.failed_lookups
+    assert summary.load(store, run_id).failed_lookups["source-publications"] >= 1
+    assert store.comment_evaluations(run_id) == []

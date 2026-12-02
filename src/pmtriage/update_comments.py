@@ -36,7 +36,7 @@ from .fix_evidence import RunView, closed
 from .model import Answer
 from .proposals import UpdateOwnProposal
 from .store import CommentOutcome, OwnBugRow, OwnTaskRow, Store
-from .writer import Update, Writer
+from .writer import TEAM_MAPPING_LOOKUP, Update, Writer
 
 #: The reason no comment is made while a build of the package is not finished.
 BUILDS_PENDING = "builds-pending"
@@ -205,7 +205,8 @@ def check(
             outcome = "would-comment"
         elif decision.outcome == "lookup-failed":
             outcome = "lookup-failed"
-        if decision.failed_lookup:
+        if decision.failed_lookup and decision.failed_lookup != TEAM_MAPPING_LOOKUP:
+            # The team mapping is read once, counted on the run at its start.
             failed.append(decision.failed_lookup)
         answered: Answer | None = None
         note = None

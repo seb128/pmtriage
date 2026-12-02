@@ -28,7 +28,15 @@ from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
 from .proposals import FileBugProposal, UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
-from .writer import JOIN_REASON, REOPEN_REASON, Filing, Update, WriteDecision, Writer
+from .writer import (
+    JOIN_REASON,
+    OWN_BUG_CLOSED,
+    REOPEN_REASON,
+    Filing,
+    Update,
+    WriteDecision,
+    Writer,
+)
 
 CASES = [
     leftover_binary,
@@ -281,6 +289,48 @@ def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decisi
     return None if held is None else _from_writer(held)
 
 
+def _commentable(result: RuleResult, facts: PackageFacts, writer: Writer) -> bool:
+    """A result held by the precheck whose package may still have an own
+    bug to comment on (slice 18): ``update-own`` due, or its team mapping
+    failed (the comment's row says so), and the filing package's task on an
+    own bug for the case that ``update_comments.check`` would look at."""
+    if result.status != "matched" or result.condition is None:
+        return False
+    # Scope is per row: out of scope for filing, out of scope for this too,
+    # with no store read.
+    own = writer.precheck(result.row, "update-own", facts.source)
+    if own is not None and own.outcome != "lookup-failed":
+        return False
+    return writer.store.has_commentable_own_bug(facts.source, result.case)
+
+
+def _own_record_or(
+    held: Decision,
+    result: RuleResult,
+    facts: PackageFacts,
+    reader: Reader,
+    series: str,
+    writer: Writer,
+    run_id: int,
+) -> tuple[Decision, dedupe.DedupeResult | None]:
+    """The own-bug record's decision for a result the precheck held, so the
+    result names the own bug for its update comment; else ``held``, never
+    "is it already reported" (no search for a write not due)."""
+    found = dedupe.blockage_only(facts, reader, series=series)
+    if found.coverage.failed_lookups:
+        # The policy outcome stands; the case row keeps the failed read.
+        return held, found
+    start = found.coverage.blockage_start
+    if start is None:
+        return held, None
+    hold = writer.own_record_hold(OwnBugKey(facts.source, result.case, start), result.condition)
+    if hold is None or hold.reason in (JOIN_REASON, REOPEN_REASON, OWN_BUG_CLOSED):
+        # No task the update comment looks at: a join, a reopen for a later
+        # blockage, or a task pmtriage closed. Never a write from here.
+        return held, None
+    return _from_writer(hold), found
+
+
 def _check_reported(
     result: RuleResult, facts: PackageFacts, reader: Reader, series: str, writer: Writer
 ) -> dedupe.DedupeResult | None:
@@ -447,6 +497,10 @@ def run_pipeline(
                 decision: Decision | None = Decision("report-only", DEBIAN_REMOVAL)
             else:
                 decision = _precheck(result, facts, writer)
+                if decision is not None and _commentable(result, facts, writer):
+                    decision, found = _own_record_or(
+                        decision, result, facts, reader, series, writer, run_id
+                    )
             if decision is None:
                 found = _check_reported(result, facts, reader, series, writer)
                 decision = _decide(result, found, facts, writer, run_id)

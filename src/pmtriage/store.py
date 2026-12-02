@@ -1441,6 +1441,20 @@ class Store:
         return [self._own_bug_row(r) for r in rows]
 
     @_translated
+    def has_commentable_own_bug(self, source: str, case: str) -> bool:
+        """An own bug filed for ``source``'s ``case``, still managed, whose
+        filing task pmtriage has not closed or a person reopened: what
+        ``update_comments.check`` looks at, in one query."""
+        row = self._conn.execute(
+            "SELECT 1 FROM own_bug b JOIN own_bug_task t "
+            "ON t.own_bug_id = b.id AND t.package = b.source "
+            "WHERE b.source = ? AND b.case_name = ? AND b.management_ended = 0 "
+            "AND (t.closed_at IS NULL OR t.human_reopened = 1) LIMIT 1",
+            (source, case),
+        ).fetchone()
+        return row is not None
+
+    @_translated
     def own_bugs(self) -> list[OwnBugRow]:
         """Every own bug, closed by pmtriage or not, oldest first: a bug
         pmtriage closed is read back too, so a person reopening it is seen."""
