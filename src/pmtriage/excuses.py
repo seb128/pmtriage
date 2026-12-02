@@ -30,13 +30,19 @@ class ExcusesError(RuntimeError):
 
 def parse(path: str) -> Excuses:
     """Parse a plain (decompressed) excuses file into typed package facts."""
-    with open(path, "rb") as handle:
-        data = yaml.load(handle, Loader=yaml.CSafeLoader)
+    try:
+        with open(path, "rb") as handle:
+            data = yaml.load(handle, Loader=yaml.CSafeLoader)
+    except (OSError, yaml.YAMLError) as exc:
+        raise ExcusesError(f"{path}: {exc}") from exc
     if not isinstance(data, dict) or not isinstance(data.get("sources"), list):
         raise ExcusesError(f"{path}: not an excuses file")
     generated = data.get("generated-date")
     if isinstance(generated, str):
-        generated = datetime.datetime.fromisoformat(generated)
+        try:
+            generated = datetime.datetime.fromisoformat(generated)
+        except ValueError as exc:
+            raise ExcusesError(f"{path}: {exc}") from exc
     if not isinstance(generated, datetime.datetime):
         raise ExcusesError(f"{path}: no generated-date")
     packages = [

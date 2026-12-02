@@ -1,6 +1,8 @@
 import datetime
 import os
 
+import pytest
+
 from pmtriage import excuses
 from pmtriage.facts import from_excuse
 
@@ -171,3 +173,27 @@ def test_the_autopkgtest_verdict_is_read():
     entry["policy_info"] = {"autopkgtest": {"verdict": "REJECTED_TEMPORARILY"}}
     assert from_excuse(entry).autopkgtest_verdict == "REJECTED_TEMPORARILY"
     assert from_excuse(_lines_entry()).autopkgtest_verdict is None
+
+
+def test_a_missing_excuses_file_raises_excuses_error(tmp_path):
+    missing = str(tmp_path / "no-such.yaml")
+    with pytest.raises(excuses.ExcusesError, match=missing) as info:
+        excuses.parse(missing)
+    assert isinstance(info.value.__cause__, FileNotFoundError)
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b": [\n",
+        b"sources: not-a-list\n",
+        b"sources: []\n",
+        b"sources: []\ngenerated-date: not-a-date\n",
+    ],
+    ids=["bad-yaml", "no-sources-list", "no-date", "bad-date"],
+)
+def test_a_malformed_excuses_file_raises_excuses_error(tmp_path, content):
+    path = tmp_path / "excuses.yaml"
+    path.write_bytes(content)
+    with pytest.raises(excuses.ExcusesError, match=str(path)):
+        excuses.parse(str(path))

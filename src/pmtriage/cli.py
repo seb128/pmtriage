@@ -150,7 +150,7 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
             excuses_path=excuses_path,
             packages=args.package,
         )
-    except (run.RunError, WriterError) as exc:
+    except (excuses.ExcusesError, run.RunError, WriterError) as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
         return 1
     except EOFError:

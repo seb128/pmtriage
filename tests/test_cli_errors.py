@@ -144,3 +144,13 @@ def test_summary_of_a_current_store_does_not_need_the_migration_lock(tmp_path, c
     assert cli.main(["summary", "--state-dir", str(state)]) == 1
     err = capsys.readouterr().err
     assert "no run recorded yet" in err
+
+
+def test_a_missing_excuses_file_is_reported_not_a_traceback(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(cli, "LaunchpadReader", live_like_reader)
+    state = str(tmp_path / "state")
+    missing = str(tmp_path / "no-excuses.yaml")
+    code = cli.main(["run", "--state-dir", state, "--excuses", missing])
+    assert code == 1
+    assert f"pmtriage: {missing}:" in capsys.readouterr().err
+    assert Store.open(state).latest_run_id() is None
