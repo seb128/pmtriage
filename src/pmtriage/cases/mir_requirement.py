@@ -167,6 +167,10 @@ def _for_source(
     own = record.bug if record is not None and record.state == "open" else None
     held = _existing(facts.source, mir_bugs, own)
     if held is not None:
+        if held.status == "covered":
+            # The condition goes with it: on pmtriage's own MIR bug, a new
+            # version or architecture set is an update comment (journal #34).
+            return held.model_copy(update={"condition": condition})
         return held
     if team_mapping is None:
         # Counted once on the run, as the writer's failed read.
@@ -236,9 +240,10 @@ def _lookup_failed(exc: LookupFailedError, name: str) -> RuleResult:
 
 def _existing(source: str, mir_bugs: list[Bug], own: int | None = None) -> RuleResult | None:
     """What the open MIR bugs on the dependency decide, lowest number
-    first: an open task on ``source`` covers; else a closed one means a
-    human decided (report-only), except on ``own``, pmtriage's own bug for
-    the dependency, whose record decides; else several leave the bug to
+    first: an open task on ``source`` covers, ``own`` (pmtriage's own bug
+    for the dependency) before the others; else a closed one means a
+    human decided (report-only), except when ``own`` has the package's
+    task, whose record then decides; else several leave the bug to
     edit to a guess, unless ``own`` is one of them. None: no bug, or one to update."""
 
     def task_on(bug: Bug) -> str | None:
@@ -247,9 +252,12 @@ def _existing(source: str, mir_bugs: list[Bug], own: int | None = None) -> RuleR
 
     covering = [b for b in mir_bugs if (s := task_on(b)) is not None and s in OPEN_STATUSES]
     if covering:
-        return RuleResult(case=CASE, status="covered", bug=covering[0].id)
+        # pmtriage's own bug first: its update comment needs the result to
+        # name it (journal #34).
+        [bug] = [b for b in covering if b.id == own] or covering[:1]
+        return RuleResult(case=CASE, status="covered", bug=bug.id)
     closed = [b for b in mir_bugs if task_on(b) is not None and b.id != own]
-    if closed:
+    if closed and not any(b.id == own and task_on(b) is not None for b in mir_bugs):
         return RuleResult(
             case=CASE,
             status="task-closed",

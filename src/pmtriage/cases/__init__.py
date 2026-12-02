@@ -119,7 +119,8 @@ class RuleResult(Model):
     #: ``source-in-main``,
     #: ``several-mir-bugs`` and ``task-closed``: new MIR requirement's
     #: report-only states; ``covered``: an existing MIR bug already has an
-    #: open task on the package (``bug``), nothing to write (slice 13).
+    #: open task on the package (``bug``), nothing to write (slice 13),
+    #: with its condition for the update comment on an own bug.
     #: ``dependency-build-failed``, ``dependency-architecture-excludes``,
     #: ``not-on-architecture`` and ``no-candidate``: allowlist needed's
     #: report-only reasons; ``dependency-building`` and

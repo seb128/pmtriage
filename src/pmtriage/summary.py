@@ -396,9 +396,15 @@ def _coverage_lines(c: CaseLine) -> list[str]:
                 out.append(f"      LP: #{cand.bug} [{', '.join(cand.found_by)}]: not read")
     elif searches_failed:
         out.append("    candidate bugs: unknown (lookup failed)")
-    elif c.blockage_start is not None and c.update is None and c.reason not in OWN_RECORD_REASONS:
-        # An update, or a package held by pmtriage's own record, makes no
-        # candidate search (ticket 04): nothing to say.
+    elif (
+        c.blockage_start is not None
+        and c.update is None
+        and c.reason not in OWN_RECORD_REASONS
+        and c.outcome != "covered"
+    ):
+        # An update, a package held by pmtriage's own record, or one a case
+        # found covered (its blockage start read for the update comment)
+        # makes no candidate search (ticket 04): nothing to say.
         out.append("    candidate bugs: none")
     for hit in c.coverage.measure_only:
         out.append(f"    measure-only: LP: #{hit.bug} [{', '.join(hit.found_by)}] {hit.title}")

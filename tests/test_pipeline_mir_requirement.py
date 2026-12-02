@@ -866,3 +866,136 @@ def test_another_mir_bug_for_the_dependency_does_not_stop_the_reopen(tmp_path):
     case = _cases(store, run_id)["libdata-optlist-perl"]
     assert (case.outcome, case.reason, case.bug) == ("updated", None, own.id)
     assert own.task("ubuntu/+source/libdata-optlist-perl").status == "New"
+
+
+def _own_bug_read_back(own):
+    """pmtriage's MIR bug as the search finds it: the package's task open."""
+    return _bug(
+        own.id,
+        own.title,
+        ("libdata-optlist-perl", "New"),
+        ("libparams-someutil-perl", "Incomplete"),
+        tags=OWN_TAGS,
+    )
+
+
+def test_a_new_version_of_a_package_covered_by_its_own_mir_bug_is_commented(tmp_path):
+    """Journal #34: a package on pmtriage's MIR bug comes back covered
+    (mir-bug); a new version in the same blockage is still a material
+    change, commented once."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    before = len(own.comments)
+    excuses = tmp_path / "excuses.yaml"
+    excuses.write_text(
+        open(EXCUSES).read().replace("new-version: 0.115-1", "new-version: 0.116-1")
+    )
+    reader = _reader([*BUGS, _own_bug_read_back(own)])
+    # The same blockage: 0.116-1 superseded 0.115-1 in -proposed.
+    reader.sources["libdata-optlist-perl"] = [
+        spub("0.115-1", UPLOADED, ended=AFTER),
+        spub("0.116-1", AFTER),
+    ]
+
+    def again():
+        writer = _unattended(tmp_path, lp)
+        return writer.store, run.run_pipeline(
+            store=writer.store,
+            reader=reader,
+            writer=writer,
+            excuses_path=str(excuses),
+            packages=["libdata-optlist-perl"],
+            now=lambda: NOW,
+        )
+
+    store, run_id = again()
+
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("covered", "mir-bug", own.id)
+    [row] = store.comment_evaluations(run_id)
+    assert (row.package, row.outcome) == ("libdata-optlist-perl", "commented")
+    assert len(own.comments) == before + 1
+    assert "version: now 0.116-1 (was 0.115-1)" in own.comments[-1]
+
+    # Said once: the next run sees the same condition.
+    store, later = again()
+    assert store.comment_evaluations(later) == []
+    assert len(own.comments) == before + 1
+
+
+def _new_version_run(tmp_path, lp, bugs):
+    """A run of libdata-optlist-perl at 0.116-1, same blockage, the search
+    finding ``bugs``."""
+    excuses = tmp_path / "excuses.yaml"
+    excuses.write_text(
+        open(EXCUSES).read().replace("new-version: 0.115-1", "new-version: 0.116-1")
+    )
+    reader = _reader(bugs)
+    reader.sources["libdata-optlist-perl"] = [
+        spub("0.115-1", UPLOADED, ended=AFTER),
+        spub("0.116-1", AFTER),
+    ]
+    writer = _unattended(tmp_path, lp)
+    return writer.store, run.run_pipeline(
+        store=writer.store,
+        reader=reader,
+        writer=writer,
+        excuses_path=str(excuses),
+        packages=["libdata-optlist-perl"],
+        now=lambda: NOW,
+    )
+
+
+def test_an_own_mir_bug_covering_beside_an_older_human_one_is_the_one_named(tmp_path):
+    """Review: both have the package's open task; the own one is named, so
+    its update comment is made."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    older = _bug(
+        2100001,
+        "[MIR] libparams-someutil-perl",
+        ("libparams-someutil-perl",),
+        ("libdata-optlist-perl",),
+    )
+
+    store, run_id = _new_version_run(tmp_path, lp, [*BUGS, older, _own_bug_read_back(own)])
+
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("covered", "mir-bug", own.id)
+    [row] = store.comment_evaluations(run_id)
+    assert row.outcome == "commented"
+
+
+def test_a_closed_task_on_another_mir_bug_leaves_the_own_bug_to_its_record(tmp_path):
+    """Review: the package's task closed on both its own MIR bug and an
+    older one; the record decides (a person's close), not the other bug."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+    older = _bug(
+        2100001,
+        "[MIR] libparams-someutil-perl",
+        ("libparams-someutil-perl",),
+        ("libdata-optlist-perl", "Invalid"),
+    )
+    closed_own = _bug(
+        own.id,
+        own.title,
+        ("libdata-optlist-perl", "Won't Fix"),
+        ("libparams-someutil-perl", "Incomplete"),
+        tags=OWN_TAGS,
+    )
+
+    store, run_id = _new_version_run(tmp_path, lp, [*BUGS, older, closed_own])
+
+    case = _cases(store, run_id)["libdata-optlist-perl"]
+    assert (case.outcome, case.reason, case.bug) == ("report-only", "human-closed", own.id)
+
+
+def test_a_package_covered_by_its_own_mir_bug_lists_no_candidate_search(tmp_path):
+    """Review: the blockage start read for the update comment is no search."""
+    lp = FakeWriteLaunchpad()
+    own = _first_package_filed(tmp_path, lp)
+
+    store, run_id = _new_version_run(tmp_path, lp, [*BUGS, _own_bug_read_back(own)])
+
+    assert "candidate bugs: none" not in summary.render(summary.load(store, run_id))

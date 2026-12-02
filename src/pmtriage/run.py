@@ -284,6 +284,13 @@ def _precheck(result: RuleResult, facts: PackageFacts, writer: Writer) -> Decisi
 def _check_reported(
     result: RuleResult, facts: PackageFacts, reader: Reader, series: str, writer: Writer
 ) -> dedupe.DedupeResult | None:
+    if result.status == "covered" and result.condition is not None:
+        # On pmtriage's own bug, the blockage start ties the result to the
+        # bug's task, for the update comment (journal #34); another's bug
+        # needs no read.
+        if result.bug in writer.store.known_bugs():
+            return dedupe.blockage_only(facts, reader, series=series)
+        return None
     if result.status != "matched" or result.condition is None:
         return None
     problem = bug_coverage.Problem(
