@@ -1562,7 +1562,7 @@ the status change and the comment is finished once.
 
 ### Slice 18: update comments
 
-Status: done, 71121c1..07d0b5f; tests and `check` green (1,291 tests; 1,299 after the review fixes). The "would comment" path is shown by the tests only (decided with Sebastien, 2026-12-01): run 69 (dry run, 39 min) found no own bug whose condition changed, so no "would comment" line (journal #34); MIR bugs come back `covered (mir-bug)` with no condition and never get a comment. Choices in [Choices this plan makes](#choices-this-plan-makes). Review (Kimi, Gemini) fixes: a failed comment is `write-failed`, its intent pending, never a comment; a failed build read is `lookup-failed`, not finished builds, and counted once on the run (second review); pending builds judged on the newest series' record; only a written close or a dry run's would-close skips the comment; this run's condition taken only in the task's blockage; the policy row from this run's condition; `new_version` on `Condition`, so the comparison is typed. Backlog: a skip with no row (no `file` kind), the declined-key bugs beside MIR's; 18a's promotion item takes the update comments. **After slice 17.**
+Status: done, 71121c1..07d0b5f; tests and `check` green (1,291 tests; 1,299 after the review fixes). The "would comment" path is shown by the tests only (decided with Sebastien, 2026-12-01): run 69 (dry run, 39 min) found no own bug whose condition changed, so no "would comment" line (journal #34); MIR bugs come back `covered (mir-bug)` with no condition and never get a comment. Choices in [Choices this plan makes](#choices-this-plan-makes). Review (Kimi, Gemini) fixes: a failed comment is `write-failed`, its intent pending, never a comment; a failed build read is `lookup-failed`, not finished builds, and counted once on the run (second review); pending builds judged on the newest series' record; only a written close or a dry run's would-close skips the comment; this run's condition taken only in the task's blockage; the policy row from this run's condition; `new_version` on `Condition`, so the comparison is typed. Backlog: a skip with no row (no `file` kind), the declined-key bugs beside MIR's; 18a's promotion item takes the update comments. Backlog "MIR bugs never get an update comment" landed in 063c5f3: a `covered (mir-bug)` result carries its condition, and on pmtriage's own bug the blockage start is read, so a new version or architecture set is commented; review (Kimi, Gemini) fixes: the own MIR bug named before another covering one, its record deciding when another bug has the package's closed task, no "candidate bugs: none" under a covered result; allowlist needed's `covered` comes back only on a request not in the record and its `declined` posts nothing by decision 11, so neither needs it. **After slice 17.**
 
 **Risky**: yes.
 
@@ -1787,15 +1787,6 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
-- **MIR bugs never get an update comment** (2026-12-01, slice 18, run
-  69). A package on pmtriage's MIR bug comes back `covered (mir-bug)`,
-  and a covered result carries no condition, so `update_comments.check`
-  has nothing to compare with the filed condition: a new version or a
-  changed architecture set on dotnet10's or mod-wsgi's MIR bug says
-  nothing. Give the covered result its condition (or compare in the MIR
-  case) so the material change is seen, with a test (journal #34).
-  Allowlist needed's declined-key bugs (ticket 13) may come back the same
-  way; check them with it.
 - **An update comment skipped with no row** (2026-12-01, slice 18
   review). The pipeline's precheck (`run._precheck`, on the result's
   `file` kind) holds a result before the own-bug record is read, so the
