@@ -335,25 +335,17 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path
     assert (task.blockage_start, task.closed_at) == (reuploaded, None)
 
 
-@pytest.mark.parametrize("comment_fails", [False, True], ids=["done", "reopen-pending"])
-@pytest.mark.parametrize("closed_by", ["pmtriage", "a person"])
-def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
-    tmp_path, closed_by, comment_fails
-):
-    """Review (Gemini, Kimi): both blocked tasks closed earlier, expect
-    blocked again, the filed upload migrated: the reopen
-    keeps expect's task and the dependency's open, though the run read
-    expect's task closed; whoever closed it, and whether or not the
-    reopen's comment went through. A reopen still pending is not closed on
-    the earlier upload's evidence."""
-    from .fakes import LaunchpadWriteError
-
+def _reblocked_expect(tmp_path, closed_by, mode="unattended"):
+    """Both blocked tasks of a request closed earlier, expect's by
+    ``closed_by``; expect blocked again, its filed upload migrated since:
+    fix evidence for the earlier blockage, none for this one. The
+    Launchpad, the request, the writer and the reader of the next run."""
     lp = FakeWriteLaunchpad()
     _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3", "expect"])
     [filed] = lp.bugs_created
     path = tmp_path / "policy.toml"
     path.write_text(AUTOMATIC + 'close        = { mode = "automatic", cap = 10 }\n')
-    writer = _writer(tmp_path, policy_path=str(path), mode="unattended", connect=lambda: lp)
+    writer = _writer(tmp_path, policy_path=str(path), mode=mode, connect=lambda: lp)
     for package in ("sqlite3", "expect"):
         filed.task(f"ubuntu/+source/{package}").hold("Fix Released")
         if package == "sqlite3" or closed_by == "pmtriage":
@@ -365,8 +357,6 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
             )
         ]
     )
-    # expect's task was for an earlier upload, now in the release pocket:
-    # fix evidence for the earlier blockage, none for this one.
     earlier = VERSIONS["expect"][0]
     writer.store._conn.execute(
         "UPDATE intent SET filed_version = ? WHERE id = "
@@ -381,6 +371,26 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
     for message in filed.messages:
         # The join's comment, worded as the reopen's: before this run.
         message.date_created = UPLOADED
+    return lp, filed, writer, reader
+
+
+def _closes(store, run_id):
+    """The close check's outcome per package, this run."""
+    return {c.package: c.outcome for c in store.close_evaluations(run_id)}
+
+
+@pytest.mark.parametrize("comment_fails", [False, True], ids=["done", "reopen-pending"])
+@pytest.mark.parametrize("closed_by", ["pmtriage", "a person"])
+def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
+    tmp_path, closed_by, comment_fails
+):
+    """Review (Gemini, Kimi): the reopen keeps expect's task and the
+    dependency's open, though the run read expect's task closed; whoever
+    closed it, and whether or not the reopen's comment went through. A
+    reopen still pending is not closed on the earlier upload's evidence."""
+    from .fakes import LaunchpadWriteError
+
+    lp, filed, writer, reader = _reblocked_expect(tmp_path, closed_by)
     if comment_fails:
         lp._fail["comment"] = LaunchpadWriteError("timeout")
 
@@ -391,5 +401,51 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
     assert bool(store.pending_updates()) == comment_fails
     assert filed.task("ubuntu/+source/expect").status == "New"
     assert filed.task("ubuntu/+source/tcl9.1").status == "New"
-    checks = {c.package: c.outcome for c in store.close_evaluations(run_id)}
+    checks = _closes(store, run_id)
     assert "closed" not in (checks.get("expect"), checks.get("tcl9.1"))
+
+
+@pytest.mark.parametrize("closed_by", ["pmtriage", "a person"])
+def test_a_reopen_launchpad_took_unrecorded_keeps_the_dependency_open(tmp_path, closed_by):
+    """Review (Kimi): Launchpad set expect's task New but the write
+    failed, no step recorded: the reopen is pending, the task open on
+    Launchpad, so the dependency's task stays open."""
+    from .fakes import LaunchpadWriteError
+
+    lp, filed, writer, reader = _reblocked_expect(tmp_path, closed_by)
+    lp._fail_after["status"] = LaunchpadWriteError("timeout")
+
+    store, run_id = _run(tmp_path, writer=writer, reader=reader, packages=["expect"])
+
+    [pending] = store.pending_updates()
+    assert pending.steps == []
+    assert filed.task("ubuntu/+source/expect").status == "New"
+    assert filed.task("ubuntu/+source/tcl9.1").status == "New"
+    checks = _closes(store, run_id)
+    assert "closed" not in (checks.get("expect"), checks.get("tcl9.1"))
+
+
+def test_a_reopen_pending_from_an_earlier_run_is_not_closed_on_old_evidence(tmp_path):
+    """Review (Gemini, Kimi): a person had closed expect's task; the
+    reopen's comment failed, and the next run, a dry run, cannot finish
+    it: no close of expect on the earlier upload's evidence, nor would-close."""
+    from .fakes import LaunchpadWriteError
+
+    lp, filed, writer, reader = _reblocked_expect(tmp_path, "a person")
+    lp._fail["comment"] = LaunchpadWriteError("timeout")
+    store, _ = _run(tmp_path, writer=writer, reader=reader, packages=["expect"])
+    assert store.pending_updates()
+    lp._fail.clear()
+    reader.bugs[filed.id] = _as_read(
+        filed, ("sqlite3", "Fix Released"), ("tcl9.1", "New"), ("expect", "New")
+    )
+    dry = _writer(
+        tmp_path, policy_path=str(tmp_path / "policy.toml"), mode="dry-run", connect=lambda: lp
+    )
+
+    store, run_id = _run(tmp_path, writer=dry, reader=reader, packages=["expect"])
+
+    assert store.pending_updates()
+    checks = _closes(store, run_id)
+    assert checks.get("expect") not in ("closed", "would-close")
+    assert checks.get("tcl9.1") not in ("closed", "would-close")

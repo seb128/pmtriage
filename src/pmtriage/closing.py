@@ -15,7 +15,7 @@ package leaving the excuses:
 Closing has no wait. A task pmtriage closed and a person reopened is never
 closed again (the summary shows the evidence); a task a person closed, a
 bug whose case tag was removed, and a MIR's own task are left alone; so is
-a task pmtriage reopened this run whose reopen is still pending. With
+a task whose reopen by pmtriage is still pending, in any run. With
 no evidence, the task stays open: ``still-holds`` while the case matches,
 ``condition-gone`` once it does not.
 """
@@ -191,8 +191,11 @@ def check(
                     )
             continue
         # A task this run reopened is open, whatever the read-back found
-        # before the reopen (slice 18a review).
-        reopened = {t.package for t in own.tasks if t.id in reopened_now}
+        # before the reopen; so is one whose reopen is pending, from this
+        # run or an earlier one, its status step recorded or not: Launchpad
+        # may have taken it (slice 18a review).
+        pending = {t.package for t in own.tasks if reopen_pending(store, own.bug, t.package)}
+        reopened = pending | {t.package for t in own.tasks if t.id in reopened_now}
         statuses = {p: NEW_TASK_STATUS if p in reopened else s for p, s in seen.tasks.items()}
         closing: set[str] = set()
         # Blocked tasks first: the dependency's task depends on them.
@@ -202,7 +205,7 @@ def check(
                 continue  # gone, or closed (by a person, or by pmtriage)
             if task.closed_at is not None and not task.human_reopened:
                 continue  # read back before observe set the flag: not expected
-            if task.package in reopened and reopen_pending(store, own.bug, task.package):
+            if task.package in pending:
                 # Its record still the earlier blockage's: no evidence for
                 # this one until the reopen is finished (slice 18a review).
                 continue
