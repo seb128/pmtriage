@@ -211,6 +211,12 @@ def _read_bug(lp: Any, number: int) -> tuple[Any, list[Any]]:
     return retrying_read(read, what=f"bug {number}")
 
 
+def _closed_since(task: Any, since: datetime.datetime | None) -> bool:
+    """Whether Launchpad dates the task's close after ``since``."""
+    closed_at = getattr(task, "date_closed", None)
+    return since is not None and closed_at is not None and aware(closed_at) > since
+
+
 def _open_task_closed(tasks: list[Any], proposal: BugEdit) -> bool:
     """Whether the task the update needs open (``open_task``) is closed,
     or gone: a closed MIR bug does not count (ticket 01)."""
@@ -227,6 +233,7 @@ def _read_for_update(
     started: bool,
     case_tag: str | None = None,
     reopened: bool = False,
+    since: datetime.datetime | None = None,
 ) -> tuple[Any, str | None]:
     """The one read and recheck before an edit of either kind writes, on the
     first attempt and in recovery alike, always after any prompt so what a
@@ -240,7 +247,9 @@ def _read_for_update(
     ``case_tag``: an ``update-own``'s, whose removal by a person ended
     pmtriage's management of the bug (ticket 04): ``management-ended``,
     first. ``reopened``: the task to reopen was set New before a crash, so
-    closed again it is a person's close: ``task-closed``."""
+    closed again it is a person's close: ``task-closed``; so is a close
+    Launchpad dates after ``since``, the intent's time in recovery, when
+    the reopen was taken but not recorded (slice 18a review)."""
     if proposal.bug is None:
         raise WriteRefusedError("an edit with no bug number: a would-file's bug")
     bug, tasks = _read_bug(lp, proposal.bug)
@@ -253,7 +262,9 @@ def _read_for_update(
         found = _tasks_in(tasks, reopen)
         if not found:
             return bug, "no-own-task"
-        if reopened and str(found[0].status) not in OPEN_STATUSES:
+        if str(found[0].status) not in OPEN_STATUSES and (
+            reopened or _closed_since(found[0], since)
+        ):
             return bug, "task-closed"
         if _open_task_closed(tasks, proposal):
             return bug, "bug-closed"
@@ -1265,30 +1276,30 @@ class Writer:
     def _record_taken(self, intent: IntentRow, bug: Any, proposal: BugEdit) -> None:
         """The steps of an update-own Launchpad took before a crash kept
         them from the store, recorded from the bug when recovery makes no
-        further write (slice 18a review): its reopen, the task open now
-        (pmtriage's doing, whatever a person did to the bug since), and
-        its comment, posted by pmtriage's account since the intent."""
+        further write (slice 18a review): its reopen, the task open now or
+        closed since the intent (pmtriage's doing, whatever a person did
+        after), and its comment, posted by pmtriage's account since the
+        intent. Each found is recorded before the next read; a read that
+        fails for good raises ``LookupFailedError``."""
         if not isinstance(proposal, UpdateOwnProposal):
             return
         reopen = proposal.reopen_task
-        try:
-            reopened = (
-                reopen is not None
-                and reopen_step(reopen) not in intent.steps
-                and any(str(t.status) in OPEN_STATUSES for t in _tasks_on(bug, reopen))
+        since = intent.created_at
+        if reopen is not None and reopen_step(reopen) not in intent.steps:
+            tasks = retrying_read(
+                lambda: _tasks_on(bug, reopen), what=f"bug {proposal.bug}", sleep=self._sleep
             )
-            commented = (
-                proposal.comment is not None
-                and COMMENT_STEP not in intent.steps
-                and self._commented(self._client(), bug, proposal.comment, intent.created_at)
-            )
-        except Exception as exc:  # a failed read records nothing more
-            log.warning("recovery of intent %d: %s", intent.id, exc)
-            return
-        if reopened and reopen is not None:
-            self.store.add_intent_step(intent.id, reopen_step(reopen), done_at=self._now())
-        if commented:
-            self.store.add_intent_step(intent.id, COMMENT_STEP, done_at=self._now())
+            if any(str(t.status) in OPEN_STATUSES or _closed_since(t, since) for t in tasks):
+                self.store.add_intent_step(intent.id, reopen_step(reopen), done_at=self._now())
+        comment = proposal.comment
+        if comment is not None and COMMENT_STEP not in intent.steps:
+            lp = self._client()
+            if retrying_read(
+                lambda: self._commented(lp, bug, comment, since),
+                what=f"comments of bug {proposal.bug}",
+                sleep=self._sleep,
+            ):
+                self.store.add_intent_step(intent.id, COMMENT_STEP, done_at=self._now())
 
     def _finish_update_record(self, intent: int, bug: Any | None, proposal: BugEdit) -> None:
         """The intent ``done``; an ``update-own``'s task, if on the bug, on
@@ -1653,8 +1664,17 @@ class Writer:
                 and reopen_step(proposal.reopen_task) in intent.steps
             )
             bug, why = _read_for_update(
-                self._client(), proposal, started=True, case_tag=case_tag, reopened=reopened
+                self._client(),
+                proposal,
+                started=True,
+                case_tag=case_tag,
+                reopened=reopened,
+                since=intent.created_at,
             )
+            if why is not None:
+                # What Launchpad took before the crash kept it from the
+                # store goes on record first; unread, the intent waits.
+                self._record_taken(intent, bug, proposal)
         except LookupFailedError as exc:
             log.warning("recovery of intent %d: %s", intent.id, exc)
             return result("blocked", "bug-read-failed", failed_lookup=RECOVERY_BUG_LOOKUP)
@@ -1662,9 +1682,7 @@ class Writer:
             # A person closed the package's task, or the MIR's, or removed
             # the case tag, since the crash: their decision stands, no
             # further edit (tickets 04, 05). A
-            # task an update-own added before the crash is on record, and
-            # what Launchpad took before the crash kept it from the store.
-            self._record_taken(intent, bug, proposal)
+            # task an update-own added before the crash is on record.
             self._finish_update_record(intent.id, bug, proposal)
             return result("finished", why)
         # Last, right before the writes: it may have appeared while the

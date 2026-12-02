@@ -14,7 +14,8 @@ package leaving the excuses:
 
 Closing has no wait. A task pmtriage closed and a person reopened is never
 closed again (the summary shows the evidence); a task a person closed, a
-bug whose case tag was removed, and a MIR's own task are left alone. With
+bug whose case tag was removed, and a MIR's own task are left alone; so is
+a task pmtriage reopened this run whose reopen is still pending. With
 no evidence, the task stays open: ``still-holds`` while the case matches,
 ``condition-gone`` once it does not.
 """
@@ -50,6 +51,7 @@ from .fix_evidence import (
 )
 from .lp_read import LookupFailedError, Reader
 from .model import Answer
+from .own_bugs import reopen_pending
 from .proposals import CloseBugProposal
 from .store import CloseOutcome, OwnBugRow, OwnTaskRow, Store
 from .writer import NEW_TASK_STATUS, Writer
@@ -200,6 +202,10 @@ def check(
                 continue  # gone, or closed (by a person, or by pmtriage)
             if task.closed_at is not None and not task.human_reopened:
                 continue  # read back before observe set the flag: not expected
+            if task.package in reopened and reopen_pending(store, own.bug, task.package):
+                # Its record still the earlier blockage's: no evidence for
+                # this one until the reopen is finished (slice 18a review).
+                continue
             try:
                 found = evidence(
                     own,

@@ -335,18 +335,17 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path
     assert (task.blockage_start, task.closed_at) == (reuploaded, None)
 
 
-@pytest.mark.parametrize(
-    "closed_by, comment_fails",
-    [("pmtriage", False), ("a person", False), ("pmtriage", True)],
-    ids=["pmtriage-closed", "person-closed", "reopen-pending"],
-)
+@pytest.mark.parametrize("comment_fails", [False, True], ids=["done", "reopen-pending"])
+@pytest.mark.parametrize("closed_by", ["pmtriage", "a person"])
 def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
     tmp_path, closed_by, comment_fails
 ):
     """Review (Gemini, Kimi): both blocked tasks closed earlier, expect
-    blocked again: its reopen keeps the dependency's task open, though the
-    run read expect's task closed; whoever closed it, and whether or not
-    the reopen's comment went through."""
+    blocked again, the filed upload migrated: the reopen
+    keeps expect's task and the dependency's open, though the run read
+    expect's task closed; whoever closed it, and whether or not the
+    reopen's comment went through. A reopen still pending is not closed on
+    the earlier upload's evidence."""
     from .fakes import LaunchpadWriteError
 
     lp = FakeWriteLaunchpad()
@@ -366,9 +365,22 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
             )
         ]
     )
+    # expect's task was for an earlier upload, now in the release pocket:
+    # fix evidence for the earlier blockage, none for this one.
+    earlier = VERSIONS["expect"][0]
+    writer.store._conn.execute(
+        "UPDATE intent SET filed_version = ? WHERE id = "
+        "(SELECT intent_id FROM own_bug_task WHERE package = 'expect')",
+        (earlier,),
+    )
+    writer.store._conn.commit()
+    reader.release["expect"] = [spub(earlier, UPLOADED)]
     reader.sources["expect"] = [
         spub(VERSIONS["expect"][1], UPLOADED + datetime.timedelta(days=12))
     ]
+    for message in filed.messages:
+        # The join's comment, worded as the reopen's: before this run.
+        message.date_created = UPLOADED
     if comment_fails:
         lp._fail["comment"] = LaunchpadWriteError("timeout")
 
@@ -376,7 +388,8 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
 
     [row] = _rows(store, run_id)
     assert row.outcome == "updated"
+    assert bool(store.pending_updates()) == comment_fails
     assert filed.task("ubuntu/+source/expect").status == "New"
     assert filed.task("ubuntu/+source/tcl9.1").status == "New"
     checks = {c.package: c.outcome for c in store.close_evaluations(run_id)}
-    assert checks.get("tcl9.1") != "closed"
+    assert "closed" not in (checks.get("expect"), checks.get("tcl9.1"))

@@ -521,3 +521,68 @@ def test_a_reopen_comment_launchpad_took_before_a_crash_describes_the_condition(
 
     assert (recovery.outcome, recovery.reason) == ("finished", "bug-closed")
     assert store.own_bug(bug_id).last_commented == newer
+
+
+def test_a_person_closing_an_unrecorded_reopen_is_not_reopened_by_recovery(tmp_path):
+    """Review (Kimi): the task set New, the process died before the step
+    was recorded, then a person closed the task again: Launchpad dates
+    that close after the intent, so it is the person's. Nothing more is
+    written; pmtriage's reopen is on record, so the read-back sees the
+    person's close."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    [bug] = lp.bugs_created
+    lp._fail_after["status"] = Crash()
+    with pytest.raises(Crash):
+        writer.update_own(
+            "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+        )
+    lp._fail_after.clear()
+    task = bug.task("ubuntu/+source/python-fabric")
+    task.hold("Invalid", closed_at=lp.now)
+    calls = len(lp.calls)
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "task-closed")
+    assert task.status == "Invalid"
+    assert [c for c in lp.calls[calls:] if c[0] in ("status", "comment")] == []
+    [row] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    assert (row.blockage_start, row.closed_at) == (REBLOCKED, None)
+
+
+class _Unreadable(list):
+    """A collection whose read fails, as a dropped connection."""
+
+    def __len__(self):
+        raise ConnectionResetError("reset")
+
+
+def test_recovery_stays_blocked_when_it_cannot_read_what_launchpad_took(tmp_path):
+    """Review (Kimi): the reopen taken before a crash, a person closed the
+    MIR, and the bug's comments cannot be read: the reopen found goes on
+    record, the intent stays pending for the next run."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    [bug] = lp.bugs_created
+    lp._fail_after["status"] = Crash()
+    with pytest.raises(Crash):
+        writer.update_own(
+            "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+        )
+    lp._fail_after.clear()
+    bug.task("ubuntu/+source/python-invoke").hold("Won't Fix")
+    messages, bug.messages = bug.messages, _Unreadable()
+    nxt = _next_writer(writer, lp)
+    nxt._sleep = lambda s: None
+
+    [recovery] = nxt.recover()
+
+    assert (recovery.outcome, recovery.reason) == ("blocked", "bug-read-failed")
+    [pending] = store.pending_updates()
+    assert pending.steps == ["reopen:python-fabric"]
+    bug.messages = messages
+    [again] = _next_writer(writer, lp).recover()
+    assert (again.outcome, again.reason) == ("finished", "bug-closed")
+    [row] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    assert (row.blockage_start, row.closed_at) == (REBLOCKED, None)

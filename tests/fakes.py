@@ -421,11 +421,15 @@ class _FakeTask:
         #: When Launchpad last closed the task, as its ``date_closed``.
         self.date_closed = None
 
-    def hold(self, status):
+    def hold(self, status, *, closed_at=None):
         """``status`` as Launchpad holds it, set by someone else: a later
-        change of it is a real status write."""
+        change of it is a real status write. A closed status is dated
+        ``closed_at``, by default a day before the fake's now: before any
+        intent of the test."""
         self.status = status
         self._saved = (self._saved[0], status)
+        if status not in OPEN:
+            self.date_closed = closed_at or self._bug._lp.now - datetime.timedelta(days=1)
 
     @property
     def assignee(self):
