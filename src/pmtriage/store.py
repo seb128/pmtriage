@@ -1564,11 +1564,17 @@ class Store:
 
     @_translated
     def reopened_in_run(self, run_id: int) -> set[int]:
-        """The own-bug tasks ``run_id`` reopened for a later blockage."""
+        """The own-bug tasks ``run_id`` set back to New for a later
+        blockage: an update-own's reopen step recorded, its intent done or
+        still pending, whoever had closed the task (slice 18a review)."""
         return {
             r[0]
             for r in self._conn.execute(
-                "SELECT own_bug_task_id FROM own_bug_task_close WHERE reopened_in_run = ?",
+                "SELECT t.id FROM intent i "
+                "JOIN intent_step s ON s.intent_id = i.id AND s.step = 'reopen:' || i.source "
+                "JOIN own_bug b ON b.bug = i.bug "
+                "JOIN own_bug_task t ON t.own_bug_id = b.id AND t.package = i.source "
+                "WHERE i.run_id = ? AND i.kind = 'update-own'",
                 (run_id,),
             )
         }

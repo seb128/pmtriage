@@ -691,7 +691,7 @@ REUPLOADED = datetime.datetime(2026, 11, 15, tzinfo=UTC)
 
 def _closed_by_pmtriage(tmp_path, lp, own, package="libdata-optlist-perl"):
     """pmtriage closed ``package``'s task; the MIR stays open."""
-    own.task(f"ubuntu/+source/{package}").status = "Fix Released"
+    own.task(f"ubuntu/+source/{package}").hold("Fix Released")
     close_on_record(_writer(tmp_path).store, own.id, package)
 
 

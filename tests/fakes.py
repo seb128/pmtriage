@@ -421,6 +421,12 @@ class _FakeTask:
         #: When Launchpad last closed the task, as its ``date_closed``.
         self.date_closed = None
 
+    def hold(self, status):
+        """``status`` as Launchpad holds it, set by someone else: a later
+        change of it is a real status write."""
+        self.status = status
+        self._saved = (self._saved[0], status)
+
     @property
     def assignee(self):
         return self._assignee

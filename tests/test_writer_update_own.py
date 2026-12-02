@@ -126,7 +126,7 @@ def test_a_task_closed_since_the_evaluation_stops_the_join(tmp_path, closed, rea
     [bug] = lp.bugs_created
     if closed.endswith("python-fabric"):
         bug.addTask(target=lp.distributions["ubuntu"].getSourcePackage(name="python-fabric"))
-    bug.task(closed).status = "Won't Fix"
+    bug.task(closed).hold("Won't Fix")
     decision = writer.update_own(
         "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
     )
@@ -323,7 +323,7 @@ def _joined_then_closed(tmp_path, lp):
     writer.update_own(
         "mir-requirement", _join(bug_id), _update(store.latest_run_id()), current_age=5.0
     )
-    lp.all_bugs[0].task("ubuntu/+source/python-fabric").status = "Fix Released"
+    lp.all_bugs[0].task("ubuntu/+source/python-fabric").hold("Fix Released")
     close_on_record(store, bug_id, "python-fabric")
     return bug_id, writer, store
 
@@ -427,7 +427,7 @@ def test_recovery_of_a_reopen_stops_when_a_person_closed_the_task_again(tmp_path
         "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
     )
     lp._fail.clear()
-    bug.task("ubuntu/+source/python-fabric").status = "Invalid"
+    bug.task("ubuntu/+source/python-fabric").hold("Invalid")
     comments = list(bug.comments)
 
     [recovery] = _next_writer(writer, lp).recover()
@@ -444,7 +444,7 @@ def test_a_reopen_whose_comment_was_never_posted_describes_nothing(tmp_path):
     lp = FakeWriteLaunchpad()
     bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
     [bug] = lp.bugs_created
-    bug.task("ubuntu/+source/paramiko").status = "Fix Released"
+    bug.task("ubuntu/+source/paramiko").hold("Fix Released")
     close_on_record(store, bug_id, "paramiko")
     reopen = _reopen(bug_id).model_copy(update={"reopen_task": "ubuntu/+source/paramiko"})
     update = _reblocked(store.latest_run_id())
@@ -458,9 +458,66 @@ def test_a_reopen_whose_comment_was_never_posted_describes_nothing(tmp_path):
     lp._fail["comment"] = LaunchpadWriteError("timeout")
     writer.update_own("mir-requirement", reopen, update, current_age=5.0)
     lp._fail.clear()
-    bug.task("ubuntu/+source/python-invoke").status = "Won't Fix"
+    bug.task("ubuntu/+source/python-invoke").hold("Won't Fix")
 
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason) == ("finished", "bug-closed")
     assert store.own_bug(bug_id).last_commented is None
+
+
+def test_a_reopen_launchpad_took_before_a_crash_is_on_record_when_recovery_stops(tmp_path):
+    """Review (Kimi): the task set New, the process died before the step
+    was recorded; a person then closed the MIR. The task is open on
+    Launchpad by pmtriage's doing: on record as reopened, not left for a
+    read-back to take for a person's reopen."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _joined_then_closed(tmp_path, lp)
+    [bug] = lp.bugs_created
+    lp._fail_after["status"] = Crash()
+    with pytest.raises(Crash):
+        writer.update_own(
+            "mir-requirement", _reopen(bug_id), _reblocked(store.latest_run_id()), current_age=5.0
+        )
+    lp._fail_after.clear()
+    assert bug.task("ubuntu/+source/python-fabric").status == "New"
+    assert store.pending_updates()[-1].steps == []
+    bug.task("ubuntu/+source/python-invoke").hold("Won't Fix")
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "bug-closed")
+    [task] = [t for t in store.own_bug(bug_id).tasks if t.package == "python-fabric"]
+    assert (task.blockage_start, task.closed_at) == (REBLOCKED, None)
+
+
+def test_a_reopen_comment_launchpad_took_before_a_crash_describes_the_condition(tmp_path):
+    """Review (Kimi): the filing package's task reopened, its comment
+    posted, the process died before the step was recorded; a person then
+    closed the MIR. The comment is on the bug: its condition is the bug's
+    last commented, so no condition comment repeats it."""
+    lp = FakeWriteLaunchpad()
+    bug_id, writer, store = _filed(tmp_path, lp, text=_policy())
+    [bug] = lp.bugs_created
+    bug.task("ubuntu/+source/paramiko").hold("Fix Released")
+    close_on_record(store, bug_id, "paramiko")
+    reopen = _reopen(bug_id).model_copy(update={"reopen_task": "ubuntu/+source/paramiko"})
+    newer = CONDITION.model_copy(update={"new_version": "5.1-1"})
+    update = Update(
+        run_id=store.latest_run_id(),
+        source="paramiko",
+        version="5.1-1",
+        condition=newer,
+        blockage_start=REBLOCKED,
+    )
+    lp._fail_after["comment"] = Crash()
+    with pytest.raises(Crash):
+        writer.update_own("mir-requirement", reopen, update, current_age=5.0)
+    lp._fail_after.clear()
+    assert store.pending_updates()[-1].steps == ["reopen:paramiko"]
+    bug.task("ubuntu/+source/python-invoke").hold("Won't Fix")
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert (recovery.outcome, recovery.reason) == ("finished", "bug-closed")
+    assert store.own_bug(bug_id).last_commented == newer

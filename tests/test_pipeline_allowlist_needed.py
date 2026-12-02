@@ -6,6 +6,8 @@ a declined request."""
 import datetime
 import os
 
+import pytest
+
 from pmtriage import run, summary
 
 from .conftest import FIXTURES
@@ -314,7 +316,7 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path
     lp = FakeWriteLaunchpad()
     _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3", "expect"])
     [filed] = lp.bugs_created
-    filed.task("ubuntu/+source/expect").status = "Fix Released"
+    filed.task("ubuntu/+source/expect").hold("Fix Released")
     writer = _unattended(tmp_path, lp)
     close_on_record(writer.store, filed.id, "expect")
     reader = _reader(
@@ -333,10 +335,20 @@ def test_a_later_blockage_reopens_the_packages_task_on_the_open_request(tmp_path
     assert (task.blockage_start, task.closed_at) == (reuploaded, None)
 
 
-def test_a_reopened_task_is_open_for_the_close_check_of_its_run(tmp_path):
+@pytest.mark.parametrize(
+    "closed_by, comment_fails",
+    [("pmtriage", False), ("a person", False), ("pmtriage", True)],
+    ids=["pmtriage-closed", "person-closed", "reopen-pending"],
+)
+def test_a_reopened_task_is_open_for_the_close_check_of_its_run(
+    tmp_path, closed_by, comment_fails
+):
     """Review (Gemini, Kimi): both blocked tasks closed earlier, expect
     blocked again: its reopen keeps the dependency's task open, though the
-    run read expect's task closed."""
+    run read expect's task closed; whoever closed it, and whether or not
+    the reopen's comment went through."""
+    from .fakes import LaunchpadWriteError
+
     lp = FakeWriteLaunchpad()
     _run(tmp_path, writer=_unattended(tmp_path, lp), packages=["sqlite3", "expect"])
     [filed] = lp.bugs_created
@@ -344,8 +356,9 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(tmp_path):
     path.write_text(AUTOMATIC + 'close        = { mode = "automatic", cap = 10 }\n')
     writer = _writer(tmp_path, policy_path=str(path), mode="unattended", connect=lambda: lp)
     for package in ("sqlite3", "expect"):
-        filed.task(f"ubuntu/+source/{package}").status = "Fix Released"
-        close_on_record(writer.store, filed.id, package)
+        filed.task(f"ubuntu/+source/{package}").hold("Fix Released")
+        if package == "sqlite3" or closed_by == "pmtriage":
+            close_on_record(writer.store, filed.id, package)
     reader = _reader(
         [
             _as_read(
@@ -356,11 +369,14 @@ def test_a_reopened_task_is_open_for_the_close_check_of_its_run(tmp_path):
     reader.sources["expect"] = [
         spub(VERSIONS["expect"][1], UPLOADED + datetime.timedelta(days=12))
     ]
+    if comment_fails:
+        lp._fail["comment"] = LaunchpadWriteError("timeout")
 
     store, run_id = _run(tmp_path, writer=writer, reader=reader, packages=["expect"])
 
     [row] = _rows(store, run_id)
-    assert (row.outcome, row.reason) == ("updated", None)
+    assert row.outcome == "updated"
+    assert filed.task("ubuntu/+source/expect").status == "New"
     assert filed.task("ubuntu/+source/tcl9.1").status == "New"
     checks = {c.package: c.outcome for c in store.close_evaluations(run_id)}
     assert checks.get("tcl9.1") != "closed"

@@ -1262,6 +1262,34 @@ class Writer:
         self._finish_update_record(intent, bug, proposal)
         return True
 
+    def _record_taken(self, intent: IntentRow, bug: Any, proposal: BugEdit) -> None:
+        """The steps of an update-own Launchpad took before a crash kept
+        them from the store, recorded from the bug when recovery makes no
+        further write (slice 18a review): its reopen, the task open now
+        (pmtriage's doing, whatever a person did to the bug since), and
+        its comment, posted by pmtriage's account since the intent."""
+        if not isinstance(proposal, UpdateOwnProposal):
+            return
+        reopen = proposal.reopen_task
+        try:
+            reopened = (
+                reopen is not None
+                and reopen_step(reopen) not in intent.steps
+                and any(str(t.status) in OPEN_STATUSES for t in _tasks_on(bug, reopen))
+            )
+            commented = (
+                proposal.comment is not None
+                and COMMENT_STEP not in intent.steps
+                and self._commented(self._client(), bug, proposal.comment, intent.created_at)
+            )
+        except Exception as exc:  # a failed read records nothing more
+            log.warning("recovery of intent %d: %s", intent.id, exc)
+            return
+        if reopened and reopen is not None:
+            self.store.add_intent_step(intent.id, reopen_step(reopen), done_at=self._now())
+        if commented:
+            self.store.add_intent_step(intent.id, COMMENT_STEP, done_at=self._now())
+
     def _finish_update_record(self, intent: int, bug: Any | None, proposal: BugEdit) -> None:
         """The intent ``done``; an ``update-own``'s task, if on the bug, on
         record as the own bug's."""
@@ -1634,7 +1662,9 @@ class Writer:
             # A person closed the package's task, or the MIR's, or removed
             # the case tag, since the crash: their decision stands, no
             # further edit (tickets 04, 05). A
-            # task an update-own added before the crash is on record.
+            # task an update-own added before the crash is on record, and
+            # what Launchpad took before the crash kept it from the store.
+            self._record_taken(intent, bug, proposal)
             self._finish_update_record(intent.id, bug, proposal)
             return result("finished", why)
         # Last, right before the writes: it may have appeared while the
