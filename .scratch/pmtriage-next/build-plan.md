@@ -1853,6 +1853,11 @@ an item when it lands, naming the commit in its slice's Status line.
   Unix sockets through), plus a test proving it fires. Same spirit as
   the state-directory isolation already there. Must not disturb SQLite,
   `fcntl` locks or the multiprocessing migration test.
+  Done 2026-12-03: `_no_network` in `tests/conftest.py` patches
+  `socket.socket.connect`, `connect_ex` and `socket.create_connection`;
+  `pytest.fail` is a `BaseException`, so a client retrying on
+  `Exception` cannot swallow it. Proved by `tests/test_no_network.py`;
+  1,356 tests and `check` green.
 - **One line when Launchpad refuses an assignment** (2026-11-21, run 38,
   design journal #24). The writer logs the refused assign with the whole
   `HTTPError` text, response headers included. Print one line: who, the
