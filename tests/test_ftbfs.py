@@ -6,7 +6,7 @@ import pytest
 
 from pmtriage import builds
 from pmtriage.cases import ftbfs
-from pmtriage.facts import from_excuse
+from pmtriage.facts import MissingBuild, from_excuse
 from pmtriage.lp_read import Upload
 
 from .fakes import FakeReader, build, sbuild_log
@@ -391,3 +391,129 @@ def test_a_new_package_built_or_building_elsewhere_is_no_match_whatever_its_log_
     )
     result = evaluate(excuse(missing=(), old=None, reasons=("no-binaries",)), reader)
     assert (result.status, result.extractions) == ("not-matched", [])
+
+
+DXVK, DXVK_OLD = "3.1.1+ds-2", "2.7.1-2"
+MESON = "meson.build:106:20: ERROR: C++ shared or static library 'd3d9' not found"
+
+
+def _dxvk_missing(arch, binaries):
+    """One "missing build on" line as britney writes it, links included."""
+    return (
+        f'missing build on <a href="https://launchpad.net/ubuntu/+source/dxvk/3.1.1%2Bds-2/'
+        f'+latestbuild/{arch}" target="_blank">{arch}</a>: {binaries} '
+        f'(from <a href="https://launchpad.net/ubuntu/+source/dxvk/2.7.1-2/+latestbuild/{arch}" '
+        f'target="_blank">2.7.1-2</a>)'
+    )
+
+
+def dxvk_excuse():
+    """dxvk in the excuses of 2026-11-26 (journal #32): no old version, its
+    source not in the release pocket, yet 2.7.1-2's binaries still there on
+    amd64, arm64 and armhf, which britney waits for."""
+    common = "libdxvk-d3d10core0, libdxvk-d3d11-0, libdxvk-d3d8-0, libdxvk-d3d9-0"
+    return from_excuse(
+        {
+            "source": "dxvk",
+            "old-version": "-",
+            "new-version": DXVK,
+            "reason": ["autopkgtest", "missingbuild"],
+            "excuses": [
+                _dxvk_missing("amd64", f"dxvk-wine64, {common}, libdxvk-native-dev"),
+                _dxvk_missing("arm64", f"dxvk-wine64, {common}, libdxvk-native-dev"),
+                _dxvk_missing("armhf", f"dxvk-wine32, {common}, libdxvk-native-dev"),
+                "arch:all not built yet, autopkgtest delayed",
+            ],
+            "missing-builds": {"on-architectures": ["amd64", "arm64", "armhf"]},
+            "old-binaries": {DXVK_OLD: ["dxvk", "dxvk-wine32", "dxvk-wine64"]},
+            "policy_info": {
+                "age": {"current-age": 23.8},
+                "update-excuse": {"2147987": 1775836831, "verdict": "PASS"},
+            },
+        }
+    )
+
+
+def dxvk_reader():
+    failing = ("amd64", "arm64", "armhf")
+    return FakeReader(
+        builds={
+            ("dxvk", DXVK): [
+                build(a, "Failed to build", version=DXVK, source="dxvk") for a in failing
+            ]
+            + [
+                build(a, "Successfully built", version=DXVK, source="dxvk")
+                for a in ("ppc64el", "riscv64", "s390x")
+            ]
+        },
+        logs={
+            build(a, "Failed to build", version=DXVK, source="dxvk").build_log_url: sbuild_log(
+                ["dh_auto_configure", MESON]
+            ).encode()
+            for a in failing
+        },
+    )
+
+
+def test_old_binaries_britney_waits_for_make_a_regression_not_a_new_package():
+    # dxvk (journal #32): taken for a new package that migrates without the
+    # failing architectures, it matched nothing.
+    facts = dxvk_excuse()
+    assert facts.old_version is None
+    result = evaluate(facts, dxvk_reader())
+    assert (result.status, result.condition.kind) == ("matched", "regression")
+    assert result.condition.architectures() == ["amd64", "arm64", "armhf"]
+    assert result.proposal.title == "dxvk 3.1.1+ds-2 FTBFS on amd64, arm64, armhf"
+    assert (
+        "Regressing architectures (binaries from 2.7.1-2 still in the release, fail now): "
+        "amd64, arm64, armhf.\n"
+    ) in result.proposal.body
+    assert facts.linked_bugs == [2147987]  # for the coverage check
+
+
+def test_old_binaries_from_several_versions_are_each_named():
+    facts = excuse(missing=("amd64", "arm64"), old=None)
+    facts = facts.model_copy(
+        update={
+            "missing_build_on": [
+                MissingBuild(architecture="amd64", binaries=["fontpens"], from_version="0.3.0-1"),
+                MissingBuild(architecture="arm64", binaries=["fontpens"], from_version="0.2.0-1"),
+            ]
+        }
+    )
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Failed to build"),
+                candidate("riscv64", "Successfully built"),
+            ]
+        }
+    )
+    body = evaluate(facts, reader).proposal.body
+    assert (
+        "Regressing architectures, failing now where the release still has binaries of:\n"
+        "  0.2.0-1: arm64\n"
+        "  0.3.0-1: amd64\n"
+    ) in body
+
+
+def test_a_failing_architecture_no_missing_build_line_names_is_still_named():
+    facts = excuse(missing=("amd64", "arm64"), old=None)
+    facts = facts.model_copy(
+        update={
+            "missing_build_on": [
+                MissingBuild(architecture="amd64", binaries=["fontpens"], from_version="0.3.0-1")
+            ]
+        }
+    )
+    reader = FakeReader(
+        builds={
+            ("fontpens", NEW): [
+                candidate("amd64", "Failed to build"),
+                candidate("arm64", "Failed to build"),
+            ]
+        }
+    )
+    body = evaluate(facts, reader).proposal.body
+    assert "  0.3.0-1: amd64\n  an earlier version: arm64\n" in body

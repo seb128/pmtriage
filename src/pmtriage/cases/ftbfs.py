@@ -3,7 +3,9 @@
 - *regression*: "Failed to build" at sbuild's ``build`` stage on an
   architecture where the release version did not fail;
 - *new package* (no release version): built on no architecture, nothing
-  pending, and one or more such failures.
+  pending, and one or more such failures. An excuse with no old version
+  whose "missing build on" lines name an older version's binaries still in
+  the release is a regression, not a new package: britney waits for them.
 
 A failure at ``install-deps`` is not this case (ticket 02), nor one already
 present with the release version, a builder fault, or a pending build.
@@ -137,10 +139,13 @@ def _evaluate(
     if not failed:
         return RuleResult(case=CASE, status="not-matched")
     kind: Literal["regression", "new-package"] = "regression"
-    if facts.old_version is None:
+    if facts.old_version is None and not facts.missing_build_on:
         # Built somewhere, a new package migrates without the failing
         # architectures; still building, it may yet. Decided before any
-        # log is read: no match needs no extraction.
+        # log is read: no match needs no extraction. Missing-build lines
+        # name an older version's binaries still in the release, which
+        # britney waits for: not a new package, whatever the excuse's
+        # header says (dxvk, journal #32).
         kind = "new-package"
         states = {r.state for r in _counting(builds)}
         if SUCCESS_STATE in states or states & BUILDING_STATES:

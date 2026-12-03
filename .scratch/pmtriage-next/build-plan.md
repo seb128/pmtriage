@@ -1978,18 +1978,3 @@ an item when it lands, naming the commit in its slice's Status line.
   outside failed, dependency wait and builder fault shows as `other`:
   show Launchpad's own (baloo-widgets5: "Failed to upload" on six
   architectures, "Cancelled build" on riscv64).
-- **`ftbfs`: a "new package" with old binaries in the release**
-  (2026-11-26, first `pmtriage review`, annotation 24: dxvk "blocked,
-  nothing matched" in run 58, builds failed on amd64, arm64 and armhf at
-  configure, `meson.build:106:20: ERROR: C++ shared or static library
-  'd3d9' not found`; cause found 2026-11-27, Sebastien, the review of
-  run 63; design journal #32).
-  dxvk 3.1.1+ds-2's excuse has no old version and its source is not in
-  the release pocket, so the case took it for a new package and, built
-  on ppc64el, riscv64 and s390x, let it go as one that migrates without
-  the rest. But each `missing build` line names binaries `(from
-  2.7.1-2)` still in the release on amd64, arm64 and armhf, which
-  britney waits for: a regression in effect, failing at meson since
-  2026-11-26. Decide new package from the missing-build lines too; the
-  excuse's linked LP: #2147987 then goes to the coverage check. Test
-  with dxvk as a fixture.

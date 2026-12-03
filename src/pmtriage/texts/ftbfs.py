@@ -44,7 +44,9 @@ def _regression(facts: PackageFacts, condition: FtbfsCondition) -> str:
     """Only what Launchpad records for the release version is said: a
     regression is a failure where it is not recorded as failing."""
     old = facts.old_version
-    assert old is not None and isinstance(facts.builds, BuildFacts)
+    if old is None:
+        return _left_in_release(facts, condition)
+    assert isinstance(facts.builds, BuildFacts)
     states = release_states(facts.builds)
     by_evidence: dict[str, list[str]] = {}
     for a in condition.architectures():
@@ -56,6 +58,33 @@ def _regression(facts: PackageFacts, condition: FtbfsCondition) -> str:
     lines = [f"  {', '.join(arches)}: {said}" for said, arches in by_evidence.items()]
     return (
         f"Failing now where the release version {old} is not recorded as failing:\n"
+        + "\n".join(lines)
+    )
+
+
+def _left_in_release(facts: PackageFacts, condition: FtbfsCondition) -> str:
+    """No release version in the excuse: its "missing build on" lines are
+    the evidence, naming the version whose binaries are still in the
+    release on each architecture (dxvk, journal #32)."""
+    by_version: dict[str, list[str]] = {}
+    for m in facts.missing_build_on or []:
+        if m.architecture in condition.architectures():
+            arches = by_version.setdefault(m.from_version, [])
+            if m.architecture not in arches:
+                arches.append(m.architecture)
+    named = {a for arches in by_version.values() for a in arches}
+    unnamed = [a for a in condition.architectures() if a not in named]
+    if unnamed:
+        by_version["an earlier version"] = unnamed
+    if len(by_version) == 1:
+        [(version, arches)] = by_version.items()
+        return (
+            f"Regressing architectures (binaries from {version} still in the release, "
+            f"fail now): {', '.join(sorted(arches))}."
+        )
+    lines = [f"  {v}: {', '.join(sorted(a))}" for v, a in sorted(by_version.items())]
+    return (
+        "Regressing architectures, failing now where the release still has binaries of:\n"
         + "\n".join(lines)
     )
 
