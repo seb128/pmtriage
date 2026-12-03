@@ -631,7 +631,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f; second review fixes: 27c0851; keys typed before a prompt (backlog): 91a5470
+Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f; second review fixes: 27c0851; keys typed before a prompt (backlog): 91a5470, review: no findings
 
 **Risky**: yes (a `y` is a real write).
 
