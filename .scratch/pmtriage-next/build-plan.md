@@ -351,7 +351,7 @@ asserting the rows written and that the writer was never asked to write.
 
 ### Slice 2: state store and migrations
 
-Status: done, 2549f5b..8de772f; review fixes: de7e367, 2084913, 95b2b0d, 21bb9e6, cae7765; second review fixes: 1f117d2, 010912e, 66d2b6c, a4715ab; third review fixes: edc0b78, c4dd13f, e12b7dd; fourth review fix: c975071; second-model review fix: 02886aa
+Status: done, 2549f5b..8de772f; review fixes: de7e367, 2084913, 95b2b0d, 21bb9e6, cae7765; second review fixes: 1f117d2, 010912e, 66d2b6c, a4715ab; third review fixes: edc0b78, c4dd13f, e12b7dd; fourth review fix: c975071; second-model review fix: 02886aa; no test reaches the network (backlog): 88dcdda
 
 **Risky**: yes (payload migrations; a mistake corrupts history).
 
@@ -1842,22 +1842,6 @@ an item when it lands, naming the commit in its slice's Status line.
   Launchpad write the run made (recovery's follow-ups included, and
   later closes and comments) from the writer, with a pipeline test where
   recovery finishes an adopted bug.
-- **No test reaches the network** (2026-11-18, slice 2). During slice 2 a
-  new CLI test built the real `LaunchpadReader` and made an anonymous
-  Launchpad read before the mistake was caught; a later review found
-  another test one regression away from doing the same. Each was fixed
-  by hand with a fake, but nothing stops the next one. Add an autouse
-  fixture in `tests/conftest.py` that makes any outbound
-  connection fail the test at once (for example by patching
-  `socket.socket.connect` and `socket.create_connection`, letting only
-  Unix sockets through), plus a test proving it fires. Same spirit as
-  the state-directory isolation already there. Must not disturb SQLite,
-  `fcntl` locks or the multiprocessing migration test.
-  Done 2026-12-03: `_no_network` in `tests/conftest.py` patches
-  `socket.socket.connect`, `connect_ex` and `socket.create_connection`;
-  `pytest.fail` is a `BaseException`, so a client retrying on
-  `Exception` cannot swallow it. Proved by `tests/test_no_network.py`;
-  1,356 tests and `check` green.
 - **One line when Launchpad refuses an assignment** (2026-11-21, run 38,
   design journal #24). The writer logs the refused assign with the whole
   `HTTPError` text, response headers included. Print one line: who, the
