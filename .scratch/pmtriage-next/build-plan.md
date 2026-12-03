@@ -1955,26 +1955,11 @@ an item when it lands, naming the commit in its slice's Status line.
   and names the others, without asking for them. Check every body
   text; `leftover-binary` has the same "so that proposed-migration can
   advance" sentence.
-- **Keys typed before a prompt answer it** (2026-11-27, Sebastien, at
-  run 63's sqlite3 prompt). Between prompts the run evaluates packages
-  with nothing printed, sometimes for minutes; an Enter pressed in that
-  silence stays in the terminal's buffer and answers the next `[y/N]`
-  (an empty answer is No), then the next "What was wrong?". sqlite3's
-  would-file was declined that way. Before each question, discard what
-  was typed ahead (`termios.tcflush(sys.stdin, termios.TCIFLUSH)` when
-  stdin is a terminal; nothing when piped), so only a key pressed after
-  the question shows answers it. Matters most the other way round: a
-  `y` typed ahead must never write. The `--verbose` progress counter
-  makes the silence shorter to sit through, not safe. Same run, expect:
-  `yy` read as No, since anything but `y` or `yes` is one. `[y/N]`
-  takes `y`, `yes`, `n`, `no` and an empty answer (No), and asks again
-  for anything else, as the "What was wrong?" menu already does. And a
-  way back from a slip that got through: "What was wrong?" offers
-  `[r]e-ask`, which shows the `[y/N]` question again; nothing is
-  recorded until `ask_proposal` returns, so it is a loop there, and a
-  `y` then writes in the same run. Not solved here: libgweather's `n`
-  (run 63, the owner team handling it) was right, yet counts as `wrong`
-  against promotion; one case so far, to decide when more appear.
+- **A right `n` counts against promotion** (2026-11-27, Sebastien, at
+  run 63; left over from "keys typed before a prompt answer it").
+  libgweather's `n` (the owner team handling it) was right, yet counts
+  as `wrong` against promotion; one case so far, to decide when more
+  appear.
 - **Review's questions name their keys** (2026-11-27, Sebastien, at the
   review of run 63). "Does that bug cover this blockage? [y/n/s/q]" leaves
   `s` and `q` to guess, while the "What was wrong?" menus spell theirs

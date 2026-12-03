@@ -8,6 +8,7 @@ with ``pmtriage review``. Plain ``input()``; no curses.
 from __future__ import annotations
 
 import sys
+import termios
 from collections.abc import Sequence
 from typing import Protocol
 
@@ -31,6 +32,9 @@ WRONG_KEYS: dict[str, tuple[WrongPart, str]] = {
 }
 #: Offered only when the proposal quotes a failure-extraction answer.
 _EXTRACTION_KEYS = {"e", "l"}
+#: Back to the ``[y/N]`` question, after a slip there.
+_REASK = "r"
+_REASK_LABEL = "[r]e-ask"
 
 
 class Prompter(Protocol):
@@ -47,6 +51,10 @@ class TerminalPrompter:
         print(text, flush=True)
 
     def ask(self, question: str) -> str:
+        # Keys pressed while the run was silent would answer this question
+        # unseen: a ``y`` typed ahead must never write.
+        if sys.stdin.isatty():
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
         return input(question)
 
 
@@ -215,8 +223,14 @@ def recovery_question(bug: int, follow_ups: list[str]) -> str:
 
 
 def confirmed(prompter: Prompter, question: str) -> bool:
-    """A ``[y/N]`` answer: only ``y`` or ``yes`` is a yes."""
-    return prompter.ask(question).strip().lower() in ("y", "yes")
+    """A ``[y/N]`` answer: ``y`` or ``yes`` is a yes, ``n``, ``no`` or an
+    empty answer a no; anything else (``yy``) asks again."""
+    while True:
+        given = prompter.ask(question).strip().lower()
+        if given in ("y", "yes"):
+            return True
+        if given in ("", "n", "no"):
+            return False
 
 
 def choose(prompter: Prompter, question: str, keys: Sequence[str]) -> str:
@@ -247,13 +261,18 @@ def ask_proposal(
 ) -> ProposalResponse:
     """Show ``text``, ask ``question``; on anything but yes, ask what was
     wrong. ``extracted`` names the architectures whose failure-extraction
-    answer the proposal quotes: only then are ``e`` and ``l`` offered."""
+    answer the proposal quotes: only then are ``e`` and ``l`` offered.
+    ``r`` there asks ``question`` again, for a slip at ``[y/N]``: nothing
+    is recorded before this returns."""
     prompter.show(text)
-    if confirmed(prompter, question):
-        return ProposalResponse(assessment="right")
     keys = {k: v for k, v in WRONG_KEYS.items() if extracted or k not in _EXTRACTION_KEYS}
-    menu = ", ".join(label for _, label in keys.values())
-    key = choose(prompter, f"What was wrong? {menu}: ", list(keys))
+    menu = ", ".join([label for _, label in keys.values()] + [_REASK_LABEL])
+    while True:
+        if confirmed(prompter, question):
+            return ProposalResponse(assessment="right")
+        key = choose(prompter, f"What was wrong? {menu}: ", [*keys, _REASK])
+        if key != _REASK:
+            break
     part = keys[key][0]
     architecture = None
     if key in _EXTRACTION_KEYS:
