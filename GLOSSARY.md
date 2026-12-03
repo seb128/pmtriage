@@ -17,7 +17,7 @@ A case where -proposed still holds a binary from an earlier upload that the newe
 _Avoid_: Cruft, plain NBS
 
 **FTBFS**:
-A case where the candidate fails to build in its own source: at sbuild's `build` stage on an architecture where the release version did not fail, or, for a new package, on every architecture it tried with none built or pending.
+A case where the candidate fails to build in its own source: at sbuild's `build` stage on an architecture where the release version did not fail, or, for a new package, on every architecture it tried with none built or pending. An excuse with no old version whose "missing build on" lines name an older version's binaries still in the release is not a new package: those architectures regress.
 _Avoid_: Build failure (which includes builder faults and uninstallable build-dependencies)
 
 **Fail stage**:
@@ -191,6 +191,10 @@ A task pmtriage closed that a read-back finds open: the sticky flag set on it is
 
 **Filing condition**:
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
+
+**Other blockers**:
+What else blocks a package besides the remedy one bug asks for: another case matched on it, whatever its outcome, or excuse lines the case set aside (sources already in main, for a new MIR requirement). A filed body names them, without asking for them.
+_Avoid_: Secondary causes
 
 **Blockage start**:
 When a package's current blockage began: the upload of the first version in -proposed newer than the version in the release pocket, or the first upload of a new package.

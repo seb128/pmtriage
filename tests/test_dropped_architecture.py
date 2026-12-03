@@ -158,7 +158,7 @@ def test_every_version_group_on_an_architecture_names_stale_binaries():
         ("liferea", OLD),
         ("liferea-data", older),
     ]
-    assert "package: liferea liferea-data\n" in result.proposal.body
+    assert "Please remove these NBS binaries: liferea liferea-data\n" in result.proposal.body
 
 
 QRTR_OLD, QRTR_NEW = "1.1-2ubuntu2", "1.2-1ubuntu1"
@@ -344,7 +344,7 @@ def test_the_verilator_corpus_snapshot_gives_the_expected_proposal():
     body = result.proposal.body
     assert "  armhf: verilator 5.032-1 in tenacious" in body
     assert "  armhf: dependency wait on architecture-is-64-bit" in body
-    assert "package: verilator\n" in body
+    assert "Please remove these NBS binaries: verilator\n" in body
     for arch in ("amd64", "amd64v3", "arm64", "ppc64el", "riscv64", "s390x"):
         assert f"  {arch}: Successfully built" in body
     assert "missing build on armhf: verilator (from 5.032-1)" in body

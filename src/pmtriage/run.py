@@ -28,6 +28,7 @@ from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
 from .proposals import FileBugProposal, UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
+from .texts import others
 from .writer import (
     JOIN_REASON,
     OWN_BUG_CLOSED,
@@ -114,8 +115,10 @@ def _decide(
     facts: PackageFacts,
     writer: Writer,
     run_id: int,
+    blockers: list[str],
 ) -> Decision:
-    """The outcome of one rule result, after "is it already reported"."""
+    """The outcome of one rule result, after "is it already reported";
+    a bug it files names ``blockers``, the package's others."""
     if result.status == "not-matched":
         return Decision("not-matched")
     if result.status == "lookup-failed":
@@ -154,7 +157,8 @@ def _decide(
             if failure_extraction.in_proposal(e.answer, e.unsure_source)
         )
     )
-    proposal = _refer_to_deleted(result.proposal, facts.source, result.case, start, writer.store)
+    proposal = _with_blockers(result.proposal, facts, blockers)
+    proposal = _refer_to_deleted(proposal, facts.source, result.case, start, writer.store)
     filing = Filing(
         run_id=run_id,
         key=key,
@@ -166,6 +170,16 @@ def _decide(
         writer.file_bug(result.row, proposal, filing, current_age=facts.current_age)
     )
     return decision if proposal is result.proposal else replace(decision, proposal=proposal)
+
+
+def _with_blockers(
+    proposal: FileBugProposal, facts: PackageFacts, blockers: list[str]
+) -> FileBugProposal:
+    """The body says its remedy is one of the blockers, naming the others."""
+    if not blockers:
+        return proposal
+    text = others.paragraph(facts.source, facts.new_version, blockers)
+    return proposal.model_copy(update={"body": f"{proposal.body.rstrip()}\n\n{text}"})
 
 
 def _refer_to_deleted(
@@ -476,11 +490,12 @@ def run_pipeline(
         )
         package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
         view.facts[facts.source] = facts
-        for result in (
+        # Every case before any decision: a bug names the package's other
+        # blockers (journal #31). A case reads only its own shared keys'
+        # records, so none is evaluated against another case's filing.
+        results = [
             r
             for case in CASES
-            # Each result in full, record included, before the next: a
-            # later one dedupes against what an earlier one filed.
             for r in case.evaluate(
                 facts,
                 reader,
@@ -489,7 +504,8 @@ def run_pipeline(
                 team_mapping=writer.team_mapping,
                 shared_key_held=partial(writer.shared_key_held, case.CASE),
             )
-        ):
+        ]
+        for result in results:
             found = None
             if result.status == "matched" and facts.debian is not None and facts.debian.removed:
                 # Removing the package is the remedy, not fixing what the
@@ -503,7 +519,9 @@ def run_pipeline(
                     )
             if decision is None:
                 found = _check_reported(result, facts, reader, series, writer)
-                decision = _decide(result, found, facts, writer, run_id)
+                decision = _decide(
+                    result, found, facts, writer, run_id, others.blockers(result, results)
+                )
             filed += decision.outcome in ("filed", "updated")
             case_id = store.add_case_evaluation(
                 package_id,

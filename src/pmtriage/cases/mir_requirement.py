@@ -17,7 +17,7 @@ from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import mir_requirement as text
-from . import Condition, ReadLog, RuleResult, SharedKeyHeld
+from . import Condition, ReadLog, RuleResult, SetAside, SharedKeyHeld
 
 CASE = "mir-requirement"
 
@@ -75,20 +75,23 @@ def evaluate(
     decided = _sources(facts, reader, series=series)
     if isinstance(decided, RuleResult):
         return [decided]
-    by_source, notes = decided
-    return [
+    by_source, notes, aside = decided
+    results = [
         _for_source(
             facts, reader, series, team_mapping, dependency, dep_needs, notes, shared_key_held
         )
         for dependency, dep_needs in sorted(by_source.items())
     ]
+    # The sources in main still block the package: each result's bugs name
+    # them as other blockers (journal #31).
+    return [r.model_copy(update={"set_aside": aside}) for r in results]
 
 
 def _sources(
     facts: PackageFacts, reader: Reader, *, series: str
-) -> RuleResult | tuple[dict[str, list[ComponentMismatch]], list[str]]:
-    """The dependency sources needing a MIR, with notes for every result,
-    or what the package as a whole gets."""
+) -> RuleResult | tuple[dict[str, list[ComponentMismatch]], list[str], list[SetAside]]:
+    """The dependency sources needing a MIR, with notes and the sources
+    in main set aside for every result, or what the package as a whole gets."""
     needs = facts.component_mismatches or []
     if not needs:
         return RuleResult(case=CASE, status="not-matched")
@@ -105,6 +108,7 @@ def _sources(
     except LookupFailedError as exc:
         return _lookup_failed(exc, DEPENDENCY_SOURCE_LOOKUP)
     in_main: list[str] = []
+    aside: list[SetAside] = []
     try:
         for source in list(by_source):
             components = reader.source_components(series, source)
@@ -113,6 +117,7 @@ def _sources(
             if "main" in components.values():
                 deps = dict.fromkeys(n.dependency for n in by_source.pop(source))
                 in_main += [f"{d} ({source})" for d in deps]
+                aside.append(SetAside(source=source, binaries=list(deps)))
             elif not components:
                 # No evidence it is in universe: never a write.
                 by_source.pop(source)
@@ -131,8 +136,10 @@ def _sources(
         return RuleResult(case=CASE, status="not-confirmed", detail="; ".join([*wanted, *notes]))
     if not by_source:
         # A promotion by the archive admins, not a MIR (backlog).
-        return RuleResult(case=CASE, status="source-in-main", detail="; ".join(notes))
-    return by_source, notes
+        return RuleResult(
+            case=CASE, status="source-in-main", detail="; ".join(notes), set_aside=aside
+        )
+    return by_source, notes, aside
 
 
 def _for_source(

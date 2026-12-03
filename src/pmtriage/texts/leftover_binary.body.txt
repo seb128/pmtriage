@@ -10,7 +10,8 @@ and they are still published in $series-proposed:
 $published
 
 Launchpad shows no publication of them from $version. Please delete
-them from $series-proposed so that proposed-migration can advance the package.
+them from $series-proposed: proposed-migration cannot advance the package
+while they are published there.
 
 proposed-migration excuse lines:
 $excuse_lines

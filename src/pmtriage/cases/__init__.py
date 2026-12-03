@@ -104,6 +104,14 @@ ReportOnly = Literal[
 REPORT_ONLY_STATUSES: tuple[str, ...] = get_args(ReportOnly)
 
 
+class SetAside(Model):
+    """Binaries a new MIR requirement set aside: in universe, their source
+    in main already, so no MIR asks for them; a promotion does."""
+
+    source: str
+    binaries: list[str]
+
+
 class RuleResult(Model):
     case: str
     #: The policy row the writer consults, when it differs from the case:
@@ -147,6 +155,9 @@ class RuleResult(Model):
     bug: int | None = None
     #: The failure-extraction answers the result was built from.
     extractions: list[Extraction] = []
+    #: Excuse lines the case read and set aside, each still blocking the
+    #: package: named on its bugs as other blockers (backlog, journal #31).
+    set_aside: list[SetAside] = []
 
     @model_validator(mode="after")
     def _row_is_for_the_case(self) -> RuleResult:

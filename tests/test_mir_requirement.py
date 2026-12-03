@@ -6,7 +6,7 @@ import datetime
 import pytest
 
 from pmtriage import teams
-from pmtriage.cases import mir_requirement
+from pmtriage.cases import SetAside, mir_requirement
 from pmtriage.facts import ComponentMismatch
 from pmtriage.lp_read import Bug, BugTask
 from pmtriage.proposals import TaskProposal
@@ -238,6 +238,13 @@ def test_a_source_in_main_is_named_beside_the_one_needing_a_mir():
     assert result.proposal.title == "[MIR] dotnet11"
     assert [n.dependency for n in result.condition.needs] == ["dotnet-host-11.0"]
     assert "in main already: dotnet-host-10.0 (dotnet10)" in result.detail
+    # Still blocking: the bug names it as another blocker (journal #31).
+    assert result.set_aside == [SetAside(source="dotnet10", binaries=["dotnet-host-10.0"])]
+
+
+def test_a_package_whose_sources_are_all_in_main_records_them_set_aside():
+    result = _dotnet({"dotnet10": {"Release": "main"}, "dotnet11": {"Release": "main"}})
+    assert [a.source for a in result.set_aside] == ["dotnet10", "dotnet11"]
 
 
 def test_a_new_source_only_in_proposed_is_judged_by_its_proposed_component():

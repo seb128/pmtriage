@@ -1,0 +1,5 @@
+# source: eclib
+# version: 20260707-4
+# blockers: - fails to build on riscv64 (ftbfs)\n- needs csaf-oasis-schemas, which Ubuntu does not provide (missing-from-ubuntu)
+This is one of the things blocking $source $version; proposed-migration also reports:
+$blockers

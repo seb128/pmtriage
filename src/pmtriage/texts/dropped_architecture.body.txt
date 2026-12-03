@@ -19,8 +19,8 @@ Why $source no longer builds there:
 
 $evidence
 
-Please remove these NBS binaries so that proposed-migration can advance the
-package: $binaries
+Please remove these NBS binaries: $binaries
+proposed-migration cannot advance the package while they are published.
 
 The other architectures of $version:
 

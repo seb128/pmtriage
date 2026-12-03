@@ -1939,22 +1939,6 @@ an item when it lands, naming the commit in its slice's Status line.
   recovery records in the promotion report, including interactive
   answers where recoverable, without double-counting filings recovered
   later.
-- **A bug that is not the only blocker** (2026-11-27, Sebastien, at
-  run 60's prompts; design journal #31). A body reads as if its remedy
-  were enough for the package to migrate, when it is not:
-  `dropped-architecture` for pg-background says removing the armhf NBS
-  binaries lets proposed-migration advance it, while it also fails to
-  build on all six 64-bit architectures (`ftbfs` matched, out of
-  scope); `mir-requirement` for dotnet10 lists only the dotnet11
-  dependencies, while the excuse also has dotnet10's own
-  `dotnet-host-10.0` and `dotnet-runtime-10.0` (ppc64el) in universe,
-  recorded as `source-in-main` (see the promotion request item). When
-  another case matched the same package (whatever its outcome, out of
-  scope and report-only included), or the same case set some of the
-  excuse lines aside, the body says this remedy is one of the blockers
-  and names the others, without asking for them. Check every body
-  text; `leftover-binary` has the same "so that proposed-migration can
-  advance" sentence.
 - **A right `n` counts against promotion** (2026-11-27, Sebastien, at
   run 63; left over from "keys typed before a prompt answer it").
   libgweather's `n` (the owner team handling it) was right, yet counts
