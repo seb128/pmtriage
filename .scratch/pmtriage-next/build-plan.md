@@ -846,7 +846,7 @@ evaluation and one own-bug key.
 
 ### Slice 10: FTBFS
 
-Status: done, 6441ead..2af163b; review fixes: f3199d4; second review fix: 1dac44a (design journal #21). Live run 2026-11-20 (run 33): 309 ftbfs matches, 4 would-file in `debcrafters-packages`, 305 out-of-scope; 5,121 Launchpad requests in 2,473 s (design journal #20); "new package" with old binaries in the release (backlog): 938d349
+Status: done, 6441ead..2af163b; review fixes: f3199d4; second review fix: 1dac44a (design journal #21). Live run 2026-11-20 (run 33): 309 ftbfs matches, 4 would-file in `debcrafters-packages`, 305 out-of-scope; 5,121 Launchpad requests in 2,473 s (design journal #20); "new package" with old binaries in the release (backlog): 938d349, review (Kimi, GPT) fixes: 013549b
 
 **Risky**: yes (assignment and subscriptions are new writes, on bugs that
 reach uploaders).
@@ -1128,7 +1128,7 @@ for unattended mode combinations.
 
 ### Slice 13a: shared bugs, `update-own`, and several proposals per package
 
-Status: done, d8e36bb..64029a4 (plan split c916e13), review fixes 45f2b17..b73308c; tests and `check` green. Live dry run 51 (2026-11-25, excuses of 2026-11-24): `mir-requirement` 9 matched; python3-defaults is a would-update joining mod-wsgi's would-file for python3.15 (run 49, before the slice, gave it report-only `own-mir-bug`). No package in those excuses needed MIRs for two sources, so that half rests on the tests; a bug that is not the only blocker names the others (backlog): 380ff55
+Status: done, d8e36bb..64029a4 (plan split c916e13), review fixes 45f2b17..b73308c; tests and `check` green. Live dry run 51 (2026-11-25, excuses of 2026-11-24): `mir-requirement` 9 matched; python3-defaults is a would-update joining mod-wsgi's would-file for python3.15 (run 49, before the slice, gave it report-only `own-mir-bug`). No package in those excuses needed MIRs for two sources, so that half rests on the tests; a bug that is not the only blocker names the others (backlog): 380ff55, review (Kimi, GPT) fixes: 013549b
 
 Split from the first slice 13a on 2026-11-25 (Sebastien), after a Kimi
 and Gemini review of its test seams: the groundwork allowlist needed
