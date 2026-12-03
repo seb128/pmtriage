@@ -1960,11 +1960,6 @@ an item when it lands, naming the commit in its slice's Status line.
   libgweather's `n` (the owner team handling it) was right, yet counts
   as `wrong` against promotion; one case so far, to decide when more
   appear.
-- **Review's questions name their keys** (2026-11-27, Sebastien, at the
-  review of run 63). "Does that bug cover this blockage? [y/n/s/q]" leaves
-  `s` and `q` to guess, while the "What was wrong?" menus spell theirs
-  out. Same keys, spelled out: `[y]es, [n]o, [s]kip, [q]uit`, and
-  `[v]iew stage` on extraction items (`review._QUESTION`).
 - **Review corrects one part of an extraction only** (2026-11-27,
   Sebastien, at the review of run 63: apache-arrow 26.0.1-1 on arm64).
   The excerpt stopped one line short of the unrecognised

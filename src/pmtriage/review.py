@@ -436,10 +436,12 @@ _RENDER: dict[Bucket, Callable[[Item], str]] = {
     "nothing-matched": _render_package,
 }
 _QUESTION: dict[Bucket, str] = {
-    "covered": "Does that bug cover this blockage? [y/n/s/q] ",
-    "extraction": "Are the excerpt and label right? [y/n/s/q/v] ",
-    "nothing-matched": "Is it right that no case matched? [y/n/s/q] ",
+    "covered": "Does that bug cover this blockage?",
+    "extraction": "Are the excerpt and label right?",
+    "nothing-matched": "Is it right that no case matched?",
 }
+#: Each key a question takes, spelled out as the "What was wrong?" menus do.
+_KEY_LABELS = {"y": "[y]es", "n": "[n]o", "s": "[s]kip", "q": "[q]uit", "v": "[v]iew stage"}
 _JUDGE: dict[Bucket, Callable[[Prompter, Item, bool, _AnnotationFactory], _Judgement]] = {
     "covered": _judge_covered,
     "extraction": _judge_extraction,
@@ -491,8 +493,9 @@ def review(
         keys = ["y", "n", "s", "q"]
         if item.bucket == "extraction" and item.has_stage:
             keys.append("v")
+        question = f"{_QUESTION[item.bucket]} {', '.join(_KEY_LABELS[k] for k in keys)}: "
         while True:
-            key = choose(prompter, _QUESTION[item.bucket], keys)
+            key = choose(prompter, question, keys)
             if key != "v":
                 break
             pager(_stage_text(item))

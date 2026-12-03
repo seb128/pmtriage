@@ -277,6 +277,30 @@ def test_v_pages_the_whole_failing_stage_then_asks_again(store):
     assert len(store.annotations(store.latest_run_id())) == 1
 
 
+@pytest.mark.parametrize(
+    ("bucket", "question"),
+    [
+        ("covered", "Does that bug cover this blockage? [y]es, [n]o, [s]kip, [q]uit: "),
+        (
+            "extraction",
+            "Are the excerpt and label right? [y]es, [n]o, [s]kip, [q]uit, [v]iew stage: ",
+        ),
+        ("nothing-matched", "Is it right that no case matched? [y]es, [n]o, [s]kip, [q]uit: "),
+    ],
+)
+def test_each_question_spells_out_its_keys(store, bucket, question):
+    _, prompter = _review(store, ["q"], count=1, buckets=(bucket,))
+    assert prompter.asked == [question]
+
+
+def test_an_empty_stage_offers_no_view(tmp_path):
+    s = Store.open(str(tmp_path / "state"))
+    _run(s)
+    _empty_stage_item(s, unsure=True)
+    _, prompter = _review(s, ["q"], count=1, buckets=("extraction",))
+    assert prompter.asked == ["Are the excerpt and label right? [y]es, [n]o, [s]kip, [q]uit: "]
+
+
 def test_a_missed_blockage_names_the_case_that_should_have_matched(store):
     result, _ = _review(
         store, ["n", "missing-from-ubuntu", ""], count=1, buckets=("nothing-matched",)
