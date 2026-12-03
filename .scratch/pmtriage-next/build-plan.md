@@ -1128,7 +1128,7 @@ for unattended mode combinations.
 
 ### Slice 13a: shared bugs, `update-own`, and several proposals per package
 
-Status: done, d8e36bb..64029a4 (plan split c916e13), review fixes 45f2b17..b73308c; tests and `check` green. Live dry run 51 (2026-11-25, excuses of 2026-11-24): `mir-requirement` 9 matched; python3-defaults is a would-update joining mod-wsgi's would-file for python3.15 (run 49, before the slice, gave it report-only `own-mir-bug`). No package in those excuses needed MIRs for two sources, so that half rests on the tests
+Status: done, d8e36bb..64029a4 (plan split c916e13), review fixes 45f2b17..b73308c; tests and `check` green. Live dry run 51 (2026-11-25, excuses of 2026-11-24): `mir-requirement` 9 matched; python3-defaults is a would-update joining mod-wsgi's would-file for python3.15 (run 49, before the slice, gave it report-only `own-mir-bug`). No package in those excuses needed MIRs for two sources, so that half rests on the tests; a bug that is not the only blocker names the others (backlog): 380ff55
 
 Split from the first slice 13a on 2026-11-25 (Sebastien), after a Kimi
 and Gemini review of its test seams: the groundwork allowlist needed
