@@ -1867,13 +1867,24 @@ an item when it lands, naming the commit in its slice's Status line.
   instead of the test's block (rust-rust-apt 0.11.3-2 arm64: right
   lines 2668–2673, from `---- records::fields stdout ----` to the
   assertion's `right:` line, without the backtrace).
-- **Why FTBFS missed dxvk** (2026-11-26, first `pmtriage review`,
-  annotation 24). dxvk 3.1.1+ds-2 was "blocked, nothing matched" in run
-  58: `missingbuild`, builds `failed` on amd64, arm64 and armhf, the
-  failure at configure (`meson.build:106:20: ERROR: C++ shared or static
-  library 'd3d9' not found`). The FTBFS case should have matched.
-  Investigate from run 58's stored facts and case rows which check
-  declined it, fix the rule, with dxvk as a fixture.
+  Added 2026-11-27 (Sebastien, the review of run 63; design journal
+  #32), three more faults:
+  - *The `error:` catch-all labels everything `compiler-error`*: it
+    matches `error:` in any case, so apache-arrow's `ERROR: Unrecognized
+    options in pyproject.toml` and plpgsql-check's `Error: debian/control
+    needs updating` were compiler errors. Keep it for the excerpt, label
+    it `other`; `compiler-error` only for a compiler's diagnostic shape
+    (`file:line:col: error:`, `fatal error:`, `internal compiler error`).
+    apache-arrow's excerpt also stopped a line short: the option named
+    on the next line.
+  - *The command echo as excerpt*: geoalchemy2's `debian/rules
+    override_dh_auto_test` (as libraw's in run 38), not the
+    `OperationalError` that says why. Skip make's echo of a rules
+    target, as the dh/dpkg wrapper lines are.
+  - *Parallel make pushes the error out of the window*: xilinx-runtime's
+    `config_reader.cpp:136:51: error:` sits 434 lines before the
+    conclusion line, other jobs building on after it (`make -j8`), past
+    `trim`'s 150. Search above the first `make[N]: *** ... Error` too.
 - **Grill: a case for binaries taken over by another source**
   (2026-11-26, first `pmtriage review`, annotation 23). baloo-widgets5
   4:24.08.1-0ubuntu3 was "blocked, nothing matched" in run 58:
@@ -1980,25 +1991,6 @@ an item when it lands, naming the commit in its slice's Status line.
   is right ("Is the label `compiler-error` right? [y]es, [n]o") and ask
   for it on `n`; the annotation's part names the one picked first, or a
   new `both`.
-- **Failure extraction alpha-2** (2026-11-27, Sebastien, the review of
-  run 63; design journal #32). Three heuristic faults, one new answerer
-  version (accuracy counts it apart):
-  - *The `error:` catch-all labels everything `compiler-error`*: it
-    matches `error:` in any case, so apache-arrow's `ERROR: Unrecognized
-    options in pyproject.toml` and plpgsql-check's `Error: debian/control
-    needs updating` were compiler errors. Keep it for the excerpt, label
-    it `other`; `compiler-error` only for a compiler's diagnostic shape
-    (`file:line:col: error:`, `fatal error:`, `internal compiler error`).
-    apache-arrow's excerpt also stopped a line short: the option named
-    on the next line.
-  - *The command echo as excerpt*: geoalchemy2's `debian/rules
-    override_dh_auto_test` (as libraw's in run 38), not the
-    `OperationalError` that says why. Skip make's echo of a rules
-    target, as the dh/dpkg wrapper lines are.
-  - *Parallel make pushes the error out of the window*: xilinx-runtime's
-    `config_reader.cpp:136:51: error:` sits 434 lines before the
-    conclusion line, other jobs building on after it (`make -j8`), past
-    `trim`'s 150. Search above the first `make[N]: *** ... Error` too.
 - **Review's display** (2026-11-27, Sebastien, the review of run 63).
   The failing stage's last lines read as part of the answer (geoalchemy2:
   the right line was on screen, not in the excerpt): title them as
@@ -2007,7 +1999,11 @@ an item when it lands, naming the commit in its slice's Status line.
   show Launchpad's own (baloo-widgets5: "Failed to upload" on six
   architectures, "Cancelled build" on riscv64).
 - **`ftbfs`: a "new package" with old binaries in the release**
-  (2026-11-27, Sebastien, the review of run 63; design journal #32).
+  (2026-11-26, first `pmtriage review`, annotation 24: dxvk "blocked,
+  nothing matched" in run 58, builds failed on amd64, arm64 and armhf at
+  configure, `meson.build:106:20: ERROR: C++ shared or static library
+  'd3d9' not found`; cause found 2026-11-27, Sebastien, the review of
+  run 63; design journal #32).
   dxvk 3.1.1+ds-2's excuse has no old version and its source is not in
   the release pocket, so the case took it for a new package and, built
   on ppc64el, riscv64 and s390x, let it go as one that migrates without
@@ -2015,4 +2011,5 @@ an item when it lands, naming the commit in its slice's Status line.
   2.7.1-2)` still in the release on amd64, arm64 and armhf, which
   britney waits for: a regression in effect, failing at meson since
   2026-11-26. Decide new package from the missing-build lines too; the
-  excuse's linked LP: #2147987 then goes to the coverage check.
+  excuse's linked LP: #2147987 then goes to the coverage check. Test
+  with dxvk as a fixture.
