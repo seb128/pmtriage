@@ -92,6 +92,7 @@ def test_a_dependency_with_a_failed_i386_build_is_report_only():
     [result] = evaluate(excuse(), reader)
     assert result.status == "dependency-build-failed"
     assert "tcl9.1" in result.detail
+    assert result.blocker == "needs, on i386, tcl9.1-dev, whose build failed there"
     assert result.proposal is None
 
 
@@ -664,6 +665,7 @@ def test_a_task_on_a_later_covering_request_is_found():
     later = later.model_copy(update={"tasks": [*later.tasks, task]})
     [result] = evaluate(excuse(), with_bugs(first, later))
     assert (result.status, result.bug) == ("covered", 705)
+    assert result.blocker == "needs tcl9.1 on i386, where it is not built"
 
 
 def test_a_task_on_a_later_declined_request_gets_nothing_new():

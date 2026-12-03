@@ -38,7 +38,7 @@ from ..points.failure_extraction import BUILDER_FAILURE, Extraction, FailureExtr
 from ..proposals import FileBugProposal
 from ..teams import TeamMapping
 from ..texts import ftbfs as text
-from . import Condition, ReadLog, RuleResult, SharedKeyHeld
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld, described
 
 CASE = "ftbfs"
 REASONS = frozenset({"missingbuild", "no-binaries"})
@@ -107,7 +107,8 @@ def evaluate(
     shared_key_held: SharedKeyHeld | None = None,
 ) -> list[RuleResult]:
     """One result: the case decides the package as a whole."""
-    return [_evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)]
+    result = _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
+    return described([result], FtbfsCondition, text.blocker)
 
 
 def _evaluate(
@@ -139,17 +140,24 @@ def _evaluate(
     if not failed:
         return RuleResult(case=CASE, status="not-matched")
     kind: Literal["regression", "new-package"] = "regression"
-    if facts.old_version is None and not facts.missing_build_on:
-        # Built somewhere, a new package migrates without the failing
-        # architectures; still building, it may yet. Decided before any
-        # log is read: no match needs no extraction. Missing-build lines
-        # name an older version's binaries still in the release, which
-        # britney waits for: not a new package, whatever the excuse's
-        # header says (dxvk, journal #32).
-        kind = "new-package"
-        states = {r.state for r in _counting(builds)}
-        if SUCCESS_STATE in states or states & BUILDING_STATES:
-            return RuleResult(case=CASE, status="not-matched")
+    if facts.old_version is None:
+        # A missing-build line names an older version's binaries still in
+        # the release on its architecture, which britney waits for: a
+        # failure there regresses, whatever the excuse's header says (dxvk,
+        # journal #32). Only there: elsewhere nothing old is left to wait
+        # for (ticket 09).
+        left = {m.architecture for m in facts.missing_build_on or []}
+        regressing = [f for f in failed if f.architecture in left]
+        if regressing:
+            failed = regressing
+        else:
+            # Built somewhere, a new package migrates without the failing
+            # architectures; still building, it may yet. Decided before
+            # any log is read: no match needs no extraction.
+            kind = "new-package"
+            states = {r.state for r in _counting(builds)}
+            if SUCCESS_STATE in states or states & BUILDING_STATES:
+                return RuleResult(case=CASE, status="not-matched")
     found = {f.architecture: _extract(facts, f, read_log) for f in failed}
     extractions = [e for e in found.values() if e is not None]
     builder_failures = sorted(a for a, e in found.items() if _is_builder_failure(e))
@@ -160,6 +168,7 @@ def _evaluate(
             status="builder-failure",
             detail=f"builder failure on {', '.join(builder_failures)}: a retry may fix it",
             extractions=extractions,
+            blocker=text.builder_blocker(builder_failures),
         )
     condition = FtbfsCondition(new_version=facts.new_version, kind=kind, failed=failed)
     try:

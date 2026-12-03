@@ -1,0 +1,3 @@
+# binaries: dotnet-host-11.0
+# dependency: dotnet11
+binaries in main depend on $binaries, of $dependency in universe

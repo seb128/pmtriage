@@ -1,0 +1,2 @@
+# architectures: amd64, arm64
+fails to build on $architectures

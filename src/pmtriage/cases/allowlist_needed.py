@@ -68,7 +68,7 @@ from ..model import Model
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import allowlist_needed as text
-from . import Condition, HeldKey, ReadLog, RuleResult, SharedKeyHeld
+from . import NOT_A_BLOCKER, Condition, HeldKey, ReadLog, RuleResult, SharedKeyHeld, described
 from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, built_here, dependency_waits
 
 CASE = "allowlist-needed"
@@ -225,7 +225,8 @@ def evaluate(
     ``team_mapping`` are unused: nothing is assigned. ``shared_key_held``
     says which candidate already has pmtriage's own bug."""
     try:
-        return _evaluate(facts, reader, series, shared_key_held or (lambda key: None))
+        results = _evaluate(facts, reader, series, shared_key_held or (lambda key: None))
+        return described(results, AllowlistNeededCondition, text.blocker)
     except ArchiveLookupFailedError as exc:
         return [_lookup_failed(exc, ARCHIVE_INDEX_LOOKUP)]
 
@@ -375,8 +376,9 @@ def _on(
     merged: set[str] = set()
     #: The sources a need's pick put in place.
     picked: set[str] = set()
-    #: status -> details, for the needs no candidate can meet.
+    #: status -> details, and the relations, for the needs no candidate can meet.
     unmatched: dict[str, list[str]] = {}
+    unmet_relations: dict[str, list[str]] = {}
     searched: dict[str, tuple[list[Bug], list[Bug]]] = {}
 
     def requests(target: str) -> tuple[list[Bug], list[Bug]]:
@@ -408,6 +410,7 @@ def _on(
     for need, choice in choices:
         if choice.status != "usable":
             unmatched.setdefault(choice.status, []).append(choice.detail)
+            unmet_relations.setdefault(choice.status, []).append(need.relation)
             continue
         for pick in choice.picks:
             target = pick.candidate.source
@@ -430,7 +433,14 @@ def _on(
             picked.add(target)
 
     results = [
-        RuleResult(case=CASE, status=status, detail="; ".join(details))  # type: ignore[arg-type]
+        RuleResult(
+            case=CASE,
+            status=status,  # type: ignore[arg-type]
+            detail="; ".join(details),
+            blocker=None
+            if status in NOT_A_BLOCKER
+            else text.unmet_blocker(status, architecture, unmet_relations[status]),
+        )
         for status, details in sorted(unmatched.items())
     ]
     if not matched:
@@ -744,13 +754,20 @@ def _match(
         bug = (open_ or on or covering)[0]
         status = _task_status(bug, facts.source)
         if status in OPEN_STATUSES:
-            return RuleResult(case=CASE, status="covered", bug=bug.id, detail=detail)
+            return RuleResult(
+                case=CASE,
+                status="covered",
+                bug=bug.id,
+                detail=detail,
+                blocker=text.blocker(condition),
+            )
         if status is not None:
             return RuleResult(
                 case=CASE,
                 status="task-closed",
                 detail=f"bug {bug.id}: the task on {facts.source} is {status}",
                 bug=bug.id,
+                blocker=text.blocker(condition),
             )
         wanted = [series, tags.UPDATE_EXCUSE]
         update = UpdateOtherProposal(
@@ -790,6 +807,7 @@ def _declined(
             status="declined",
             detail=f"enabling {condition.dependency_source} was declined in bug {bug}",
             bug=bug,
+            blocker=text.blocker(condition),
         )
     declined = condition.model_copy(update={"declined_bug": bug})
     proposal = FileBugProposal(

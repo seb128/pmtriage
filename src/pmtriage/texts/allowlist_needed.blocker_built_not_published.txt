@@ -1,0 +1,3 @@
+# architecture: i386
+# relations: tcl9.1-dev
+needs, on $architecture, $relations, built there but not yet published

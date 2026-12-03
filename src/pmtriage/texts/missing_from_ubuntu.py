@@ -78,3 +78,30 @@ def body(
         needs="\n\n".join(_need(items) for items in groups.values()),
         upload=upload_line(upload),
     )
+
+
+def blocker(condition: MissingFromUbuntuCondition) -> str:
+    """The line the package's other bugs name it by."""
+    relations = ", ".join(dict.fromkeys(u.relation for u in condition.unmet))
+    return render("missing_from_ubuntu.blocker", relations=relations).strip()
+
+
+def waiting_blocker(relations: list[str]) -> str:
+    """What it needs is in -proposed, britney's own items included."""
+    return render("missing_from_ubuntu.blocker_waiting", relations=", ".join(relations)).strip()
+
+
+def present_blocker(series: str) -> str:
+    return render("missing_from_ubuntu.blocker_present", series=series).strip()
+
+
+def not_built_blockers(on: dict[str, list[str]]) -> list[str]:
+    """What it needs on each architecture that is built on another only."""
+    return [
+        render(
+            "missing_from_ubuntu.blocker_not_built",
+            architecture=architecture,
+            relations=", ".join(relations),
+        ).strip()
+        for architecture, relations in on.items()
+    ]

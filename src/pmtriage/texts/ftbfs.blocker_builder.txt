@@ -1,0 +1,2 @@
+# architectures: riscv64
+failed to build on $architectures for a builder reason; a retry may fix it

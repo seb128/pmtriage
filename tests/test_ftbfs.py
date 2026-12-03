@@ -360,6 +360,9 @@ def test_a_builder_failure_everywhere_files_nothing():
     reader = two_failing(amd64=[KILLED], arm64=[KILLED])
     result = evaluate(excuse(missing=("amd64", "arm64")), reader)
     assert (result.status, result.proposal) == ("builder-failure", None)
+    assert result.blocker == (
+        "failed to build on amd64, arm64 for a builder reason; a retry may fix it"
+    )
     assert result.detail == "builder failure on amd64, arm64: a retry may fix it"
     assert len(result.extractions) == 2
 
@@ -407,13 +410,12 @@ def _dxvk_missing(arch, binaries):
     )
 
 
-def dxvk_excuse():
+def dxvk_entry():
     """dxvk in the excuses of 2026-11-26 (journal #32): no old version, its
     source not in the release pocket, yet 2.7.1-2's binaries still there on
     amd64, arm64 and armhf, which britney waits for."""
     common = "libdxvk-d3d10core0, libdxvk-d3d11-0, libdxvk-d3d8-0, libdxvk-d3d9-0"
-    return from_excuse(
-        {
+    return {
             "source": "dxvk",
             "old-version": "-",
             "new-version": DXVK,
@@ -431,7 +433,10 @@ def dxvk_excuse():
                 "update-excuse": {"2147987": 1775836831, "verdict": "PASS"},
             },
         }
-    )
+
+
+def dxvk_excuse():
+    return from_excuse(dxvk_entry())
 
 
 def dxvk_reader():
@@ -463,6 +468,7 @@ def test_old_binaries_britney_waits_for_make_a_regression_not_a_new_package():
     result = evaluate(facts, dxvk_reader())
     assert (result.status, result.condition.kind) == ("matched", "regression")
     assert result.condition.architectures() == ["amd64", "arm64", "armhf"]
+    assert result.blocker == "fails to build on amd64, arm64, armhf"
     assert result.proposal.title == "dxvk 3.1.1+ds-2 FTBFS on amd64, arm64, armhf"
     assert (
         "Regressing architectures (binaries from 2.7.1-2 still in the release, fail now): "
@@ -498,22 +504,48 @@ def test_old_binaries_from_several_versions_are_each_named():
     ) in body
 
 
-def test_a_failing_architecture_no_missing_build_line_names_is_still_named():
-    facts = excuse(missing=("amd64", "arm64"), old=None)
-    facts = facts.model_copy(
+def _without_old_version(lines, builds):
+    """No old version in the excuse; ``lines`` maps each architecture named
+    by a "missing build on" line to the version its binaries are from."""
+    # britney lists every architecture not built; only those with old
+    # binaries get a line (ticket 09).
+    unbuilt = tuple(a for a, state in builds if state != "Successfully built")
+    facts = excuse(missing=unbuilt, old=None).model_copy(
         update={
             "missing_build_on": [
-                MissingBuild(architecture="amd64", binaries=["fontpens"], from_version="0.3.0-1")
+                MissingBuild(architecture=a, binaries=["fontpens"], from_version=v)
+                for a, v in sorted(lines.items())
             ]
         }
     )
-    reader = FakeReader(
-        builds={
-            ("fontpens", NEW): [
-                candidate("amd64", "Failed to build"),
-                candidate("arm64", "Failed to build"),
-            ]
-        }
+    reader = FakeReader(builds={("fontpens", NEW): [candidate(a, s) for a, s in builds]})
+    return evaluate(facts, reader)
+
+
+def test_a_failure_no_missing_build_line_names_is_no_regression():
+    # Kimi's review: the old binaries are on arm64, still building; amd64
+    # fails with none there, and riscv64 built: nothing blocks on amd64.
+    result = _without_old_version(
+        {"arm64": "0.3.0-1"},
+        [
+            ("amd64", "Failed to build"),
+            ("arm64", "Currently building"),
+            ("riscv64", "Successfully built"),
+        ],
     )
-    body = evaluate(facts, reader).proposal.body
-    assert "  0.3.0-1: amd64\n  an earlier version: arm64\n" in body
+    assert result.status == "not-matched"
+
+
+def test_only_failures_with_old_binaries_left_are_filed_for():
+    result = _without_old_version(
+        {"amd64": "0.3.0-1"},
+        [
+            ("amd64", "Failed to build"),
+            ("arm64", "Failed to build"),
+            ("riscv64", "Successfully built"),
+        ],
+    )
+    assert result.condition.architectures() == ["amd64"]
+    body = result.proposal.body
+    assert "(binaries from 0.3.0-1 still in the release, fail now): amd64." in body
+    assert "arm64" not in body

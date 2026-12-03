@@ -10,14 +10,16 @@ build log kept in the store by its SHA-256 name, ``team_mapping`` the
 package-team mapping (None when it could not be read), ``shared_key_held``
 the record's answer for a shared key (``SharedKeyHeld``). Adding a case to
 ``run.CASES`` is the only change the pipeline needs: a case whose results
-can be ``covered`` names the reason in ``COVERED_REASON``.
+can be ``covered`` names the reason in ``COVERED_REASON``. A result that
+blocks the package carries its ``blocker`` line (``described``, from its
+condition, or set where it has none), which the package's other bugs name.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal, get_args
+from typing import Literal, TypeVar, get_args
 
 from pydantic import model_validator
 
@@ -104,14 +106,6 @@ ReportOnly = Literal[
 REPORT_ONLY_STATUSES: tuple[str, ...] = get_args(ReportOnly)
 
 
-class SetAside(Model):
-    """Binaries a new MIR requirement set aside: in universe, their source
-    in main already, so no MIR asks for them; a promotion does."""
-
-    source: str
-    binaries: list[str]
-
-
 class RuleResult(Model):
     case: str
     #: The policy row the writer consults, when it differs from the case:
@@ -155,9 +149,13 @@ class RuleResult(Model):
     bug: int | None = None
     #: The failure-extraction answers the result was built from.
     extractions: list[Extraction] = []
-    #: Excuse lines the case read and set aside, each still blocking the
-    #: package: named on its bugs as other blockers (backlog, journal #31).
-    set_aside: list[SetAside] = []
+    #: How the result reads on another bug of the package, as one of its
+    #: other blockers (journal #31), rendered by the case from its text
+    #: templates; None for a result that blocks nothing.
+    blocker: str | None = None
+    #: What the case read and set aside, still blocking the package, one
+    #: rendered line each: named on its own bugs and the package's others.
+    set_aside: list[str] = []
 
     @model_validator(mode="after")
     def _row_is_for_the_case(self) -> RuleResult:
@@ -179,3 +177,23 @@ class RuleResult(Model):
     @property
     def row(self) -> str:
         return self.policy_row or self.case
+
+
+#: Statuses that say nothing blocks the package: the rule did not match,
+#: could not tell, or the package does not build where the need is.
+NOT_A_BLOCKER = frozenset({"not-matched", "lookup-failed", "not-confirmed", "not-on-architecture"})
+
+C = TypeVar("C", bound=Condition)
+
+
+def described(
+    results: list[RuleResult], kind: type[C], blocker: Callable[[C], str]
+) -> list[RuleResult]:
+    """Each blocking result with a condition of ``kind`` and no line yet
+    gets its ``blocker`` line from that condition."""
+    return [
+        r.model_copy(update={"blocker": blocker(r.condition)})
+        if r.blocker is None and r.status not in NOT_A_BLOCKER and isinstance(r.condition, kind)
+        else r
+        for r in results
+    ]

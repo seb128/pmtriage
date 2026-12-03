@@ -96,3 +96,21 @@ def stop_body(facts: PackageFacts, series: str, condition: AllowlistNeededCondit
         bug=str(condition.declined_bug),
         count=str(len(condition.chosen().closure)),
     )
+
+
+def blocker(condition: AllowlistNeededCondition) -> str:
+    """The line the package's other bugs name it by."""
+    return render(
+        "allowlist_needed.blocker",
+        dependency=condition.dependency_source,
+        architecture=condition.architecture,
+    ).strip()
+
+
+def unmet_blocker(status: str, architecture: str, relations: list[str]) -> str:
+    """Needs no candidate can meet yet, by the report-only status they share."""
+    return render(
+        f"allowlist_needed.blocker_{status.removeprefix('dependency-').replace('-', '_')}",
+        architecture=architecture,
+        relations=", ".join(relations),
+    ).strip()

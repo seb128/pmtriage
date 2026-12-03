@@ -1,0 +1,2 @@
+# series: tenacious
+needs a dependency that is in $series but cannot be installed

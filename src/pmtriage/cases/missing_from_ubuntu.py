@@ -41,7 +41,7 @@ from ..model import Model
 from ..proposals import FileBugProposal
 from ..teams import TeamMapping
 from ..texts import missing_from_ubuntu as text
-from . import Condition, ReadLog, RuleResult, SharedKeyHeld
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld, described
 from .ftbfs import assignment, who
 
 #: The failed lookup of an architecture's archive indexes (``summary``).
@@ -110,7 +110,8 @@ def evaluate(
     shared_key_held: SharedKeyHeld | None = None,
 ) -> list[RuleResult]:
     """One result: the case decides the package as a whole."""
-    return [_evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)]
+    result = _evaluate(facts, reader, series=series, read_log=read_log, team_mapping=team_mapping)
+    return described([result], MissingFromUbuntuCondition, text.blocker)
 
 
 def _evaluate(
@@ -197,15 +198,21 @@ def _evaluate(
         for n, relation in missing
         if (n.architecture, relation) not in elsewhere
     ]
-    not_built = _not_built(elsewhere - handed)
+    not_built_on = _not_built_on(elsewhere - handed)
+    not_built = _not_built(not_built_on)
     if not unmet:
         if not_built:
-            return RuleResult(case=CASE, status="dependency-not-built", detail=not_built)
+            return RuleResult(
+                case=CASE,
+                status="dependency-not-built",
+                detail=not_built,
+                set_aside=text.not_built_blockers(not_built_on),
+            )
         if handed:
             # Allowlist needed's, whatever the other relations (ticket 13,
             # amendment point 8).
             return RuleResult(case=CASE, status="not-matched")
-        return _nothing_to_file(resolved, unconfirmed, items)
+        return _nothing_to_file(resolved, unconfirmed, items, series)
 
     condition = MissingFromUbuntuCondition(new_version=facts.new_version, unmet=unmet)
     try:
@@ -229,8 +236,19 @@ def _evaluate(
     if unconfirmed:
         # Filed on what is confirmed; the rest is named (review of slice 12).
         detail += f"; not confirmed: {', '.join(unconfirmed)}"
+    # Still blocking beside what is filed (journal #31): what is built on
+    # another architecture only, and what waits in -proposed.
+    waiting = _waiting(resolved, items)
+    aside = text.not_built_blockers(not_built_on)
+    if waiting:
+        aside.append(text.waiting_blocker(waiting))
     return RuleResult(
-        case=CASE, status="matched", detail=detail, condition=condition, proposal=proposal
+        case=CASE,
+        status="matched",
+        detail=detail,
+        condition=condition,
+        proposal=proposal,
+        set_aside=aside,
     )
 
 
@@ -301,11 +319,16 @@ def _allowlist_needed(
     }
 
 
-def _not_built(elsewhere: set[tuple[str, str]]) -> str | None:
-    """ "dependency not built on <arch>: <relations>", per architecture."""
+def _not_built_on(elsewhere: set[tuple[str, str]]) -> dict[str, list[str]]:
+    """The relations built on another architecture only, by architecture."""
     on: dict[str, list[str]] = {}
     for architecture, relation in sorted(elsewhere):
         on.setdefault(architecture, []).append(relation)
+    return on
+
+
+def _not_built(on: dict[str, list[str]]) -> str | None:
+    """ "dependency not built on <arch>: <relations>", per architecture."""
     if not on:
         return None
     return "; ".join(
@@ -323,16 +346,9 @@ def _unmet_by_relation(condition: MissingFromUbuntuCondition) -> str:
     return ", ".join(f"{rel} ({', '.join(arches)})" for rel, arches in on.items())
 
 
-def _nothing_to_file(
-    resolved: list[tuple[_Need, list[Resolution]]], unconfirmed: list[str], items: list[str]
-) -> RuleResult:
-    """Every relation judged is met. Britney's own items (``blocked-by``)
-    are in -proposed by definition."""
-    if unconfirmed:
-        return RuleResult(
-            case=CASE, status="not-confirmed", detail=f"not confirmed: {', '.join(unconfirmed)}"
-        )
-    waiting = sorted(
+def _waiting(resolved: list[tuple[_Need, list[Resolution]]], items: list[str]) -> list[str]:
+    """What it needs that is in -proposed, britney's own items included."""
+    return sorted(
         {
             r.relation
             for _, found in resolved
@@ -341,17 +357,34 @@ def _nothing_to_file(
         }
         | set(items)
     )
+
+
+def _nothing_to_file(
+    resolved: list[tuple[_Need, list[Resolution]]],
+    unconfirmed: list[str],
+    items: list[str],
+    series: str,
+) -> RuleResult:
+    """Every relation judged is met. Britney's own items (``blocked-by``)
+    are in -proposed by definition."""
+    if unconfirmed:
+        return RuleResult(
+            case=CASE, status="not-confirmed", detail=f"not confirmed: {', '.join(unconfirmed)}"
+        )
+    waiting = _waiting(resolved, items)
     if waiting:
         return RuleResult(
             case=CASE,
             status="waiting-in-proposed",
             detail=f"waiting on {', '.join(waiting)} in -proposed",
+            blocker=text.waiting_blocker(waiting),
         )
     if any(found for _, found in resolved):
         return RuleResult(
             case=CASE,
             status="dependency-present",
             detail="every dependency is in the release pocket; one is not installable",
+            blocker=text.present_blocker(series),
         )
     # Only architecture-is-* names: dropped architecture's.
     return RuleResult(case=CASE, status="not-matched")

@@ -73,3 +73,9 @@ def body(
         note=note,
         excuse_lines=_indented(lines),
     )
+
+
+def blocker(condition: DroppedArchitectureCondition) -> str:
+    """The line the package's other bugs name it by."""
+    architectures = ", ".join(condition.architectures())
+    return render("dropped_architecture.blocker", architectures=architectures).strip()

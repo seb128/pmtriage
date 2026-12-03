@@ -104,6 +104,8 @@ def test_waiting_on_a_package_in_proposed_files_nothing():
     result = evaluate(excuse(reasons=["missingbuild"], missing=["amd64"]), reader, archive)
     assert result.status == "waiting-in-proposed"
     assert "python3-ast-serialize (>= 0.13.0)" in result.detail
+    # Named on the package's other bugs as what it is (journal #31).
+    assert result.blocker == "waits for python3-ast-serialize (>= 0.13.0), still in -proposed"
     assert result.proposal is None
 
 
@@ -134,6 +136,7 @@ def test_every_dependency_in_the_release_pocket_files_nothing():
     )
     result = evaluate(excuse([unsat()]), archive=archive)
     assert result.status == "dependency-present"
+    assert result.blocker == "needs a dependency that is in tenacious but cannot be installed"
     assert result.proposal is None
 
 
@@ -230,7 +233,14 @@ def test_migrate_after_alone_is_an_order_not_a_wait():
 def test_a_missing_dependency_matches_even_when_also_blocked_by_another_item():
     archive = FakeArchive({"amd64": {"proposed": [CSAF_TOOLS]}})
     facts = excuse([unsat()], dependencies={"blocked-by": ["shadow"]})
-    assert evaluate(facts, archive=archive).status == "matched"
+    result = evaluate(facts, archive=archive)
+    assert result.status == "matched"
+    # Set aside, still blocking: named on its bug (journal #31).
+    assert result.set_aside == ["waits for shadow, still in -proposed"]
+    # This archive has no libc6 either.
+    assert result.blocker == (
+        "needs libc6 (>= 2.34), csaf-oasis-schemas, which Ubuntu does not provide"
+    )
 
 
 def test_a_relation_on_another_architecture_alone_is_not_confirmed():
@@ -308,6 +318,7 @@ def test_a_dependency_built_only_on_another_architecture_than_a_full_one_is_repo
     result = evaluate(excuse(reasons=["missingbuild"], missing=["armhf"]), reader, archive)
     assert result.status == "dependency-not-built"
     assert result.detail == "dependency not built on armhf: libgiac-dev"
+    assert result.set_aside == ["needs, on armhf, libgiac-dev, not built there"]
 
 
 LIBFOO_SOURCE = "Package: libfoo\nVersion: 2.0-1\nBinary: libfoo-dev\nArchitecture: any\n"
@@ -413,3 +424,12 @@ def test_a_version_that_cannot_meet_the_relation_reads_no_build_record():
     result = evaluate(excuse(reasons=["missingbuild"], missing=["i386"]), reader, archive)
     assert result.status == "matched"
     assert not [c for c in reader.calls if c[:2] == ("builds", "libfoo")]
+
+
+def test_a_match_beside_a_dependency_not_built_names_it_set_aside():
+    # Kimi's review: kept in the detail only, it never reached the body.
+    reader = depwait("armhf", "libgiac-dev, csaf-oasis-schemas")
+    archive = FakeArchive({"amd64": {"release": [deb_stanza("libgiac-dev", "2.0-1")]}})
+    result = evaluate(excuse(reasons=["missingbuild"], missing=["armhf"]), reader, archive)
+    assert result.status == "matched"
+    assert result.set_aside == ["needs, on armhf, libgiac-dev, not built there"]

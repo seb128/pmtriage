@@ -1,0 +1,2 @@
+# relations: csaf-oasis-schemas
+needs $relations, which Ubuntu does not provide

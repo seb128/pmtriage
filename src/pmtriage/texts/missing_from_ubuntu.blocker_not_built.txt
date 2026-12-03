@@ -1,0 +1,3 @@
+# architecture: armhf
+# relations: libgiac-dev
+needs, on $architecture, $relations, not built there

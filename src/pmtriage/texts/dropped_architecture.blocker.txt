@@ -1,0 +1,2 @@
+# architectures: armhf
+NBS binaries still published on $architectures, where it no longer builds

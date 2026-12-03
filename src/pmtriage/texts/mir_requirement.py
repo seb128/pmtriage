@@ -52,3 +52,18 @@ def comment(facts: PackageFacts, series: str, condition: MirRequirementCondition
         dependency=condition.dependency_source,
         pairs=pairs,
     ).strip()
+
+
+def blocker(condition: MirRequirementCondition) -> str:
+    """The line the package's other bugs name it by."""
+    binaries = ", ".join(dict.fromkeys(n.dependency for n in condition.needs))
+    return render(
+        "mir_requirement.blocker", binaries=binaries, dependency=condition.dependency_source
+    ).strip()
+
+
+def in_main_blocker(source: str, binaries: list[str]) -> str:
+    """Binaries in universe whose source is in main: a promotion, not a MIR."""
+    return render(
+        "mir_requirement.blocker_in_main", source=source, binaries=", ".join(binaries)
+    ).strip()

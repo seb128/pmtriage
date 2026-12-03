@@ -72,21 +72,13 @@ def _left_in_release(facts: PackageFacts, condition: FtbfsCondition) -> str:
             arches = by_version.setdefault(m.from_version, [])
             if m.architecture not in arches:
                 arches.append(m.architecture)
-    named = {a for arches in by_version.values() for a in arches}
-    unnamed = [a for a in condition.architectures() if a not in named]
-    if unnamed:
-        by_version["an earlier version"] = unnamed
     if len(by_version) == 1:
         [(version, arches)] = by_version.items()
-        return (
-            f"Regressing architectures (binaries from {version} still in the release, "
-            f"fail now): {', '.join(sorted(arches))}."
-        )
+        return render(
+            "ftbfs.left_in_release", version=version, architectures=", ".join(sorted(arches))
+        ).strip()
     lines = [f"  {v}: {', '.join(sorted(a))}" for v, a in sorted(by_version.items())]
-    return (
-        "Regressing architectures, failing now where the release still has binaries of:\n"
-        + "\n".join(lines)
-    )
+    return render("ftbfs.left_in_release_several", versions="\n".join(lines)).rstrip()
 
 
 def _log(failed: FailedArchitecture, extraction: Extraction | None) -> str:
@@ -132,3 +124,14 @@ def body(
         context=context,
         upload=upload_line(upload),
     )
+
+
+def blocker(condition: FtbfsCondition) -> str:
+    """The line the package's other bugs name it by."""
+    architectures = ", ".join(condition.architectures())
+    return render("ftbfs.blocker", architectures=architectures).strip()
+
+
+def builder_blocker(architectures: list[str]) -> str:
+    """A builder failure everywhere the case would file for."""
+    return render("ftbfs.blocker_builder", architectures=", ".join(architectures)).strip()

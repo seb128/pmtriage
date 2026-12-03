@@ -1,0 +1,3 @@
+# version: 2.7.1-2
+# architectures: amd64, arm64, armhf
+Regressing architectures (binaries from $version still in the release, fail now): $architectures.

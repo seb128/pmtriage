@@ -193,7 +193,7 @@ A task pmtriage closed that a read-back finds open: the sticky flag set on it is
 The exact observed problem a bug was filed for, recorded so a later run can check whether it still holds.
 
 **Other blockers**:
-What else blocks a package besides the remedy one bug asks for: another case matched on it, whatever its outcome, or excuse lines the case set aside (sources already in main, for a new MIR requirement). A filed body names them, without asking for them.
+What else blocks a package besides the remedy one bug asks for: another case matched on it, whatever its outcome, or what the case read and set aside, still blocking (sources already in main for a new MIR requirement; dependencies built on another architecture only, or waiting in -proposed, for missing from Ubuntu). A filed body names them, without asking for them.
 _Avoid_: Secondary causes
 
 **Blockage start**:

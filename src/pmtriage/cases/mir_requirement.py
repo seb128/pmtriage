@@ -17,7 +17,7 @@ from ..lp_read import OPEN_STATUSES, Bug, LookupFailedError, Reader
 from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, UpdateOwnProposal
 from ..teams import TeamMapping
 from ..texts import mir_requirement as text
-from . import Condition, ReadLog, RuleResult, SetAside, SharedKeyHeld
+from . import Condition, ReadLog, RuleResult, SharedKeyHeld, described
 
 CASE = "mir-requirement"
 
@@ -74,7 +74,7 @@ def evaluate(
     read). ``read_log`` is unused: this case reads no build log."""
     decided = _sources(facts, reader, series=series)
     if isinstance(decided, RuleResult):
-        return [decided]
+        return described([decided], MirRequirementCondition, text.blocker)
     by_source, notes, aside = decided
     results = [
         _for_source(
@@ -84,12 +84,13 @@ def evaluate(
     ]
     # The sources in main still block the package: each result's bugs name
     # them as other blockers (journal #31).
-    return [r.model_copy(update={"set_aside": aside}) for r in results]
+    results = [r.model_copy(update={"set_aside": aside}) for r in results]
+    return described(results, MirRequirementCondition, text.blocker)
 
 
 def _sources(
     facts: PackageFacts, reader: Reader, *, series: str
-) -> RuleResult | tuple[dict[str, list[ComponentMismatch]], list[str], list[SetAside]]:
+) -> RuleResult | tuple[dict[str, list[ComponentMismatch]], list[str], list[str]]:
     """The dependency sources needing a MIR, with notes and the sources
     in main set aside for every result, or what the package as a whole gets."""
     needs = facts.component_mismatches or []
@@ -108,7 +109,7 @@ def _sources(
     except LookupFailedError as exc:
         return _lookup_failed(exc, DEPENDENCY_SOURCE_LOOKUP)
     in_main: list[str] = []
-    aside: list[SetAside] = []
+    aside: list[str] = []
     try:
         for source in list(by_source):
             components = reader.source_components(series, source)
@@ -117,7 +118,7 @@ def _sources(
             if "main" in components.values():
                 deps = dict.fromkeys(n.dependency for n in by_source.pop(source))
                 in_main += [f"{d} ({source})" for d in deps]
-                aside.append(SetAside(source=source, binaries=list(deps)))
+                aside.append(text.in_main_blocker(source, list(deps)))
             elif not components:
                 # No evidence it is in universe: never a write.
                 by_source.pop(source)
@@ -178,7 +179,7 @@ def _for_source(
             # The condition goes with it: on pmtriage's own MIR bug, a new
             # version or architecture set is an update comment (journal #34).
             return held.model_copy(update={"condition": condition})
-        return held
+        return held.model_copy(update={"blocker": text.blocker(condition)})
     if team_mapping is None:
         # Counted once on the run, as the writer's failed read.
         return RuleResult(case=CASE, status="lookup-failed", detail="team mapping not read")

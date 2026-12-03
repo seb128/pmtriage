@@ -9,7 +9,7 @@ from ..facts import PackageFacts
 from . import render
 
 if TYPE_CHECKING:
-    from ..cases.leftover_binary import Leftover
+    from ..cases.leftover_binary import Leftover, LeftoverCondition
 
 
 def title(facts: PackageFacts, binaries: list[str]) -> str:
@@ -43,3 +43,9 @@ def body(facts: PackageFacts, series: str, leftovers: list[Leftover]) -> str:
         published=published,
         excuse_lines=lines,
     )
+
+
+def blocker(condition: LeftoverCondition) -> str:
+    """The line the package's other bugs name it by."""
+    binaries = ", ".join(dict.fromkeys(lo.binary for lo in condition.leftovers))
+    return render("leftover_binary.blocker", binaries=binaries).strip()

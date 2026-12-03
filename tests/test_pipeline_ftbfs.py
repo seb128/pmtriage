@@ -170,3 +170,37 @@ def test_each_extraction_answer_is_recorded_and_counted_in_the_summary(tmp_path)
     assert "    testsuite-failure:\n" in text
     assert f"    > {TESTSUITE}" in text
     assert "amd64 log links only" in text  # edge, would-file without an excerpt
+
+
+def test_dxvk_s_linked_bug_goes_to_the_coverage_check(tmp_path):
+    """Journal #32: taken for a regression, dxvk 3.1.1+ds-2 asks whether
+    the bug its excuse links, LP: #2147987, covers the blockage."""
+    import yaml
+
+    from .fakes import make_bug
+    from .test_ftbfs import DXVK, dxvk_entry, dxvk_reader
+
+    excuses = tmp_path / "excuses.yaml"
+    excuses.write_text(
+        yaml.safe_dump({"generated-date": "2026-11-26 08:00:00", "sources": [dxvk_entry()]})
+    )
+    reader = dxvk_reader()
+    reader.sources["dxvk"] = [spub(DXVK, UPLOADED)]
+    reader.bugs[2147987] = make_bug(2147987, "dxvk", title="dxvk 3.1.1 FTBFS")
+    writer = _writer(
+        tmp_path, mapping=teams.TeamMapping(teams={"debcrafters-packages": ["dxvk"]})
+    )
+    run_id = run.run_pipeline(
+        store=writer.store,
+        reader=reader,
+        writer=writer,
+        excuses_path=str(excuses),
+        now=lambda: NOW,
+    )
+
+    [case] = [c for c in writer.store.case_evaluations(run_id) if c.case == "ftbfs"]
+    assert case.outcome != "not-matched"
+    asked = [
+        a.input.bug.id for a in writer.store.answers_for_run(run_id) if hasattr(a.input, "bug")
+    ]
+    assert asked == [2147987]
