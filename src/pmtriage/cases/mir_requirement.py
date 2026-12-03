@@ -134,7 +134,13 @@ def _sources(
         # Partial evidence never writes, and decides before anything else:
         # an unknown source may be one more needing a MIR, or one in main.
         wanted = [f"needs in main: {', '.join(sorted(by_source))}"] if by_source else []
-        return RuleResult(case=CASE, status="not-confirmed", detail="; ".join([*wanted, *notes]))
+        # What is confirmed in main still blocks: named on other bugs.
+        return RuleResult(
+            case=CASE,
+            status="not-confirmed",
+            detail="; ".join([*wanted, *notes]),
+            set_aside=aside,
+        )
     if not by_source:
         # A promotion by the archive admins, not a MIR (backlog).
         return RuleResult(

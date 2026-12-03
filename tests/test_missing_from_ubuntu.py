@@ -433,3 +433,30 @@ def test_a_match_beside_a_dependency_not_built_names_it_set_aside():
     result = evaluate(excuse(reasons=["missingbuild"], missing=["armhf"]), reader, archive)
     assert result.status == "matched"
     assert result.set_aside == ["needs, on armhf, libgiac-dev, not built there"]
+
+
+def test_a_dependency_not_built_keeps_a_wait_in_proposed_named():
+    # GPT's second review: shadow's wait was dropped.
+    reader = depwait("armhf", "libgiac-dev")
+    archive = FakeArchive({"amd64": {"release": [deb_stanza("libgiac-dev", "2.0-1")]}})
+    facts = excuse(reasons=["missingbuild"], missing=["armhf"])
+    facts = facts.model_copy(update={"blocked_by": ["shadow"]})
+    result = evaluate(facts, reader, archive)
+    assert result.status == "dependency-not-built"
+    assert result.set_aside == [
+        "needs, on armhf, libgiac-dev, not built there",
+        "waits for shadow, still in -proposed",
+    ]
+
+
+def test_a_need_handed_to_allowlist_needed_keeps_a_wait_in_proposed_named():
+    # Kimi's second review: allowlist needed's bug names the wait.
+    reader = depwait("i386", "libgoogle-perftools-dev")
+    archive = FakeArchive(
+        {"amd64": {"release": [deb_stanza("libgoogle-perftools-dev", "2.16-1")]}}
+    )
+    facts = excuse(reasons=["missingbuild"], missing=["i386"])
+    facts = facts.model_copy(update={"blocked_by": ["shadow"]})
+    result = evaluate(facts, reader, archive)
+    assert result.status == "not-matched"
+    assert result.set_aside == ["waits for shadow, still in -proposed"]

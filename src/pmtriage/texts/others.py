@@ -17,10 +17,11 @@ from . import render
 
 
 def _lines(result: RuleResult, *, own: bool) -> list[str]:
-    """What blocks, by ``result``: its own line (not on its own bug) and
-    what it set aside, each tagged with its case."""
+    """What blocks, by ``result``: its own line (not on its own bug, nor
+    for a status that blocks nothing) and what it set aside, confirmed
+    whatever its own status, each tagged with its case."""
     said = []
-    if not own:
+    if not own and result.status not in NOT_A_BLOCKER:
         if result.blocker is not None:
             said.append(result.blocker)
         elif not result.set_aside:
@@ -34,8 +35,6 @@ def blockers(result: RuleResult, results: Sequence[RuleResult]) -> list[str]:
     the package (``result`` among them), each once, in their order."""
     found: dict[str, None] = {}
     for r in results:
-        if r.status in NOT_A_BLOCKER:
-            continue
         for line in _lines(r, own=r is result):
             found.setdefault(line, None)
     return list(found)

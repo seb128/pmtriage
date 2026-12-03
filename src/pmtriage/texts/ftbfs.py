@@ -65,20 +65,36 @@ def _regression(facts: PackageFacts, condition: FtbfsCondition) -> str:
 def _left_in_release(facts: PackageFacts, condition: FtbfsCondition) -> str:
     """No release version in the excuse: its "missing build on" lines are
     the evidence, naming the version whose binaries are still in the
-    release on each architecture (dxvk, journal #32)."""
+    release on each architecture (dxvk, journal #32). A failure where no
+    line is gets no such claim (Kimi's second review)."""
+    lines = facts.missing_build_on or []
+    failing = condition.architectures()
     by_version: dict[str, list[str]] = {}
-    for m in facts.missing_build_on or []:
-        if m.architecture in condition.architectures():
+    for m in lines:
+        if m.architecture in failing:
             arches = by_version.setdefault(m.from_version, [])
             if m.architecture not in arches:
                 arches.append(m.architecture)
+    named = {a for arches in by_version.values() for a in arches}
+    without = ", ".join(a for a in failing if a not in named)
+    if not by_version:
+        return render(
+            "ftbfs.failing_beside_old",
+            architectures=without,
+            versions=", ".join(sorted({m.from_version for m in lines})),
+            left=", ".join(sorted({m.architecture for m in lines})),
+        ).strip()
     if len(by_version) == 1:
         [(version, arches)] = by_version.items()
-        return render(
+        said = render(
             "ftbfs.left_in_release", version=version, architectures=", ".join(sorted(arches))
         ).strip()
-    lines = [f"  {v}: {', '.join(sorted(a))}" for v, a in sorted(by_version.items())]
-    return render("ftbfs.left_in_release_several", versions="\n".join(lines)).rstrip()
+    else:
+        groups = [f"  {v}: {', '.join(sorted(a))}" for v, a in sorted(by_version.items())]
+        said = render("ftbfs.left_in_release_several", versions="\n".join(groups)).rstrip()
+    if without:
+        said += "\n" + render("ftbfs.failing_without_old", architectures=without).strip()
+    return said
 
 
 def _log(failed: FailedArchitecture, extraction: Extraction | None) -> str:

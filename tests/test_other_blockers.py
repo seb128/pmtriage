@@ -57,6 +57,12 @@ def test_what_a_case_set_aside_is_named_on_its_own_bug_and_on_the_others():
     ]
 
 
+@pytest.mark.parametrize("status", ["not-confirmed", "lookup-failed"])
+def test_what_a_result_set_aside_is_named_whatever_its_own_status(status):
+    unsure = RuleResult(case="mir-requirement", status=status, set_aside=["in main"])
+    assert others.blockers(LEFTOVER, [LEFTOVER, unsure]) == ["in main (mir-requirement)"]
+
+
 def test_a_result_with_only_lines_set_aside_is_named_by_them_alone():
     in_main = RuleResult(case="mir-requirement", status="source-in-main", set_aside=["in main"])
     assert others.blockers(LEFTOVER, [LEFTOVER, in_main]) == ["in main (mir-requirement)"]

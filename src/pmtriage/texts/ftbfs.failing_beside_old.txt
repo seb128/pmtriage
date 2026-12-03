@@ -1,0 +1,4 @@
+# architectures: amd64
+# versions: 0.3.0-1
+# left: arm64
+Failing on $architectures, where no earlier version's binaries are left; the release still has binaries of $versions on $left.

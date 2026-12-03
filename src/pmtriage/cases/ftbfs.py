@@ -144,20 +144,19 @@ def _evaluate(
         # A missing-build line names an older version's binaries still in
         # the release on its architecture, which britney waits for: a
         # failure there regresses, whatever the excuse's header says (dxvk,
-        # journal #32). Only there: elsewhere nothing old is left to wait
-        # for (ticket 09).
+        # journal #32). A failure where no line is, nothing old is left to
+        # wait for (ticket 09): the new-package rule decides it, built or
+        # pending somewhere, it migrates without it; still building, it may
+        # yet. Decided before any log is read: no match needs no extraction.
         left = {m.architecture for m in facts.missing_build_on or []}
-        regressing = [f for f in failed if f.architecture in left]
-        if regressing:
-            failed = regressing
-        else:
-            # Built somewhere, a new package migrates without the failing
-            # architectures; still building, it may yet. Decided before
-            # any log is read: no match needs no extraction.
+        states = {r.state for r in _counting(builds)}
+        unblocked = SUCCESS_STATE in states or bool(states & BUILDING_STATES)
+        failed = [f for f in failed if f.architecture in left or not unblocked]
+        if not failed:
+            return RuleResult(case=CASE, status="not-matched")
+        if not left:
+            # Never "a new package" beside binaries left in the release.
             kind = "new-package"
-            states = {r.state for r in _counting(builds)}
-            if SUCCESS_STATE in states or states & BUILDING_STATES:
-                return RuleResult(case=CASE, status="not-matched")
     found = {f.architecture: _extract(facts, f, read_log) for f in failed}
     extractions = [e for e in found.values() if e is not None]
     builder_failures = sorted(a for a, e in found.items() if _is_builder_failure(e))
@@ -202,6 +201,12 @@ def _evaluate(
         condition=condition,
         proposal=proposal,
         extractions=extractions,
+        # The builder failures still block: the package's other bugs name
+        # them with the match (its own says so in its body).
+        blocker="; ".join(
+            [text.blocker(condition)]
+            + ([text.builder_blocker(builder_failures)] if builder_failures else [])
+        ),
     )
 
 

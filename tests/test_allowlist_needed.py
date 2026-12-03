@@ -7,6 +7,8 @@ blocked package is on *P*: the bug asks to add the dependency's source to
 the allowlist, or to stop needing it there.
 """
 
+import pytest
+
 from pmtriage import builds
 from pmtriage.cases import HeldKey, allowlist_needed
 from pmtriage.facts import from_excuse
@@ -92,7 +94,7 @@ def test_a_dependency_with_a_failed_i386_build_is_report_only():
     [result] = evaluate(excuse(), reader)
     assert result.status == "dependency-build-failed"
     assert "tcl9.1" in result.detail
-    assert result.blocker == "needs, on i386, tcl9.1-dev, whose build failed there"
+    assert result.blocker == "needs, on i386, tcl9.1-dev; build failed there: tcl9.1"
     assert result.proposal is None
 
 
@@ -838,3 +840,55 @@ def test_the_chosen_candidate_is_kept_over_another_version_reached_through_a_wai
     [result] = evaluate(excuse(), reader)
     chosen = result.condition.chosen()
     assert (chosen.version, chosen.binaries, chosen.closure) == ("2", ["libcc2-dev"], [])
+
+
+def _waits_on_libtommath(libtommath_state):
+    archive = default_archive(
+        indexes={
+            "amd64": {
+                "release": [
+                    TCL_DEV,
+                    deb_stanza(
+                        "libtommath-dev", "1.3-1", Source="libtommath", Architecture="amd64"
+                    ),
+                ]
+            }
+        },
+        release_sources=[TCL_SOURCE, source_stanza("libtommath", "1.3-1", ["libtommath-dev"])],
+    )
+    return reader_for(
+        builds_of={
+            ("tcl9.1", "9.1.0-1"): [
+                build("i386", "Dependency wait", dependencies="libtommath-dev")
+            ],
+            ("libtommath", "1.3-1"): [build("i386", libtommath_state)],
+        },
+        archive=archive,
+    )
+
+
+@pytest.mark.parametrize(
+    ("state", "said"),
+    [
+        ("Failed to build", "build failed there: libtommath"),
+        ("Successfully built", "built there, not yet published: libtommath"),
+        ("Needs building", "building there: libtommath"),
+    ],
+)
+def test_a_state_found_down_the_chain_is_named_on_its_own_source(state, said):
+    # Kimi's and GPT's second review: not on tcl9.1-dev, the need.
+    [result] = evaluate(excuse(), _waits_on_libtommath(state))
+    assert result.blocker == f"needs, on i386, tcl9.1-dev; {said}"
+
+
+def test_no_candidate_says_none_was_confirmed_not_that_nothing_builds():
+    # GPT's second review: the search stopped; that is all it shows.
+    reader = reader_for(
+        builds_of={
+            ("tcl9.1", "9.1.0-1"): [build("i386", "Dependency wait", dependencies="libgone-dev")]
+        },
+        archive=default_archive(),
+    )
+    [result] = evaluate(excuse(), reader)
+    assert result.status == "no-candidate"
+    assert result.blocker == "needs, on i386, tcl9.1-dev; no source to enable there was confirmed"

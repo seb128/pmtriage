@@ -164,6 +164,8 @@ class _Outcome:
     candidate: CandidateSource | None = None
     chain: list[str] = field(default_factory=list)
     parts: list[tuple[str, list[_Outcome]]] = field(default_factory=list)
+    #: The source the status is about, maybe down the chain; "" if none.
+    about: str = ""
 
 
 @dataclass(frozen=True)
@@ -189,6 +191,8 @@ class _Choice:
     detail: str = ""
     #: The usable outcomes to enable, one per relation waited on.
     picks: list[_Pick] = field(default_factory=list)
+    #: The source a status other than ``usable`` is about; "" if none.
+    about: str = ""
 
     def cost(self) -> int:
         """The sources enabling it takes, each counted once: the picks'
@@ -376,9 +380,8 @@ def _on(
     merged: set[str] = set()
     #: The sources a need's pick put in place.
     picked: set[str] = set()
-    #: status -> details, and the relations, for the needs no candidate can meet.
-    unmatched: dict[str, list[str]] = {}
-    unmet_relations: dict[str, list[str]] = {}
+    #: status -> the needs no candidate can meet, each with its choice.
+    unmatched: dict[str, list[tuple[Need, _Choice]]] = {}
     searched: dict[str, tuple[list[Bug], list[Bug]]] = {}
 
     def requests(target: str) -> tuple[list[Bug], list[Bug]]:
@@ -409,8 +412,7 @@ def _on(
         return [_lookup_failed(exc, SEARCH_LOOKUP)]
     for need, choice in choices:
         if choice.status != "usable":
-            unmatched.setdefault(choice.status, []).append(choice.detail)
-            unmet_relations.setdefault(choice.status, []).append(need.relation)
+            unmatched.setdefault(choice.status, []).append((need, choice))
             continue
         for pick in choice.picks:
             target = pick.candidate.source
@@ -436,12 +438,17 @@ def _on(
         RuleResult(
             case=CASE,
             status=status,  # type: ignore[arg-type]
-            detail="; ".join(details),
+            detail="; ".join(c.detail for _, c in unmet),
             blocker=None
             if status in NOT_A_BLOCKER
-            else text.unmet_blocker(status, architecture, unmet_relations[status]),
+            else text.unmet_blocker(
+                status,
+                architecture,
+                [n.relation for n, _ in unmet],
+                [c.about for _, c in unmet if c.about],
+            ),
         )
-        for status, details in sorted(unmatched.items())
+        for status, unmet in sorted(unmatched.items())
     ]
     if not matched:
         return results
@@ -496,7 +503,7 @@ def _settle(relation: str, outcomes: list[_Outcome], held: _Held) -> _Choice:
     usable = [c for c in choices if c.status == "usable"]
     if not usable:
         if len(choices) == 1:
-            return _Choice(choices[0].status, f"{relation}: {choices[0].detail}")
+            return replace(choices[0], detail=f"{relation}: {choices[0].detail}")
         reasons = "; ".join(c.detail for c in choices)
         return _Choice("no-candidate", f"{relation}: no source can be enabled ({reasons})")
     if len(usable) > 1:
@@ -528,7 +535,7 @@ def _one(outcome: _Outcome, held: _Held) -> _Choice:
     if outcome.status == "usable":
         return _Choice("usable", picks=[_Pick(outcome)])
     if outcome.status != "waits":
-        return _Choice(outcome.status, outcome.detail)
+        return _Choice(outcome.status, outcome.detail, about=outcome.about)
     parts = [_settle(relation, found, held) for relation, found in outcome.parts]
     blocked = [p for p in parts if p.status not in ("usable", *_ON_ITS_WAY)]
     if blocked:
@@ -568,7 +575,12 @@ def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) 
         stanza = reads.sources.get(c.source, c.version)
         if stanza is None:
             outcomes.append(
-                _Outcome("not-confirmed", f"{on} not in the Sources indexes", chain=chain)
+                _Outcome(
+                    "not-confirmed",
+                    f"{on} not in the Sources indexes",
+                    chain=chain,
+                    about=c.source,
+                )
             )
             continue
         built = [b for b in c.binaries if stanza.allows(architecture, b)]
@@ -578,6 +590,7 @@ def _decide(reads: _Reads, candidates: list[CandidateSource], chain: list[str]) 
                     "dependency-architecture-excludes",
                     f"{on} does not build {', '.join(c.binaries)} on {architecture}",
                     chain=chain,
+                    about=c.source,
                 )
             )
             continue
@@ -611,7 +624,14 @@ def _follow(
     ]
     if not unmet:
         # What it waits on is there, or in -proposed: it builds next.
-        return [_Outcome("dependency-building", f"dependency waiting to build: {on}", chain=chain)]
+        return [
+            _Outcome(
+                "dependency-building",
+                f"dependency waiting to build: {on}",
+                chain=chain,
+                about=waiting.source,
+            )
+        ]
     if len(chain) >= MAX_CHAIN:
         return [_Outcome("no-candidate", f"{on}: dependency waits too deep", chain=chain)]
     parts = []
@@ -630,14 +650,17 @@ def _recorded(c: CandidateSource, state: str, architecture: str, chain: list[str
     (ticket 13, decision 12)."""
     on = f"{c.source} {c.version} on {architecture}"
     if state in BUILDING_STATES:
-        return _Outcome("dependency-building", f"dependency building: {on}", chain=chain)
+        return _Outcome(
+            "dependency-building", f"dependency building: {on}", chain=chain, about=c.source
+        )
     if state == SUCCESS_STATE:
         return _Outcome(
             "dependency-built-not-published",
             f"dependency built, not yet published: {on}",
             chain=chain,
+            about=c.source,
         )
-    return _Outcome("dependency-build-failed", f"{on}: {state}", chain=chain)
+    return _Outcome("dependency-build-failed", f"{on}: {state}", chain=chain, about=c.source)
 
 
 def _uploaders(upload: Upload) -> list[str]:

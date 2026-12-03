@@ -504,7 +504,7 @@ def test_old_binaries_from_several_versions_are_each_named():
     ) in body
 
 
-def _without_old_version(lines, builds):
+def _without_old_version(lines, builds, logs=None):
     """No old version in the excuse; ``lines`` maps each architecture named
     by a "missing build on" line to the version its binaries are from."""
     # britney lists every architecture not built; only those with old
@@ -518,7 +518,10 @@ def _without_old_version(lines, builds):
             ]
         }
     )
-    reader = FakeReader(builds={("fontpens", NEW): [candidate(a, s) for a, s in builds]})
+    reader = FakeReader(
+        builds={("fontpens", NEW): [candidate(a, s) for a, s in builds]},
+        logs={log_url(a): _log(*lines) for a, lines in (logs or {}).items()},
+    )
     return evaluate(facts, reader)
 
 
@@ -549,3 +552,51 @@ def test_only_failures_with_old_binaries_left_are_filed_for():
     body = result.proposal.body
     assert "(binaries from 0.3.0-1 still in the release, fail now): amd64." in body
     assert "arm64" not in body
+
+
+def test_a_failure_without_old_binaries_joins_when_nothing_built_or_pending():
+    # Kimi's second review: the new-package rule still applies to it.
+    result = _without_old_version(
+        {"amd64": "0.3.0-1"}, [("amd64", "Failed to build"), ("arm64", "Failed to build")]
+    )
+    assert result.condition.architectures() == ["amd64", "arm64"]
+    body = result.proposal.body
+    assert "(binaries from 0.3.0-1 still in the release, fail now): amd64." in body
+    assert "Failing too where no earlier version's binaries are left: arm64." in body
+    assert result.proposal.title == "fontpens 0.4.0-1 FTBFS"
+
+
+def test_a_builder_failure_with_old_binaries_hides_no_real_failure_elsewhere():
+    result = _without_old_version(
+        {"amd64": "0.3.0-1"},
+        [("amd64", "Failed to build"), ("arm64", "Failed to build")],
+        logs={"amd64": [KILLED], "arm64": [TESTSUITE]},
+    )
+    assert result.status == "matched"
+    assert result.condition.architectures() == ["arm64"]
+
+
+def test_old_binaries_only_where_nothing_failed_never_read_as_a_new_package():
+    # Kimi's second review: arm64 waits on a dependency, its old binaries
+    # still in the release; amd64 fails with none there.
+    result = _without_old_version(
+        {"arm64": "0.3.0-1"}, [("amd64", "Failed to build"), ("arm64", "Dependency wait")]
+    )
+    assert result.condition.architectures() == ["amd64"]
+    body = result.proposal.body
+    assert "A new package" not in body
+    assert (
+        "Failing on amd64, where no earlier version's binaries are left; "
+        "the release still has binaries of 0.3.0-1 on arm64."
+    ) in body
+
+
+def test_a_builder_failure_beside_a_match_is_named_on_the_other_bugs_too():
+    # Kimi's second review; its own bug says so in its body.
+    reader = two_failing(amd64=[TESTSUITE], arm64=[KILLED])
+    result = evaluate(excuse(missing=("amd64", "arm64")), reader)
+    assert result.blocker == (
+        "fails to build on amd64; "
+        "failed to build on arm64 for a builder reason; a retry may fix it"
+    )
+    assert result.set_aside == []

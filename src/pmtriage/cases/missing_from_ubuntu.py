@@ -200,18 +200,21 @@ def _evaluate(
     ]
     not_built_on = _not_built_on(elsewhere - handed)
     not_built = _not_built(not_built_on)
+    # Still blocking whatever this case decides (journal #31): what is
+    # built on another architecture only, and what waits in -proposed.
+    waiting = _waiting(resolved, items)
+    aside = text.not_built_blockers(not_built_on)
+    if waiting:
+        aside.append(text.waiting_blocker(waiting))
     if not unmet:
         if not_built:
             return RuleResult(
-                case=CASE,
-                status="dependency-not-built",
-                detail=not_built,
-                set_aside=text.not_built_blockers(not_built_on),
+                case=CASE, status="dependency-not-built", detail=not_built, set_aside=aside
             )
         if handed:
             # Allowlist needed's, whatever the other relations (ticket 13,
-            # amendment point 8).
-            return RuleResult(case=CASE, status="not-matched")
+            # amendment point 8); a wait is still named on its bug.
+            return RuleResult(case=CASE, status="not-matched", set_aside=aside)
         return _nothing_to_file(resolved, unconfirmed, items, series)
 
     condition = MissingFromUbuntuCondition(new_version=facts.new_version, unmet=unmet)
@@ -236,12 +239,6 @@ def _evaluate(
     if unconfirmed:
         # Filed on what is confirmed; the rest is named (review of slice 12).
         detail += f"; not confirmed: {', '.join(unconfirmed)}"
-    # Still blocking beside what is filed (journal #31): what is built on
-    # another architecture only, and what waits in -proposed.
-    waiting = _waiting(resolved, items)
-    aside = text.not_built_blockers(not_built_on)
-    if waiting:
-        aside.append(text.waiting_blocker(waiting))
     return RuleResult(
         case=CASE,
         status="matched",

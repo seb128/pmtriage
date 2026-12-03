@@ -419,3 +419,14 @@ def test_two_binaries_needing_the_same_universe_binary_give_one_proposal():
     assert result.proposal.title == "[MIR] python3.15"
     assert [n.binary for n in result.condition.needs] == ["python3-all", "python3-all-dbg"]
     assert "Binaries of python3.15 needed in main: python3.15\n" in result.proposal.body
+
+
+def test_a_confirmed_source_in_main_is_kept_beside_one_not_confirmed():
+    # Kimi's and GPT's second review: no filing, but still a blocker the
+    # package's other bugs name.
+    result = _dotnet({"dotnet10": {"Release": "main"}, "dotnet11": {}})
+    assert result.status == "not-confirmed"
+    assert result.set_aside == [
+        "binaries in main depend on dotnet-host-10.0, in universe though their source "
+        "dotnet10 is in main"
+    ]

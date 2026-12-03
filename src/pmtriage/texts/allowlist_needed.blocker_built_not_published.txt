@@ -1,3 +1,4 @@
 # architecture: i386
-# relations: tcl9.1-dev
-needs, on $architecture, $relations, built there but not yet published
+# needs: tcl9.1-dev
+# sources: libtommath
+needs, on $architecture, $needs; built there, not yet published: $sources

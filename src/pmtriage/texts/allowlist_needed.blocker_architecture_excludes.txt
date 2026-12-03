@@ -1,3 +1,4 @@
 # architecture: i386
-# relations: tcl9.1-dev
-needs, on $architecture, $relations, which do not build there
+# needs: tcl9.1-dev
+# sources: tcl9.1
+needs, on $architecture, $needs; not built there, by its Architecture field: $sources

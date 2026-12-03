@@ -107,10 +107,13 @@ def blocker(condition: AllowlistNeededCondition) -> str:
     ).strip()
 
 
-def unmet_blocker(status: str, architecture: str, relations: list[str]) -> str:
-    """Needs no candidate can meet yet, by the report-only status they share."""
-    return render(
-        f"allowlist_needed.blocker_{status.removeprefix('dependency-').replace('-', '_')}",
-        architecture=architecture,
-        relations=", ".join(relations),
-    ).strip()
+def unmet_blocker(
+    status: str, architecture: str, relations: list[str], sources: list[str]
+) -> str:
+    """Needs no candidate can meet yet, by the report-only status they
+    share, which is about ``sources``, maybe down a dependency wait."""
+    name = status.removeprefix("dependency-").replace("-", "_")
+    values = {"architecture": architecture, "needs": ", ".join(dict.fromkeys(relations))}
+    if name != "no_candidate":
+        values["sources"] = ", ".join(dict.fromkeys(sources))
+    return render(f"allowlist_needed.blocker_{name}", **values).strip()
