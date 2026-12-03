@@ -1412,7 +1412,7 @@ fixture; removal precedence; `block` hints; a madison failure is
 
 ### Slice 15: `pmtriage review`
 
-Status: done, e6eb3ce..5a3d6b1; tests and `check` green. Done-when checked on a copy of the real store (run 58): `review --count 2` offered two per bucket, answers were written as annotations, a second review did not offer the answered items; about 30 s to sample, most of it placing 2,594 sources. Review (Kimi, Gemini) fixes: be1c32e; second review: no findings from Kimi, Gemini's five minor ones fixed in the next commit; review of the slice closed there (MissedBlockage stays in `partition.py`, `Item` and the two judgement flows stay as they are).
+Status: done, e6eb3ce..5a3d6b1; tests and `check` green. Done-when checked on a copy of the real store (run 58): `review --count 2` offered two per bucket, answers were written as annotations, a second review did not offer the answered items; about 30 s to sample, most of it placing 2,594 sources. Review (Kimi, Gemini) fixes: be1c32e; second review: no findings from Kimi, Gemini's five minor ones fixed in the next commit; review of the slice closed there (MissedBlockage stays in `partition.py`, `Item` and the two judgement flows stay as they are). Review's questions name their keys (backlog): 0e068f2.
 
 **Risky**: no (it never writes to Launchpad; annotations are append-only).
 
