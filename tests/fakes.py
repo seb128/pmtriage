@@ -399,11 +399,22 @@ class LaunchpadWriteError(Exception):
 
 class RefusedError(Exception):
     """What Launchpad raises for a write the account has no right to make:
-    an HTTP 401, as lazr.restfulclient's ``Unauthorized``."""
+    an HTTP 401, as lazr.restfulclient's ``Unauthorized``: its text holds
+    the response headers, Launchpad's message is the body (``content``)."""
+
+    MESSAGE = (
+        "User does not have permission to assign others: only project owners, "
+        "bug supervisors, drivers and release managers can assign others."
+    )
 
     def __init__(self):
-        super().__init__("HTTP Error 401: Unauthorized")
-        self.response = type("Response", (), {"status": 401})()
+        self.content = self.MESSAGE.encode()
+        super().__init__(
+            "HTTP Error 401: Unauthorized\nResponse headers:\n---\n"
+            "content-length: 115\nx-powered-by: Zope\n---\n"
+            f"Response body:\n---\n{self.content!r}\n---\n"
+        )
+        self.response = type("Response", (), {"status": 401, "reason": "Unauthorized"})()
 
 
 class _FakeTask:

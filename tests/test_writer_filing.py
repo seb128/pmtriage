@@ -364,6 +364,20 @@ def test_an_assignment_launchpad_refuses_subscribes_the_same_person(tmp_path):
     assert (intent.state, intent.steps) == ("done", ["subscribe:nadzeya", "assign-fallback:peb"])
 
 
+def test_a_refused_assignment_is_logged_on_one_line(tmp_path, caplog):
+    lp = FakeWriteLaunchpad(fail={"assign": RefusedError()})
+    writer, _, filing, _ = _setup(tmp_path, lp, text=ASSIGNING)
+
+    with caplog.at_level("WARNING", logger="pmtriage.writer"):
+        writer.file_bug("ftbfs", SPONSORED, _ftbfs_filing(filing), current_age=5.0)
+
+    [record] = [r for r in caplog.records if "refused" in r.getMessage()]
+    assert record.getMessage() == (
+        f"bug {lp.bugs_created[0].id}: assigning peb refused "
+        f"(401: {RefusedError.MESSAGE}); subscribing instead"
+        )
+
+
 # The assignee may also be a planned subscriber: the two steps are kept apart.
 SELF_SPONSORED = SPONSORED.model_copy(update={"subscribers": ["peb"]})
 

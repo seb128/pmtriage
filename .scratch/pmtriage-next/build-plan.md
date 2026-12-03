@@ -1842,13 +1842,6 @@ an item when it lands, naming the commit in its slice's Status line.
   Launchpad write the run made (recovery's follow-ups included, and
   later closes and comments) from the writer, with a pipeline test where
   recovery finishes an adopted bug.
-- **One line when Launchpad refuses an assignment** (2026-11-21, run 38,
-  design journal #24). The writer logs the refused assign with the whole
-  `HTTPError` text, response headers included. Print one line: who, the
-  status and Launchpad's message (`assigning seb128 refused (401: only
-  bug supervisors can assign others); subscribing instead`). It shows
-  on every FTBFS filing until the write account is in
-  `ubuntu-bugcontrol`. Test with the fake Launchpad's refusal.
 - **Failure-extraction heuristic `alpha-2`** (2026-11-21, design journal
   #23 and #24). 147 of 285 `testsuite-failure` answers in run 37 quote
   debhelper's command echo; run 38's annotations mark two of three

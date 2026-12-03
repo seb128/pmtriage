@@ -520,6 +520,18 @@ def _refused(exc: Exception) -> bool:
     return getattr(getattr(exc, "response", None), "status", None) in _REFUSED
 
 
+def _refusal(exc: Exception) -> str:
+    """``<status>: <Launchpad's message>`` on one line, without the
+    response headers lazr.restfulclient puts in the error's text."""
+    response = getattr(exc, "response", None)
+    status = getattr(response, "status", "?")
+    content = getattr(exc, "content", None)
+    if isinstance(content, bytes):
+        content = content.decode("utf-8", "replace")
+    message = " ".join(str(content or "").split()) or getattr(response, "reason", "refused")
+    return f"{status}: {message}"
+
+
 RecoveryOutcome = Literal["adopted", "finished", "blocked"]
 
 
@@ -1527,7 +1539,10 @@ class Writer:
             if not _refused(exc):
                 raise
             log.warning(
-                "bug %s: assigning %s refused (%s); subscribing instead", bug.id, name, exc
+                "bug %s: assigning %s refused (%s); subscribing instead",
+                bug.id,
+                name,
+                _refusal(exc),
             )
             bug.subscribe(person=person)
             self.store.add_intent_step(intent, fallback, done_at=self._now())
