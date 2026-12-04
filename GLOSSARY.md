@@ -157,6 +157,10 @@ _Avoid_: Approval flow, human gate
 A run ended by Ctrl-C, or by end of input at a prompt: every decision made is stored, and a write in progress is an intent the next run's recovery finishes. Its row has an interruption time and no finish time, with the counts reached so far, so the sources it never reached are not called absent from -proposed.
 _Avoid_: Stopped run (stopped is the stop file's)
 
+**Verbose** (`pmtriage run --verbose`):
+What a person running the tool wants to see while it works, such as the progress counter; off by default, so a run as a service keeps its journal clean. Never developer diagnostics: those, if ever wanted, get their own flag (`--debug`).
+_Avoid_: Debug output
+
 **Review**:
 A person judging a sample of earlier interpretation answers and case evaluations, chosen from what an interactive run never shows (bugs judged to cover a blockage, failure extractions, blocked packages no case matched); each judgement is recorded as an annotation.
 _Avoid_: Audit, labelling

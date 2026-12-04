@@ -271,7 +271,7 @@ Each slice's done-when always includes: `workshop run dev check` is green
 
 ### Slice 1: leftover binary, end to end, in `--dry-run`
 
-Status: done, de29661..6454e5a; review fixes: 3c7df9a, b7753a1, 6429b21, 274af6f
+Status: done, de29661..6454e5a; review fixes: 3c7df9a, b7753a1, 6429b21, 274af6f; `--verbose` progress counter (backlog): 43e0f1a
 
 **Risky**: no. No write path exists in this slice.
 
@@ -631,7 +631,7 @@ in `--dry-run` writes nothing.
 
 ### Slice 7: `--interactive`
 
-Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f; second review fixes: 27c0851; keys typed before a prompt (backlog): 91a5470, review: no findings
+Status: done, 5d5e77b..8048dca; review fixes: 7c9ef3f; second review fixes: 27c0851; keys typed before a prompt (backlog): 91a5470, review: no findings; Ctrl-C in a run says it is safe (backlog): b008c4a
 
 **Risky**: yes (a `y` is a real write).
 
