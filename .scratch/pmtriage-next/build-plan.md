@@ -1821,6 +1821,19 @@ an item when it lands, naming the commit in its slice's Status line.
   The bug stays a valid route; to grill with the above as one mechanism:
   a known family (`fonts-*`) and a body line pointing at its exception
   page.
+  Another (2026-12-04, Sebastien, after run 71): LP: #2190050, `[MIR]
+  postgresql-19` for postgresql-common 297ubuntu1. Christian Ehrhardt's
+  comment #1 names the rules: MIR re-review "renamed or reorganized
+  sources" (no in-depth re-review) and the roles-and-steps "I only have
+  a new version / source rename, what now"; it cites the family's
+  earlier MIR bugs, postgresql-12 to -16 (LP: #1851396, #1902059,
+  #1949579, #1998305, #2044074), and was approved and promoted the same
+  day: postgresql-19's task Fix Released, postgresql-common's Invalid.
+  So the body could name those two doc sections and the predecessor's
+  MIR bug for a versioned family (`postgresql-<n>` joins the list), and
+  the close check should read a package task set Invalid beside a Fix
+  Released dependency task as the request done, not as a person saying
+  the bug was wrong.
 - **`--newest N`: a quick run on late entries** (2026-11-20, Sebastien,
   during slice 9). A full dry run takes about half an hour; for "try the
   current state of the tool" a run on a sample is enough. `pmtriage run
