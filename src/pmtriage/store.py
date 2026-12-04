@@ -162,6 +162,8 @@ class RunRow:
     failed_lookups: list[str]
     #: The sources a ``--package`` run asked for; None for a full run.
     packages: list[str] | None = None
+    #: Set, with ``finished_at`` None, when the run was interrupted.
+    interrupted_at: datetime.datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -983,15 +985,59 @@ class Store:
     ) -> None:
         """``failed_lookups``: run-level reads made after the run started
         (recovery, own bugs), added to those given to ``start_run``."""
+        self._end_run(
+            run_id,
+            "finished_at",
+            finished_at,
+            packages_evaluated=packages_evaluated,
+            launchpad_writes=launchpad_writes,
+            writes_stopped=writes_stopped,
+            failed_lookups=failed_lookups,
+        )
+
+    @_translated
+    def interrupt_run(
+        self,
+        run_id: int,
+        *,
+        interrupted_at: datetime.datetime,
+        packages_evaluated: int,
+        launchpad_writes: int,
+        writes_stopped: bool = False,
+        failed_lookups: list[str] | None = None,
+    ) -> None:
+        """As ``finish_run``, with the counts reached so far; ``finished_at``
+        stays NULL, so the sources never reached are not called absent."""
+        self._end_run(
+            run_id,
+            "interrupted_at",
+            interrupted_at,
+            packages_evaluated=packages_evaluated,
+            launchpad_writes=launchpad_writes,
+            writes_stopped=writes_stopped,
+            failed_lookups=failed_lookups,
+        )
+
+    def _end_run(
+        self,
+        run_id: int,
+        column: Literal["finished_at", "interrupted_at"],
+        at: datetime.datetime,
+        *,
+        packages_evaluated: int,
+        launchpad_writes: int,
+        writes_stopped: bool,
+        failed_lookups: list[str] | None,
+    ) -> None:
         row = self._conn.execute(
             "SELECT failed_lookups FROM run WHERE id = ?", (run_id,)
         ).fetchone()
         failed = (json.loads(row[0]) if row and row[0] else []) + list(failed_lookups or [])
         self._conn.execute(
-            "UPDATE run SET finished_at = ?, packages_evaluated = ?, launchpad_writes = ?, "
+            f"UPDATE run SET {column} = ?, packages_evaluated = ?, launchpad_writes = ?, "
             "new_snapshots = ?, writes_stopped = ?, failed_lookups = ? WHERE id = ?",
             (
-                finished_at.isoformat(),
+                at.isoformat(),
                 packages_evaluated,
                 launchpad_writes,
                 self._new_snapshots,
@@ -1888,7 +1934,8 @@ class Store:
         row = self._conn.execute(
             "SELECT id, started_at, finished_at, mode, excuses_generated, devel_series, "
             "pipeline_commit, config_hash, partial, packages_evaluated, launchpad_writes, "
-            "new_snapshots, writes_stopped, failed_lookups, packages FROM run WHERE id = ?",
+            "new_snapshots, writes_stopped, failed_lookups, packages, interrupted_at "
+            "FROM run WHERE id = ?",
             (run_id,),
         ).fetchone()
         if row is None:
@@ -1909,6 +1956,7 @@ class Store:
             writes_stopped=None if row[12] is None else bool(row[12]),
             failed_lookups=json.loads(row[13]) if row[13] else [],
             packages=json.loads(row[14]) if row[14] else None,
+            interrupted_at=_ts(row[15]),
         )
 
     @_translated

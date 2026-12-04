@@ -46,6 +46,28 @@ def test_nothing_is_flushed_when_stdin_is_piped(terminal, monkeypatch):
     assert terminal == [("ask", Q)]
 
 
+def test_a_run_says_once_before_its_first_prompt_that_ctrl_c_stops_it_safely(terminal, capsys):
+    prompter = TerminalPrompter(stop_notice=True)
+    prompter.show("proposal 1")
+    prompter.ask(Q)
+    prompter.show("proposal 2")
+    prompter.ask(Q)
+
+    out = capsys.readouterr().out
+    assert out.startswith(f"{interactive.STOP_NOTICE}\nproposal 1\n")
+    assert out.count(interactive.STOP_NOTICE) == 1
+    assert "Ctrl-C" in interactive.STOP_NOTICE
+
+
+def test_review_prompts_carry_no_run_notice(terminal, capsys):
+    """``pmtriage review`` builds the same prompter, without the notice."""
+    prompter = TerminalPrompter()
+    prompter.show("item")
+    prompter.ask(Q)
+
+    assert capsys.readouterr().out == "item\n"
+
+
 @pytest.mark.parametrize(
     ("given", "yes"), [("y", True), ("YES", True), ("n", False), ("no", False), ("", False)]
 )

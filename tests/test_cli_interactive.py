@@ -1,13 +1,16 @@
 """``--interactive`` and ``--crash-after-create`` on the command line: what
-is refused before any work (tickets 05, 10; build plan, slice 7)."""
+is refused before any work (tickets 05, 10; build plan, slice 7), and how
+an interrupted run ends (journal #35)."""
 
 import os
 
 import pytest
 
-from pmtriage import cli, interactive
+from pmtriage import cli, interactive, run
+from pmtriage.store import run_lock
 
 from .conftest import FIXTURES
+from .fakes import live_like_reader
 
 EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 
@@ -50,3 +53,52 @@ def test_a_terminal_is_one_on_stdin_whatever_stdout_is(monkeypatch, stdin, stdou
     monkeypatch.setattr("sys.stdin", _Stream(stdin))
     monkeypatch.setattr("sys.stdout", _Stream(stdout))
     assert interactive.is_terminal() is expected
+
+
+STOPPED = (
+    "\npmtriage: stopped; answers given are recorded, "
+    "a write in progress is finished at the next run\n"
+)
+
+
+def _interrupted(tmp_path, monkeypatch, stop):
+    """Flags for a run whose pipeline is interrupted at once."""
+
+    def run_pipeline(**kwargs):
+        raise stop()
+
+    monkeypatch.setattr(cli, "LaunchpadReader", live_like_reader)  # never the network
+    monkeypatch.setattr(run, "run_pipeline", run_pipeline)
+    mapping = tmp_path / "mapping.json"
+    mapping.write_text('{"debcrafters-packages": ["eclib"]}')
+    return ["--team-mapping", str(mapping)]
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, EOFError])
+def test_an_interrupted_run_says_it_stopped_safely_and_releases_the_lock(
+    tmp_path, capsys, monkeypatch, stop
+):
+    flags = _interrupted(tmp_path, monkeypatch, stop)
+
+    assert cli.main(_argv(tmp_path, *flags)) == 1
+
+    assert capsys.readouterr().err == STOPPED  # one line, no traceback
+    with run_lock(str(tmp_path / "state")):
+        pass
+
+
+def test_an_interactive_run_turns_on_the_ctrl_c_notice(tmp_path, monkeypatch):
+    flags = _interrupted(tmp_path, monkeypatch, KeyboardInterrupt)
+    monkeypatch.setattr(interactive, "is_terminal", lambda: True)
+    made = []
+
+    class Recording(interactive.TerminalPrompter):
+        def __init__(self, **kwargs):
+            made.append(kwargs)
+            super().__init__(**kwargs)
+
+    monkeypatch.setattr(interactive, "TerminalPrompter", Recording)
+
+    cli.main(_argv(tmp_path, "--interactive", *flags))
+
+    assert made == [{"stop_notice": True}]

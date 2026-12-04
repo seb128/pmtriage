@@ -43,14 +43,34 @@ class Prompter(Protocol):
     def ask(self, question: str) -> str: ...
 
 
+#: Said once by a run, before its first prompt (journal #35).
+STOP_NOTICE = (
+    "pmtriage: Ctrl-C stops this run safely, at a prompt or between them: "
+    "answers given are recorded, a write in progress is finished at the next run."
+)
+
+
 class TerminalPrompter:
     """The real terminal. End of input (Ctrl-D) raises ``EOFError``, which
-    stops the run as an interrupt would: no answer is ever guessed."""
+    stops the run as an interrupt would: no answer is ever guessed.
+
+    ``stop_notice``: say ``STOP_NOTICE`` before the first prompt; a run
+    asks for it, ``pmtriage review`` does not."""
+
+    def __init__(self, *, stop_notice: bool = False) -> None:
+        self._notice_due = stop_notice
+
+    def _notice(self) -> None:
+        if self._notice_due:
+            self._notice_due = False
+            print(STOP_NOTICE, flush=True)
 
     def show(self, text: str) -> None:
+        self._notice()
         print(text, flush=True)
 
     def ask(self, question: str) -> str:
+        self._notice()
         # Keys pressed while the run was silent would answer this question
         # unseen: a ``y`` typed ahead must never write.
         if sys.stdin.isatty():

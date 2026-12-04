@@ -12,6 +12,9 @@ from .lp_read import LaunchpadReader
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError
 
+#: Said when a run is interrupted: what stopping it left behind.
+STOPPED = "stopped; answers given are recorded, a write in progress is finished at the next run"
+
 DEFAULT_POLICY = os.path.join(
     os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "policy.toml"
 )
@@ -90,6 +93,12 @@ def _run(args: argparse.Namespace) -> int:
     try:
         with run_lock(state_dir):
             return _locked_run(args, state_dir)
+    except (KeyboardInterrupt, EOFError):
+        # Ctrl-C anywhere, or end of input at a prompt (journal #35): every
+        # decision made is stored, and a write in progress is an intent the
+        # next run finishes. No answer is guessed.
+        print(f"\npmtriage: {STOPPED}", file=sys.stderr)
+        return 1
     except LockHeldError as exc:
         print(f"pmtriage: run skipped: {exc}", file=sys.stderr)
         return 3
@@ -128,7 +137,9 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         team_mapping=mapping,
         store=store,
         credentials=args.credentials,
-        prompter=interactive.TerminalPrompter() if args.mode == "interactive" else None,
+        prompter=(
+            interactive.TerminalPrompter(stop_notice=True) if args.mode == "interactive" else None
+        ),
         crash_after_create=args.crash_after_create,
     )
     excuses_path = args.excuses
@@ -152,11 +163,6 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         )
     except (excuses.ExcusesError, run.RunError, WriterError) as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
-        return 1
-    except EOFError:
-        # Input closed at a prompt: no answer is guessed; what was written
-        # is on record, the rest is evaluated again next run.
-        print("\npmtriage: input closed at a prompt, run stopped", file=sys.stderr)
         return 1
     elapsed = time.monotonic() - started
     print(

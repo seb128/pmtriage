@@ -153,6 +153,10 @@ A policy mode in which a case does everything except the Launchpad write and rec
 A run started by a person in which every write the policy table names is shown and waits for their yes or no; each response is recorded as annotations on the records the proposal was built from.
 _Avoid_: Approval flow, human gate
 
+**Interrupted run**:
+A run ended by Ctrl-C, or by end of input at a prompt: every decision made is stored, and a write in progress is an intent the next run's recovery finishes. Its row has an interruption time and no finish time, with the counts reached so far, so the sources it never reached are not called absent from -proposed.
+_Avoid_: Stopped run (stopped is the stop file's)
+
 **Review**:
 A person judging a sample of earlier interpretation answers and case evaluations, chosen from what an interactive run never shows (bugs judged to cover a blockage, failure extractions, blocked packages no case matched); each judgement is recorded as an annotation.
 _Avoid_: Audit, labelling

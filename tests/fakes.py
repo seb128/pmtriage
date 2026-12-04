@@ -747,7 +747,11 @@ class ScriptedPrompter:
             self._on_ask(question)
         if not self.answers:
             raise AssertionError(f"unscripted question: {question}")
-        return self.answers.pop(0)
+        answer = self.answers.pop(0)
+        if isinstance(answer, BaseException):
+            # A person pressing Ctrl-C (KeyboardInterrupt) or Ctrl-D (EOFError).
+            raise answer
+        return answer
 
 
 def build(

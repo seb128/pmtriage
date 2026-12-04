@@ -1931,16 +1931,6 @@ an item when it lands, naming the commit in its slice's Status line.
   architecture on the case rows (`archive-index:amd64`), or record each
   failure on the run row as it happens, so an unfinished run counts
   them apart. The team mapping has the same shape, with one read.
-- **Ctrl-C in a run says it is safe** (2026-12-04, Sebastien, after run
-  71; journal #35). Not knowing whether he could interrupt kept him at an
-  interactive run until 1:30. Interrupting is safe by design, yet `run`
-  prints a traceback and leaves the run row unfinished. Catch
-  `KeyboardInterrupt` (and `EOFError` at a prompt) as `review` does:
-  finish the run row as interrupted, print one line (`pmtriage: stopped;
-  answers given are recorded, a write in progress is finished at the next
-  run`), exit non-zero. An interactive run says once, before its first
-  prompt, that Ctrl-C stops it safely. Test with a prompter raising
-  `KeyboardInterrupt`, and one raising between cases.
 - **Grill: reuse work when facts are unchanged** (2026-12-04, Sebastien,
   after run 71; journal #35). The old pmtriage re-evaluated an entry only
   when its facts changed; the alpha always recomputes (ticket 03), and

@@ -468,126 +468,156 @@ def run_pipeline(
         failed_lookups=writer.failed_lookups + debian_read.failed_lookups,
         packages=packages or None,
     )
-    writer.check_stop_file()  # flag the stop file even if no write is attempted
-    run_failed: list[str] = []
-    for r in writer.recover():
-        store.add_recovery(
-            run_id, r.intent_id, outcome=r.outcome, reason=r.reason, bug=r.bug, matches=r.matches
-        )
-        if r.failed_lookup:
-            run_failed.append(r.failed_lookup)
-    # After recovery, so that an adopted bug is read back too.
-    run_failed += own_bugs.observe(store, reader, run_id)
+    # Counts so far, for the run row however the run ends.
     filed = 0
-    view = closing.RunView()
-    for excuse_facts in selected:
-        found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
-        facts = excuse_facts.model_copy(
-            update={
-                "builds": found_builds,
-                "debian": debian_read.statuses.get(excuse_facts.source),
-            }
-        )
-        package_id = store.add_package_evaluation(run_id, facts.source, facts.new_version, facts)
-        view.facts[facts.source] = facts
-        # Every case before any decision: a bug names the package's other
-        # blockers (journal #31). A case reads only its own shared keys'
-        # records, so none is evaluated against another case's filing.
-        results = [
-            r
-            for case in CASES
-            for r in case.evaluate(
-                facts,
-                reader,
-                series=series,
-                read_log=store.read_file,
-                team_mapping=writer.team_mapping,
-                shared_key_held=partial(writer.shared_key_held, case.CASE),
+    evaluated = 0
+    run_failed: list[str] = []
+    try:
+        writer.check_stop_file()  # flag the stop file even if no write is attempted
+        for r in writer.recover():
+            store.add_recovery(
+                run_id,
+                r.intent_id,
+                outcome=r.outcome,
+                reason=r.reason,
+                bug=r.bug,
+                matches=r.matches,
             )
-        ]
-        for result in results:
-            found = None
-            if result.status == "matched" and facts.debian is not None and facts.debian.removed:
-                # Removing the package is the remedy, not fixing what the
-                # match is about: report-only in the alpha.
-                decision: Decision | None = Decision("report-only", DEBIAN_REMOVAL)
-            else:
-                decision = _precheck(result, facts, writer)
-                if decision is not None and _commentable(result, facts, writer):
-                    decision, found = _own_record_or(
-                        decision, result, facts, reader, series, writer, run_id
-                    )
-            if decision is None:
-                found = _check_reported(result, facts, reader, series, writer)
-                decision = _decide(
-                    result, found, facts, writer, run_id, others.blockers(result, results)
+            if r.failed_lookup:
+                run_failed.append(r.failed_lookup)
+        # After recovery, so that an adopted bug is read back too.
+        run_failed += own_bugs.observe(store, reader, run_id)
+        view = closing.RunView()
+        for excuse_facts in selected:
+            found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
+            facts = excuse_facts.model_copy(
+                update={
+                    "builds": found_builds,
+                    "debian": debian_read.statuses.get(excuse_facts.source),
+                }
+            )
+            package_id = store.add_package_evaluation(
+                run_id, facts.source, facts.new_version, facts
+            )
+            view.facts[facts.source] = facts
+            # Every case before any decision: a bug names the package's other
+            # blockers (journal #31). A case reads only its own shared keys'
+            # records, so none is evaluated against another case's filing.
+            results = [
+                r
+                for case in CASES
+                for r in case.evaluate(
+                    facts,
+                    reader,
+                    series=series,
+                    read_log=store.read_file,
+                    team_mapping=writer.team_mapping,
+                    shared_key_held=partial(writer.shared_key_held, case.CASE),
                 )
-            filed += decision.outcome in ("filed", "updated")
-            case_id = store.add_case_evaluation(
-                package_id,
-                case=result.case,
-                outcome=decision.outcome,
-                reason=decision.reason,
-                detail=result.detail,
-                condition=result.condition,
-                proposal=decision.proposal or result.proposal or result.update,
-                blockage_start=found.coverage.blockage_start if found else None,
-                coverage=found.coverage if found else None,
-                failed_lookups=result.failed_lookups
-                + (found.coverage.failed_lookups if found else [])
-                + ([decision.failed_lookup] if decision.failed_lookup else []),
-                bug=decision.bug,
-                answers=_answer_records(result, found),
-                created_at=now(),
-                subject=result.condition.stored_subject() if result.condition else None,
-                answered=_answered(decision.response),
-            )
-            if decision.response is not None:
-                # Once the records judged exist (ticket 10).
-                _annotate(store, case_id, decision.response, now())
-            view.add(
-                facts.source,
-                result.case,
-                closing.Result(
+            ]
+            for result in results:
+                found = None
+                if (
+                    result.status == "matched"
+                    and facts.debian is not None
+                    and facts.debian.removed
+                ):
+                    # Removing the package is the remedy, not fixing what the
+                    # match is about: report-only in the alpha.
+                    decision: Decision | None = Decision("report-only", DEBIAN_REMOVAL)
+                else:
+                    decision = _precheck(result, facts, writer)
+                    if decision is not None and _commentable(result, facts, writer):
+                        decision, found = _own_record_or(
+                            decision, result, facts, reader, series, writer, run_id
+                        )
+                if decision is None:
+                    found = _check_reported(result, facts, reader, series, writer)
+                    decision = _decide(
+                        result, found, facts, writer, run_id, others.blockers(result, results)
+                    )
+                filed += decision.outcome in ("filed", "updated")
+                case_id = store.add_case_evaluation(
+                    package_id,
+                    case=result.case,
                     outcome=decision.outcome,
                     reason=decision.reason,
-                    subject=result.condition.stored_subject() if result.condition else None,
+                    detail=result.detail,
                     condition=result.condition,
-                    bug=decision.bug,
+                    proposal=decision.proposal or result.proposal or result.update,
                     blockage_start=found.coverage.blockage_start if found else None,
-                ),
-            )
-    # Once every package is evaluated: whether a case still matches is
-    # this run's to say (slice 17).
-    checked = closing.check(
-        store=store,
-        reader=reader,
-        writer=writer,
-        run_id=run_id,
-        series=series,
-        view=view,
-        packages=packages,
-        now=now,
-        latest=store.latest_condition,
-    )
-    filed += checked.written
-    run_failed += checked.failed_lookups
-    # After closing: a task closed this run needs no update comment.
-    commented = update_comments.check(
-        store=store,
-        writer=writer,
-        run_id=run_id,
-        series=series,
-        view=view,
-        packages=packages,
-        now=now,
-        closing=checked.closing,
-    )
-    filed += commented.written
-    run_failed += commented.failed_lookups
-    # Each architecture's indexes are read once per run: a failure is one
-    # failed read, whatever the number of cases it held back.
-    run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())
+                    coverage=found.coverage if found else None,
+                    failed_lookups=result.failed_lookups
+                    + (found.coverage.failed_lookups if found else [])
+                    + ([decision.failed_lookup] if decision.failed_lookup else []),
+                    bug=decision.bug,
+                    answers=_answer_records(result, found),
+                    created_at=now(),
+                    subject=result.condition.stored_subject() if result.condition else None,
+                    answered=_answered(decision.response),
+                )
+                if decision.response is not None:
+                    # Once the records judged exist (ticket 10).
+                    _annotate(store, case_id, decision.response, now())
+                view.add(
+                    facts.source,
+                    result.case,
+                    closing.Result(
+                        outcome=decision.outcome,
+                        reason=decision.reason,
+                        subject=result.condition.stored_subject() if result.condition else None,
+                        condition=result.condition,
+                        bug=decision.bug,
+                        blockage_start=found.coverage.blockage_start if found else None,
+                    ),
+                )
+            evaluated += 1
+        # Once every package is evaluated: whether a case still matches is
+        # this run's to say (slice 17).
+        checked = closing.check(
+            store=store,
+            reader=reader,
+            writer=writer,
+            run_id=run_id,
+            series=series,
+            view=view,
+            packages=packages,
+            now=now,
+            latest=store.latest_condition,
+        )
+        filed += checked.written
+        run_failed += checked.failed_lookups
+        # After closing: a task closed this run needs no update comment.
+        commented = update_comments.check(
+            store=store,
+            writer=writer,
+            run_id=run_id,
+            series=series,
+            view=view,
+            packages=packages,
+            now=now,
+            closing=checked.closing,
+        )
+        filed += commented.written
+        run_failed += commented.failed_lookups
+        # Each architecture's indexes are read once per run: a failure is one
+        # failed read, whatever the number of cases it held back.
+        run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(
+            reader.failed_archive_indexes()
+        )
+    except (KeyboardInterrupt, EOFError):
+        # Ctrl-C, or end of input at a prompt (journal #35): every decision
+        # made is stored, a write in progress is an intent the next run
+        # recovers. Only what is already known is recorded: no new read.
+        store.interrupt_run(
+            run_id,
+            interrupted_at=now(),
+            packages_evaluated=evaluated,
+            launchpad_writes=filed,
+            writes_stopped=writer.writes_stopped,
+            failed_lookups=run_failed,
+        )
+        raise
     store.finish_run(
         run_id,
         finished_at=now(),

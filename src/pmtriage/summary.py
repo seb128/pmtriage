@@ -139,6 +139,8 @@ class RunSummary:
     #: Of those, the ones a run that did not finish never evaluated: listed
     #: or not, nothing is known of them.
     not_reached: list[str] = field(default_factory=list)
+    #: Set, with ``finished_at`` None, when the run was interrupted.
+    interrupted_at: datetime.datetime | None = None
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -224,6 +226,7 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         packages_requested=run.packages,
         not_in_proposed=unevaluated if run.finished_at else [],
         not_reached=[] if run.finished_at else unevaluated,
+        interrupted_at=run.interrupted_at,
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
@@ -592,13 +595,19 @@ def _place_lines(s: RunSummary) -> list[str]:
 
 
 def render(s: RunSummary) -> str:
-    finished = s.finished_at.isoformat(" ", "seconds") if s.finished_at else "did not finish"
+    if s.finished_at:
+        finished = f"finished {s.finished_at.isoformat(' ', 'seconds')}"
+    elif s.interrupted_at:
+        finished = f"interrupted at {s.interrupted_at.isoformat(' ', 'seconds')}"
+    else:
+        finished = "finished did not finish"
+    unfinished = "run interrupted" if s.interrupted_at else "run did not finish"
     out = []
     if s.writes_stopped:
         out.append("writes stopped: the STOP-WRITES file held back every write")
     out += [
         f"Run {s.run_id} ({s.mode}{', partial' if s.partial else ''}), "
-        f"commit {s.pipeline_commit}, finished {finished}",
+        f"commit {s.pipeline_commit}, {finished}",
         f"Excuses generated {s.excuses_generated.isoformat(' ', 'seconds')}, "
         f"series {s.devel_series}",
         _count(s.packages_evaluated, "packages evaluated"),
@@ -608,11 +617,7 @@ def render(s: RunSummary) -> str:
             else []
         ),
         *([f"not in proposed: {' '.join(s.not_in_proposed)}"] if s.not_in_proposed else []),
-        *(
-            [f"not reached (run did not finish): {' '.join(s.not_reached)}"]
-            if s.not_reached
-            else []
-        ),
+        *([f"not reached ({unfinished}): {' '.join(s.not_reached)}"] if s.not_reached else []),
         _count(s.launchpad_writes, "Launchpad writes"),
         _count(s.new_snapshots, "new snapshots"),
     ]
