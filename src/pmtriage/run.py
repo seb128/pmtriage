@@ -26,6 +26,7 @@ from .lp_read import LookupFailedError, Reader
 from .model import Answer, Outcome
 from .partition import DEBIAN_REMOVAL
 from .points import bug_coverage, failure_extraction
+from .progress import Progress
 from .proposals import FileBugProposal, UpdateOwnProposal
 from .store import AnswerRecord, OwnBugKey, Store
 from .texts import others
@@ -437,8 +438,12 @@ def run_pipeline(
     excuses_path: str,
     packages: list[str] | None = None,
     now: Callable[[], datetime.datetime] = _utcnow,
+    progress: Progress | None = None,
 ) -> int:
     """Evaluate every package in the excuses (or only ``packages``); return the run id.
+
+    ``progress`` (``--verbose``) is told the number of packages selected
+    when the package loop starts, and each package once its cases are decided.
 
     The writer's run-level failed reads (the team mapping) are recorded on
     the run whether or not a case needed them.
@@ -488,6 +493,8 @@ def run_pipeline(
         # After recovery, so that an adopted bug is read back too.
         run_failed += own_bugs.observe(store, reader, run_id)
         view = closing.RunView()
+        if progress is not None:
+            progress.start(len(selected))
         for excuse_facts in selected:
             found_builds = builds.gather(excuse_facts, reader, save_log=store.put_file)
             facts = excuse_facts.model_copy(
@@ -572,6 +579,8 @@ def run_pipeline(
                     ),
                 )
             evaluated += 1
+            if progress is not None:
+                progress.package_done()
         # Once every package is evaluated: whether a case still matches is
         # this run's to say (slice 17).
         checked = closing.check(

@@ -1944,18 +1944,6 @@ an item when it lands, naming the commit in its slice's Status line.
   (finished build records cannot change; bug searches and publications
   can, so coverage and closes stay live). Not before the counts say it
   pays.
-- **`--verbose`: a progress counter** (2026-11-20, Sebastien, during
-  slice 10's run 33, 41 minutes with nothing printed between the
-  excuses download and the summary; again at run 71, 1 h 43 min,
-  journal #35). With `pmtriage run --verbose`, a
-  line on stderr every 100 packages evaluated: count, total, elapsed
-  time and the time left, estimated from the average time per package
-  so far (`pmtriage: 1200/3112 packages, 14 min, about 22 min left`).
-  Plain lines, never `\r`. Off by default, so a run as a service keeps
-  its journal clean (Sebastien: explicit is better than detecting a
-  terminal). `--verbose` is the flag for what a person running the tool
-  wants to see; developer diagnostics, if ever wanted, get their own
-  (`--debug`). Test the line's figures with an injected clock.
 - **Filings a crash left without a case evaluation** (2026-11-27, slice
   16 review, Kimi). The case evaluation is written only after the writer
   returns, so a crash anywhere after the bug is created (before its

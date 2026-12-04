@@ -9,6 +9,7 @@ import time
 
 from . import excuses, fetch, interactive, policy, report, review, run, summary, teams
 from .lp_read import LaunchpadReader
+from .progress import Progress
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError
 
@@ -35,6 +36,11 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--excuses", help="read this excuses file instead of downloading")
     run_p.add_argument("--team-mapping", help="read this team mapping instead of downloading")
     run_p.add_argument("--package", action="append", help="evaluate only this source")
+    run_p.add_argument(
+        "--verbose",
+        action="store_true",
+        help="print a progress line on stderr every 100 packages evaluated",
+    )
     run_p.add_argument(
         "--crash-after-create",
         action="store_true",
@@ -160,6 +166,7 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
             writer=writer,
             excuses_path=excuses_path,
             packages=args.package,
+            progress=Progress(_stderr_line) if args.verbose else None,
         )
     except (excuses.ExcusesError, run.RunError, WriterError) as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
@@ -172,6 +179,10 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     )
     print(summary.render(summary.load(store, run_id)), end="")
     return 0
+
+
+def _stderr_line(line: str) -> None:
+    print(line, file=sys.stderr, flush=True)
 
 
 def _summary(args: argparse.Namespace) -> int:
