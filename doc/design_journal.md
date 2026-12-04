@@ -1917,3 +1917,27 @@ closed left alone, the 2 MIR tasks not checked; no close lookup failed.
   condition. A new version of a package on a MIR bug says nothing.
 - The three leftover-binary bugs people closed (eclib, bear, brial) were
   not matched again by their case: no "human said fixed, still failing".
+
+## #35 — The first interactive run with other blockers
+
+2026-12-03/04. Run 71, interactive (at afe522e), excuses of 2026-12-03
+21:09: 3,540 packages (2,125 not in run 70, mostly new autosyncs) in
+1 h 43 min, prompts included; 18 prompts (17 yes, 1 no: libgweather,
+journal #31's case again), 17 filed, 1 would-update, 22 writes.
+
+- **Nothing said it could stop.** Long silences between prompts, and
+  no word on whether Ctrl-C was safe, kept Sebastien at it until 1:30.
+  It was safe (outcomes and answers are stored as each case is decided,
+  a write in progress is an intent that recovery finishes), but `run`
+  prints a traceback on Ctrl-C and leaves the run unfinished, where
+  `review` says its answers are recorded. The progress counter
+  (`--verbose`, backlog since run 33) would have shortened the wait.
+- **No facts are ever the same twice.** Of the 1,415 packages in both
+  runs 70 and 71, none had the same facts hash, nor did any package of
+  run 71 match any earlier run: `current_age` is in the facts and grows
+  every run. For 882 of the 1,415 it is the only difference. Reusing
+  work on unchanged facts, as the old pmtriage did, cannot start from
+  this hash as it is. Next most changed: build records (406), reasons
+  (308), the missing-build lines (307), the version (288).
+- The run's Launchpad request count is printed, not stored, so where
+  the 1 h 43 min went cannot be read back.

@@ -1918,9 +1918,33 @@ an item when it lands, naming the commit in its slice's Status line.
   architecture on the case rows (`archive-index:amd64`), or record each
   failure on the run row as it happens, so an unfinished run counts
   them apart. The team mapping has the same shape, with one read.
+- **Ctrl-C in a run says it is safe** (2026-12-04, Sebastien, after run
+  71; journal #35). Not knowing whether he could interrupt kept him at an
+  interactive run until 1:30. Interrupting is safe by design, yet `run`
+  prints a traceback and leaves the run row unfinished. Catch
+  `KeyboardInterrupt` (and `EOFError` at a prompt) as `review` does:
+  finish the run row as interrupted, print one line (`pmtriage: stopped;
+  answers given are recorded, a write in progress is finished at the next
+  run`), exit non-zero. An interactive run says once, before its first
+  prompt, that Ctrl-C stops it safely. Test with a prompter raising
+  `KeyboardInterrupt`, and one raising between cases.
+- **Grill: reuse work when facts are unchanged** (2026-12-04, Sebastien,
+  after run 71; journal #35). The old pmtriage re-evaluated an entry only
+  when its facts changed; the alpha always recomputes (ticket 03), and
+  a full run is now 3,500 packages. Two findings first: `current_age` is
+  in the facts, so no hash ever repeats (882 of run 71's 1,415 packages
+  also in run 70 differed by it alone), and the request count is not
+  stored, so where a run's time goes is unknown. To grill: keep age out
+  of the hashed facts (the wait reads it from the excuse); store the
+  request count on the run row, and per read kind, to measure; then
+  which reads may be reused on unchanged facts and for how long
+  (finished build records cannot change; bug searches and publications
+  can, so coverage and closes stay live). Not before the counts say it
+  pays.
 - **`--verbose`: a progress counter** (2026-11-20, Sebastien, during
   slice 10's run 33, 41 minutes with nothing printed between the
-  excuses download and the summary). With `pmtriage run --verbose`, a
+  excuses download and the summary; again at run 71, 1 h 43 min,
+  journal #35). With `pmtriage run --verbose`, a
   line on stderr every 100 packages evaluated: count, total, elapsed
   time and the time left, estimated from the average time per package
   so far (`pmtriage: 1200/3112 packages, 14 min, about 22 min left`).
