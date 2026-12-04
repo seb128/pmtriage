@@ -1953,7 +1953,12 @@ an item when it lands, naming the commit in its slice's Status line.
   Reconstruct filings missing their case evaluation from the intent and
   recovery records in the promotion report, including interactive
   answers where recoverable, without double-counting filings recovered
-  later.
+  later. Ctrl-C after a `y`, during the Launchpad writes, has the same
+  gap (2026-12-04, review of b008c4a, Kimi): the stop line's "answers
+  given are recorded" is not true of that `y`, whose case evaluation and
+  annotations are never written. Storing the answer with the intent,
+  before any write, would close it for crashes and interrupts alike;
+  likewise for close and update writes.
 - **A right `n` counts against promotion** (2026-11-27, Sebastien, at
   run 63; left over from "keys typed before a prompt answer it").
   libgweather's `n` (the owner team handling it) was right, yet counts

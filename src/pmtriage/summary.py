@@ -141,6 +141,9 @@ class RunSummary:
     not_reached: list[str] = field(default_factory=list)
     #: Set, with ``finished_at`` None, when the run was interrupted.
     interrupted_at: datetime.datetime | None = None
+    #: The package being evaluated when the run was interrupted: its cases
+    #: were not all decided, so it has no place.
+    interrupted_during: list[str] = field(default_factory=list)
 
 
 def _pending(outcome: Outcome, seen_before: bool) -> Pending | None:
@@ -198,6 +201,12 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
             f.debian.failed_lookup for f in all_facts if f.debian and f.debian.failed_lookup
         )
     evaluated = {p.source for p in packages}
+    # An interrupted run evaluated its packages in row order: past the count
+    # it recorded, a package's row exists but its cases were not all decided.
+    interrupted = []
+    if run.interrupted_at is not None and run.packages_evaluated is not None:
+        interrupted = [p.source for p in packages[run.packages_evaluated :]]
+    placed = [f for f in all_facts if f.source not in interrupted]
     unevaluated = [p for p in run.packages or [] if p not in evaluated]
     for name in RUN_LOOKUPS:
         if name in in_cases and not failed[name]:
@@ -221,12 +230,13 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         own_bugs=store.observations(run_id),
         closes=store.close_evaluations(run_id),
         comments=store.comment_evaluations(run_id),
-        build_groups=_build_groups(all_facts),
-        sources=_source_lines(all_facts, cases),
+        build_groups=_build_groups(placed),
+        sources=_source_lines(placed, cases),
         packages_requested=run.packages,
         not_in_proposed=unevaluated if run.finished_at else [],
         not_reached=[] if run.finished_at else unevaluated,
         interrupted_at=run.interrupted_at,
+        interrupted_during=interrupted,
         unsure_answers=sum(
             1 for a in answers if a.point == bug_coverage.POINT and a.unsure_source is not None
         ),
@@ -600,7 +610,7 @@ def render(s: RunSummary) -> str:
     elif s.interrupted_at:
         finished = f"interrupted at {s.interrupted_at.isoformat(' ', 'seconds')}"
     else:
-        finished = "finished did not finish"
+        finished = "did not finish"
     unfinished = "run interrupted" if s.interrupted_at else "run did not finish"
     out = []
     if s.writes_stopped:
@@ -618,6 +628,11 @@ def render(s: RunSummary) -> str:
         ),
         *([f"not in proposed: {' '.join(s.not_in_proposed)}"] if s.not_in_proposed else []),
         *([f"not reached ({unfinished}): {' '.join(s.not_reached)}"] if s.not_reached else []),
+        *(
+            [f"interrupted during: {' '.join(s.interrupted_during)}"]
+            if s.interrupted_during
+            else []
+        ),
         _count(s.launchpad_writes, "Launchpad writes"),
         _count(s.new_snapshots, "new snapshots"),
     ]

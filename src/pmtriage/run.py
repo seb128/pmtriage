@@ -430,6 +430,13 @@ def _annotate(
         annotation_writer.record(store, a)
 
 
+def _archive_index_failures(reader: Reader) -> list[str]:
+    """Each architecture's indexes are read once per run: a failure is one
+    failed read, whatever the number of cases it held back. Kept in memory
+    by the reader, so an interrupted run records them without a new read."""
+    return [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())
+
+
 def run_pipeline(
     *,
     store: Store,
@@ -609,11 +616,6 @@ def run_pipeline(
         )
         filed += commented.written
         run_failed += commented.failed_lookups
-        # Each architecture's indexes are read once per run: a failure is one
-        # failed read, whatever the number of cases it held back.
-        run_failed += [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(
-            reader.failed_archive_indexes()
-        )
     except (KeyboardInterrupt, EOFError):
         # Ctrl-C, or end of input at a prompt (journal #35): every decision
         # made is stored, a write in progress is an intent the next run
@@ -624,7 +626,7 @@ def run_pipeline(
             packages_evaluated=evaluated,
             launchpad_writes=filed,
             writes_stopped=writer.writes_stopped,
-            failed_lookups=run_failed,
+            failed_lookups=run_failed + _archive_index_failures(reader),
         )
         raise
     store.finish_run(
@@ -633,6 +635,6 @@ def run_pipeline(
         packages_evaluated=len(selected),
         launchpad_writes=filed,
         writes_stopped=writer.writes_stopped or writer.check_stop_file(),
-        failed_lookups=run_failed,
+        failed_lookups=run_failed + _archive_index_failures(reader),
     )
     return run_id

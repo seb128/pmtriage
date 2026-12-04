@@ -104,3 +104,5 @@ def test_a_run_that_did_not_finish_does_not_call_unreached_sources_absent(tmp_pa
     text = summary.render(result)
     assert "not in proposed" not in text
     assert "not reached (run did not finish): kas no-such-source" in text
+    assert ", did not finish\n" in text.splitlines(keepends=True)[0]
+    assert "finished did not finish" not in text
