@@ -1941,3 +1941,45 @@ journal #31's case again), 17 filed, 1 would-update, 22 writes.
   (308), the missing-build lines (307), the version (288).
 - The run's Launchpad request count is printed, not stored, so where
   the 1 h 43 min went cannot be read back.
+
+## #36 — The first runs that could stop, and the progress counter
+
+2026-12-05. Two interactive runs at 94427b5 (Ctrl-C and `--verbose`,
+journal #35), excuses of 2026-12-05 07:00. Run 72 stopped by Ctrl-C
+after 38 packages; run 73 finished: 3,232 packages in 59.5 min, prompts
+included, 4,540 Launchpad requests; 5 prompts, all yes: 3 filed
+(rsyslog, snowball, nfs-ganesha), 1 update (libgweather), 1 close
+(pg-uuidv7).
+
+- **Stopping works.** The Ctrl-C notice came once, before the first
+  prompt. Run 72's row has `interrupted_at` and no `finished_at`, 38
+  packages counted; its summary says "interrupted at" and names the
+  package it was in (`interrupted during: rsyslog`), which is not
+  placed.
+- **The estimate counts the person's time.** The time left came out
+  about twice the real figure: 412 min at 100 packages for some 41 left
+  in the loop, 63 at 1,000 for 26, 26 at 2,000 for 12. The average per
+  package includes the minutes spent reading and answering prompts
+  (start to 100: 13 min with rsyslog's prompt and a cold start; 500 to
+  600: 6, snowball; 1,500 to 1,600: 10, nfs-ganesha), while the machine
+  went through 600 packages in 2 min between them: about 27 of the
+  loop's 54 min were prompts. Which prompts are still to come cannot be
+  known, so the estimate can only be of the machine's time.
+- **Silence after the last line.** "3200/3232, about 1 min left" was
+  followed by 5½ min with nothing printed: the close check, the update
+  comments and the pg-uuidv7 close prompt come after the package loop.
+- **An expired token shows at the first yes.** In run 72 the write
+  token had expired; it showed as a 401 on reading the filing target,
+  after brltty's proposal was read and answered `y` (`lookup-failed`,
+  `write-target`, nothing written). Every later yes would have failed
+  the same way. The writer never opens a browser by design; renewing
+  is by hand in the container. A run could use the token once before
+  its first prompt and stop with "token expired" instead. In run 73
+  brltty was not proposed: its riscv64 build was pending again.
+- **A removal that named the wrong bug.** pg-uuidv7's NBS binary on
+  armhf was removed with the comment `NBS (lp: #2189885)`, an unrelated
+  golang CVE bug, for #2189895, so the bug stayed New. The close check
+  reads the publications, not removal comments, and proposed the close.
+- Assigning others is still refused (401, journal #24's case), for
+  bruce-cable, ubuntu-openstack and desktop-packages; each fallback
+  subscribed them.
