@@ -80,6 +80,9 @@ ALL_STATUSES = [*OPEN_STATUSES, "Fix Released", "Won't Fix", "Invalid", "Expired
 #: Where the write credential is read from, unless configured otherwise.
 CREDENTIALS_ENV = "PMTRIAGE_LP_CREDENTIALS"
 
+#: Why a run stops when the token check is refused (journal #36).
+TOKEN_REFUSED = "the Launchpad token is expired or revoked, renew it"
+
 _TARGET_PREFIX = "ubuntu/+source/"
 
 #: A close's outcomes besides the case evaluation's (slice 17).
@@ -861,6 +864,26 @@ class Writer:
                     ) from exc
                 self._sleep(DELAY_S * 2 ** (attempt - 1))
         raise AssertionError("unreachable")
+
+    def check_token(self) -> str:
+        """The name of the account the write token logs in as, from one
+        signed read (``lp.me``): made by an interactive run once, before its
+        first prompt, so an expired token shows there and not at the first
+        ``y`` (journal #36). Connecting may read only a cached service root,
+        so it proves nothing. A refused read (401, 403) is ``WriterError``:
+        the token is expired or revoked. A network failure that persists is
+        ``LookupFailedError``, as for a write's connection. The token's
+        access level is not checked: no read reports it."""
+        lp = self._client()
+        try:
+            return retrying_read(
+                lambda: str(lp.me.name), what="the token's account", sleep=self._sleep
+            )
+        except LookupFailedError as exc:
+            cause = exc.__cause__
+            if isinstance(cause, Exception) and _refused(cause):
+                raise WriterError(TOKEN_REFUSED) from cause
+            raise
 
     @staticmethod
     def _check_type(method: str, proposal: object, cls: type[Model]) -> None:

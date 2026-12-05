@@ -1941,18 +1941,6 @@ an item when it lands, naming the commit in its slice's Status line.
   left`. Also a line when the package loop ends, before the close check
   and update comments (5½ min of silence in run 73). Test with an
   injected clock and a prompter whose answers take time.
-- **Check the write token before the first prompt** (2026-12-05,
-  Sebastien, after run 72; journal #36). Run 72's token had expired and
-  the run found out only at the first `y`, as a `write-target` lookup
-  failure. An interactive run connects the writer once, after the
-  excuses are read and before any prompt, and reads `lp.me`: one signed
-  read, which fails on an expired or revoked token. On failure the run
-  stops before the first prompt with "the Launchpad token is expired or
-  revoked, renew it". On success it prints `pmtriage: writing as
-  <name>`. Dry runs never touch the token. The token's access level
-  is not checked: no read reports it, and giving a token that can write
-  is the maintainer's job. Expiry is the normal event; the wrong
-  permissions are a misuse. Test with a fake whose `me` raises a 401.
 - **Grill: reuse work when facts are unchanged** (2026-12-04, Sebastien,
   after run 71; journal #35). The old pmtriage re-evaluated an entry only
   when its facts changed; the alpha always recomputes (ticket 03), and

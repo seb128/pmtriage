@@ -8,7 +8,7 @@ import sys
 import time
 
 from . import excuses, fetch, interactive, policy, report, review, run, summary, teams
-from .lp_read import LaunchpadReader
+from .lp_read import LaunchpadReader, LookupFailedError
 from .progress import Progress
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError
@@ -49,7 +49,8 @@ def _parser() -> argparse.ArgumentParser:
     )
     run_p.add_argument(
         "--credentials",
-        help="Launchpad write credentials, read only when a real write is due "
+        help="Launchpad write credentials, read only by an interactive run, before "
+        "its first prompt, or when a real write is due "
         "(default: $PMTRIAGE_LP_CREDENTIALS or ~/.cache/pmtriage/credentials)",
     )
 
@@ -157,6 +158,17 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         except fetch.FetchError as exc:
             print(f"pmtriage: {exc}", file=sys.stderr)
             return 1
+    if args.mode == "interactive":
+        # Before the first prompt, so an expired token stops the run here
+        # and not at the first yes (journal #36). Dry runs never touch it.
+        try:
+            print(f"pmtriage: writing as {writer.check_token()}", file=sys.stderr)
+        except WriterError as exc:
+            print(f"pmtriage: {exc}", file=sys.stderr)
+            return 1
+        except LookupFailedError as exc:
+            # As a failed write connection (slice 18a): each write tries again.
+            print(f"pmtriage: the Launchpad token is not checked: {exc}", file=sys.stderr)
     reader = LaunchpadReader()
     started = time.monotonic()
     try:

@@ -6,11 +6,11 @@ import os
 
 import pytest
 
-from pmtriage import cli, interactive, run
+from pmtriage import cli, interactive, run, writer
 from pmtriage.store import run_lock
 
 from .conftest import FIXTURES
-from .fakes import live_like_reader
+from .fakes import FakeWriteLaunchpad, live_like_reader
 
 EXCUSES = os.path.join(FIXTURES, "excuses_cruft.yaml")
 
@@ -98,6 +98,8 @@ def test_an_interactive_run_turns_on_the_ctrl_c_notice(tmp_path, monkeypatch):
             super().__init__(**kwargs)
 
     monkeypatch.setattr(interactive, "TerminalPrompter", Recording)
+    # The token check before the first prompt (journal #36): never a real token.
+    monkeypatch.setattr(writer, "authenticated_client", lambda path: FakeWriteLaunchpad())
 
     cli.main(_argv(tmp_path, "--interactive", *flags))
 
