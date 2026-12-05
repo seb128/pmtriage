@@ -450,7 +450,8 @@ def run_pipeline(
     """Evaluate every package in the excuses (or only ``packages``); return the run id.
 
     ``progress`` (``--verbose``) is told the number of packages selected
-    when the package loop starts, and each package once its cases are decided.
+    when the package loop starts, each package once its cases are decided,
+    and when the loop ends.
 
     The writer's run-level failed reads (the team mapping) are recorded on
     the run whether or not a case needed them.
@@ -588,6 +589,8 @@ def run_pipeline(
             evaluated += 1
             if progress is not None:
                 progress.package_done()
+        if progress is not None:
+            progress.loop_done()
         # Once every package is evaluated: whether a case still matches is
         # this run's to say (slice 17).
         checked = closing.check(

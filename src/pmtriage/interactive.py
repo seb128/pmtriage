@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import sys
 import termios
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 from .annotations import ProposalResponse, WrongPart
@@ -55,10 +56,17 @@ class TerminalPrompter:
     stops the run as an interrupt would: no answer is ever guessed.
 
     ``stop_notice``: say ``STOP_NOTICE`` before the first prompt; a run
-    asks for it, ``pmtriage review`` does not."""
+    asks for it, ``pmtriage review`` does not.
 
-    def __init__(self, *, stop_notice: bool = False) -> None:
+    ``waited``: the seconds spent so far waiting for answers, which the
+    progress counter leaves out of its estimate (journal #36)."""
+
+    def __init__(
+        self, *, stop_notice: bool = False, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._notice_due = stop_notice
+        self._clock = clock
+        self.waited = 0.0
 
     def _notice(self) -> None:
         if self._notice_due:
@@ -75,7 +83,11 @@ class TerminalPrompter:
         # unseen: a ``y`` typed ahead must never write.
         if sys.stdin.isatty():
             termios.tcflush(sys.stdin, termios.TCIFLUSH)
-        return input(question)
+        asked = self._clock()
+        try:
+            return input(question)
+        finally:
+            self.waited += self._clock() - asked
 
 
 def is_terminal() -> bool:

@@ -1931,16 +1931,6 @@ an item when it lands, naming the commit in its slice's Status line.
   architecture on the case rows (`archive-index:amd64`), or record each
   failure on the run row as it happens, so an unfinished run counts
   them apart. The team mapping has the same shape, with one read.
-- **`--verbose`: the time left without the prompts' time** (2026-12-05,
-  Sebastien, after run 73; journal #36). The estimate counts the time a
-  person spends at prompts in the average per package, so it came out
-  about twice the real figure (63 min left at 1,000 packages for 26).
-  The terminal prompter adds up the seconds spent waiting in `ask()`;
-  the counter leaves them out of the average and says them apart:
-  `pmtriage: 1000/3232 packages, 28 min (14 at prompts), about 26 min
-  left`. Also a line when the package loop ends, before the close check
-  and update comments (5½ min of silence in run 73). Test with an
-  injected clock and a prompter whose answers take time.
 - **Grill: reuse work when facts are unchanged** (2026-12-04, Sebastien,
   after run 71; journal #35). The old pmtriage re-evaluated an entry only
   when its facts changed; the alpha always recomputes (ticket 03), and

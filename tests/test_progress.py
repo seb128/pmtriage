@@ -1,10 +1,13 @@
 """``pmtriage run --verbose``: a progress line every 100 packages evaluated,
-with the time so far and an estimate of the time left (journal #35)."""
+with the time so far and an estimate of the time left (journal #35), which
+leaves out the time at prompts, and a line when the package loop ends
+(journal #36)."""
 
-from pmtriage import cli, run
+from pmtriage import cli, interactive, run
+from pmtriage import writer as writer_module
 from pmtriage.progress import Progress
 
-from .fakes import live_like_reader
+from .fakes import FakeWriteLaunchpad, live_like_reader
 from .test_pipeline import EXCUSES, NOW, _writer
 
 
@@ -20,6 +23,24 @@ def _counter():
     lines = []
     clock = Clock()
     return Progress(lines.append, clock=clock), lines, clock
+
+
+def _interactive_counter(monkeypatch):
+    """A counter over a terminal prompter whose answers take the seconds
+    queued in ``answer_times``."""
+    lines = []
+    clock = Clock()
+    answer_times = []
+
+    def slow_input(question):
+        clock.now += answer_times.pop(0)
+        return "y"
+
+    monkeypatch.setattr(interactive.sys.stdin, "isatty", lambda: False, raising=False)
+    monkeypatch.setattr("builtins.input", slow_input)
+    prompter = interactive.TerminalPrompter(clock=clock)
+    progress = Progress(lines.append, clock=clock, waiting=lambda: prompter.waited)
+    return progress, prompter, lines, clock, answer_times
 
 
 def test_a_line_every_100_packages_with_the_time_left_from_the_average_so_far():
@@ -56,6 +77,80 @@ def test_no_line_for_the_remainder_past_the_last_hundred():
     assert [line.split()[1] for line in lines] == ["100/250", "200/250"]
 
 
+def test_the_time_at_prompts_is_said_apart_and_left_out_of_the_time_left(monkeypatch):
+    """Run 73 (journal #36): 1,000 of 3,232 packages in 28 min, 14 of them
+    at prompts, came out at 63 min left for some 26."""
+    progress, prompter, lines, clock, answer_times = _interactive_counter(monkeypatch)
+    progress.start(3232)
+    for n in range(1000):
+        clock.now += 0.84  # 14 min of the machine's time over 1,000 packages
+        if n == 400:
+            answer_times.append(14 * 60)
+            prompter.ask("File this? [y/N] ")
+        progress.package_done()
+
+    assert lines[-1] == "pmtriage: 1000/3232 packages, 28 min (14 at prompts), about 31 min left"
+
+
+def test_prompts_before_the_package_loop_are_not_counted(monkeypatch):
+    progress, prompter, lines, clock, answer_times = _interactive_counter(monkeypatch)
+    answer_times.append(10 * 60)
+    prompter.ask("Finish this recovery? [y/N] ")
+    progress.start(200)
+    clock.now += 60
+    for _ in range(100):
+        progress.package_done()
+
+    assert lines == ["pmtriage: 100/200 packages, 1 min (0 at prompts), about 1 min left"]
+
+
+def test_an_answer_cut_by_ctrl_c_still_counts_as_time_at_prompts(monkeypatch):
+    _, prompter, _, clock, _ = _interactive_counter(monkeypatch)
+
+    def interrupted(question):
+        clock.now += 30
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("builtins.input", interrupted)
+    try:
+        prompter.ask("File this? [y/N] ")
+    except KeyboardInterrupt:
+        pass
+
+    assert prompter.waited == 30
+
+
+def test_a_line_when_the_package_loop_ends(monkeypatch):
+    progress, prompter, lines, clock, answer_times = _interactive_counter(monkeypatch)
+    progress.start(3232)
+    answer_times.append(27 * 60)
+    prompter.ask("File this? [y/N] ")
+    clock.now += 27 * 60  # the machine's time
+    for _ in range(3232):
+        progress.package_done()
+    lines.clear()
+
+    progress.loop_done()
+
+    assert lines == [
+        "pmtriage: 3232 packages evaluated, 54 min (27 at prompts); "
+        "now the close check and update comments"
+    ]
+
+
+def test_without_prompts_the_loop_end_line_gives_the_time_alone():
+    progress, lines, clock = _counter()
+    progress.start(50)
+    clock.now = 120.0
+    for _ in range(50):
+        progress.package_done()
+    progress.loop_done()
+
+    assert lines == [
+        "pmtriage: 50 packages evaluated, 2 min; now the close check and update comments"
+    ]
+
+
 class Recording:
     """Records what the pipeline told it, and which sources had their case
     evaluations stored each time a package was said done."""
@@ -64,6 +159,7 @@ class Recording:
         self.store = store
         self.totals = []
         self.decided = []
+        self.loop_ends = 0
 
     def start(self, total):
         self.totals.append(total)
@@ -71,6 +167,10 @@ class Recording:
     def package_done(self):
         rows = self.store.case_evaluations(self.store.latest_run_id())
         self.decided.append(sorted({c.source for c in rows}))
+
+    def loop_done(self):
+        assert self.decided and self.loop_ends == 0
+        self.loop_ends += 1
 
 
 def test_the_pipeline_counts_the_selected_packages_once_their_cases_are_decided(tmp_path):
@@ -89,6 +189,7 @@ def test_the_pipeline_counts_the_selected_packages_once_their_cases_are_decided(
 
     assert progress.totals == [2]  # no-such-source is not in the excuses
     assert progress.decided == [["eclib"], ["brial", "eclib"]]
+    assert progress.loop_ends == 1
 
 
 def _cli_run(tmp_path, monkeypatch, *flags):
@@ -103,6 +204,7 @@ def _cli_run(tmp_path, monkeypatch, *flags):
             progress.start(200)
             for _ in range(200):
                 progress.package_done()
+            progress.loop_done()
         raise run.RunError("pipeline faked")
 
     monkeypatch.setattr(cli, "LaunchpadReader", live_like_reader)  # never the network
@@ -122,6 +224,7 @@ def test_verbose_prints_plain_progress_lines_on_stderr(tmp_path, monkeypatch, ca
     assert err.splitlines() == [
         "pmtriage: 100/200 packages, 0 min, about 0 min left",
         "pmtriage: 200/200 packages, 0 min, about 0 min left",
+        "pmtriage: 200 packages evaluated, 0 min; now the close check and update comments",
         "pmtriage: pipeline faked",
     ]
     assert "\r" not in err
@@ -133,3 +236,15 @@ def test_without_verbose_a_run_counts_nothing(tmp_path, monkeypatch, capsys):
 
     assert given["progress"] is None
     assert capsys.readouterr().err == "pmtriage: pipeline faked\n"
+
+
+def test_an_interactive_run_says_its_time_at_prompts(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(interactive, "is_terminal", lambda: True)
+    # The token check before the first prompt (journal #36): never a real token.
+    monkeypatch.setattr(writer_module, "authenticated_client", lambda path: FakeWriteLaunchpad())
+
+    given = _cli_run(tmp_path, monkeypatch, "--verbose", "--interactive")
+
+    assert given["progress"]._waiting() == given["writer"].prompter.waited == 0.0
+    err = capsys.readouterr().err.splitlines()
+    assert "pmtriage: 100/200 packages, 0 min (0 at prompts), about 0 min left" in err

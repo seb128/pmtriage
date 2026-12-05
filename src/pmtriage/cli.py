@@ -137,6 +137,9 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         print(f"pmtriage: invalid policy: {exc}", file=sys.stderr)
         return 2
     store = Store.open(state_dir)
+    prompter = (
+        interactive.TerminalPrompter(stop_notice=True) if args.mode == "interactive" else None
+    )
     writer = Writer(
         args.mode,
         pol,
@@ -144,9 +147,7 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         team_mapping=mapping,
         store=store,
         credentials=args.credentials,
-        prompter=(
-            interactive.TerminalPrompter(stop_notice=True) if args.mode == "interactive" else None
-        ),
+        prompter=prompter,
         crash_after_create=args.crash_after_create,
     )
     excuses_path = args.excuses
@@ -178,7 +179,7 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
             writer=writer,
             excuses_path=excuses_path,
             packages=args.package,
-            progress=Progress(_stderr_line) if args.verbose else None,
+            progress=_progress(args, prompter),
         )
     except (excuses.ExcusesError, run.RunError, WriterError) as exc:
         print(f"pmtriage: {exc}", file=sys.stderr)
@@ -191,6 +192,18 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
     )
     print(summary.render(summary.load(store, run_id)), end="")
     return 0
+
+
+def _progress(
+    args: argparse.Namespace, prompter: interactive.TerminalPrompter | None
+) -> Progress | None:
+    """``--verbose``'s counter; in an interactive run, it leaves the time
+    at prompts out of the time left (journal #36)."""
+    if not args.verbose:
+        return None
+    if prompter is None:
+        return Progress(_stderr_line)
+    return Progress(_stderr_line, waiting=lambda: prompter.waited)
 
 
 def _stderr_line(line: str) -> None:

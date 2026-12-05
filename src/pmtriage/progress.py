@@ -14,31 +14,66 @@ EVERY = 100
 class Progress:
     """Counts the packages of a run's loop; every ``EVERY`` of them, emits
     how many, the time so far and the time left, estimated from the average
-    time per package so far. Minutes are rounded to the nearest."""
+    time per package so far. Minutes are rounded to the nearest.
+
+    ``waiting`` (an interactive run) gives the seconds spent at prompts so
+    far: they are said apart and left out of the average, since which
+    prompts are still to come cannot be known (journal #36)."""
 
     def __init__(
-        self, emit: Callable[[str], None], *, clock: Callable[[], float] = time.monotonic
+        self,
+        emit: Callable[[str], None],
+        *,
+        clock: Callable[[], float] = time.monotonic,
+        waiting: Callable[[], float] | None = None,
     ) -> None:
         self._emit = emit
         self._clock = clock
+        self._waiting = waiting
         self._total = 0
         self._done = 0
         self._started = 0.0
+        self._waited_before = 0.0
 
     def start(self, total: int) -> None:
         """At the start of the package loop: the time before it (recovery,
-        own bugs) is not counted in the average."""
+        own bugs) is not counted in the average, nor its prompts."""
         self._total = total
         self._done = 0
         self._started = self._clock()
+        self._waited_before = self._waited()
 
     def package_done(self) -> None:
         self._done += 1
         if self._done % EVERY:
             return
-        elapsed = self._clock() - self._started
-        left = elapsed / self._done * (self._total - self._done)
+        elapsed, prompts = self._times()
+        left = (elapsed - prompts) / self._done * (self._total - self._done)
         self._emit(
-            f"pmtriage: {self._done}/{self._total} packages, {round(elapsed / 60)} min, "
-            f"about {round(left / 60)} min left"
+            f"pmtriage: {self._done}/{self._total} packages, {self._spent(elapsed, prompts)}, "
+            f"about {_minutes(left)} min left"
         )
+
+    def loop_done(self) -> None:
+        """After the package loop: the close check and update comments that
+        follow it can take minutes (journal #36)."""
+        elapsed, prompts = self._times()
+        self._emit(
+            f"pmtriage: {self._done} packages evaluated, {self._spent(elapsed, prompts)}; "
+            "now the close check and update comments"
+        )
+
+    def _waited(self) -> float:
+        return self._waiting() if self._waiting is not None else 0.0
+
+    def _times(self) -> tuple[float, float]:
+        return self._clock() - self._started, self._waited() - self._waited_before
+
+    def _spent(self, elapsed: float, prompts: float) -> str:
+        if self._waiting is None:
+            return f"{_minutes(elapsed)} min"
+        return f"{_minutes(elapsed)} min ({_minutes(prompts)} at prompts)"
+
+
+def _minutes(seconds: float) -> int:
+    return round(seconds / 60)
