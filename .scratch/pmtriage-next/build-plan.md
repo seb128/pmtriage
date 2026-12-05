@@ -271,7 +271,7 @@ Each slice's done-when always includes: `workshop run dev check` is green
 
 ### Slice 1: leftover binary, end to end, in `--dry-run`
 
-Status: done, de29661..6454e5a; review fixes: 3c7df9a, b7753a1, 6429b21, 274af6f; `--verbose` progress counter (backlog): 43e0f1a
+Status: done, de29661..6454e5a; review fixes: 3c7df9a, b7753a1, 6429b21, 274af6f; `--verbose` progress counter (backlog): 43e0f1a; time left without prompts (backlog): d6ade67, review: no findings
 
 **Risky**: no. No write path exists in this slice.
 
