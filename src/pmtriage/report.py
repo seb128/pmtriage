@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Protocol, get_args
 
 from .model import Answer, RunMode, WriteKind
-from .store import Store
+from .store import MissingFilingRow, Store
 
 #: Runs shown per case and write kind by default (ticket 10).
 DEFAULT_RUNS = 10
@@ -137,6 +137,48 @@ _HELD = ("would-file", "would-update", "would-close", "would-comment")
 
 
 @dataclass(frozen=True)
+class _ReconstructedFiling:
+    """A ``_Decided`` for a filing whose case evaluation a crash or Ctrl-C
+    left unwritten (``MissingFilingRow``): always ``filed``, since its bug
+    exists on Launchpad; ``seen_before`` does not apply to a write made, so
+    it is unused."""
+
+    row: MissingFilingRow
+
+    @property
+    def run_id(self) -> int:
+        return self.row.run_id
+
+    @property
+    def run_started_at(self) -> datetime.datetime:
+        return self.row.run_started_at
+
+    @property
+    def run_mode(self) -> RunMode:
+        return self.row.run_mode
+
+    @property
+    def pipeline_commit(self) -> str:
+        return self.row.pipeline_commit
+
+    @property
+    def outcome(self) -> str:
+        return "filed"
+
+    @property
+    def reason(self) -> str | None:
+        return None
+
+    @property
+    def seen_before(self) -> bool:
+        return False
+
+    @property
+    def answered(self) -> Answer | None:
+        return self.row.answered
+
+
+@dataclass(frozen=True)
 class WrongLine:
     """A ``wrong`` annotation on a write decision, by its own-bug key."""
 
@@ -184,6 +226,14 @@ def promotion(store: Store, runs: int = DEFAULT_RUNS) -> list[PromotionGroup]:
         kind = PROPOSAL_KINDS[row.proposal_class]
         by_group.setdefault((row.case, kind), {}).setdefault(row.run_id, []).append(row)
         decisions[row.case_evaluation_id] = (kind, row)
+    for missing in store.missing_filing_evaluations():
+        # The bug reached Launchpad, but a crash or Ctrl-C left no case
+        # evaluation to count it from (backlog "Filings a crash left
+        # without a case evaluation"): reconstructed from the intent, whose
+        # answer (if any) was committed before any write.
+        by_group.setdefault((missing.case, "file"), {}).setdefault(missing.run_id, []).append(
+            _ReconstructedFiling(missing)
+        )
     declined: dict[tuple[str, WriteKind], list[DeclinedLine]] = {}
     for own in store.own_bug_write_decisions():
         by_group.setdefault((own.case, own.kind), {}).setdefault(own.run_id, []).append(own)

@@ -224,6 +224,10 @@ def test_crash_after_create_leaves_one_bug_and_a_pending_intent_with_no_number(t
     assert bug.subscribers == []
     [intent] = store.intents()
     assert (intent.state, intent.bug, intent.steps) == ("pending", None, [])
+    # The "y" was committed with the intent before createBug was even
+    # called: a crash here never loses it (backlog "Filings a crash left
+    # without a case evaluation").
+    assert intent.answered == "yes"
 
 
 def test_the_next_interactive_run_adopts_the_bug_asks_and_finishes_it_once(tmp_path):

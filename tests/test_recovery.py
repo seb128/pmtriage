@@ -353,3 +353,33 @@ def test_an_interactive_recovery_asks_about_the_assignment_left(tmp_path):
     assert (
         "left to do: assign ~peb (or subscribe them if Launchpad refuses)" in (prompter.shown[-1])
     )
+
+
+def test_recovery_finishes_a_crashed_filing_whose_run_got_no_case_evaluation(tmp_path):
+    """Backlog "Filings a crash left without a case evaluation": the run
+    that crashed never reaches ``run.py``'s ``add_case_evaluation``, so the
+    filing is otherwise invisible to the promotion report. The intent
+    records it instead (the own-bug record already does, from recovery
+    on)."""
+    from pmtriage import report
+
+    lp, writer, store, filing = _crashed_filing(tmp_path)
+    [bug] = lp.bugs_created
+
+    [recovery] = _next_writer(writer, lp).recover()
+
+    assert recovery.outcome == "adopted"
+    [missing] = store.missing_filing_evaluations()
+    assert (missing.run_id, missing.source, missing.case, missing.bug) == (
+        filing.run_id,
+        KEY.source,
+        KEY.case,
+        bug.id,
+    )
+    # Never asked (an unattended run): no answer to reconstruct.
+    assert missing.answered is None
+
+    [group] = report.promotion(store)
+    assert (group.case, group.kind) == ("leftover-binary", "file")
+    [line] = group.lines
+    assert (line.run_id, line.mode, line.written) == (filing.run_id, "unattended", 1)

@@ -261,6 +261,26 @@ class WriteDecisionRow:
 
 
 @dataclass(frozen=True)
+class MissingFilingRow:
+    """A filing intent whose bug reached Launchpad with no matching case
+    evaluation on its run (a crash or Ctrl-C after the bug was created, or
+    during its follow-up writes, left the case evaluation unwritten): what
+    the promotion report reconstructs a ``filed`` decision from (backlog
+    "Filings a crash left without a case evaluation")."""
+
+    run_id: int
+    run_started_at: datetime.datetime
+    run_mode: RunMode
+    pipeline_commit: str
+    source: str
+    case: str
+    bug: int
+    blockage_start: datetime.datetime | None
+    #: The interactive answer stored with the intent, before any write.
+    answered: Answer | None = None
+
+
+@dataclass(frozen=True)
 class OwnBugWriteRow:
     """A close check or a condition-changed comment of an own-bug task that
     went to the writer for a write (the promotion report, slice 18a), with
@@ -382,6 +402,10 @@ class IntentRow:
     #: blocked package's on an ``update-other``.
     source: str | None = None
     case: str | None = None
+    #: An interactive prompt's answer, committed with the intent before any
+    #: write, so a crash or a Ctrl-C mid-write never loses it (backlog
+    #: "Filings a crash left without a case evaluation"). None if not asked.
+    answered: Answer | None = None
 
 
 @dataclass(frozen=True)
@@ -1060,15 +1084,19 @@ class Store:
         filed_version: str,
         condition: BaseModel,
         created_at: datetime.datetime,
+        answered: Answer | None = None,
     ) -> int:
-        """Commit a ``pending`` filing intent, before the bug is created."""
+        """Commit a ``pending`` filing intent, before the bug is created.
+        ``answered``: an interactive prompt's answer, already given when the
+        write is attempted, so it is never lost to a crash or Ctrl-C."""
         added: list[str] = []
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
                 "INSERT INTO intent (run_id, kind, state, own_key, source, case_name, "
-                "blockage_start, proposal_hash, filed_version, condition_hash, created_at) "
-                "VALUES (?, 'file', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
+                "blockage_start, proposal_hash, filed_version, condition_hash, created_at, "
+                "answered) "
+                "VALUES (?, 'file', 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     key.text,
@@ -1079,6 +1107,7 @@ class Store:
                     filed_version,
                     self._put(condition, added),
                     created_at.isoformat(),
+                    answered,
                 ),
             )
         self._new_snapshots += len(added)
@@ -1165,7 +1194,7 @@ class Store:
         row = self._conn.execute(
             "SELECT id, run_id, kind, state, source, case_name, blockage_start, "
             "proposal_hash, filed_version, condition_hash, created_at, bug, finished_at, "
-            "own_key FROM intent WHERE id = ?",
+            "own_key, answered FROM intent WHERE id = ?",
             (intent_id,),
         ).fetchone()
         if row is None:
@@ -1191,6 +1220,7 @@ class Store:
             bug=row[11],
             steps=steps,
             finished_at=_ts(row[12]),
+            answered=row[14],
         )
 
     @_translated
@@ -1206,18 +1236,22 @@ class Store:
         condition: BaseModel | None,
         created_at: datetime.datetime,
         joins: OwnBugKey | None = None,
+        answered: Answer | None = None,
     ) -> int:
         """Commit a ``pending`` update intent on ``bug`` for ``source``,
         before its first write: an ``update-other``, or with ``joins`` (the
-        own bug's key, ``source``'s blockage start) an ``update-own``."""
+        own bug's key, ``source``'s blockage start) an ``update-own``.
+        ``answered``: an interactive prompt's answer, committed before any
+        write (same as ``add_filing_intent``)."""
         added: list[str] = []
         kind = "update-other" if joins is None else "update-own"
         with self._conn:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
                 "INSERT INTO intent (run_id, kind, state, own_key, blockage_start, source, "
-                "case_name, proposal_hash, filed_version, condition_hash, created_at, bug) "
-                "VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "case_name, proposal_hash, filed_version, condition_hash, created_at, bug, "
+                "answered) "
+                "VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     kind,
@@ -1230,6 +1264,7 @@ class Store:
                     self._put(condition, added),
                     created_at.isoformat(),
                     bug,
+                    answered,
                 ),
             )
         self._new_snapshots += len(added)
@@ -1541,9 +1576,12 @@ class Store:
         package: str,
         proposal: BaseModel,
         created_at: datetime.datetime,
+        answered: Answer | None = None,
     ) -> int:
         """Commit a ``pending`` close intent on ``own``'s task on
-        ``package``, before its first write."""
+        ``package``, before its first write. ``answered``: an interactive
+        prompt's answer, committed before any write (same as
+        ``add_filing_intent``)."""
         if not any(t.package == package for t in own.tasks):
             raise StoreError(f"bug {own.bug} has no task on {package} on record")
         added: list[str] = []
@@ -1551,8 +1589,8 @@ class Store:
             self._conn.execute("BEGIN")
             cur = self._conn.execute(
                 "INSERT INTO intent (run_id, kind, state, own_key, source, case_name, "
-                "blockage_start, proposal_hash, created_at, bug) "
-                "VALUES (?, 'close', 'pending', ?, ?, ?, ?, ?, ?, ?)",
+                "blockage_start, proposal_hash, created_at, bug, answered) "
+                "VALUES (?, 'close', 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     run_id,
                     own.key.text,
@@ -1563,6 +1601,7 @@ class Store:
                     self._put(proposal, added),
                     created_at.isoformat(),
                     own.bug,
+                    answered,
                 ),
             )
         self._new_snapshots += len(added)
@@ -2140,6 +2179,41 @@ class Store:
                 blockage_start=_ts(r[11]),
                 subject=r[12],
                 answered=r[13],
+            )
+            for r in rows
+        ]
+
+    @_translated
+    def missing_filing_evaluations(self) -> list[MissingFilingRow]:
+        """Every filing intent whose bug exists on Launchpad but whose run
+        has no case evaluation for it: a crash, or a Ctrl-C, after the bug
+        was created left it unwritten (``write_decisions`` never sees it,
+        so the promotion report would show the run's filing as 0; backlog
+        "Filings a crash left without a case evaluation"). Recovery finishing
+        the intent in a later run does not create one either, by design
+        (ticket 03): the filing belongs to the run that made it."""
+        rows = self._conn.execute(
+            "SELECT i.run_id, r.started_at, r.mode, r.pipeline_commit, i.source, "
+            "i.case_name, i.blockage_start, i.bug, i.answered "
+            "FROM intent i JOIN run r ON r.id = i.run_id "
+            "WHERE i.kind = 'file' AND i.bug IS NOT NULL "
+            "AND NOT EXISTS ("
+            "  SELECT 1 FROM case_evaluation c "
+            "  JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+            "  WHERE p.run_id = i.run_id AND c.bug = i.bug"
+            ") ORDER BY i.run_id, i.id"
+        ).fetchall()
+        return [
+            MissingFilingRow(
+                run_id=r[0],
+                run_started_at=datetime.datetime.fromisoformat(r[1]),
+                run_mode=r[2],
+                pipeline_commit=r[3],
+                source=r[4],
+                case=r[5],
+                blockage_start=_ts(r[6]),
+                bug=r[7],
+                answered=r[8],
             )
             for r in rows
         ]

@@ -549,7 +549,8 @@ def test_closes_get_one_line_per_run_that_decided_one(tmp_path):
     _close(store, dry, tasks[2], "would-close", "cap-exceeded")
     _close(store, dry, tasks[1], "would-close", "stopped")
 
-    [group] = report.promotion(store)
+    groups = {(g.case, g.kind): g for g in report.promotion(store)}
+    group = groups[("leftover-binary", "close")]
 
     assert (group.case, group.kind) == ("leftover-binary", "close")
     assert [(x.run_id, x.mode, x.yes, x.no, x.written, x.write_failed) for x in group.lines] == [
@@ -559,6 +560,15 @@ def test_closes_get_one_line_per_run_that_decided_one(tmp_path):
     last = group.lines[-1]
     # p3's would-close was declined in the run before: still pending.
     assert (last.new, last.pending, last.cap_exceeded, last.stopped) == (3, 1, 1, 1)
+
+    # The own bugs this fixture files have no case evaluation of their own
+    # (``_own_task`` never writes one): as a crash leaves none, the
+    # filing run's five bugs are reconstructed from their intents, one
+    # ``filed`` line (backlog "Filings a crash left without a case
+    # evaluation").
+    filed = groups[("leftover-binary", "file")]
+    [line] = filed.lines
+    assert (line.run_id, line.mode, line.written) == (filing, "unattended", 5)
 
 
 def _comment(store, run_id, task, outcome="would-comment", reason="dry-run", **kwargs):
@@ -601,7 +611,8 @@ def test_update_comments_count_with_the_joins_of_their_case(tmp_path):
     _comment(store, dry, tasks[2])
     _comment(store, dry, tasks[0])
 
-    [group] = report.promotion(store)
+    groups = {(g.case, g.kind): g for g in report.promotion(store)}
+    group = groups[("mir-requirement", "update-own")]
 
     assert (group.case, group.kind) == ("mir-requirement", "update-own")
     assert [
@@ -611,6 +622,14 @@ def test_update_comments_count_with_the_joins_of_their_case(tmp_path):
         (asked, 3, 1, 2, 1, 1, 0),
         (dry, 0, 0, 0, 0, 0, 2),
     ]
+
+    # The own bugs this fixture files have no case evaluation of their own
+    # (``_own_task`` never writes one): reconstructed from their intents,
+    # one ``filed`` line on the filing run (backlog "Filings a crash left
+    # without a case evaluation").
+    filed = groups[("mir-requirement", "file")]
+    [line] = filed.lines
+    assert (line.run_id, line.mode, line.written) == (filing, "unattended", 4)
 
 
 def test_the_reasons_for_an_n_on_a_close_or_a_comment_are_listed_newest_first(tmp_path):

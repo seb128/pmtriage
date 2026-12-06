@@ -940,12 +940,19 @@ class Writer:
             return WriteDecision(
                 outcome="would-close", reason="declined", bug=own.bug, response=response
             )
-        decision = self._close(row, proposal, run_id=run_id)
+        decision = self._close(row, proposal, run_id=run_id, answered="yes")
         if decision.outcome == "closed":
             self.prompter.show(interactive.closed_line(own.bug, proposal.status))
         return decision.model_copy(update={"response": response})
 
-    def _close(self, row: str, proposal: CloseBugProposal, *, run_id: int) -> WriteDecision:
+    def _close(
+        self,
+        row: str,
+        proposal: CloseBugProposal,
+        *,
+        run_id: int,
+        answered: Literal["yes", "no"] | None = None,
+    ) -> WriteDecision:
         own = self.store.own_bug(proposal.bug)
         assert own is not None
         try:
@@ -968,6 +975,7 @@ class Writer:
             package=_package(proposal.target),
             proposal=proposal,
             created_at=self._now(),
+            answered=answered,
         )
         failed = self._finish_close(intent, bug, proposal, done=[], since=self._now())
         if failed == CLOSE_STATUS_STEP:
@@ -1100,7 +1108,7 @@ class Writer:
             return WriteDecision(
                 outcome="would-update", reason="declined", bug=proposal.bug, response=response
             )
-        decision = self._update(row, proposal, update, joins=key)
+        decision = self._update(row, proposal, update, joins=key, answered="yes")
         if decision.outcome == "updated":
             self.prompter.show(interactive.updated_line(proposal.bug))
         return decision.model_copy(update={"response": response})
@@ -1150,17 +1158,23 @@ class Writer:
             return WriteDecision(
                 outcome="would-update", reason="declined", bug=bug, response=response
             )
-        decision = self._comment_own(row, proposal, update, own.key)
+        decision = self._comment_own(row, proposal, update, own.key, answered="yes")
         if decision.outcome == "updated":
             self.prompter.show(interactive.updated_line(bug))
         return decision.model_copy(update={"response": response})
 
     def _comment_own(
-        self, row: str, proposal: UpdateOwnProposal, update: Update, key: OwnBugKey
+        self,
+        row: str,
+        proposal: UpdateOwnProposal,
+        update: Update,
+        key: OwnBugKey,
+        *,
+        answered: Literal["yes", "no"] | None = None,
     ) -> WriteDecision:
         """The comment is the whole write: one Launchpad did not take is no
         update, and its intent stays pending for recovery (slice 18 review)."""
-        decision = self._update(row, proposal, update, joins=key)
+        decision = self._update(row, proposal, update, joins=key, answered=answered)
         if decision.reason == "follow-up-failed":
             return decision.model_copy(update={"outcome": "report-only", "reason": "write-failed"})
         return decision
@@ -1211,7 +1225,7 @@ class Writer:
             return WriteDecision(
                 outcome="would-update", reason="declined", bug=proposal.bug, response=response
             )
-        decision = self._update(row, proposal, update)
+        decision = self._update(row, proposal, update, answered="yes")
         if decision.outcome == "updated":
             self.prompter.show(interactive.updated_line(proposal.bug))
         return decision.model_copy(update={"response": response})
@@ -1223,6 +1237,7 @@ class Writer:
         update: Update,
         *,
         joins: OwnBugKey | None = None,
+        answered: Literal["yes", "no"] | None = None,
     ) -> WriteDecision:
         """``joins``: the key of the own bug an ``update-own`` joins."""
         number = proposal.bug
@@ -1260,6 +1275,7 @@ class Writer:
             condition=update.condition,
             created_at=self._now(),
             joins=joins,
+            answered=answered,
         )
         if not self._finish_update(intent, bug, proposal, done=[], since=self._now()):
             return WriteDecision(outcome="updated", reason="follow-up-failed", bug=number)
@@ -1407,13 +1423,23 @@ class Writer:
         if response.assessment == "wrong":
             return WriteDecision(outcome="would-file", reason="declined", response=response)
         # A yes is a person's judgement of the proposal: it stands whatever
-        # happens to the write (_file checks the stop file again).
-        decision = self._file(row, proposal, filing)
+        # happens to the write (_file checks the stop file again). Passed
+        # to _file so it is committed with the intent, before any write: a
+        # crash or Ctrl-C during the write never loses it (backlog "Filings
+        # a crash left without a case evaluation").
+        decision = self._file(row, proposal, filing, answered="yes")
         if decision.outcome == "filed" and decision.bug is not None:
             self.prompter.show(interactive.filed_line(decision.bug))
         return decision.model_copy(update={"response": response})
 
-    def _file(self, row: str, proposal: FileBugProposal, filing: Filing) -> WriteDecision:
+    def _file(
+        self,
+        row: str,
+        proposal: FileBugProposal,
+        filing: Filing,
+        *,
+        answered: Literal["yes", "no"] | None = None,
+    ) -> WriteDecision:
         package = proposal.target.removeprefix(_TARGET_PREFIX)
         try:
             lp = self._client()
@@ -1437,6 +1463,7 @@ class Writer:
             filed_version=filing.version,
             condition=filing.condition,
             created_at=self._now(),
+            answered=answered,
         )
         try:
             bug = lp.bugs.createBug(
