@@ -158,6 +158,7 @@ def test_a_crash_once_a_step_took_effect_is_finished_by_recovery_without_repeati
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.bug) == ("finished", 3000001)
+    assert recovery.wrote is True
     assert bug.added == ["ubuntu/+source/python-invoke"]  # one task, not two
     assert "addTask" not in [name for name, _ in lp.calls[calls_before:]]
     assert bug.task("ubuntu/+source/python-invoke").status == "Incomplete"
@@ -634,6 +635,7 @@ def test_a_crash_once_an_update_step_took_effect_is_never_repeated_by_recovery(t
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.bug, recovery.key) == ("finished", MIR_BUG, None)
+    assert recovery.wrote is True
     assert bug.added == ["ubuntu/+source/paramiko"]
     assert bug.comments == [UPDATE.comment]  # once
     assert bug.saved_tags == ["tenacious", "update-excuse"]

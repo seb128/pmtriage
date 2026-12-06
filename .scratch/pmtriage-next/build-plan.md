@@ -1848,13 +1848,6 @@ an item when it lands, naming the commit in its slice's Status line.
   entry. Add "late" to GLOSSARY.md when it lands. Not a replacement for
   the one full run per slice: rare cases (7 dropped-architecture
   sources in 2,800) seldom show up in a sample.
-- **The run's write count leaves out recovery's writes** (2026-11-19,
-  slice 7's gate, design journal #17). `run.launchpad_writes` counts
-  filed case evaluations only, so a run whose only write was recovery
-  subscribing `ubuntu-archive` reports "0 Launchpad writes". Count every
-  Launchpad write the run made (recovery's follow-ups included, and
-  later closes and comments) from the writer, with a pipeline test where
-  recovery finishes an adopted bug.
 - **Failure-extraction heuristic `alpha-2`** (2026-11-21, design journal
   #23 and #24). 147 of 285 `testsuite-failure` answers in run 37 quote
   debhelper's command echo; run 38's annotations mark two of three

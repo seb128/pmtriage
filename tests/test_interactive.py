@@ -254,6 +254,10 @@ def test_the_next_interactive_run_adopts_the_bug_asks_and_finishes_it_once(tmp_p
     assert len(lp.bugs_created) == 2
     [r] = store.recoveries(run_id)
     assert (r.outcome, r.bug) == ("adopted", bug.id)
+    # Backlog "The run's write count leaves out recovery's writes" (design
+    # journal #17): finishing the adopted bug's subscription is a real
+    # Launchpad write, same as brial's filing; both count.
+    assert store.run(run_id).launchpad_writes == 2
     assert prompter.answers == []
 
 

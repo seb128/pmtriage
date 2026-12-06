@@ -496,6 +496,7 @@ def run_pipeline(
                 bug=r.bug,
                 matches=r.matches,
             )
+            filed += r.wrote
             if r.failed_lookup:
                 run_failed.append(r.failed_lookup)
         # After recovery, so that an adopted bug is read back too.

@@ -49,6 +49,10 @@ def test_the_one_bug_reported_since_the_intent_is_adopted_and_finished(tmp_path)
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason, recovery.bug) == ("adopted", None, bug.id)
+    # Backlog "The run's write count leaves out recovery's writes" (design
+    # journal #17): finishing the adopted bug's subscription is a real
+    # Launchpad write.
+    assert recovery.wrote is True
     assert bug.subscribers == ["~ubuntu-archive"]
     assert len(lp.bugs_created) == 1
     assert [name for name, _ in lp.calls[calls_before:]] == [
@@ -86,6 +90,7 @@ def test_no_matching_bug_keeps_the_key_blocked(tmp_path):
     lp, writer, store, filing, _ = _pending_without_bug(tmp_path)
     [recovery] = _next_writer(writer, lp).recover()
     assert (recovery.outcome, recovery.reason, recovery.matches) == ("blocked", "no-match", [])
+    assert recovery.wrote is False
     assert [(i.state, i.bug) for i in store.intents()] == [("pending", None)]
     assert store.open_own_bug(KEY) is None
 
@@ -170,6 +175,9 @@ def test_an_intent_with_its_bug_number_has_only_the_missing_follow_ups_made(tmp_
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason, recovery.bug) == ("finished", None, bug.id)
+    # Nothing was left to write (the subscription was already recorded):
+    # this recovery made no new Launchpad write of its own.
+    assert recovery.wrote is False
     # The read and check, then the follow-ups: only the task is left.
     assert [name for name, _ in lp.calls[calls_before:]] == ["bug", "bug_tasks", "bug_tasks"]
     assert bug.subscribers == ["~ubuntu-archive"]  # once, from the first run
@@ -190,6 +198,10 @@ def test_an_unrecorded_subscription_is_made_again_and_launchpad_keeps_one(tmp_pa
     second = _next_writer(writer, lp).recover()
 
     assert [r.outcome for r in first] == ["finished"]
+    # The subscription step was not recorded before the crash, so this
+    # recovery had something left to write, even though Launchpad already
+    # held it.
+    assert first[0].wrote is True
     assert recovery_calls.count("subscribe") == 1
     assert second == []  # once recorded, never again
     assert bug.subscribers == ["~ubuntu-archive"]
@@ -263,6 +275,10 @@ def test_a_failed_follow_up_keeps_the_key_blocked_with_its_bug_number(tmp_path):
         "follow-up-failed",
         bug,
     )
+    # The attempt was made (and partly landed, Launchpad's own refusal
+    # aside): counted the same way a failed follow-up on a first attempt
+    # still counts as a write.
+    assert recovery.wrote is True
     assert [(i.state, i.bug) for i in store.intents()] == [("pending", bug)]
 
 
@@ -272,6 +288,7 @@ def test_recovery_in_dry_run_writes_nothing_and_builds_no_client(tmp_path):
     connects = []
     [recovery] = _next_writer(writer, lp, mode="dry-run", connects=connects).recover()
     assert (recovery.outcome, recovery.reason) == ("blocked", "dry-run")
+    assert recovery.wrote is False
     assert connects == []
     assert lp.calls[calls_before:] == []
     assert [(i.state, i.bug) for i in store.intents()] == [("pending", None)]
@@ -284,6 +301,7 @@ def test_the_stop_file_holds_recovery_back(tmp_path):
     next_writer = _next_writer(writer, lp)
     [recovery] = next_writer.recover()
     assert (recovery.outcome, recovery.reason) == ("blocked", "stopped")
+    assert recovery.wrote is False
     assert lp.calls[calls_before:] == []
     assert next_writer.writes_stopped
 

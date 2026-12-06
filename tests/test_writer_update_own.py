@@ -302,6 +302,9 @@ def test_recovery_of_a_join_with_every_step_recorded_still_records_its_task(tmp_
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason) == ("finished", None)
+    # Every step Launchpad needed was already recorded: this recovery made
+    # no new Launchpad write of its own, only the store's own record.
+    assert recovery.wrote is False
     assert bug.comments == [_join(bug_id).comment]
     assert bug.added == ["ubuntu/+source/python-invoke", "ubuntu/+source/python-fabric"]
     writes = {"addTask", "assign", "status", "subscribe", "tags", "comment"}

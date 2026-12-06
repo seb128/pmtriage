@@ -557,6 +557,14 @@ class Recovery:
     matches: list[int] | None
     #: The read that failed, counted on the run.
     failed_lookup: str | None = None
+    #: Whether this recovery attempted at least one new Launchpad write (a
+    #: follow-up still left to make), whatever then happened to it: a
+    #: person's task closed, nothing left to do, or the intent's own bug
+    #: never found are none of them (backlog "The run's write count leaves
+    #: out recovery's writes", design journal #17). Counted on the run the
+    #: same way a filing, an update, a close or a comment is, whether it
+    #: finished or only got partway.
+    wrote: bool = False
 
 
 def _utcnow() -> datetime.datetime:
@@ -1625,6 +1633,7 @@ class Writer:
                 bug=number,
                 matches=None,
                 failed_lookup=kw.get("failed_lookup"),
+                wrote=kw.get("wrote", False),
             )
 
         if self.mode == "dry-run":
@@ -1665,8 +1674,8 @@ class Writer:
             intent.id, read.bug, proposal, done=intent.steps, since=intent.created_at
         )
         if failed is not None:
-            return result("blocked", "follow-up-failed")
-        return result("finished")
+            return result("blocked", "follow-up-failed", wrote=bool(left))
+        return result("finished", wrote=bool(left))
 
     def _recover_update(self, intent: IntentRow) -> Recovery:
         """Finish an update of either kind from its recorded steps. Each step left
@@ -1686,6 +1695,7 @@ class Writer:
                 bug=number,
                 matches=None,
                 failed_lookup=kw.get("failed_lookup"),
+                wrote=kw.get("wrote", False),
             )
 
         if self.mode == "dry-run":
@@ -1757,8 +1767,10 @@ class Writer:
         if not self._finish_update(
             intent.id, bug, proposal, done=intent.steps, since=intent.created_at
         ):
-            return result("blocked", "follow-up-failed")
-        return result("finished")
+            # Past the "not left" shortcut above: there was something to
+            # write, and we just tried.
+            return result("blocked", "follow-up-failed", wrote=True)
+        return result("finished", wrote=True)
 
     def _recover(self, intent: IntentRow) -> Recovery:
         """Finish a filing the store records as pending, in the same order
@@ -1780,6 +1792,7 @@ class Writer:
                 bug=kw.get("bug", intent.bug),
                 matches=kw.get("matches"),
                 failed_lookup=kw.get("failed_lookup"),
+                wrote=kw.get("wrote", False),
             )
 
         # Finishing a filing is a write: never in a dry run, and never
@@ -1845,8 +1858,8 @@ class Writer:
         if self.check_stop_file():
             return result("blocked", "stopped", **found)
         if not self._finish(intent.id, bug, proposal, done=intent.steps):
-            return result("blocked", "follow-up-failed", **found)
-        return result(done, **found)
+            return result("blocked", "follow-up-failed", wrote=bool(left), **found)
+        return result(done, wrote=bool(left), **found)
 
     def _adopt(self, lp: Any, intent: IntentRow, key: OwnBugKey) -> int:
         """The bug a crash after ``createBug`` left unrecorded: the one bug

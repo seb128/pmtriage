@@ -182,6 +182,7 @@ def test_a_crash_between_the_status_and_the_comment_is_finished_once(tmp_path):
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason, recovery.bug) == ("finished", None, OWN)
+    assert recovery.wrote is True
     writes = [c for c in lp.calls[before:] if c[0] in ("status", "comment")]
     assert writes == [("comment", CLOSE.comment)]
     assert _bug(lp).comments == [CLOSE.comment]
@@ -216,6 +217,8 @@ def test_recovery_leaves_a_task_a_person_closed_otherwise_since_the_crash(tmp_pa
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.reason) == ("finished", "task-closed")
+    # A person already closed the task: nothing left for pmtriage to write.
+    assert recovery.wrote is False
     assert _bug(lp).comments == []
     task = store.own_bug(OWN).tasks[0]
     assert task.closed_at is None
@@ -230,6 +233,7 @@ def test_recovery_in_a_dry_run_leaves_the_close_pending(tmp_path):
     lp._fail_after.clear()
     [recovery] = _next_writer(writer, lp, mode="dry-run").recover()
     assert (recovery.outcome, recovery.reason) == ("blocked", "dry-run")
+    assert recovery.wrote is False
     assert len(store.pending_closes()) == 1
 
 
