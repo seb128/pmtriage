@@ -538,12 +538,12 @@ def test_migration_0017_reads_old_interactive_answers_from_their_outcomes(tmp_pa
     assert answered == ["yes", "yes", "yes", "no", "no", None, None, None]
 
 
-def test_migration_0023_backfills_yes_for_every_interactive_intent(tmp_path):
+def test_migration_0024_backfills_yes_for_every_interactive_intent(tmp_path):
     """Review (2026-12-06, Gemini): no intent is ever committed on a `no`
     (the writer returns before one is created), so every intent that
     already exists in an interactive run's history was answered `yes`,
     the same way migration 0017 read old case evaluations' answers back
-    from their outcomes."""
+    from their outcomes. A store that had never reached 0023 at all."""
     from .test_writer_filing import KEY, NOW, PROPOSAL, _condition
 
     state = str(tmp_path)
@@ -562,3 +562,26 @@ def test_migration_0023_backfills_yes_for_every_interactive_intent(tmp_path):
     assert answered[done] == "yes"
     assert answered[pending] == "yes"
     assert answered[unattended] is None
+
+
+def test_migration_0024_still_backfills_a_store_that_already_reached_0023(tmp_path):
+    """Review (2026-12-06, Kimi): migrations are forward-only, chosen by
+    ``PRAGMA user_version`` alone, so adding the backfill to 0023 itself
+    (as first done) never ran it on a store that had already applied
+    0023's plain column add. Reproduces that exact shape: a store at
+    version 23, with no backfill, reopened once 0024 exists."""
+    from .test_writer_filing import KEY, NOW, PROPOSAL, _condition
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:23])
+    interactive_run = _old_run(old, NOW)
+    old._conn.execute("UPDATE run SET mode = 'interactive' WHERE id = ?", (interactive_run,))
+    done = _old_intent(old, interactive_run, KEY, PROPOSAL, _condition(), NOW, bug=1)
+    old.close()
+
+    version, _ = _schema(tmp_path)
+    assert version == 23
+
+    store = Store.open(state)
+    answered = {r[0]: r[1] for r in store._conn.execute("SELECT id, answered FROM intent")}
+    assert answered[done] == "yes"

@@ -243,6 +243,7 @@ def _decide(
     answers=(),
     subject=None,
     answered=None,
+    bug=None,
 ):
     """One package with a case evaluation the writer decided."""
     package = store.add_package_evaluation(run_id, source, "2", package_facts(source=source))
@@ -259,6 +260,7 @@ def _decide(
         created_at=AT,
         subject=subject,
         answered=answered,
+        bug=bug,
     )
 
 
@@ -841,6 +843,7 @@ def test_a_filing_with_its_own_case_evaluation_is_never_reconstructed(tmp_path):
         outcome="filed",
         reason=None,
         answered="yes",
+        bug=3000050,
     )
 
     assert store.missing_filing_evaluations() == []
@@ -895,3 +898,101 @@ def test_a_write_failed_filing_later_adopted_is_not_also_reconstructed(tmp_path)
     [group] = report.promotion(store)
     [line] = group.lines
     assert (line.yes, line.written, line.write_failed) == (1, 0, 1)
+
+
+def test_subject_tells_apart_two_crashed_filings_for_the_same_package(tmp_path):
+    """Review (2026-12-06, Kimi and Gemini): a package can have more than
+    one result for a case in the same run, each its own subject (a MIR
+    bug per dependency, slice 13a). dep-a's ``createBug`` failed (caught,
+    recorded as its own real ``write-failed`` case evaluation, bug still
+    unknown); dep-b's bug was created but the process crashed before any
+    case evaluation at all was written for it. Without the subject, dep-a's
+    write-failed evaluation (same run, source, case and blockage start)
+    would wrongly count as dep-b's too, and dep-b's filing would never be
+    reconstructed."""
+    from pmtriage.store import OwnBugKey
+
+    store = Store.open(str(tmp_path))
+    run_id = _run(store, "interactive")
+    store.add_filing_intent(
+        run_id,
+        OwnBugKey(source="paramiko", case="mir-requirement", blockage_start=AT, shared="dep-a"),
+        proposal=FILING,
+        filed_version="2",
+        condition=_leftover_condition(),
+        created_at=AT,
+        answered="yes",
+    )
+    _decide(
+        store,
+        run_id,
+        "paramiko",
+        case="mir-requirement",
+        outcome="report-only",
+        reason="write-failed",
+        subject="dep-a",
+        answered="yes",
+    )
+    # dep-b's filing crashed before this run wrote any case evaluation for
+    # it, its bug known (``createBug`` returned; the process died before
+    # ``run.py`` got back control).
+    crashed = store.add_filing_intent(
+        run_id,
+        OwnBugKey(source="paramiko", case="mir-requirement", blockage_start=AT, shared="dep-b"),
+        proposal=FILING,
+        filed_version="2",
+        condition=_leftover_condition(),
+        created_at=AT,
+        answered="yes",
+    )
+    store.set_intent_bug(crashed, 3000071)
+    store.finish_filing(
+        crashed, task_link="https://lp/ubuntu/+source/paramiko/+bug/3000071", finished_at=AT
+    )
+
+    [missing] = store.missing_filing_evaluations()
+    assert (missing.source, missing.case, missing.bug) == ("paramiko", "mir-requirement", 3000071)
+
+    groups = {(g.case, g.kind): g for g in report.promotion(store)}
+    [line] = groups[("mir-requirement", "file")].lines
+    assert (line.yes, line.written, line.write_failed) == (2, 1, 1)
+
+
+def test_a_crash_with_no_case_evaluation_at_all_reconstructs_the_interactive_yes(tmp_path):
+    """The actual target shape of the fix: an interactive run crashes
+    after the bug is created and before ``run.py`` writes any case
+    evaluation at all for it (not merely before the follow-ups finish). A
+    later run's recovery finishes it; promotion must still show the first
+    run's filing, with its ``yes``."""
+    from pmtriage.store import OwnBugKey
+
+    store = Store.open(str(tmp_path))
+    crashed_run = _run(store, "interactive")
+    intent = store.add_filing_intent(
+        crashed_run,
+        OwnBugKey(source="foo", case="leftover-binary", blockage_start=AT),
+        proposal=FILING,
+        filed_version="2",
+        condition=_leftover_condition(),
+        created_at=AT,
+        answered="yes",
+    )
+    store.set_intent_bug(intent, 3000080)
+    # No case_evaluation is ever written by crashed_run: the process died
+    # before run.py got back control. A later run's recovery finishes the
+    # follow-ups left undone.
+    recovering_run = _run(store, "unattended", day=1)
+    store.finish_filing(
+        intent, task_link="https://lp/ubuntu/+source/foo/+bug/3000080", finished_at=AT
+    )
+    store.add_recovery(
+        recovering_run, intent, outcome="finished", reason=None, bug=3000080, matches=None
+    )
+
+    [missing] = store.missing_filing_evaluations()
+    assert missing.run_id == crashed_run
+    assert missing.answered == "yes"
+
+    groups = {(g.case, g.kind): g for g in report.promotion(store)}
+    [line] = groups[("leftover-binary", "file")].lines
+    assert (line.run_id, line.yes, line.written) == (crashed_run, 1, 1)

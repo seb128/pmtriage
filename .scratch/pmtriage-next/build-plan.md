@@ -1946,19 +1946,31 @@ an item when it lands, naming the commit in its slice's Status line.
   pays.
 - **Closes and updates a crash left without their own evaluation too**
   (2026-12-06, review of 76a9dd6, Kimi and Gemini). Filings got this fix
-  (promotion reconstructs a `filed` line from the intent and recovery
-  records when a crash left no case evaluation); `close_bug`, `update_own`,
-  `update_other` and `comment_own` commit the same `answered` on their
-  intent, before any write, but nothing reads it back: a crash during
-  `_finish_close` or `_finish_update` still leaves `pmtriage report
-  promotion` with no close, update-own, update-other or condition-comment
-  line for the run that made it, and no `y`. Reconstruct those from their
-  intents the same way, matched by identity (bug, package; never by
-  outcome alone, so a later run's close or comment evaluation is not
-  double-counted). Recovery's own prompt (whether to finish a pending
-  intent) is a second answer, not the original one; a crash during
-  recovery's own write loses it the same way, with no column to recover it
-  from yet.
+  (promotion reconstructs a `filed` line, matched by identity, never by
+  bug number alone, when a crash left no case evaluation; a filing whose
+  bug stays unknown -- the create itself interrupted, or recovery finding
+  no single match -- still loses its `y`, undecided rather than guessed).
+  `close_bug`, `update_own`, `update_other` and `comment_own` commit the
+  same `answered` on their intent, before any write, but nothing reads it
+  back: a crash during `_finish_close` or `_finish_update` still leaves
+  `pmtriage report promotion` with no line for the run that made it, and
+  no `y`, for a close (`close_evaluation`), a join or reopen
+  (`case_evaluation`, `update-own`), an edit of another's bug
+  (`case_evaluation`, `update-other`), or a condition comment
+  (`comment_evaluation`, also `update-own`: the two share their intent
+  kind but not their evaluation table, so matching must tell them apart).
+  Unlike a filing, a close or update intent's `bug` is set before its
+  first write is even attempted, never only once one is known to have
+  landed: matching "reached Launchpad" needs the intent's state or its
+  steps (`CLOSE_STATUS_STEP`, `COMMENT_STEP`, ...), not `bug IS NOT NULL`.
+  Reconstruct each from its intent, matched by its own run, bug and
+  package against the right evaluation table (never by outcome alone, so
+  a later run's own evaluation is not double-counted). Recovery's own
+  prompt (whether to finish a pending intent) answers a different
+  question from the original proposal's, and its crash window starts at
+  the read right after the prompt, not only at the write: not a case for
+  reusing `answered` (that would double-count the original `y`), but
+  still unrecorded and un-reconstructed, a known gap left for later.
 - **A right `n` counts against promotion** (2026-11-27, Sebastien, at
   run 63; left over from "keys typed before a prompt answer it").
   libgweather's `n` (the owner team handling it) was right, yet counts
