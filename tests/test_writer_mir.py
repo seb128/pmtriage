@@ -158,7 +158,11 @@ def test_a_crash_once_a_step_took_effect_is_finished_by_recovery_without_repeati
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.bug) == ("finished", 3000001)
-    assert recovery.wrote is True
+    # "addTask" crashed before the status step was even tried: that step
+    # still needs a real write. "status" crashed after Launchpad had
+    # already taken both steps: recovery recognises each from the bug's own
+    # state and sends neither again.
+    assert recovery.wrote == (step == "addTask")
     assert bug.added == ["ubuntu/+source/python-invoke"]  # one task, not two
     assert "addTask" not in [name for name, _ in lp.calls[calls_before:]]
     assert bug.task("ubuntu/+source/python-invoke").status == "Incomplete"
@@ -635,7 +639,11 @@ def test_a_crash_once_an_update_step_took_effect_is_never_repeated_by_recovery(t
     [recovery] = _next_writer(writer, lp).recover()
 
     assert (recovery.outcome, recovery.bug, recovery.key) == ("finished", MIR_BUG, None)
-    assert recovery.wrote is True
+    # Every step before the one that crashed went through normally; "comment"
+    # is the last of the four, so when it crashes there, every step Launchpad
+    # needed was already taken, and recovery recognises each with no new
+    # write. Any earlier crash still leaves later steps genuinely unwritten.
+    assert recovery.wrote == (step != "comment")
     assert bug.added == ["ubuntu/+source/paramiko"]
     assert bug.comments == [UPDATE.comment]  # once
     assert bug.saved_tags == ["tenacious", "update-excuse"]

@@ -203,6 +203,10 @@ def test_a_comment_launchpad_took_before_a_crash_is_not_posted_twice(tmp_path):
     [recovery] = _next_writer(writer, lp).recover()
 
     assert recovery.outcome == "finished"
+    # Review (2026-12-06, Kimi): the status and the comment, close's only
+    # two steps, both took effect before the crash; recovery recognises
+    # each from the bug's own state and sends neither again.
+    assert recovery.wrote is False
     assert _bug(lp).comments == [CLOSE.comment]
 
 

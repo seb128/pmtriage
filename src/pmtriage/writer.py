@@ -617,6 +617,14 @@ class Writer:
         self.store = store
         self.stop_path = os.path.join(state_dir, STOP_FILE)
         self.counts: Counter[tuple[str, WriteKind]] = Counter()
+        #: Every real Launchpad write this writer has made so far (ticket
+        #: 03, review 2026-12-06, Kimi): not every step a crash's recovery
+        #: records, some of which only recognise what Launchpad already
+        #: held (a status it was already in, a comment already posted, an
+        #: assignee already set) and write nothing new. Recovery reads the
+        #: delta around each intent it finishes to say whether it really
+        #: wrote (``Recovery.wrote``).
+        self._lp_writes = 0
         #: The filings a dry run proposed: a live run would have recorded each
         #: as a pending intent, which later packages of the run dedupe against.
         #: Kept here, never in the store, so a dry run leaves nothing behind.
@@ -633,6 +641,10 @@ class Writer:
     def failed_lookups(self) -> list[str]:
         """Run-level reads the writer was built without (the team mapping)."""
         return [TEAM_MAPPING_LOOKUP] if self.team_mapping is None else []
+
+    def _wrote(self) -> None:
+        """Record that a real Launchpad write (never a read) was just made."""
+        self._lp_writes += 1
 
     def check_stop_file(self) -> bool:
         """Whether the stop file exists now; records in ``writes_stopped`` that
@@ -1014,11 +1026,13 @@ class Writer:
             if CLOSE_STATUS_STEP not in done:
                 if str(task.status) != proposal.status:
                     task.status = proposal.status
+                    self._wrote()
                     task.lp_save()
                 self.store.add_intent_step(intent, CLOSE_STATUS_STEP, done_at=self._now())
             step = COMMENT_STEP
             if COMMENT_STEP not in done:
                 if not self._commented(lp, bug, proposal.comment, since):
+                    self._wrote()
                     bug.newMessage(content=proposal.comment)
                 self.store.add_intent_step(intent, COMMENT_STEP, done_at=self._now())
             step = "read"
@@ -1310,9 +1324,11 @@ class Writer:
                 task = _own_task(bug, reopen)
                 if str(task.status) not in OPEN_STATUSES:
                     task.status = NEW_TASK_STATUS
+                    self._wrote()
                     task.lp_save()
                 self.store.add_intent_step(intent, reopen_step(reopen), done_at=self._now())
             for name in subscriptions_left(proposal, done):
+                self._wrote()
                 bug.subscribe(person=lp.people[name])
                 self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
             if proposal.add_tags and TAGS_STEP not in done:
@@ -1320,10 +1336,12 @@ class Writer:
                 missing = [t for t in proposal.add_tags if t not in have]
                 if missing:
                     bug.tags = have + missing
+                    self._wrote()
                     bug.lp_save()
                 self.store.add_intent_step(intent, TAGS_STEP, done_at=self._now())
             if proposal.comment and COMMENT_STEP not in done:
                 if not self._commented(lp, bug, proposal.comment, since):
+                    self._wrote()
                     bug.newMessage(content=proposal.comment)
                 self.store.add_intent_step(intent, COMMENT_STEP, done_at=self._now())
         except Exception as exc:
@@ -1474,6 +1492,7 @@ class Writer:
             answered=answered,
         )
         try:
+            self._wrote()
             bug = lp.bugs.createBug(
                 target=target,
                 title=proposal.title,
@@ -1502,6 +1521,7 @@ class Writer:
         lp = self._client()
         try:
             for name in subscriptions_left(proposal, done):
+                self._wrote()
                 bug.subscribe(person=lp.people[name])
                 self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
             task = _own_task(bug, proposal.target)
@@ -1536,6 +1556,7 @@ class Writer:
         if add_task_step(task) not in done:
             if not _tasks_on(bug, task.target):
                 package = lp.distributions["ubuntu"].getSourcePackage(name=_package(task.target))
+                self._wrote()
                 bug.addTask(target=package)
             self.store.add_intent_step(intent, add_task_step(task), done_at=self._now())
         added = _own_task(bug, task.target)
@@ -1544,6 +1565,7 @@ class Writer:
             # by this step before a crash or by a human, and stands.
             if str(added.status) == NEW_TASK_STATUS:
                 added.status = task.status
+                self._wrote()
                 added.lp_save()
             self.store.add_intent_step(intent, task_status_step(task), done_at=self._now())
         if task.assignee is not None and not {
@@ -1587,11 +1609,13 @@ class Writer:
                 _person_name(current),
                 name,
             )
+            self._wrote()
             bug.subscribe(person=person)
             self.store.add_intent_step(intent, fallback, done_at=self._now())
             return
         task.assignee = person
         try:
+            self._wrote()
             task.lp_save()
         except Exception as exc:
             if not _refused(exc):
@@ -1602,6 +1626,7 @@ class Writer:
                 name,
                 _refusal(exc),
             )
+            self._wrote()
             bug.subscribe(person=person)
             self.store.add_intent_step(intent, fallback, done_at=self._now())
             return
@@ -1670,12 +1695,14 @@ class Writer:
             return result("finished", read.why)
         if self.check_stop_file():
             return result("blocked", "stopped")
+        before = self._lp_writes
         failed = self._finish_close(
             intent.id, read.bug, proposal, done=intent.steps, since=intent.created_at
         )
+        wrote = self._lp_writes > before
         if failed is not None:
-            return result("blocked", "follow-up-failed", wrote=bool(left))
-        return result("finished", wrote=bool(left))
+            return result("blocked", "follow-up-failed", wrote=wrote)
+        return result("finished", wrote=wrote)
 
     def _recover_update(self, intent: IntentRow) -> Recovery:
         """Finish an update of either kind from its recorded steps. Each step left
@@ -1764,13 +1791,18 @@ class Writer:
         # prompt waited or during the read.
         if self.check_stop_file():
             return result("blocked", "stopped")
-        if not self._finish_update(
+        before = self._lp_writes
+        failed = not self._finish_update(
             intent.id, bug, proposal, done=intent.steps, since=intent.created_at
-        ):
-            # Past the "not left" shortcut above: there was something to
-            # write, and we just tried.
-            return result("blocked", "follow-up-failed", wrote=True)
-        return result("finished", wrote=True)
+        )
+        # Past the "not left" shortcut above there was something to try;
+        # whether Launchpad took a new write for it is the delta (some of
+        # what was "left" may already have held on Launchpad since the
+        # crash, recognised and recorded, never sent again).
+        wrote = self._lp_writes > before
+        if failed:
+            return result("blocked", "follow-up-failed", wrote=wrote)
+        return result("finished", wrote=wrote)
 
     def _recover(self, intent: IntentRow) -> Recovery:
         """Finish a filing the store records as pending, in the same order
@@ -1857,9 +1889,12 @@ class Writer:
         # prompt waited or during the reads.
         if self.check_stop_file():
             return result("blocked", "stopped", **found)
-        if not self._finish(intent.id, bug, proposal, done=intent.steps):
-            return result("blocked", "follow-up-failed", wrote=bool(left), **found)
-        return result(done, wrote=bool(left), **found)
+        before = self._lp_writes
+        failed = not self._finish(intent.id, bug, proposal, done=intent.steps)
+        wrote = self._lp_writes > before
+        if failed:
+            return result("blocked", "follow-up-failed", wrote=wrote, **found)
+        return result(done, wrote=wrote, **found)
 
     def _adopt(self, lp: Any, intent: IntentRow, key: OwnBugKey) -> int:
         """The bug a crash after ``createBug`` left unrecorded: the one bug

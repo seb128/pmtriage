@@ -1782,6 +1782,22 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
+- **`recover()`'s own interrupt window** (2026-12-06, review of e78bc2e,
+  Kimi and Gemini). `Writer.recover()` builds its whole `list[Recovery]`
+  eagerly (filings, then updates, then closes, each a list
+  comprehension) before `run_pipeline`'s `for r in writer.recover():`
+  gets to record even the first one. A Ctrl-C or end of input at a later
+  intent's recovery prompt (or during its reads or writes) loses every
+  earlier intent's `store.add_recovery` row and its contribution to
+  `launchpad_writes` too, even though that earlier intent's own
+  `finish_filing`/`finish_update`/`finish_close` transaction already
+  committed (the intent and own-bug records are safe; only the run's
+  summary and counts of them are not). Make `recover()` an iterator
+  (`yield` as each intent finishes, in the same order), so `run_pipeline`
+  records each as it completes before asking for the next; several
+  existing tests consume `recover()`'s result more than once or index
+  into it (`first[0]`, `second == []`) and need a `list(...)` around the
+  call once it no longer returns one itself.
 - **One request for a dropped architecture and its leftover in -proposed**
   (2026-11-28, Sebastien, at slice 17's review). An old binary left in
   -proposed on an architecture the package dropped matches leftover
