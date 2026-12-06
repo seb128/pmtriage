@@ -536,3 +536,29 @@ def test_migration_0017_reads_old_interactive_answers_from_their_outcomes(tmp_pa
         r[0] for r in store._conn.execute("SELECT answered FROM case_evaluation ORDER BY id")
     ]
     assert answered == ["yes", "yes", "yes", "no", "no", None, None, None]
+
+
+def test_migration_0023_backfills_yes_for_every_interactive_intent(tmp_path):
+    """Review (2026-12-06, Gemini): no intent is ever committed on a `no`
+    (the writer returns before one is created), so every intent that
+    already exists in an interactive run's history was answered `yes`,
+    the same way migration 0017 read old case evaluations' answers back
+    from their outcomes."""
+    from .test_writer_filing import KEY, NOW, PROPOSAL, _condition
+
+    state = str(tmp_path)
+    old = Store.open(state, migrations=MIGRATIONS[:22])
+    interactive_run = _old_run(old, NOW)
+    old._conn.execute("UPDATE run SET mode = 'interactive' WHERE id = ?", (interactive_run,))
+    unattended_run = _old_run(old, NOW)
+    old._conn.execute("UPDATE run SET mode = 'unattended' WHERE id = ?", (unattended_run,))
+    done = _old_intent(old, interactive_run, KEY, PROPOSAL, _condition(), NOW, bug=1)
+    pending = _old_intent(old, interactive_run, KEY, PROPOSAL, _condition(), NOW)
+    unattended = _old_intent(old, unattended_run, KEY, PROPOSAL, _condition(), NOW, bug=2)
+    old.close()
+
+    store = Store.open(state)
+    answered = {r[0]: r[1] for r in store._conn.execute("SELECT id, answered FROM intent")}
+    assert answered[done] == "yes"
+    assert answered[pending] == "yes"
+    assert answered[unattended] is None

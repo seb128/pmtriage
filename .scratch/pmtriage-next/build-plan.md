@@ -1944,6 +1944,21 @@ an item when it lands, naming the commit in its slice's Status line.
   (finished build records cannot change; bug searches and publications
   can, so coverage and closes stay live). Not before the counts say it
   pays.
+- **Closes and updates a crash left without their own evaluation too**
+  (2026-12-06, review of 76a9dd6, Kimi and Gemini). Filings got this fix
+  (promotion reconstructs a `filed` line from the intent and recovery
+  records when a crash left no case evaluation); `close_bug`, `update_own`,
+  `update_other` and `comment_own` commit the same `answered` on their
+  intent, before any write, but nothing reads it back: a crash during
+  `_finish_close` or `_finish_update` still leaves `pmtriage report
+  promotion` with no close, update-own, update-other or condition-comment
+  line for the run that made it, and no `y`. Reconstruct those from their
+  intents the same way, matched by identity (bug, package; never by
+  outcome alone, so a later run's close or comment evaluation is not
+  double-counted). Recovery's own prompt (whether to finish a pending
+  intent) is a second answer, not the original one; a crash during
+  recovery's own write loses it the same way, with no column to recover it
+  from yet.
 - **A right `n` counts against promotion** (2026-11-27, Sebastien, at
   run 63; left over from "keys typed before a prompt answer it").
   libgweather's `n` (the owner team handling it) was right, yet counts

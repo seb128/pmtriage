@@ -803,3 +803,95 @@ def test_report_on_a_missing_store_fails_without_creating_one(tmp_path, capsys):
 
     assert "no store" in capsys.readouterr().err
     assert not state.exists()
+
+
+def _leftover_condition():
+    from pmtriage.cases.leftover_binary import LeftoverCondition
+
+    return LeftoverCondition.model_validate({"new_version": "2", "leftovers": []})
+
+
+def test_a_filing_with_its_own_case_evaluation_is_never_reconstructed(tmp_path):
+    """Review (2026-12-06, Kimi and Gemini): the regression the retrofitted
+    ``_own_task`` fixtures never proved on their own. A filing that
+    completes normally has an intent *and* a case evaluation for the same
+    run; ``missing_filing_evaluations`` must see the case evaluation and
+    stay empty, so promotion counts it once, not twice."""
+    from pmtriage.store import OwnBugKey
+
+    store = Store.open(str(tmp_path))
+    run_id = _run(store, "interactive")
+    intent = store.add_filing_intent(
+        run_id,
+        OwnBugKey(source="foo", case="leftover-binary", blockage_start=AT),
+        proposal=FILING,
+        filed_version="2",
+        condition=_leftover_condition(),
+        created_at=AT,
+        answered="yes",
+    )
+    store.set_intent_bug(intent, 3000050)
+    store.finish_filing(
+        intent, task_link="https://lp/ubuntu/+source/foo/+bug/3000050", finished_at=AT
+    )
+    _decide(
+        store,
+        run_id,
+        "foo",
+        outcome="filed",
+        reason=None,
+        answered="yes",
+    )
+
+    assert store.missing_filing_evaluations() == []
+    [group] = report.promotion(store)
+    [line] = group.lines
+    assert (line.yes, line.written) == (1, 1)
+
+
+def test_a_write_failed_filing_later_adopted_is_not_also_reconstructed(tmp_path):
+    """Regression (2026-12-06, Kimi and Gemini): ``createBug`` can raise
+    *after* Launchpad already made the bug, so the run that saw
+    ``write-failed`` still writes a real case evaluation for it, with no
+    bug number of its own yet (the intent stays pending, ``bug`` NULL). A
+    later run's recovery search then adopts the bug Launchpad made,
+    setting the intent's bug. Matching the reconstruction by bug number
+    alone missed that case evaluation (``NULL != bug``) and double-counted
+    the filing as both ``write-failed`` and ``filed``; it is now matched by
+    the filing's own identity (run, source, case, blockage start) instead."""
+    from pmtriage.store import OwnBugKey
+
+    store = Store.open(str(tmp_path))
+    run_id = _run(store, "interactive")
+    intent = store.add_filing_intent(
+        run_id,
+        OwnBugKey(source="foo", case="leftover-binary", blockage_start=AT),
+        proposal=FILING,
+        filed_version="2",
+        condition=_leftover_condition(),
+        created_at=AT,
+        answered="yes",
+    )
+    # The run itself does not crash: createBug raised, caught, and recorded
+    # as its own real case evaluation, same run, bug still unknown.
+    _decide(
+        store,
+        run_id,
+        "foo",
+        outcome="report-only",
+        reason="write-failed",
+        answered="yes",
+    )
+    assert store.missing_filing_evaluations() == []
+
+    # A later run's recovery finds the one bug Launchpad actually created
+    # and adopts it onto the still-pending intent.
+    store.set_intent_bug(intent, 3000099)
+    store.finish_filing(
+        intent, task_link="https://lp/ubuntu/+source/foo/+bug/3000099", finished_at=AT
+    )
+
+    assert store.missing_filing_evaluations() == []
+    [group] = report.promotion(store)
+    [line] = group.lines
+    assert (line.yes, line.written, line.write_failed) == (1, 0, 1)

@@ -262,11 +262,13 @@ class WriteDecisionRow:
 
 @dataclass(frozen=True)
 class MissingFilingRow:
-    """A filing intent whose bug reached Launchpad with no matching case
-    evaluation on its run (a crash or Ctrl-C after the bug was created, or
-    during its follow-up writes, left the case evaluation unwritten): what
-    the promotion report reconstructs a ``filed`` decision from (backlog
-    "Filings a crash left without a case evaluation")."""
+    """A filing intent whose bug is known (filed directly, or adopted by a
+    later run's recovery) with no matching case evaluation on its run (a
+    crash or Ctrl-C during the writer's call left the case evaluation
+    unwritten): what the promotion report reconstructs a ``filed``
+    decision from (backlog "Filings a crash left without a case
+    evaluation"); matched by the filing's identity, never by its bug
+    number alone (``Store.missing_filing_evaluations``)."""
 
     run_id: int
     run_started_at: datetime.datetime
@@ -2185,38 +2187,63 @@ class Store:
 
     @_translated
     def missing_filing_evaluations(self) -> list[MissingFilingRow]:
-        """Every filing intent whose bug exists on Launchpad but whose run
-        has no case evaluation for it: a crash, or a Ctrl-C, after the bug
-        was created left it unwritten (``write_decisions`` never sees it,
-        so the promotion report would show the run's filing as 0; backlog
-        "Filings a crash left without a case evaluation"). Recovery finishing
-        the intent in a later run does not create one either, by design
-        (ticket 03): the filing belongs to the run that made it."""
+        """Every filing intent whose bug is known (filed directly, or
+        adopted by a later run's recovery) but whose run wrote no case
+        evaluation for it: a crash, or a Ctrl-C, during the writer's call
+        left it unwritten (``write_decisions`` never sees it, so the
+        promotion report would show the run's filing as 0; backlog
+        "Filings a crash left without a case evaluation"). Recovery
+        finishing the intent in a later run does not write one either, by
+        design (ticket 03): the filing belongs to the run that made it.
+
+        Matched by the filing's own identity (run, source, case, blockage
+        start, and the shared or declined key's subject, as
+        ``OwnBugKey.stored_subject`` and a case evaluation's ``subject``
+        agree), never by the bug number: ``createBug`` can raise after
+        Launchpad already created the bug, so the run that crashed there
+        still writes a real (``write-failed``) case evaluation, with no
+        bug number of its own, before a later run's recovery adopts the
+        bug onto the intent; matching by bug number alone would miss that
+        evaluation and double-count the filing.
+
+        A filing intent whose bug is still unknown (the create itself was
+        interrupted, or recovery found no single bug to adopt) is left
+        out: whether Launchpad made a bug for it is not known, so nothing
+        is reconstructed rather than guessed."""
         rows = self._conn.execute(
             "SELECT i.run_id, r.started_at, r.mode, r.pipeline_commit, i.source, "
-            "i.case_name, i.blockage_start, i.bug, i.answered "
+            "i.case_name, i.blockage_start, i.bug, i.answered, i.own_key "
             "FROM intent i JOIN run r ON r.id = i.run_id "
             "WHERE i.kind = 'file' AND i.bug IS NOT NULL "
-            "AND NOT EXISTS ("
-            "  SELECT 1 FROM case_evaluation c "
-            "  JOIN package_evaluation p ON p.id = c.package_evaluation_id "
-            "  WHERE p.run_id = i.run_id AND c.bug = i.bug"
-            ") ORDER BY i.run_id, i.id"
+            "ORDER BY i.run_id, i.id"
         ).fetchall()
-        return [
-            MissingFilingRow(
-                run_id=r[0],
-                run_started_at=datetime.datetime.fromisoformat(r[1]),
-                run_mode=r[2],
-                pipeline_commit=r[3],
-                source=r[4],
-                case=r[5],
-                blockage_start=_ts(r[6]),
-                bug=r[7],
-                answered=r[8],
+        out = []
+        for r in rows:
+            run_id, source, case_name, blockage_start = r[0], r[4], r[5], r[6]
+            subject = _key(source, case_name, blockage_start, r[9]).stored_subject
+            existing = self._conn.execute(
+                "SELECT c.subject FROM case_evaluation c "
+                "JOIN package_evaluation p ON p.id = c.package_evaluation_id "
+                "WHERE p.run_id = ? AND p.source = ? AND c.case_name = ? "
+                "AND c.blockage_start = ?",
+                (run_id, source, case_name, blockage_start),
+            ).fetchall()
+            if any(e[0] == subject for e in existing):
+                continue
+            out.append(
+                MissingFilingRow(
+                    run_id=run_id,
+                    run_started_at=datetime.datetime.fromisoformat(r[1]),
+                    run_mode=r[2],
+                    pipeline_commit=r[3],
+                    source=source,
+                    case=case_name,
+                    blockage_start=_ts(blockage_start),
+                    bug=r[7],
+                    answered=r[8],
+                )
             )
-            for r in rows
-        ]
+        return out
 
     @_translated
     def own_bug_write_decisions(self) -> list[OwnBugWriteRow]:
