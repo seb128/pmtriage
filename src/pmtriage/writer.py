@@ -1328,8 +1328,9 @@ class Writer:
                     task.lp_save()
                 self.store.add_intent_step(intent, reopen_step(reopen), done_at=self._now())
             for name in subscriptions_left(proposal, done):
+                person = lp.people[name]
                 self._wrote()
-                bug.subscribe(person=lp.people[name])
+                bug.subscribe(person=person)
                 self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
             if proposal.add_tags and TAGS_STEP not in done:
                 have = [str(t) for t in bug.tags]
@@ -1521,8 +1522,9 @@ class Writer:
         lp = self._client()
         try:
             for name in subscriptions_left(proposal, done):
+                person = lp.people[name]
                 self._wrote()
-                bug.subscribe(person=lp.people[name])
+                bug.subscribe(person=person)
                 self.store.add_intent_step(intent, subscribe_step(name), done_at=self._now())
             task = _own_task(bug, proposal.target)
             assignee = assignment_left(proposal, done)

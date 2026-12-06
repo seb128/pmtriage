@@ -282,6 +282,24 @@ def test_a_failed_follow_up_keeps_the_key_blocked_with_its_bug_number(tmp_path):
     assert [(i.state, i.bug) for i in store.intents()] == [("pending", bug)]
 
 
+def test_a_failed_person_lookup_before_a_subscription_is_not_a_write(tmp_path):
+    """Review (2026-12-06, Kimi): the person is read before ``_wrote()``
+    counts anything, so a lookup that fails before the subscribe call is
+    even reached is never counted as an attempted write."""
+    lp, writer, store, filing = _crashed_filing(tmp_path)
+    lp._fail["people"] = LaunchpadWriteError("500")
+    [recovery] = _next_writer(writer, lp).recover()
+    bug = lp.bugs_created[0].id
+    assert (recovery.outcome, recovery.reason, recovery.bug) == (
+        "blocked",
+        "follow-up-failed",
+        bug,
+    )
+    assert "subscribe" not in [name for name, _ in lp.calls]
+    assert recovery.wrote is False
+    assert [(i.state, i.bug) for i in store.intents()] == [("pending", bug)]
+
+
 def test_recovery_in_dry_run_writes_nothing_and_builds_no_client(tmp_path):
     lp, writer, store, filing = _crashed_filing(tmp_path)
     calls_before = len(lp.calls)
