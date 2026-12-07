@@ -563,7 +563,12 @@ class Recovery:
     #: never found are none of them (backlog "The run's write count leaves
     #: out recovery's writes", design journal #17). Counted on the run the
     #: same way a filing, an update, a close or a comment is, whether it
-    #: finished or only got partway.
+    #: finished or only got partway. A crash or Ctrl-C during the write
+    #: itself (not at the prompt before it, review 2026-12-07, Kimi) still
+    #: loses it: there is no ``Recovery`` to report it on, the same
+    #: in-flight boundary the per-package loop already has; recover()
+    #: being an iterator (below) only keeps every *earlier*, already
+    #: finished recovery from being lost too.
     wrote: bool = False
 
 

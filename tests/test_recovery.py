@@ -426,28 +426,35 @@ def test_recovery_finishes_a_crashed_filing_whose_run_got_no_case_evaluation(tmp
 
 
 def test_an_interrupt_during_a_later_recovery_keeps_the_earlier_ones_recorded(tmp_path):
-    """Review (2026-12-06, Kimi and Gemini, of e78bc2e): ``recover()`` is an
-    iterator (backlog "recover()'s own interrupt window"), so a Ctrl-C or
-    end of input at a later intent's recovery prompt never takes back an
-    earlier one's: it was already yielded, and its own Launchpad write
-    already landed, before the later one's prompt is even shown."""
-    lp = FakeWriteLaunchpad(fail_after={"subscribe": Crash()})
+    """Review (2026-12-06, Kimi and Gemini, of e78bc2e; second review,
+    2026-12-07, Gemini, of the first version of this test): ``recover()``
+    is an iterator (backlog "recover()'s own interrupt window"), so a
+    Ctrl-C or end of input at a later intent's recovery prompt never
+    takes back an earlier one's: it was already yielded, its own
+    Launchpad write already landed, and the caller (here, the same tally
+    ``run_pipeline`` keeps) already counted it, before the later one's
+    prompt is even shown. ``fail`` (not ``fail_after``): the subscribe
+    itself must never take effect at either bug's first attempt, so a
+    later subscribe succeeding is recovery's doing, not already true from
+    the setup crash."""
+    lp = FakeWriteLaunchpad(fail={"subscribe": Crash()})
     writer, store, filing, _ = _setup(tmp_path, lp)
     with pytest.raises(Crash):
         writer.file_bug("leftover-binary", PROPOSAL, filing, current_age=5.0)
-    lp._fail_after.clear()
+    lp._fail.clear()
 
     other_key = OwnBugKey(source="other", case="leftover-binary", blockage_start=START)
     other_proposal = PROPOSAL.model_copy(update={"target": "ubuntu/+source/other"})
     other_filing = Filing(
         run_id=filing.run_id, key=other_key, version="2.0-1", condition=_condition()
     )
-    lp._fail_after["subscribe"] = Crash()
+    lp._fail["subscribe"] = Crash()
     with pytest.raises(Crash):
         writer.file_bug("leftover-binary", other_proposal, other_filing, current_age=5.0)
-    lp._fail_after.clear()
+    lp._fail.clear()
 
     [hello_bug, other_bug] = lp.bugs_created
+    assert (hello_bug.subscribers, other_bug.subscribers) == ([], [])
     assert len(store.intents()) == 2
 
     prompter = ScriptedPrompter(["y", KeyboardInterrupt()])
@@ -463,10 +470,12 @@ def test_an_interrupt_during_a_later_recovery_keeps_the_earlier_ones_recorded(tm
     )
 
     recovered = []
+    filed = 0  # the same tally run_pipeline keeps as launchpad_writes
     with pytest.raises(KeyboardInterrupt):
         for r in next_writer.recover():
             # What run_pipeline itself does with each one, as it comes.
             recovered.append(r)
+            filed += r.wrote
             store.add_recovery(
                 filing.run_id,
                 r.intent_id,
@@ -476,16 +485,17 @@ def test_an_interrupt_during_a_later_recovery_keeps_the_earlier_ones_recorded(tm
                 matches=r.matches,
             )
 
-    # hello's recovery is done, recorded and its write landed; other's
-    # prompt was interrupted before recovery made any Launchpad call of
-    # its own for it (``fail_after`` already subscribed it once, as part
-    # of the crash itself, before either recovery ever ran).
+    # hello's recovery ran to completion and really subscribed the bug;
+    # other's prompt was interrupted before recovery ever tried a
+    # Launchpad call for it, so it stays unsubscribed and unrecorded.
     assert [r.outcome for r in recovered] == ["finished"]
     assert recovered[0].wrote is True
-    assert hello_bug.subscribers == ["~ubuntu-archive"]
+    assert filed == 1
+    assert (hello_bug.subscribers, other_bug.subscribers) == (["~ubuntu-archive"], [])
     [row] = store.recoveries(filing.run_id)
     assert row.intent_id == recovered[0].intent_id
     assert [(i.state, i.bug) for i in store.intents()] == [
+
         ("done", hello_bug.id),
         ("pending", other_bug.id),
     ]
