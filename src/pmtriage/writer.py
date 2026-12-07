@@ -22,7 +22,7 @@ import sys
 import time
 from collections import Counter
 from dataclasses import dataclass, replace
-from typing import Any, Callable, Literal, NoReturn, get_args
+from typing import Any, Callable, Iterator, Literal, NoReturn, get_args
 
 from pydantic import BaseModel
 
@@ -1634,12 +1634,19 @@ class Writer:
             return
         self.store.add_intent_step(intent, step, done_at=self._now())
 
-    def recover(self) -> list[Recovery]:
+    def recover(self) -> Iterator[Recovery]:
         """Look at every pending intent, at run start (ticket 03): filings,
-        then edits of either kind."""
-        filings = [self._recover(intent) for intent in self.store.pending_filings()]
-        updates = [self._recover_update(i) for i in self.store.pending_updates()]
-        return filings + updates + [self._recover_close(i) for i in self.store.pending_closes()]
+        then edits of either kind, each finished before the next is even
+        looked at (an iterator, not a list built up front, backlog
+        "recover()'s own interrupt window", review of e78bc2e): a Ctrl-C
+        or end of input at a later intent's prompt, read or write never
+        takes back an earlier one's, already recorded by the caller."""
+        for intent in self.store.pending_filings():
+            yield self._recover(intent)
+        for intent in self.store.pending_updates():
+            yield self._recover_update(intent)
+        for intent in self.store.pending_closes():
+            yield self._recover_close(intent)
 
     def _recover_close(self, intent: IntentRow) -> Recovery:
         """Finish a close from its recorded steps (ticket 03): the bug's

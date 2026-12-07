@@ -715,7 +715,7 @@ def test_a_comment_by_someone_else_does_not_count_as_ours(tmp_path):
     lp._fail.clear()
     bug.messages.append(type(bug.messages[0])(HUMAN, lp.now, UPDATE.comment))
 
-    _next_writer(writer, lp).recover()
+    list(_next_writer(writer, lp).recover())
 
     assert bug.comments == [UPDATE.comment, UPDATE.comment]
 

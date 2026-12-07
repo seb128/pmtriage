@@ -189,7 +189,7 @@ def test_a_crash_between_the_status_and_the_comment_is_finished_once(tmp_path):
     assert store.pending_closes() == []
     assert store.own_bug(OWN).tasks[0].closed_status == "Fix Released"
     # nothing left: the next recovery does nothing
-    assert _next_writer(writer, lp).recover() == []
+    assert list(_next_writer(writer, lp).recover()) == []
 
 
 def test_a_comment_launchpad_took_before_a_crash_is_not_posted_twice(tmp_path):
