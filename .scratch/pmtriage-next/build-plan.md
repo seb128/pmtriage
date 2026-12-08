@@ -974,7 +974,7 @@ of that architecture and `y` marks each extraction answer `right`.
 
 ### Slice 12: missing from Ubuntu
 
-Status: done, 7e77588..60e19fe. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s; review fixes: b3adcdf, b0663af (design journal #26: `blocked-by` only). Live run 2026-11-22 (run 40, at b3adcdf): 62 matches, the same 3 would-file, 59 out-of-scope, 422 waiting once `blocked-by` only is read; 4 h 39 min; third review fixes: cab4db3 Failed archive reads on an unfinished run (backlog): a Ctrl-C was covered by 994c0c6; a crash is covered by the commit after 3a5d134 (the case rows name the architecture).
+Status: done, 7e77588..60e19fe. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s; review fixes: b3adcdf, b0663af (design journal #26: `blocked-by` only). Live run 2026-11-22 (run 40, at b3adcdf): 62 matches, the same 3 would-file, 59 out-of-scope, 422 waiting once `blocked-by` only is read; 4 h 39 min; third review fixes: cab4db3 Failed archive reads on an unfinished run (backlog): a Ctrl-C was covered by 994c0c6; a crash is covered by 452893d (the case rows name the architecture), review: no findings.
 
 **Risky**: no.
 
