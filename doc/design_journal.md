@@ -1983,3 +1983,30 @@ included, 4,540 Launchpad requests; 5 prompts, all yes: 3 filed
 - Assigning others is still refused (401, journal #24's case), for
   bruce-cable, ubuntu-openstack and desktop-packages; each fallback
   subscribed them.
+
+## #37 — The first `--newest` run
+
+2026-12-08. Run 74, a dry run at b36829c with `--newest 20`, excuses of
+2026-12-08 17:29: 20 packages in 2 min, 87 Launchpad requests in 130 s
+(a full run is about 60 min). 0 writes, no failed lookup.
+
+- **The selection is right.** Read again from the same excuses, the 20
+  are the 20 youngest entries with `current-age` over 3, in that order;
+  `age-requirement` is 0 or absent on all 4,065 entries, and 4 have no
+  `current-age`. 1,547 entries (38 %) were 3 days old or less, against
+  532 of 3,112 on 2026-11-20.
+- **The youngest late entries are one batch.** The excuses list entries
+  by age, so the late ones start at entry 1,547 and come in large ties:
+  15 of the 20 share one `current-age` (3.0826, one britney batch), and
+  the cut at 20 fell inside a group of 8 at 3.8116, taken in file order.
+  Just past 3 days, most still wait on autopkgtests: 9 recognised (7 of
+  them tests waiting or running), 10 report-only (7 autopkgtest
+  regressions, 3 Debian removals), one case outcome (qemu-hwe's FTBFS,
+  out of scope), nothing would-file. A quick check that the tool runs,
+  not a sample of the cases: a spread over the late entries (every
+  k-th) would reach more of them.
+- **The read-back stays run-wide.** The own-bug read-back read all 38
+  own bugs, and the summary lists the 27 a person closed, none of them
+  on the 20 packages; the close check and the update comments looked
+  at none, as a partial run should. The list is the same as a full
+  run's, so it is noise in a quick run rather than wrong.
