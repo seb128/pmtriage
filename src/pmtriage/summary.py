@@ -284,6 +284,18 @@ def _source_lines(all_facts: list[PackageFacts], cases: list[CaseLine]) -> list[
     return lines
 
 
+def _missing_text(found: builds.BuildFacts) -> str:
+    """Each missing architecture's state; one pmtriage does not classify
+    (``other``) shows Launchpad's own, such as ``Failed to upload``."""
+    chosen = builds.selected(found.candidate)
+    parts = []
+    for a in found.missing:
+        record = chosen.get(a.architecture)
+        state = record.state if a.state == "other" and record is not None else a.state
+        parts.append(f"{a.architecture} {state}")
+    return ", ".join(parts)
+
+
 def _detail(facts: PackageFacts, placement: partition.Placement, rows: list[CaseLine]) -> str:
     parts = []
     for state in placement.reasons:
@@ -298,7 +310,7 @@ def _detail(facts: PackageFacts, placement: partition.Placement, rows: list[Case
         and found.missing
         and placement.place != "case outcomes"
     ):
-        parts.append(", ".join(f"{a.architecture} {a.state}" for a in found.missing))
+        parts.append(_missing_text(found))
     for c in rows:
         if c.detail and c.reason in partition.NOT_CASE_OUTCOMES - {partition.DEBIAN_REMOVAL}:
             parts.append(c.detail)

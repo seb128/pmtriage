@@ -786,7 +786,7 @@ the new classes.
 
 ### Slice 9: dropped architecture
 
-Status: done, 11e97ca..16dd6d1; bug texts as template files (backlog): 1d9b26a; review fixes: 190314f, 918bdc6, 59038ce, 2aac3fe, 5f762be; second review fix: 2ae9858; `--newest N` on late entries (backlog): 5ca0457, review fixes: e359c09; second review fixes: the commit after e359c09. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
+Status: done, 11e97ca..16dd6d1; bug texts as template files (backlog): 1d9b26a; review fixes: 190314f, 918bdc6, 59038ce, 2aac3fe, 5f762be; second review fix: 2ae9858; `--newest N` on late entries (backlog): 5ca0457, review fixes: e359c09; second review fixes: b36829c. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
 
 **Risky**: no (it only produces proposals; the writer is unchanged).
 
@@ -1412,7 +1412,7 @@ fixture; removal precedence; `block` hints; a madison failure is
 
 ### Slice 15: `pmtriage review`
 
-Status: done, e6eb3ce..5a3d6b1; tests and `check` green. Done-when checked on a copy of the real store (run 58): `review --count 2` offered two per bucket, answers were written as annotations, a second review did not offer the answered items; about 30 s to sample, most of it placing 2,594 sources. Review (Kimi, Gemini) fixes: be1c32e; second review: no findings from Kimi, Gemini's five minor ones fixed in the next commit; review of the slice closed there (MissedBlockage stays in `partition.py`, `Item` and the two judgement flows stay as they are). Review's questions name their keys (backlog): 0e068f2, review: no findings.
+Status: done, e6eb3ce..5a3d6b1; tests and `check` green. Done-when checked on a copy of the real store (run 58): `review --count 2` offered two per bucket, answers were written as annotations, a second review did not offer the answered items; about 30 s to sample, most of it placing 2,594 sources. Review (Kimi, Gemini) fixes: be1c32e; second review: no findings from Kimi, Gemini's five minor ones fixed in the next commit; review of the slice closed there (MissedBlockage stays in `partition.py`, `Item` and the two judgement flows stay as they are). Review's questions name their keys (backlog): 0e068f2, review: no findings. Review's display (backlog): the commit after e2a8fb1.
 
 **Risky**: no (it never writes to Launchpad; annotations are append-only).
 
@@ -1975,10 +1975,3 @@ an item when it lands, naming the commit in its slice's Status line.
   is right ("Is the label `compiler-error` right? [y]es, [n]o") and ask
   for it on `n`; the annotation's part names the one picked first, or a
   new `both`.
-- **Review's display** (2026-11-27, Sebastien, the review of run 63).
-  The failing stage's last lines read as part of the answer (geoalchemy2:
-  the right line was on screen, not in the excerpt): title them as
-  context ("for context, not the answer"). A build record's state
-  outside failed, dependency wait and builder fault shows as `other`:
-  show Launchpad's own (baloo-widgets5: "Failed to upload" on six
-  architectures, "Cancelled build" on riscv64).

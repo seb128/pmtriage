@@ -222,7 +222,9 @@ def _render_extraction(item: Item) -> str:
     else:
         start, end = item.shown
         what = "failing stage" if inp.stage is not None else "log (no Build stage)"
-        out.append(f"  {what}: lines {start + 1}-{end}; its last lines:")
+        out.append(
+            f"  {what}: lines {start + 1}-{end}; its last lines, for context, not the answer:"
+        )
         out.append(_numbered(item.log_lines, max(start, end - 15), end))
     return "\n".join(out)
 

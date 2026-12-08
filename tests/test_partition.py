@@ -327,3 +327,34 @@ def test_a_failed_lookup_beside_a_dependency_group_is_not_nothing_to_file():
     ]
     p = _place(rows, reasons=["depends"])
     assert (p.place, p.group) == ("report-only", "lookup failed (allowlist-needed)")
+
+
+def test_an_unclassified_build_state_shows_launchpads_own():
+    from pmtriage import builds, summary
+
+    def rec(arch, state):
+        return builds.BuildRecord(
+            architecture=arch,
+            series="tenacious",
+            state=state,
+            build_log_url=None,
+            dependencies=None,
+        )
+
+    found = builds.BuildFacts(
+        candidate=[
+            rec("riscv64", "Cancelled build"),
+            rec("riscv64", "Failed to upload"),  # an older series: not the one that counts
+            rec("amd64", "Failed to upload"),
+            rec("s390x", "Needs building"),
+        ],
+        release=None,
+        missing=[
+            builds.ArchitectureBuild(architecture="amd64", state="other"),
+            builds.ArchitectureBuild(architecture="riscv64", state="other"),
+            builds.ArchitectureBuild(architecture="s390x", state="pending"),
+        ],
+    )
+    assert summary._missing_text(found) == (
+        "amd64 Failed to upload, riscv64 Cancelled build, s390x pending"
+    )

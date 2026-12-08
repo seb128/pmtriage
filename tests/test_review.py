@@ -268,6 +268,11 @@ def test_a_corrected_label_keeps_the_excerpt(store):
     )
 
 
+def test_the_stages_last_lines_are_titled_as_context_not_the_answer(store):
+    _, prompter = _review(store, ["y"], count=1, buckets=("extraction",))
+    assert "its last lines, for context, not the answer:" in prompter.shown[0]
+
+
 def test_v_pages_the_whole_failing_stage_then_asks_again(store):
     paged = []
     _review(store, ["v", "y"], count=1, buckets=("extraction",), pager=paged.append)
