@@ -450,11 +450,12 @@ def newest_late(
 
     Late is the excuse's ``current-age`` over ``min_age`` days, never
     britney's ``age-requirement`` (0 for every Ubuntu entry); an entry
-    with no ``current-age`` is not late. Equal ages keep the excuses'
-    order, the order ``--package`` evaluates in.
+    with no ``current-age`` is not late. They are evaluated youngest
+    first, so an interrupted run has the youngest; equal ages keep the
+    excuses' order.
     """
     late = [f for f in packages if f.current_age is not None and f.current_age > min_age]
-    return sorted(late, key=lambda f: f.current_age or 0.0)[: max(n, 0)]
+    return sorted(late, key=lambda f: f.current_age or 0.0)[:n]
 
 
 def run_pipeline(
@@ -469,7 +470,12 @@ def run_pipeline(
     now: Callable[[], datetime.datetime] = _utcnow,
     progress: Progress | None = None,
 ) -> int:
-    """Evaluate every package in the excuses (or only ``packages``); return the run id.
+    """Evaluate every package in the excuses, or a partial run's selection:
+    only ``packages`` (``--package``), or the ``newest`` youngest late
+    entries (``--newest``, see ``newest_late``); return the run id.
+
+    A partial run checks only the own bugs of its selection, none at all
+    when ``--newest`` finds nothing late.
 
     ``progress`` (``--verbose``) is told the number of packages selected
     when the package loop starts, each package once its cases are decided,
@@ -488,7 +494,8 @@ def run_pipeline(
         wanted = set(packages)
         selected = [f for f in selected if f.source in wanted]
     if newest is not None:
-        # Recorded on the run row as --package's names are: a partial run.
+        # The CLI refuses --newest with --package. Recorded on the run row
+        # as --package's names are: a partial run.
         selected = newest_late(selected, newest, min_age)
         packages = [f.source for f in selected]
 

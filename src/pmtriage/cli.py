@@ -45,7 +45,6 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument(
         "--min-age",
         type=float,
-        default=run.LATE_DAYS,
         metavar="DAYS",
         help=f"--newest's floor in days (default: {run.LATE_DAYS:g})",
     )
@@ -97,6 +96,14 @@ def _refused(args: argparse.Namespace) -> str | None:
     if args.crash_after_create and args.mode != "interactive":
         # So an unattended run can never crash itself on purpose.
         return "--crash-after-create needs --interactive"
+    if args.newest is not None and args.newest < 1:
+        return "--newest must be at least 1"
+    if args.newest is not None and args.package:
+        return "--newest and --package select differently: give one"
+    if args.min_age is not None and args.newest is None:
+        return "--min-age needs --newest"
+    if args.min_age is not None and args.min_age < 0:
+        return "--min-age must not be negative"
     if args.mode == "interactive" and not interactive.is_terminal():
         return "--interactive needs a terminal: every write waits for [y/N]"
     return None
@@ -193,7 +200,7 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
             excuses_path=excuses_path,
             packages=args.package,
             newest=args.newest,
-            min_age=args.min_age,
+            min_age=run.LATE_DAYS if args.min_age is None else args.min_age,
             progress=_progress(args, prompter),
         )
     except (excuses.ExcusesError, run.RunError, WriterError) as exc:

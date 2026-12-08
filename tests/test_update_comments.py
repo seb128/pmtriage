@@ -42,9 +42,7 @@ def _next_run(store, status="New", tags=TAGS, management_ended=False):
     return run_id
 
 
-def _view(
-    condition=NEWER, states=("Successfully built",), reason="own-bug", bug=OWN, start=START
-):
+def _view(condition=NEWER, states=("Successfully built",), reason="own-bug", bug=OWN, start=START):
     """This run's view of hello: its builds, and the case result the
     record held for the own bug."""
     view = RunView()
@@ -63,14 +61,14 @@ def _view(
     return view
 
 
-def _check(writer, store, run_id, view):
+def _check(writer, store, run_id, view, packages=None):
     return update_comments.check(
         store=store,
         writer=writer,
         run_id=run_id,
         series="tenacious",
         view=view,
-        packages=None,
+        packages=packages,
         now=lambda: NOW,
     )
 
@@ -95,6 +93,18 @@ def test_a_new_version_in_the_same_blockage_is_commented(tmp_path):
     assert "version: now 2.1-1 (was 2.0-1)" in comment
     assert _rows(store, run_id) == [(OWN, "hello", "commented", None, False)]
     assert store.comment_evaluations(run_id)[0].comment == comment
+
+
+def test_a_partial_run_that_selected_nothing_comments_nothing(tmp_path):
+    lp = FakeWriteLaunchpad()
+    writer, store, _ = _filed(tmp_path, lp)
+    run_id = _next_run(store)
+
+    checked = _check(writer, store, run_id, _view(), packages=[])
+
+    assert checked.written == 0
+    assert lp.all_bugs[0].comments == []
+    assert _rows(store, run_id) == []
 
 
 def test_an_unchanged_condition_is_not_commented(tmp_path):

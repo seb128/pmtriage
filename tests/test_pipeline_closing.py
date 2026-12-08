@@ -6,10 +6,10 @@ import datetime
 
 import pytest
 
-from pmtriage import closing, own_bugs, summary
+from pmtriage import closing, own_bugs, run, summary
 
 from .fakes import FakeWriteLaunchpad, live_like_reader, make_bug, pub, spub
-from .test_pipeline import MAPPING, POLICY, _run, _writer
+from .test_pipeline import EXCUSES, MAPPING, NOW, POLICY, _run, _writer
 from .test_recovery_pipeline import _automatic, _outcomes, _unattended
 
 UTC = datetime.timezone.utc
@@ -515,3 +515,28 @@ def test_a_failed_blockage_start_read_for_the_comment_is_counted(tmp_path):
     assert "source-publications" in case.failed_lookups
     assert summary.load(store, run_id).failed_lookups["source-publications"] >= 1
     assert store.comment_evaluations(run_id) == []
+
+
+def test_a_newest_run_that_finds_nothing_late_checks_no_own_bug(tmp_path):
+    lp, bugs = _filed(tmp_path)
+    writer = _closing(tmp_path, lp)
+    store = writer.store
+
+    run_id = run.run_pipeline(
+        store=store,
+        reader=_reader(bugs),
+        writer=writer,
+        excuses_path=EXCUSES,
+        newest=5,
+        min_age=1000,
+        now=lambda: NOW,
+    )
+
+    # A full run would close eclib (its evidence is there): this one is partial.
+    assert all(b.status == "New" for b in lp.bugs_created)
+    result = summary.load(store, run_id)
+    assert result.partial
+    assert result.packages_evaluated == 0
+    assert result.launchpad_writes == 0
+    assert "would close" not in summary.render(result)
+    assert "still holds" not in summary.render(result)

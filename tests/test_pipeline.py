@@ -3,7 +3,7 @@ import os
 
 import pytest
 
-from pmtriage import policy, run, summary, teams
+from pmtriage import facts, policy, run, summary, teams
 from pmtriage.store import Store
 from pmtriage.writer import Writer
 
@@ -695,8 +695,6 @@ def test_a_write_connection_reset_mid_run_fails_that_write_and_the_run_finishes(
 
 
 def _aged(source, current_age, requirement=0):
-    from pmtriage import facts
-
     age = {"age-requirement": requirement}
     if current_age is not None:
         age["current-age"] = current_age
@@ -732,7 +730,6 @@ def test_newest_takes_the_n_youngest_late_and_ties_keep_the_excuses_order():
         "tie-first",
         "tie-second",
     ]
-    assert run.newest_late(entries, 0) == []
 
 
 def test_newest_run_is_partial_and_records_its_selection(tmp_path):

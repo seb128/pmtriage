@@ -119,14 +119,15 @@ def check(
 ) -> Checked:
     """Comment on every own bug whose condition changed materially, as the
     policy allows; record each. ``closing``: the tasks this run closed or
-    would close, which get no comment. ``packages``: a partial run looks
+    would close, which get no comment. ``packages``: a partial run (even one
+    that selected nothing) looks
     only at the bugs filed for them."""
     written = 0
     failed: list[str] = []
     for own in store.own_bugs():
         if own.management_ended or own.filed_in_run == run_id:
             continue
-        if packages and own.key.source not in packages:
+        if packages is not None and own.key.source not in packages:
             continue
         task = next((t for t in own.tasks if t.package == own.key.source), None)
         if task is None or task.id in closing:

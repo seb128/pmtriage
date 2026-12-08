@@ -160,7 +160,8 @@ class RunRow:
     writes_stopped: bool | None
     #: Run-level lookups that failed (the team mapping).
     failed_lookups: list[str]
-    #: The sources a ``--package`` run asked for; None for a full run.
+    #: The sources a partial run selected (``--package`` or ``--newest``);
+    #: None for a full run, or one whose ``--newest`` found nothing late.
     packages: list[str] | None = None
     #: Set, with ``finished_at`` None, when the run was interrupted.
     interrupted_at: datetime.datetime | None = None

@@ -217,6 +217,16 @@ def _cli_run(tmp_path, monkeypatch, *flags):
     return given
 
 
+def test_newest_and_min_age_reach_the_pipeline(tmp_path, monkeypatch):
+    given = _cli_run(tmp_path, monkeypatch, "--newest", "20", "--min-age", "1.5")
+    assert (given["newest"], given["min_age"]) == (20, 1.5)
+
+
+def test_without_newest_a_run_selects_by_age_nothing(tmp_path, monkeypatch):
+    given = _cli_run(tmp_path, monkeypatch)
+    assert (given["newest"], given["min_age"]) == (None, run.LATE_DAYS)
+
+
 def test_verbose_prints_plain_progress_lines_on_stderr(tmp_path, monkeypatch, capsys):
     _cli_run(tmp_path, monkeypatch, "--verbose")
 

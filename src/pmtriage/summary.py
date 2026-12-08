@@ -131,7 +131,8 @@ class RunSummary:
     build_groups: dict[builds.Group, list[BuildLine]] = field(default_factory=dict)
     #: Every source evaluated, in the one place the partition gives it.
     sources: list[SourceLine] = field(default_factory=list)
-    #: The sources a ``--package`` run asked for; None for a full run.
+    #: The sources a partial run selected (``--package`` or ``--newest``);
+    #: None for a full run, or one whose ``--newest`` found nothing late.
     packages_requested: list[str] | None = None
     #: Of those, the ones the excuses did not list; known only once the run
     #: finished.

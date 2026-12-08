@@ -180,7 +180,7 @@ run-start recovery did with each pending filing), `own_bug_observation`
 ```
 pmtriage run [--dry-run | --interactive | --unattended]
              [--policy FILE] [--state-dir DIR] [--excuses FILE] [--team-mapping FILE]
-             [--package NAME ...] [--credentials FILE]
+             [--package NAME ... | --newest N [--min-age DAYS]] [--credentials FILE]
 pmtriage summary [--run ID]
 pmtriage review [--bucket B] [--count N]
 pmtriage report accuracy | promotion [--runs N]
@@ -786,7 +786,7 @@ the new classes.
 
 ### Slice 9: dropped architecture
 
-Status: done, 11e97ca..16dd6d1; bug texts as template files (backlog): 1d9b26a; review fixes: 190314f, 918bdc6, 59038ce, 2aac3fe, 5f762be; second review fix: 2ae9858. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
+Status: done, 11e97ca..16dd6d1; bug texts as template files (backlog): 1d9b26a; review fixes: 190314f, 918bdc6, 59038ce, 2aac3fe, 5f762be; second review fix: 2ae9858; `--newest N` on late entries (backlog): 5ca0457, review fixes: see the commit after it. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
 
 **Risky**: no (it only produces proposals; the writer is unchanged).
 

@@ -168,8 +168,8 @@ def check(
 ) -> Checked:
     """Check every open task of every own bug, close what has evidence as
     the policy allows, record each check; return the closes written and
-    the failed reads to count on the run. ``packages``: a partial run
-    checks only the bugs with a task on them."""
+    the failed reads to count on the run. ``packages``: a partial run (even one that
+    selected nothing) checks only the bugs with a task on them."""
     written = 0
     failed: list[str] = []
     found_closing: set[int] = set()
@@ -179,7 +179,7 @@ def check(
             continue  # listed with the read-back; pmtriage writes nothing more
         if own.filed_in_run == run_id:
             continue  # filed by this run: nothing to close yet
-        if packages and not any(t.package in packages for t in own.tasks):
+        if packages is not None and not any(t.package in packages for t in own.tasks):
             continue
         seen = store.last_read(own.id)
         if seen is None or seen.run_id != run_id:

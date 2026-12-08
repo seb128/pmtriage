@@ -3,6 +3,8 @@
 import os
 import sqlite3
 
+import pytest
+
 from pmtriage import cli
 from pmtriage.store import DB_NAME, Store, run_lock
 
@@ -154,3 +156,20 @@ def test_a_missing_excuses_file_is_reported_not_a_traceback(tmp_path, capsys, mo
     assert code == 1
     assert f"pmtriage: {missing}:" in capsys.readouterr().err
     assert Store.open(state).latest_run_id() is None
+
+
+@pytest.mark.parametrize(
+    "flags, message",
+    [
+        (["--newest", "0"], "--newest must be at least 1"),
+        (["--newest", "5", "--package", "brial"], "--newest and --package select differently"),
+        (["--min-age", "1"], "--min-age needs --newest"),
+        (["--newest", "5", "--min-age", "-1"], "--min-age must not be negative"),
+    ],
+)
+def test_newest_flag_misuse_is_refused_before_any_work(tmp_path, capsys, flags, message):
+    state = str(tmp_path / "state")
+    code = cli.main(["run", "--state-dir", state, "--excuses", EXCUSES, *flags])
+    assert code == 2
+    assert message in capsys.readouterr().err
+    assert not os.path.exists(state)
