@@ -455,7 +455,7 @@ def newest_late(
     excuses' order.
     """
     late = [f for f in packages if f.current_age is not None and f.current_age > min_age]
-    return sorted(late, key=lambda f: f.current_age or 0.0)[:n]
+    return sorted(late, key=lambda f: f.current_age or 0.0)[: max(n, 0)]
 
 
 def run_pipeline(

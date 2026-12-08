@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import sys
 import time
@@ -102,8 +103,8 @@ def _refused(args: argparse.Namespace) -> str | None:
         return "--newest and --package select differently: give one"
     if args.min_age is not None and args.newest is None:
         return "--min-age needs --newest"
-    if args.min_age is not None and args.min_age < 0:
-        return "--min-age must not be negative"
+    if args.min_age is not None and not (math.isfinite(args.min_age) and args.min_age >= 0):
+        return "--min-age must be a number of days, 0 or more"
     if args.mode == "interactive" and not interactive.is_terminal():
         return "--interactive needs a terminal: every write waits for [y/N]"
     return None

@@ -730,6 +730,7 @@ def test_newest_takes_the_n_youngest_late_and_ties_keep_the_excuses_order():
         "tie-first",
         "tie-second",
     ]
+    assert run.newest_late(entries, 0) == run.newest_late(entries, -1) == []
 
 
 def test_newest_run_is_partial_and_records_its_selection(tmp_path):

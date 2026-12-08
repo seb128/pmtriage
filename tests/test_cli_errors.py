@@ -164,7 +164,9 @@ def test_a_missing_excuses_file_is_reported_not_a_traceback(tmp_path, capsys, mo
         (["--newest", "0"], "--newest must be at least 1"),
         (["--newest", "5", "--package", "brial"], "--newest and --package select differently"),
         (["--min-age", "1"], "--min-age needs --newest"),
-        (["--newest", "5", "--min-age", "-1"], "--min-age must not be negative"),
+        (["--newest", "5", "--min-age", "-1"], "--min-age must be a number of days"),
+        (["--newest", "5", "--min-age", "nan"], "--min-age must be a number of days"),
+        (["--newest", "5", "--min-age", "inf"], "--min-age must be a number of days"),
     ],
 )
 def test_newest_flag_misuse_is_refused_before_any_work(tmp_path, capsys, flags, message):

@@ -786,7 +786,7 @@ the new classes.
 
 ### Slice 9: dropped architecture
 
-Status: done, 11e97ca..16dd6d1; bug texts as template files (backlog): 1d9b26a; review fixes: 190314f, 918bdc6, 59038ce, 2aac3fe, 5f762be; second review fix: 2ae9858; `--newest N` on late entries (backlog): 5ca0457, review fixes: see the commit after it. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
+Status: done, 11e97ca..16dd6d1; bug texts as template files (backlog): 1d9b26a; review fixes: 190314f, 918bdc6, 59038ce, 2aac3fe, 5f762be; second review fix: 2ae9858; `--newest N` on late entries (backlog): 5ca0457, review fixes: e359c09; second review fixes: the commit after e359c09. Live run 2026-11-20 (run 32): 7 dropped-architecture matches, 4 would-file, 3 unsure on a human's linked bug; 4,765 Launchpad requests in 1,706 s (design journal #19)
 
 **Risky**: no (it only produces proposals; the writer is unchanged).
 
@@ -1834,6 +1834,15 @@ an item when it lands, naming the commit in its slice's Status line.
   the close check should read a package task set Invalid beside a Fix
   Released dependency task as the request done, not as a person saying
   the bug was wrong.
+- **One selection type for partial runs** (2026-12-08, second review of
+  `--newest`, Gemini). `packages: list[str] | None` means a full run as
+  `None` and an empty partial selection as `[]` in the close check and the
+  update comments, but the run row stores the empty selection as `None`,
+  and `run_pipeline` still tests `if packages:`, so a direct caller passing
+  `[]` without `--newest` gets a full run (the CLI never does). A small
+  type for the selection (full, by name, newest late) would make it
+  explicit across `run`, `store`, `summary`, `closing` and
+  `update_comments`.
 - **Failure-extraction heuristic `alpha-2`** (2026-11-21, design journal
   #23 and #24). 147 of 285 `testsuite-failure` answers in run 37 quote
   debhelper's command echo; run 38's annotations mark two of three
