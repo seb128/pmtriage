@@ -1834,20 +1834,6 @@ an item when it lands, naming the commit in its slice's Status line.
   the close check should read a package task set Invalid beside a Fix
   Released dependency task as the request done, not as a person saying
   the bug was wrong.
-- **`--newest N`: a quick run on late entries** (2026-11-20, Sebastien,
-  during slice 9). A full dry run takes about half an hour; for "try the
-  current state of the tool" a run on a sample is enough. `pmtriage run
-  --newest N` evaluates the N youngest entries that are **late**:
-  `current-age` over 3 days, the threshold the archive team's per-team
-  reports use (`ubuntu-archive-scripts/generate-team-p-m`, `late` is
-  `age > 3`). Late entries are past every wait in `policy.toml`, and
-  the start-of-cycle sync burst is left out (532 of 3,112 entries were
-  under 3 days on 2026-11-20). `--min-age DAYS` moves the floor. The run
-  is partial and its run row records the selection, like `--package`.
-  Britney's own age requirement is no help: it is 0 for every Ubuntu
-  entry. Add "late" to GLOSSARY.md when it lands. Not a replacement for
-  the one full run per slice: rare cases (7 dropped-architecture
-  sources in 2,800) seldom show up in a sample.
 - **Failure-extraction heuristic `alpha-2`** (2026-11-21, design journal
   #23 and #24). 147 of 285 `testsuite-failure` answers in run 37 quote
   debhelper's command echo; run 38's annotations mark two of three

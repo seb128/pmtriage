@@ -136,6 +136,9 @@ A policy row's set of packages: `all`, or opted-in teams. A package is in scope 
 **Wait**:
 How long a policy row lets a version sit in -proposed (the excuse's `current-age`) before filing; a younger match is report-only, reason `waiting`.
 
+**Late**:
+An excuse whose `current-age` is over 3 days, the archive team's threshold (`generate-team-p-m`), past every wait in the policy; never read from britney's age requirement, 0 for every Ubuntu entry. `pmtriage run --newest N` evaluates the N youngest late entries (equal ages in the excuses' order), `--min-age DAYS` moving the floor; like `--package`, a partial run whose row records the sources it selected.
+
 **Cap**:
 The most writes per run for one policy row and write kind (at least 10); dry-run would-files count too, and matches beyond it are would-file, reason `cap-exceeded`.
 

@@ -437,6 +437,26 @@ def _archive_index_failures(reader: Reader) -> list[str]:
     return [missing_from_ubuntu.ARCHIVE_INDEX_LOOKUP] * len(reader.failed_archive_indexes())
 
 
+#: ``--newest``'s floor: an entry is *late* past this many days of
+#: ``current-age``, as the archive team's per-team reports have it
+#: (``ubuntu-archive-scripts/generate-team-p-m``, ``age > 3``).
+LATE_DAYS = 3.0
+
+
+def newest_late(
+    packages: list[PackageFacts], n: int, min_age: float = LATE_DAYS
+) -> list[PackageFacts]:
+    """The ``n`` youngest late entries, youngest first (``--newest``).
+
+    Late is the excuse's ``current-age`` over ``min_age`` days, never
+    britney's ``age-requirement`` (0 for every Ubuntu entry); an entry
+    with no ``current-age`` is not late. Equal ages keep the excuses'
+    order, the order ``--package`` evaluates in.
+    """
+    late = [f for f in packages if f.current_age is not None and f.current_age > min_age]
+    return sorted(late, key=lambda f: f.current_age or 0.0)[: max(n, 0)]
+
+
 def run_pipeline(
     *,
     store: Store,
@@ -444,6 +464,8 @@ def run_pipeline(
     writer: Writer,
     excuses_path: str,
     packages: list[str] | None = None,
+    newest: int | None = None,
+    min_age: float = LATE_DAYS,
     now: Callable[[], datetime.datetime] = _utcnow,
     progress: Progress | None = None,
 ) -> int:
@@ -465,6 +487,10 @@ def run_pipeline(
     if packages:
         wanted = set(packages)
         selected = [f for f in selected if f.source in wanted]
+    if newest is not None:
+        # Recorded on the run row as --package's names are: a partial run.
+        selected = newest_late(selected, newest, min_age)
+        packages = [f.source for f in selected]
 
     # Only for sources something blocks (ticket 06), in batched reads made
     # before the run row, so that a run that stops early keeps their
@@ -477,7 +503,7 @@ def run_pipeline(
         devel_series=series,
         pipeline_commit=pipeline_commit(),
         config_hash=writer.policy.config_hash,
-        partial=bool(packages),
+        partial=bool(packages) or newest is not None,
         failed_lookups=writer.failed_lookups + debian_read.failed_lookups,
         packages=packages or None,
     )

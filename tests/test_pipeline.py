@@ -692,3 +692,63 @@ def test_a_write_connection_reset_mid_run_fails_that_write_and_the_run_finishes(
     assert result.failed_lookups == {"write-target": 1}
     assert store.run(run_id).finished_at is not None
     assert len(lp.bugs_created) == 1
+
+
+def _aged(source, current_age, requirement=0):
+    from pmtriage import facts
+
+    age = {"age-requirement": requirement}
+    if current_age is not None:
+        age["current-age"] = current_age
+    return facts.from_excuse({"source": source, "new-version": "1", "policy_info": {"age": age}})
+
+
+def test_late_is_current_age_over_three_days_not_britneys_age_requirement():
+    entries = [
+        _aged("three", 3.0, requirement=10),  # exactly 3 days: not late
+        _aged("young", 0.5, requirement=10),
+        _aged("unknown", None, requirement=10),
+        _aged("late", 3.01, requirement=0),
+    ]
+    assert [f.source for f in run.newest_late(entries, 10)] == ["late"]
+
+
+def test_min_age_moves_the_floor():
+    entries = [_aged("a", 0.5), _aged("b", 1.5), _aged("c", 4.0)]
+    assert [f.source for f in run.newest_late(entries, 10, min_age=1.0)] == ["b", "c"]
+    assert [f.source for f in run.newest_late(entries, 10, min_age=0)] == ["a", "b", "c"]
+
+
+def test_newest_takes_the_n_youngest_late_and_ties_keep_the_excuses_order():
+    entries = [
+        _aged("old", 40.0),
+        _aged("tie-first", 5.0),
+        _aged("youngest", 3.5),
+        _aged("tie-second", 5.0),
+        _aged("middle", 9.0),
+    ]
+    assert [f.source for f in run.newest_late(entries, 3)] == [
+        "youngest",
+        "tie-first",
+        "tie-second",
+    ]
+    assert run.newest_late(entries, 0) == []
+
+
+def test_newest_run_is_partial_and_records_its_selection(tmp_path):
+    writer = _writer(tmp_path)
+    store = writer.store
+    run_id = run.run_pipeline(
+        store=store,
+        reader=live_like_reader(),
+        writer=writer,
+        excuses_path=EXCUSES,
+        newest=3,
+        now=lambda: NOW,
+    )
+    result = summary.load(store, run_id)
+    assert result.partial
+    assert result.packages_evaluated == 3
+    # Youngest late first: the toolbox 3.47, pcaff 8.09, then brial (9.60,
+    # tied with kas, which follows it in the excuses); debos (0.0) is not late.
+    assert store.run(run_id).packages == ["golang-github-containers-toolbox", "pcaff", "brial"]

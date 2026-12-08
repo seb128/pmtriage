@@ -37,6 +37,19 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument("--team-mapping", help="read this team mapping instead of downloading")
     run_p.add_argument("--package", action="append", help="evaluate only this source")
     run_p.add_argument(
+        "--newest",
+        type=int,
+        metavar="N",
+        help="evaluate only the N youngest late entries (current-age over --min-age days)",
+    )
+    run_p.add_argument(
+        "--min-age",
+        type=float,
+        default=run.LATE_DAYS,
+        metavar="DAYS",
+        help=f"--newest's floor in days (default: {run.LATE_DAYS:g})",
+    )
+    run_p.add_argument(
         "--verbose",
         action="store_true",
         help="print a progress line on stderr every 100 packages evaluated",
@@ -179,6 +192,8 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
             writer=writer,
             excuses_path=excuses_path,
             packages=args.package,
+            newest=args.newest,
+            min_age=args.min_age,
             progress=_progress(args, prompter),
         )
     except (excuses.ExcusesError, run.RunError, WriterError) as exc:
