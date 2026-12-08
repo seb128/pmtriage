@@ -844,7 +844,9 @@ class FakeArchive:
 
         self.calls.append("sources")
         if "sources" in self.failing:
-            raise ArchiveLookupFailedError("could not download Sources")
+            exc = ArchiveLookupFailedError("could not download Sources")
+            exc.architecture = "sources"  # as Archive names it
+            raise exc
         proposed = list(
             dict.fromkeys(s for held in self.indexes.values() for s in held.get("sources", []))
         )
@@ -858,7 +860,9 @@ class FakeArchive:
 
         self.calls.append(architecture)
         if architecture in self.failing:
-            raise ArchiveLookupFailedError(f"could not download binary-{architecture}")
+            exc = ArchiveLookupFailedError(f"could not download binary-{architecture}")
+            exc.architecture = architecture  # as Archive names it
+            raise exc
         if architecture not in self._built:
             held = self.indexes.get(architecture, {})
             self._built[architecture] = ArchiveIndex.parse(

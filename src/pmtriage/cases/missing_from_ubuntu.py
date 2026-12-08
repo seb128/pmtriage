@@ -47,6 +47,20 @@ from .ftbfs import assignment, who
 #: The failed lookup of an architecture's archive indexes (``summary``).
 ARCHIVE_INDEX_LOOKUP = "archive-index"
 
+
+def archive_index_lookup(exc: ArchiveLookupFailedError) -> str:
+    """The failed lookup a case row records: ``archive-index:<arch>``, so a
+    run that never recorded its own count (a crash) still counts each
+    architecture once (``summary``)."""
+    if exc.architecture is None:
+        return ARCHIVE_INDEX_LOOKUP
+    return f"{ARCHIVE_INDEX_LOOKUP}:{exc.architecture}"
+
+
+def is_archive_index_lookup(name: str) -> bool:
+    return name == ARCHIVE_INDEX_LOOKUP or name.startswith(f"{ARCHIVE_INDEX_LOOKUP}:")
+
+
 #: A dependency's build records, on a partial architecture (ticket 13).
 DEPENDENCY_BUILDS_LOOKUP = "dependency-builds"
 #: The series' architectures, for "built on another architecture".
@@ -267,7 +281,7 @@ def built_here(reader: Reader, architecture: str, series: str) -> BuiltHere | No
 def _lookup_failed(exc: LookupFailedError, other: str) -> RuleResult:
     """A failed archive index is counted once per architecture, on the run
     (``summary.RUN_LOOKUPS``); ``other`` names any other failed read."""
-    name = ARCHIVE_INDEX_LOOKUP if isinstance(exc, ArchiveLookupFailedError) else other
+    name = archive_index_lookup(exc) if isinstance(exc, ArchiveLookupFailedError) else other
     return RuleResult(case=CASE, status="lookup-failed", detail=str(exc), failed_lookups=[name])
 
 

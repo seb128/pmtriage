@@ -80,8 +80,9 @@ def test_a_failed_index_download_is_a_failed_lookup_and_is_not_retried_in_the_ru
     with pytest.raises(ArchiveLookupFailedError, match="binary-armhf"):
         a.index("armhf")
     tried = len(opener.urls)
-    with pytest.raises(ArchiveLookupFailedError):
+    with pytest.raises(ArchiveLookupFailedError) as again:
         a.index("armhf")
+    assert again.value.architecture == "armhf"  # named on the case rows
     assert len(opener.urls) == tried
     assert a.index("amd64") is not None
 
@@ -134,7 +135,8 @@ def test_a_failed_sources_download_is_a_failed_lookup_every_time():
     url = "http://archive.ubuntu.com/ubuntu/dists/tenacious/universe/source/Sources.xz"
     a = archive(Opener(fail={url}))
     for _ in range(2):
-        with pytest.raises(ArchiveLookupFailedError):
+        with pytest.raises(ArchiveLookupFailedError) as failed:
             a.sources()
+        assert failed.value.architecture == "sources"
     # Counted once on the run, as a failed index is.
     assert a.failed() == ["sources"]

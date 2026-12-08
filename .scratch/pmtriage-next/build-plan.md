@@ -974,7 +974,7 @@ of that architecture and `y` marks each extraction answer `right`.
 
 ### Slice 12: missing from Ubuntu
 
-Status: done, 7e77588..60e19fe. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s; review fixes: b3adcdf, b0663af (design journal #26: `blocked-by` only). Live run 2026-11-22 (run 40, at b3adcdf): 62 matches, the same 3 would-file, 59 out-of-scope, 422 waiting once `blocked-by` only is read; 4 h 39 min; third review fixes: cab4db3
+Status: done, 7e77588..60e19fe. Live run 2026-11-21 (run 39): 61 missing-from-ubuntu matches, 3 would-file (all i386-only, design journal #25), 58 out-of-scope; 92 waiting on another package in -proposed; 5,303 Launchpad requests in 4,366 s; review fixes: b3adcdf, b0663af (design journal #26: `blocked-by` only). Live run 2026-11-22 (run 40, at b3adcdf): 62 matches, the same 3 would-file, 59 out-of-scope, 422 waiting once `blocked-by` only is read; 4 h 39 min; third review fixes: cab4db3 Failed archive reads on an unfinished run (backlog): a Ctrl-C was covered by 994c0c6; a crash is covered by the commit after 3a5d134 (the case rows name the architecture).
 
 **Risky**: no.
 
@@ -1911,14 +1911,6 @@ an item when it lands, naming the commit in its slice's Status line.
   upload *not yet built* holds too, and what an update comment does in
   the same window. Before promoting `ftbfs` to automatic; before or
   after slice 16 does not matter.
-- **Failed archive reads on an unfinished run** (2026-11-22, slice 12's
-  third review, Kimi). Each architecture whose indexes could not be read
-  reaches the run row only at `finish_run`; a run that stops early keeps
-  `archive-index` on its case rows only, and `summary.load` counts the
-  run-level lookup once, however many architectures failed. Name the
-  architecture on the case rows (`archive-index:amd64`), or record each
-  failure on the run row as it happens, so an unfinished run counts
-  them apart. The team mapping has the same shape, with one read.
 - **Grill: reuse work when facts are unchanged** (2026-12-04, Sebastien,
   after run 71; journal #35). The old pmtriage re-evaluated an entry only
   when its facts changed; the alpha always recomputes (ticket 03), and

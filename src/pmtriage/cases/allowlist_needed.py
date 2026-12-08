@@ -69,7 +69,7 @@ from ..proposals import FileBugProposal, TaskProposal, UpdateOtherProposal, Upda
 from ..teams import TeamMapping
 from ..texts import allowlist_needed as text
 from . import NOT_A_BLOCKER, Condition, HeldKey, ReadLog, RuleResult, SharedKeyHeld, described
-from .missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, built_here, dependency_waits
+from .missing_from_ubuntu import archive_index_lookup, built_here, dependency_waits
 
 CASE = "allowlist-needed"
 
@@ -232,7 +232,7 @@ def evaluate(
         results = _evaluate(facts, reader, series, shared_key_held or (lambda key: None))
         return described(results, AllowlistNeededCondition, text.blocker)
     except ArchiveLookupFailedError as exc:
-        return [_lookup_failed(exc, ARCHIVE_INDEX_LOOKUP)]
+        return [_lookup_failed(exc, archive_index_lookup(exc))]
 
 
 def _needs(facts: PackageFacts, reader: Reader, architecture: str, series: str) -> list[Need]:

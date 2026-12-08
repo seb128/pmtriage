@@ -440,6 +440,10 @@ class SourceIndex:
 class ArchiveLookupFailedError(LookupFailedError):
     """An archive index could not be read: nothing is known of that architecture."""
 
+    #: The architecture whose indexes failed, or ``sources`` for the
+    #: ``Sources`` indexes; set by ``Archive`` as it keeps the failure.
+    architecture: str | None = None
+
 
 ARCHIVE_URL = "http://archive.ubuntu.com/ubuntu"
 PORTS_URL = "http://ports.ubuntu.com/ubuntu-ports"
@@ -478,6 +482,7 @@ class Archive:
             try:
                 found = self._read(architecture)
             except ArchiveLookupFailedError as exc:
+                exc.architecture = architecture
                 found = exc
             self._indexes[architecture] = found
         if isinstance(found, ArchiveLookupFailedError):
@@ -532,6 +537,7 @@ class Archive:
                     f"the Sources indexes do not parse: {exc!r}"
                 )
         if isinstance(self._source_index, ArchiveLookupFailedError):
+            self._source_index.architecture = "sources"
             raise self._source_index
         return self._source_index
 

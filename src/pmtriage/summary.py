@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from typing import Literal, get_args
 
 from . import builds, partition
-from .cases.missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP
+from .cases.missing_from_ubuntu import ARCHIVE_INDEX_LOOKUP, is_archive_index_lookup
 from .debian import MADISON_LOOKUP, TRACKER_LOOKUP
 from .dedupe import Coverage
 from .facts import PackageFacts
@@ -189,7 +189,9 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
     # case needed it; the cases only annotate what it held back. Runs from
     # before migration 0008 have it on their case rows only.
     in_cases = [name for c in rows for name in c.failed_lookups]
-    failed: Counter[str] = Counter(n for n in in_cases if n not in RUN_LOOKUPS)
+    failed: Counter[str] = Counter(
+        n for n in in_cases if n not in RUN_LOOKUPS and not is_archive_index_lookup(n)
+    )
     failed.update(run.failed_lookups)
     packages = store.package_evaluations(run_id)
     all_facts = [p.facts for p in packages if isinstance(p.facts, PackageFacts)]
@@ -209,9 +211,16 @@ def load(store: Store, run_id: int | None = None) -> RunSummary:
         interrupted = [p.source for p in packages[run.packages_evaluated :]]
     placed = [f for f in all_facts if f.source not in interrupted]
     unevaluated = [p for p in run.packages or [] if p not in evaluated]
-    for name in RUN_LOOKUPS:
-        if name in in_cases and not failed[name]:
-            failed[name] = 1
+    # A run with no count of its own (it crashed: neither finished nor
+    # interrupted) has them on its case rows only: the team mapping is one
+    # read, the archive indexes one per architecture the rows name (rows
+    # from before the architecture was named count as one).
+    if TEAM_MAPPING_LOOKUP in in_cases and not failed[TEAM_MAPPING_LOOKUP]:
+        failed[TEAM_MAPPING_LOOKUP] = 1
+    if not failed[ARCHIVE_INDEX_LOOKUP]:
+        archives = {n for n in in_cases if is_archive_index_lookup(n)}
+        if archives:
+            failed[ARCHIVE_INDEX_LOOKUP] = len(archives)
     return RunSummary(
         run_id=run.id,
         mode=run.mode,

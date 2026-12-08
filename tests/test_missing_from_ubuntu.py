@@ -160,7 +160,7 @@ def test_a_failed_index_download_is_lookup_failed():
     archive = FakeArchive(failing={"amd64"})
     result = evaluate(excuse([unsat()]), archive=archive)
     assert result.status == "lookup-failed"
-    assert result.failed_lookups == ["archive-index"]
+    assert result.failed_lookups == ["archive-index:amd64"]
     assert "binary-amd64" in result.detail
 
 

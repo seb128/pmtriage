@@ -134,7 +134,37 @@ def test_a_failed_index_download_is_lookup_failed(tmp_path):
     store, run_id = _run(tmp_path, FakeArchive(ARCHIVE, failing={"amd64"}))
     cases = _cases(store, run_id)
     assert cases["csaf"].outcome == "lookup-failed"
-    assert cases["csaf"].failed_lookups == ["archive-index"]
+    assert cases["csaf"].failed_lookups == ["archive-index:amd64"]
     assert cases["mypy"].reason == "waiting-in-proposed"  # i386 was read
     # One failed read of amd64, three packages needing it: counted once.
     assert summary.load(store, run_id).failed_lookups["archive-index"] == 1
+
+
+def test_a_run_that_crashed_counts_each_failed_architecture_from_its_case_rows(tmp_path):
+    """A crash leaves the run row with no count of its own (neither finished
+    nor interrupted): the case rows name the architecture, so two failed
+    architectures count two, not one."""
+    writer = _writer(tmp_path, mapping=MAPPING)
+    store = writer.store
+
+    def crash(*args, **kwargs):
+        raise RuntimeError("crashed before the run row was finished")
+
+    store.finish_run = crash
+    archive = FakeArchive(ARCHIVE, failing={"amd64", "i386"})
+    try:
+        run.run_pipeline(
+            store=store,
+            reader=_reader(archive),
+            writer=writer,
+            excuses_path=EXCUSES,
+            now=lambda: NOW,
+        )
+    except RuntimeError:
+        pass
+    run_id = store.latest_run_id()
+    assert store.run(run_id).finished_at is None
+    assert store.run(run_id).failed_lookups == []
+    names = {n for c in summary.load(store, run_id).cases for n in c.failed_lookups}
+    assert {"archive-index:amd64", "archive-index:i386"} <= names
+    assert summary.load(store, run_id).failed_lookups["archive-index"] == 2
