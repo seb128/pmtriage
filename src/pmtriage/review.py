@@ -193,12 +193,20 @@ def _extraction_answer(item: Item) -> tuple[AnswerRow, FailureExtractionInput]:
     return a, a.input
 
 
-def _line_number(item: Item, line: str) -> int | None:
+def _line_numbers(item: Item, excerpt: list[str]) -> list[int | None]:
+    """Each excerpt line's number in the log. A block's lines follow one
+    another, so each is looked for after the one before it: a blank line
+    inside a block is not the stage's first blank line."""
     start, end = item.shown
-    for n in range(start, end):
-        if item.log_lines[n] == line:
-            return n + 1
-    return None
+    numbers: list[int | None] = []
+    after = start
+    for line in excerpt:
+        n = next((n for n in range(after, end) if item.log_lines[n] == line), None)
+        if n is None:
+            n = next((n for n in range(start, end) if item.log_lines[n] == line), None)
+        numbers.append(None if n is None else n + 1)
+        after = n + 1 if n is not None else after
+    return numbers
 
 
 def _render_extraction(item: Item) -> str:
@@ -212,8 +220,7 @@ def _render_extraction(item: Item) -> str:
     else:
         out.append(f"  label: {answer.label}")
         out.append("  excerpt:")
-        for line in answer.excerpt:
-            n = _line_number(item, line)
+        for line, n in zip(answer.excerpt, _line_numbers(item, answer.excerpt), strict=True):
             out.append(f"  {n if n is not None else '?':>6}  {line}")
     if not item.log_lines:
         out.append("  log: not in the store")

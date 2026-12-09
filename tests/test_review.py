@@ -573,3 +573,14 @@ def test_a_check_failed_answer_is_corrected_as_unsure(tmp_path):
     assert row.correct_answer == FailureExtractionAnswer(
         outcome="found", label="compiler-error", excerpt=[BUILD_LINES[1]]
     )
+
+
+def test_a_block_excerpt_s_blank_lines_are_numbered_where_the_block_is():
+    # Review of alpha-2: a blank line inside a quoted block is not the
+    # stage's first blank line.
+    from types import SimpleNamespace
+
+    log = ["", "x", "header", "", "body", "", "header", "", "body"]
+    item = SimpleNamespace(shown=(0, len(log)), log_lines=log)
+    assert review._line_numbers(item, ["header", "", "body"]) == [3, 4, 5]
+    assert review._line_numbers(item, ["body", "x"]) == [5, 2]

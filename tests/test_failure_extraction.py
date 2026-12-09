@@ -277,6 +277,84 @@ def test_a_bug_quotes_a_long_line_cut_and_the_answer_keeps_it_whole():
     assert fe.quoted("short") == "short"
 
 
+def test_an_empty_build_stage_is_declined():
+    # Review of alpha-2: an empty window, not an IndexError.
+    assert fe.trim([]) == fe.Window(lines=[], test_step=False)
+    assert _extract(sbuild_log([])).unsure_source == "declined"
+
+
+def test_a_test_step_is_known_by_its_failure_line_without_an_echo():
+    # Review of alpha-2 (httrack): no echo, and make's line comes first.
+    window = fe.trim(
+        [
+            "Ran 3 tests, ConnectionError: (2059, 'refused')",
+            "make[1]: *** [Makefile:900: check] Error 1",
+            "dh_auto_test: error: make -j4 check returned exit code 2",
+            "dpkg-buildpackage: error: debian/rules binary subprocess failed",
+        ]
+    )
+    assert window.test_step
+
+
+def test_a_debhelper_name_with_digits_starts_its_step():
+    # Review of alpha-2: dh_python3 was missed, the window reached back
+    # into dh_auto_test's step.
+    lines = [
+        "   dh_auto_test -O--buildsystem=pybuild",
+        "test.c:1:1: warning: unused",
+        "   dh_python3 -O--buildsystem=pybuild",
+        "E: dh_python3 dh_python3:190: no package to act on",
+        "dh_python3: error: failing",
+        "dpkg-buildpackage: error: debian/rules binary subprocess failed",
+    ]
+    window = fe.trim(lines)
+    assert (window.lines, window.test_step) == (lines[3:], False)
+
+
+def test_cmake_s_configuring_incomplete_ends_the_window_whatever_failed_first():
+    # Review of alpha-2: a try-compile's make line before it, then the
+    # CMakeCache.txt dump.
+    lines = [
+        "   dh_auto_configure -a",
+        "CMake Error at CMakeLists.txt:3 (find_package):",
+        "make[1]: *** [CMakeFiles/cmTC.dir/build.make:98: cmTC.o] Error 1",
+        "-- Configuring incomplete, errors occurred!",
+        "SOME_CACHE_VAR:STRING=error: stale cache value",
+        "dh_auto_configure: error: cmake returned exit code 1",
+        "dpkg-buildpackage: error: debian/rules binary subprocess failed",
+    ]
+    assert fe.trim(lines).lines == lines[1:4]
+    assert _extract(sbuild_log(lines)).answer.label == "configure-error"
+
+
+def test_without_an_echo_the_window_starts_within_the_stage_s_tail():
+    # Review of alpha-2 (libreoffice): a make error far up a rules file
+    # without dh made an 11,847-line window.
+    lines = ["make[2]: *** [old.mk:1: ignored] Error 1 (ignored)"]
+    lines += [f"build {i}" for i in range(1000)]
+    lines += [
+        "a.c:1:1: error: boom",
+        "make: *** [debian/rules:8: build] Error 2",
+        "dpkg-buildpackage: error: debian/rules build subprocess failed",
+    ]
+    window = fe.trim(lines)
+    assert lines[0] not in window.lines
+    assert window.lines[-3:] == lines[-3:]
+
+
+@pytest.mark.parametrize(
+    ("line", "label"),
+    [
+        ("PHP Fatal error:  Uncaught Error: Class not found", "testsuite-failure"),
+        ("Some test(s) failed.", "testsuite-failure"),
+    ],
+)
+def test_review_of_alpha_2_s_pattern_slips(line, label):
+    # PHP's Fatal error is not a compiler's; Automake says test(s).
+    log = sbuild_log(["   dh_auto_test", line, "make[1]: *** [Makefile:9: check] Error 1"])
+    assert _extract(log).answer.label == label
+
+
 FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "buildlogs"
 
 #: Trimmed logs of runs 38, 58 and 63, with the lines Sebastien named as
@@ -314,7 +392,8 @@ RIGHT = {
         ],
     ),
     # Run 58: the missing REQUIRED package and the CMake Error (4344-4350),
-    # not the wrapper, 3,000 lines of CMakeCache.txt above the conclusion.
+    # not the wrapper, 3,000 lines of CMakeCache.txt above the conclusion
+    # (over 200 in the fixture, so only Configuring incomplete reaches it).
     "koko_26.08.3-0ubuntu1_riscv64": (
         "configure-error",
         [
@@ -366,7 +445,8 @@ RIGHT = {
             "'mysql_native_password' cannot be loaded: ...",
         ],
     ),
-    # Run 63: parallel make built on for 434 lines past the error.
+    # Run 63: parallel make built on for 434 lines past the error (216 in
+    # the fixture: still beyond alpha-1's 150-line window).
     "xilinx-runtime_2.8.743-0ubuntu14_arm64": (
         "compiler-error",
         [

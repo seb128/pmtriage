@@ -2014,14 +2014,16 @@ included, 4,540 Launchpad requests; 5 prompts, all yes: 3 filed
 ## #38 — Failure extraction `alpha-2` on stored logs
 
 2026-12-09. Journal #22's probe again, read-only: each of the 1,498
-distinct failure-extraction inputs in the store, from runs 33 to 74,
-answered by `alpha-1` and by `alpha-2` from the same logs.
+distinct failure-extraction inputs in the store, from runs 36 to 74,
+answered by `alpha-1` and by `alpha-2` from the same logs. Figures
+as of the review fixes of alpha-2 (empty stage, `dh_python3`, the test
+step known from its failure line, PHP's `Fatal error:`).
 
-- **Labels**: `testsuite-failure` 652 → 365, `compiler-error` 431 →
-  425, `other` 0 → 143, `configure-error` 117 → 113,
+- **Labels**: `testsuite-failure` 652 → 387, `compiler-error` 431 →
+  415, `other` 0 → 132, `configure-error` 117 → 113,
   `dpkg-gensymbols-mismatch` 24 → 25, `dh-missing-files` 32 → 23,
-  `builder-failure` 17 → 17, declined 225 → 387.
-- **The declines are the echoes and wrappers.** Of the 214
+  `builder-failure` 17 → 17, declined 225 → 386.
+- **The declines are the echoes and wrappers.** Of the 213
   `testsuite-failure` answers now declined, nearly all quoted
   `   dh_auto_test …`, `   debian/rules override_dh_auto_test`, or
   `dh_auto_test: error: … returned exit code`: the label was a guess
@@ -2029,7 +2031,7 @@ answered by `alpha-1` and by `alpha-2` from the same logs.
   in the failing step (a pybuild run whose failing interpreter's output
   sits more than 150 lines above, a test runner with no known summary
   line). Declining shows them as log links only, as #22 wanted.
-- **`other` is the catch-all, as #32 asked**: 103 former
+- **`other` is the catch-all, as #32 asked**: 104 former
   `compiler-error` answers, mostly cargo's `failed to select a version`,
   pg_buildext's `debian/control needs updating`, and pyproject errors.
 - **`dh-missing-files` lost nine `dh_missing: warning:` lines** from

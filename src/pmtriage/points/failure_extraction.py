@@ -211,7 +211,8 @@ SIGNATURES: list[tuple[Label, list[tuple[str, Block]]]] = [
             (r"^Test Summary Report$", _until(r"^Files=\d+", skip_first=r"^-+$")),
             # Not ninja's ``FAILED: <object>``: a compile step, not a test.
             (
-                r"^(?!FAILED: )(.*\bFAILED\b.*\btests?\b|.*Test(s)? failed|.*assert(ion)? failed)",
+                r"^(?!FAILED: )(.*\bFAILED\b.*\btests?\b|.*Tests? failed|"
+                r".*test\(s\) failed|.*assert(ion)? failed)",
                 _one,
             ),
             # Meson's summary line of a failing test.
@@ -269,7 +270,8 @@ SIGNATURES: list[tuple[Label, list[tuple[str, Block]]]] = [
         [
             (
                 r"^\s*(\[[\w:]+\]\s+)?\S+(:\d+(:\d+)?|\(\d+\)): (fatal )?error:|"
-                r"fatal error:|internal compiler error|^error\[E\d{4}\]:",
+                # Case-sensitive: not PHP's ``Fatal error:``.
+                r"(?-i:fatal error:)|internal compiler error|^error\[E\d{4}\]:",
                 _one,
             ),
             # The linker: the symbol it missed before collect2's summary.
@@ -299,12 +301,13 @@ _COMPILED = [
 _CONCLUSION_RE = re.compile(r"dpkg-buildpackage: error|E: Build failure|Build killed", re.I)
 #: debhelper's echo of the command it runs (``   dh_auto_test -a``), or of
 #: a rules target it hands over to (``   debian/rules override_dh_auto_test``):
-#: where a step starts.
-_ECHO_RE = re.compile(r"^   (dh_[a-z_]+|debian/rules [\w-]+)(\s|$)")
+#: where a step starts. debhelper names hold digits and hyphens too
+#: (``dh_python3``, ``dh_bash-completion``).
+_ECHO_RE = re.compile(r"^   (dh_[\w-]+|debian/rules [\w-]+)(\s|$)")
 #: Lines that say a step failed, not why: never evidence (journal #22, #23).
 #: ``dh_missing: error:`` says why (files not installed), so it is not one.
 _WRAPPER_RE = re.compile(
-    r"^\s*(dpkg-buildpackage|dh_(?!missing:)[a-z_]+): error:|"
+    r"^\s*(dpkg-buildpackage|dh_(?!missing:)[\w-]+): error:|"
     r"^\s*make(\[\d+\])?: \*\*\* |^E: pybuild "
 )
 #: Where a step's failure shows first: make giving up on a target (with
@@ -312,7 +315,7 @@ _WRAPPER_RE = re.compile(
 #: command's own error.
 _FAILED_RE = re.compile(
     r"^\s*make(\[\d+\])?: \*\*\* .*Error \d+|^-- Configuring incomplete|"
-    r"^\s*dh_[a-z_]+: error:"
+    r"^\s*dh_[\w-]+: error:"
 )
 _CMAKE_INCOMPLETE_RE = re.compile(r"^-- Configuring incomplete")
 _TEST_STEP_RE = re.compile(r"dh_auto_test")
@@ -331,24 +334,29 @@ def trim(lines: list[str], max_lines: int = 500, context: int = 150) -> Window:
     """The window of a stage where the root cause sits: the step that
     failed, from ``context`` lines above where its failure first shows (the
     first ``make: ***``, a debhelper ``error:``), never above the step's own
-    echo, down to the stage's last conclusion line (``dpkg-buildpackage:
-    error``), or its last line: with parallel jobs, a compiler's error can
-    come out after make's. CMake's ``Configuring incomplete`` ends it, before
-    the ``CMakeCache.txt`` dump that follows."""
-    tail = lines[-max_lines:]
-    offset = len(lines) - len(tail)
+    echo (or, without one, the stage's last ``max_lines``), down to the stage's
+    last conclusion line (``dpkg-buildpackage: error``), or its last line: with
+    parallel jobs, a compiler's error can come out after make's. CMake's
+    ``Configuring incomplete`` ends it, before the ``CMakeCache.txt`` dump
+    that follows."""
+    if not lines:
+        return Window(lines=[], test_step=False)
+    offset = max(0, len(lines) - max_lines)
     end = next(
-        (i for i in range(len(tail) - 1, -1, -1) if _CONCLUSION_RE.search(tail[i])),
-        len(tail) - 1,
+        (i for i in range(len(lines) - 1, offset - 1, -1) if _CONCLUSION_RE.search(lines[i])),
+        len(lines) - 1,
     )
-    end += offset
     echo = next((i for i in range(end, -1, -1) if _ECHO_RE.match(lines[i])), None)
-    step_start = 0 if echo is None else echo + 1
+    # Without an echo (a rules file without dh), the tail bounds the step.
+    step_start = offset if echo is None else echo + 1
     failed = next((i for i in range(step_start, end + 1) if _FAILED_RE.search(lines[i])), end)
-    stop = failed if _CMAKE_INCOMPLETE_RE.match(lines[failed]) else end
+    stop = next((i for i in range(failed, end + 1) if _CMAKE_INCOMPLETE_RE.match(lines[i])), end)
     window = lines[max(step_start, failed - context) : stop + 1]
-    step = (lines[echo] if echo is not None else "") + lines[failed]
-    return Window(lines=window, test_step=bool(_TEST_STEP_RE.search(step)))
+    # The step runs the tests if its echo or a line saying it failed names
+    # dh_auto_test (make's line can come before ``dh_auto_test: error:``).
+    said = [lines[echo]] if echo is not None else []
+    said += [line for line in lines[failed : end + 1] if _WRAPPER_RE.search(line)]
+    return Window(lines=window, test_step=any(_TEST_STEP_RE.search(line) for line in said))
 
 
 def heuristic(inp: FailureExtractionInput, log: list[str]) -> FailureExtractionAnswer:
