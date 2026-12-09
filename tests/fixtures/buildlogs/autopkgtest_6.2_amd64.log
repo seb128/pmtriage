@@ -1,0 +1,47 @@
++------------------------------------------------------------------------------+
+| Build                                        Sat, 21 Nov 2026 10:59:41 +0000 |
++------------------------------------------------------------------------------+
+   debian/rules override_dh_auto_test
+source tree has undeletable files ... ok
+test_unicode (__main__.NullRunner.test_unicode)
+Unicode test output ... ok
+test_unknown_derestriction (__main__.NullRunner.test_unknown_derestriction)
+--ignore-restrictions is respected for unknown restrictions ... ok
+test_unknown_restriction (__main__.NullRunner.test_unknown_restriction)
+test with unknown restriction gets skipped ... ok
+test_unskippable (__main__.NullRunner.test_unskippable)
+A non-skippable test fails with an exit status that happens ... ok
+test_user_requires_root (__main__.NullRunner.test_user_requires_root)
+--user requires root-on-testbed capability. ... ok
+test_validate (__main__.NullRunner.test_validate)
+--validate command line options ... ok
+test_versioned_depends (__main__.NullRunner.test_versioned_depends)
+Depends: with versions ... ok
+
+======================================================================
+FAIL: test_build_parallel (__main__.NullRunner.test_build_parallel)
+--build-parallel option
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/<<PKGBUILDDIR>>/tests/autopkgtest", line 2276, in test_build_parallel
+    self.assertRegex(err, r"(?m)^BUILD_OPTIONS=.*\bparallel=17\b")
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/<<PKGBUILDDIR>>/tests/autopkgtest", line 427, in assertRegex
+    super().assertRegex(text, regex, msg=None)
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: Regex didn't match: '(?m)^BUILD_OPTIONS=.*\\bparallel=17\\b' not found in 'autopkgtest [10:59:45]: starting date and time: 2026-11-21 10:59:45+0000\nautopkgtest [10:59:45]: version @version@\nautopkgtest [10:59:45]: host lcy02-amd64-006; command line: /<<PKGBUILDDIR>>/runner/autopkgtest --build-parallel=17 --no-built-binaries /tmp/autopkgtest.test.s4m0bmic/testpkg -- null\nautopkgtest [10:59:45]: testbed dpkg architecture: amd64\nautopkgtest [10:59:45]: testbed apt version: 3.3.7\nautopkgtest [10:59:45]: @@@@@@@@@@@@@@@@@@@@ test bed setup\nautopkgtest [10:59:45]: testbed release detected to be: tenacious\nautopkgtest [10:59:45]: testbed running kernel: Linux 6.8.0-147-generic #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026\nautopkgtest [10:59:45]: @@@@@@@@@@@@@@@@@@@@ source-tree /tmp/autopkgtest.test.s4m0bmic/testpkg\nautopkgtest [10:59:46]: testing package testpkg version 1\nautopkgtest [10:59:46]: build needed for tests\nautopkgtest [10:59:46]: building binary packages\ndpkg-buildpackage: info: source package testpkg\ndpkg-buildpackage: info: source version 1\ndpkg-buildpackage: info: source distribution UNRELEASED\ndpkg-buildpackage: info: source changed by Martin Pitt <mpitt@debian.org>\n dpkg-source --no-unapply-patches --before-build .\ndpkg-buildpackage: info: host architecture amd64\ndpkg-source: warning: --no-unapply-patches is not a valid option for Dpkg::Source::Package::V1\n debian/rules clean\nmake[2]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\ndh clean\ndh: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_auto_clean\ndh_auto_clean: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n\tmake -j1 distclean\nmake[3]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\nrm -f test_built\nmake[3]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n   dh_clean\ndh_clean: warning: Compatibility levels before 10 are deprecated (level 9 in use)\nmake[2]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n debian/rules binary\nmake[2]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\ndh binary\ndh: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_update_autotools_config\n   dh_auto_configure\ndh_auto_configure: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   debian/rules override_dh_auto_build\nmake[3]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\nBUILD_OPTIONS=noautodbgsym nocheck noddebs parallel=8\nBUILD_PROFILES=noudeb nocheck noudeb derivative.ubuntu\ndh_auto_build\ndh_auto_build: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n\tmake -j1\nmake[4]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n/bin/echo -e "#!/bin/sh -e\\necho built script OK" > test_built\n/bin/echo -e "#!/bin/sh -e\\nexec /tmp/autopkgtest.CviS3v/tests-tree/test_built" > test_abspath\nchmod 755 test_built test_abspath\nmake[4]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\nmake[3]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n   dh_auto_test\ndh_auto_test: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_prep\n   dh_auto_install --destdir=debian/testpkg/\ndh_auto_install: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n\tmake -j1 install DESTDIR=/tmp/autopkgtest.CviS3v/tests-tree/debian/testpkg AM_UPDATE_INFO_DIR=no\nmake[3]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n/bin/echo -e "#!/bin/sh -e\\necho built script OK" > test_built\n/bin/echo -e "#!/bin/sh -e\\nexec /tmp/autopkgtest.CviS3v/tests-tree/test_built" > test_abspath\nchmod 755 test_built test_abspath\ninstall -D -m755 test_static /tmp/autopkgtest.CviS3v/tests-tree/debian/testpkg/usr/bin/test_static\ninstall -D -m755 test_built /tmp/autopkgtest.CviS3v/tests-tree/debian/testpkg/usr/bin/test_built\nmake[3]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n   dh_installdocs\ndh_installdocs: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_installchangelogs\ndh_installchangelogs: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_perl\n   dh_link\ndh_link: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_strip_nondeterminism\n   dh_compress\ndh_compress: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_fixperms\n   debian/rules override_dh_missing\nmake[3]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n: # do nothing\nmake[3]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n   dh_strip\ndh_strip: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_makeshlibs\ndh_makeshlibs: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_shlibdeps\ndh_shlibdeps: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_installdeb\ndh_installdeb: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_gencontrol\ndh_gencontrol: warning: Compatibility levels before 10 are deprecated (level 9 in use)\n   dh_md5sums\n   debian/rules override_dh_builddeb\nmake[3]: Entering directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n# Newer Ubuntu systems default to zstd when building packages.\n# For compatibility with older supported testbeds, we need to\n# explicitly request a different compression method.\n# Drop this override once all supported testbeds can unpack zstd .debs:\n# Debian >= 12 (dpkg >= 1.21.18), Ubuntu >= 18.04\n# (zstd support backported in dpkg 1.19.0.5ubuntu2).\ndh_builddeb -- -Zgzip\ndpkg-deb: building package \'testpkg\' in \'../testpkg_1_amd64.deb\'.\nmake[3]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\nmake[2]: Leaving directory \'/tmp/autopkgtest.CviS3v/tests-tree\'\n dpkg-genbuildinfo --build=binary -O../testpkg_1_amd64.buildinfo\n dpkg-genchanges --build=binary -O../testpkg_1_amd64.changes\ndpkg-genchanges: info: binary-only upload (no source code included)\n dpkg-source --no-unapply-patches --after-build .\ndpkg-source: warning: --no-unapply-patches is not a valid option for Dpkg::Source::Package::V1\ndpkg-buildpackage: info: binary-only upload (no source included)\nautopkgtest [10:59:48]: copying full source tree from testbed to runner\nautopkgtest [10:59:48]: test pass: preparing testbed\nautopkgtest: WARNING: no revert capability, testbed may be dirty!\nautopkgtest [10:59:49]: test pass: copying source tree to testbed\nautopkgtest [10:59:49]: test pass: [-----------------------\nautopkgtest [10:59:49]: test pass: -----------------------]\nautopkgtest [10:59:49]: test pass:  - - - - - - - - - - results - - - - - - - - - -\nautopkgtest [10:59:49]: @@@@@@@@@@@@@@@@@@@@ summary\npass                 PASS\n'
+
+----------------------------------------------------------------------
+Ran 87 tests in 226.830s
+
+FAILED (failures=1, skipped=3)
+make[1]: *** [debian/rules:42: override_dh_auto_test] Error 1
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+make: *** [debian/rules:28: binary] Error 2
+dpkg-buildpackage: error: debian/rules binary subprocess failed with exit status 2
+--------------------------------------------------------------------------------
++------------------------------------------------------------------------------+
+| Cleanup                                      Sat, 21 Nov 2026 11:03:30 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

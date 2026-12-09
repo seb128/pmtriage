@@ -1,0 +1,74 @@
++------------------------------------------------------------------------------+
+| Build                                        Thu, 12 Nov 2026 08:59:43 +0000 |
++------------------------------------------------------------------------------+
+   debian/rules override_dh_auto_test
+/usr/bin/pkgstriptranslations: Error: not in source package directory
+/usr/bin/pkgmaintainermangler: Error: not in source package directory
+/usr/bin/pkgstripfiles: Error: not in source package directory
+dpkg-deb: warning: not checking contents of control area
+dpkg-deb: building an unknown package in 'dep-pkg2_0.0.1.deb'.
+grep: debian/control: No such file or directory
+/usr/bin/pkgsanitychecks: Error: not in source package directory
+/usr/bin/pkgstriptranslations: Error: not in source package directory
+/usr/bin/pkgmaintainermangler: Error: not in source package directory
+/usr/bin/pkgstripfiles: Error: not in source package directory
+dpkg-deb: warning: not checking contents of control area
+dpkg-deb: building an unknown package in 'no-description_0.0.1.deb'.
+dpkg-scanpackages: warning: Packages in archive but missing from override file:
+dpkg-scanpackages: warning:   apt broken-or-dep dep-pkg1 dep-pkg2 no-description
+dpkg-scanpackages: info: Wrote 6 entries to output Packages file.
+ok
+test depcache::upgrade ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.00s
+
+     Running `CARGO=/usr/lib/rust-1.97/bin/cargo CARGO_MANIFEST_DIR=/<<PKGBUILDDIR>> CARGO_MANIFEST_PATH=/<<PKGBUILDDIR>>/Cargo.toml CARGO_PKG_AUTHORS='Blake Lee <blake@volian.org>:Hunter Wittenborn <hunter@hunterwittenborn.com>' CARGO_PKG_DESCRIPTION='Bindings for libapt-pkg' CARGO_PKG_HOMEPAGE='' CARGO_PKG_LICENSE=GPL-3.0-or-later CARGO_PKG_LICENSE_FILE='' CARGO_PKG_NAME=rust-apt CARGO_PKG_README=README.md CARGO_PKG_REPOSITORY='https://gitlab.com/volian/rust-apt' CARGO_PKG_RUST_VERSION='' CARGO_PKG_VERSION=0.11.3 CARGO_PKG_VERSION_MAJOR=0 CARGO_PKG_VERSION_MINOR=11 CARGO_PKG_VERSION_PATCH=3 CARGO_PKG_VERSION_PRE='' LD_LIBRARY_PATH='/<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug/build/cxx-f33975c51c0e6d26/out:/<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug/build/link-cplusplus-bc3dbd433b77b800/out:/<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug/build/rust-apt-bf06999de10930a7/out:/<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug:/<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug/deps:/usr/lib/rust-1.97/lib/rustlib/aarch64-unknown-linux-gnu/lib' OUT_DIR=/<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug/build/rust-apt-bf06999de10930a7/out /<<PKGBUILDDIR>>/target/aarch64-unknown-linux-gnu/debug/deps/records-8a0f11150ace9966 --test-threads=1`
+
+running 2 tests
+test records::fields ... FAILED
+test records::source ... ok
+
+failures:
+
+---- records::fields stdout ----
+
+thread 'records::fields' (11549) panicked at tests/records.rs:11:9:
+assertion `left == right` failed
+  left: "Ubuntu Developers <ubuntu-devel-discuss@lists.ubuntu.com>"
+ right: "APT Development Team <deity@lists.debian.org>"
+stack backtrace:
+   0: __rustc::rust_begin_unwind
+             at /usr/src/rustc-1.97.1/library/std/src/panicking.rs:689:5
+   1: core::panicking::panic_fmt
+             at /usr/src/rustc-1.97.1/library/core/src/panicking.rs:80:14
+   2: core::panicking::assert_failed_inner
+   3: core::panicking::assert_failed::<alloc::string::String, &str>
+             at /usr/src/rustc-1.97.1/library/core/src/panicking.rs:394:5
+   4: records::records::fields
+             at /usr/share/cargo/registry/rust-apt-0.11.3/tests/records.rs:11:3
+   5: records::records::fields::{closure#0}
+             at /usr/share/cargo/registry/rust-apt-0.11.3/tests/records.rs:6:13
+   6: <records::records::fields::{closure#0} as core::ops::function::FnOnce<()>>::call_once
+             at /usr/src/rustc-1.97.1/library/core/src/ops/function.rs:250:5
+   7: <fn() -> core::result::Result<(), alloc::string::String> as core::ops::function::FnOnce<()>>::call_once
+             at /usr/src/rustc-1.97.1/library/core/src/ops/function.rs:250:5
+note: Some details are omitted, run with `RUST_BACKTRACE=full` for a verbose backtrace.
+
+
+failures:
+    records::fields
+
+test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+error: test failed, to rerun pass `--test records`
+dh_auto_test: error: /usr/share/cargo/bin/cargo test --all -- --test-threads=1 returned exit code 101
+make[1]: *** [debian/rules:6: override_dh_auto_test] Error 25
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+make: *** [debian/rules:3: binary-arch] Error 2
+dpkg-buildpackage: error: debian/rules binary-arch subprocess failed with exit status 2
+--------------------------------------------------------------------------------
++------------------------------------------------------------------------------+
+| Cleanup                                      Thu, 12 Nov 2026 09:00:50 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

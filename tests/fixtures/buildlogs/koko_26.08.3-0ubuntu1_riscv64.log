@@ -1,0 +1,221 @@
++------------------------------------------------------------------------------+
+| Build                                        Thu, 12 Nov 2026 17:11:34 +0000 |
++------------------------------------------------------------------------------+
+   dh_auto_configure --buildsystem=kf6 -a
+	cd obj-riscv64-linux-gnu && DEB_PYTHON_INSTALL_LAYOUT=deb PKG_CONFIG=riscv64-linux-gnu-pkg-config cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCMAKE_INSTALL_RUNSTATEDIR=/run -DCMAKE_SKIP_INSTALL_ALL_DEPENDENCY=ON "-GUnix Makefiles" -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_C_COMPILER=/usr/bin/riscv64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=/usr/bin/riscv64-linux-gnu-g\+\+ -DPKG_CONFIG_EXECUTABLE=/usr/bin/riscv64-linux-gnu-pkg-config -DPKGCONFIG_EXECUTABLE=/usr/bin/riscv64-linux-gnu-pkg-config -DCMAKE_INSTALL_LIBDIR=lib/riscv64-linux-gnu -DBUILD_TESTING:BOOL=OFF -DCMAKE_BUILD_TYPE=Debian -DKDE_INSTALL_USE_QT_SYS_PATHS=ON ..
+-- The C compiler identification is GNU 15.3.0
+-- The CXX compiler identification is GNU 15.3.0
+-- Detecting C compiler ABI info
+-- Detecting C compiler ABI info - done
+-- Check for working C compiler: /usr/bin/riscv64-linux-gnu-gcc - skipped
+-- Detecting C compile features
+-- Detecting C compile features - done
+-- Detecting CXX compiler ABI info
+-- Detecting CXX compiler ABI info - done
+-- Check for working CXX compiler: /usr/bin/riscv64-linux-gnu-g++ - skipped
+-- Detecting CXX compile features
+-- Detecting CXX compile features - done
+CMake Warning at /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:169 (message):
+  KDE_INSTALL_LIBDIR got its value from CMAKE_INSTALL_LIBDIR.  In most cases
+  this is unintended, check if you included GNUInstallDirs before
+  KDEInstallDirs.  Some third party modules include GNUInstallDirs too so eg.
+  find_package(Qt6 ...) is equivalent to include(GNUInstallDirs).  If you set
+  CMAKE_INSTALL_LIBDIR deliberately before including KDEInstallDirs its
+  recommended to use KDE_INSTALL_LIBDIR instead to suppress this message.
+Call Stack (most recent call first):
+  /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:261 (_define_relative)
+  /usr/share/ECM/kde-modules/KDEInstallDirs6.cmake:203 (include)
+  /usr/share/ECM/kde-modules/KDEInstallDirs.cmake:17 (include)
+  CMakeLists.txt:24 (include)
+
+
+CMake Warning at /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:169 (message):
+  KDE_INSTALL_LOCALSTATEDIR got its value from CMAKE_INSTALL_LOCALSTATEDIR.
+  In most cases this is unintended, check if you included GNUInstallDirs
+  before KDEInstallDirs.  Some third party modules include GNUInstallDirs too
+  so eg.  find_package(Qt6 ...) is equivalent to include(GNUInstallDirs).  If
+  you set CMAKE_INSTALL_LOCALSTATEDIR deliberately before including
+  KDEInstallDirs its recommended to use KDE_INSTALL_LOCALSTATEDIR instead to
+  suppress this message.
+Call Stack (most recent call first):
+  /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:220 (_define_relative)
+  /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:288 (_define_absolute)
+  /usr/share/ECM/kde-modules/KDEInstallDirs6.cmake:203 (include)
+  /usr/share/ECM/kde-modules/KDEInstallDirs.cmake:17 (include)
+  CMakeLists.txt:24 (include)
+
+
+CMake Warning at /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:169 (message):
+  KDE_INSTALL_SYSCONFDIR got its value from CMAKE_INSTALL_SYSCONFDIR.  In
+  most cases this is unintended, check if you included GNUInstallDirs before
+  KDEInstallDirs.  Some third party modules include GNUInstallDirs too so eg.
+  find_package(Qt6 ...) is equivalent to include(GNUInstallDirs).  If you set
+  CMAKE_INSTALL_SYSCONFDIR deliberately before including KDEInstallDirs its
+  recommended to use KDE_INSTALL_SYSCONFDIR instead to suppress this message.
+Call Stack (most recent call first):
+  /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:220 (_define_relative)
+  /usr/share/ECM/kde-modules/KDEInstallDirsCommon.cmake:387 (_define_absolute)
+  /usr/share/ECM/kde-modules/KDEInstallDirs6.cmake:203 (include)
+  /usr/share/ECM/kde-modules/KDEInstallDirs.cmake:17 (include)
+  CMakeLists.txt:24 (include)
+
+
+-- Found Python3: /usr/bin/python3 (found version "3.14.10") found components: Interpreter
+-- Looking for __GLIBC__
+-- Looking for __GLIBC__ - found
+-- Performing Test _OFFT_IS_64BIT
+-- Performing Test _OFFT_IS_64BIT - Success
+-- Performing Test HAVE_DATE_TIME
+-- Performing Test HAVE_DATE_TIME - Success
+-- Performing Test HAVE_STDATOMIC
+-- Performing Test HAVE_STDATOMIC - Success
+-- Found WrapAtomic: TRUE
+-- Found OpenGL: /usr/lib/riscv64-linux-gnu/libOpenGL.so
+-- Found WrapOpenGL: TRUE
+-- Found WrapVulkanHeaders: /usr/include
+-- Found XKB: /usr/lib/riscv64-linux-gnu/libxkbcommon.so (found suitable version "1.13.1", minimum required is "0.9.0")
+-- Could NOT find Cups (missing: CUPS_LIBRARIES CUPS_INCLUDE_DIR) 
+-- Found Gettext: /usr/bin/msgmerge (found version "1.0")
+-- Found KF6I18n: /usr/lib/riscv64-linux-gnu/cmake/KF6I18n/KF6I18nConfig.cmake (found version "6.30.0")
+-- Found KF6Declarative: /usr/lib/riscv64-linux-gnu/cmake/KF6Declarative/KF6DeclarativeConfig.cmake (found version "6.30.0")
+-- Found KF6Config: /usr/lib/riscv64-linux-gnu/cmake/KF6Config/KF6ConfigConfig.cmake (found version "6.30.0")
+-- Found KF6ConfigWidgets: /usr/lib/riscv64-linux-gnu/cmake/KF6ConfigWidgets/KF6ConfigWidgetsConfig.cmake (found version "6.30.0")
+-- Found X11: /usr/include
+-- Looking for XOpenDisplay in /usr/lib/riscv64-linux-gnu/libX11.so
+-- Looking for XOpenDisplay in /usr/lib/riscv64-linux-gnu/libX11.so - found
+-- Looking for gethostbyname
+-- Looking for gethostbyname - found
+-- Looking for connect
+-- Looking for connect - found
+-- Looking for remove
+-- Looking for remove - found
+-- Looking for shmat
+-- Looking for shmat - found
+-- Found KF6KIO: /usr/lib/riscv64-linux-gnu/cmake/KF6KIO/KF6KIOConfig.cmake (found version "6.30.0")
+-- Found KF6CoreAddons: /usr/lib/riscv64-linux-gnu/cmake/KF6CoreAddons/KF6CoreAddonsConfig.cmake (found version "6.30.0")
+-- Found KF6Crash: /usr/lib/riscv64-linux-gnu/cmake/KF6Crash/KF6CrashConfig.cmake (found version "6.30.0")
+-- Found KF6Notifications: /usr/lib/riscv64-linux-gnu/cmake/KF6Notifications/KF6NotificationsConfig.cmake (found version "6.30.0")
+-- Found KF6FileMetaData: /usr/lib/riscv64-linux-gnu/cmake/KF6FileMetaData/KF6FileMetaDataConfig.cmake (found version "6.30.0")
+-- Found KF6DBusAddons: /usr/lib/riscv64-linux-gnu/cmake/KF6DBusAddons/KF6DBusAddonsConfig.cmake (found version "6.30.0")
+-- Found OpenMP_C: -fopenmp (found version "4.5")
+-- Found OpenMP_CXX: -fopenmp (found version "4.5")
+-- Found OpenMP: TRUE (found version "4.5")
+-- Found KF6Kirigami: /usr/lib/riscv64-linux-gnu/cmake/KF6Kirigami/KF6KirigamiConfig.cmake (found version "6.30.0")
+-- Found KF6Purpose: /usr/lib/riscv64-linux-gnu/cmake/KF6Purpose/KF6PurposeConfig.cmake (found version "6.30.0")
+-- Found KF6: success (found suitable version "6.30.0", minimum required is "6.20") found components: I18n Declarative Config ConfigWidgets KIO CoreAddons Crash Notifications FileMetaData DBusAddons Kirigami Purpose
+-- Found LibExiv2: /usr/lib/riscv64-linux-gnu/libexiv2.so (found suitable version "0.28.9", minimum required is "0.28")
+-- Warning: Property DESCRIPTION for package LibExiv2 already set to "Image metadata support", overriding it with "Image metadata library and tools"
+-- Warning: Property URL already set to "https://www.exiv2.org", overriding it with "https://github.com/Exiv2/exiv2"
+-- Found org.kde.kquickimageeditor-QMLModule: TRUE
+-- Found XCB_XCB: /usr/lib/riscv64-linux-gnu/libxcb.so (found version "1.17.0")
+-- Found XCB: /usr/lib/riscv64-linux-gnu/libxcb.so (found version "1.17.0") found components: XCB
+-- Found org.kde.kirigamiaddons.formcard-QMLModule: TRUE
+-- Found org.kde.kirigamiaddons.delegates-QMLModule: TRUE
+CMake Warning at CMakeLists.txt:92 (find_package):
+  By not providing "FindKF6KirigamiAppComponents.cmake" in CMAKE_MODULE_PATH
+  this project has asked CMake to find a package configuration file provided
+  by "KF6KirigamiAppComponents", but CMake did not find one.
+
+  Could not find a package configuration file provided by
+  "KF6KirigamiAppComponents" with any of the following names:
+
+    KF6KirigamiAppComponents.cps
+    kf6kirigamiappcomponents.cps
+    KF6KirigamiAppComponentsConfig.cmake
+    kf6kirigamiappcomponents-config.cmake
+
+  Add the installation prefix of "KF6KirigamiAppComponents" to
+  CMAKE_PREFIX_PATH or set "KF6KirigamiAppComponents_DIR" to a directory
+  containing one of the above files.  If "KF6KirigamiAppComponents" provides
+  a separate development package or SDK, be sure it has been installed.
+
+
+-- The following OPTIONAL packages have been found:
+
+ * Python3
+ * OpenGL
+ * Qt6Test (required version >= 6.5)
+ * Qt6Sql (required version >= 6.5)
+ * Qt6Positioning (required version >= 6.5)
+ * Qt6Svg (required version >= 6.5)
+ * Qt6QuickControls2 (required version >= 6.5)
+ * Qt6GuiPrivate
+ * Qt6PrintSupport (required version >= 6.5)
+ * WrapVulkanHeaders
+ * Qt6GuiTools (required version >= 6.11.2)
+ * Qt6WidgetsTools (required version >= 6.11.2)
+ * Qt6Widgets (required version >= 6.9.0)
+ * Qt6DBusTools (required version >= 6.11.2)
+ * org.kde.kquickimageeditor-QMLModule, QML module 'org.kde.kquickimageeditor' is a dependency.
+ * Qt6Qml (required version >= 6.8.0)
+ * Qt6QmlTools (required version >= 6.11.2)
+ * Qt6QuickTools (required version >= 6.11.2)
+ * Qt6Quick (required version >= 6.8.0)
+ * XCB, X protocol C-language Binding, <https://xcb.freedesktop.org/>
+   Required for getting display color profile on X11
+ * Qt6CoreTools (required version >= 6.11.2)
+
+-- The following REQUIRED packages have been found:
+
+ * ECM (required version >= 6.20)
+ * Gettext
+ * KF6I18n (required version >= 6.20)
+ * KF6Declarative (required version >= 6.20)
+ * KF6Config (required version >= 6.20)
+ * KF6ConfigWidgets (required version >= 6.20)
+ * KF6KIO (required version >= 6.20)
+ * KF6CoreAddons (required version >= 6.20)
+ * KF6Crash (required version >= 6.20)
+ * KF6Notifications (required version >= 6.20)
+ * KF6FileMetaData (required version >= 6.20)
+ * KF6DBusAddons (required version >= 6.20)
+ * KF6Kirigami (required version >= 6.20)
+ * KF6Purpose (required version >= 6.20)
+ * KF6 (required version >= 6.20), Base components
+ * LibExiv2 (required version >= 0.28), Image metadata library and tools, <https://github.com/Exiv2/exiv2>
+   Get image metadata
+ * KQuickImageEditor (required version >= 0.6.0), Simple image editor for QtQuick applications, <https://invent.kde.org/libraries/kquickimageeditor/>
+   Add image editing capability to image attachments
+ * org.kde.kirigamiaddons.formcard-QMLModule, QML module 'org.kde.kirigamiaddons.formcard' is a dependency.
+ * Qt6, Base components
+ * org.kde.kirigamiaddons.delegates-QMLModule, QML module 'org.kde.kirigamiaddons.delegates' is a dependency.
+ * KF6KirigamiAddons
+   Required runtime dependency
+
+-- The following OPTIONAL packages have not been found:
+
+ * Cups
+
+-- The following REQUIRED packages have not been found:
+
+ * KF6KirigamiAppComponents
+   Required for Shortcuts configuration
+
+CMake Error at /usr/share/cmake-4.4/Modules/FeatureSummary.cmake:869 (message):
+  feature_summary() Error: REQUIRED package(s) are missing, aborting CMake
+  run.
+Call Stack (most recent call first):
+  CMakeLists.txt:98 (feature_summary)
+
+
+-- Configuring incomplete, errors occurred!
+	cd obj-riscv64-linux-gnu && tail -v -n \+0 CMakeCache.txt
+==> CMakeCache.txt <==
+# This is the CMakeCache file.
+# For build in directory: /<<PKGBUILDDIR>>/obj-riscv64-linux-gnu
+# It was generated by CMake: /usr/bin/cmake
+# You can edit this file to change values found and used by cmake.
+//ADVANCED property for variable: pkgcfg_lib_PKG_XCB_XCB_xcb
+pkgcfg_lib_PKG_XCB_XCB_xcb-ADVANCED:INTERNAL=1
+//ADVANCED property for variable: pkgcfg_lib_PKG_XKB_xkbcommon
+pkgcfg_lib_PKG_XKB_xkbcommon-ADVANCED:INTERNAL=1
+prefix_result:INTERNAL=/usr/lib/riscv64-linux-gnu
+
+dh_auto_configure: error: cd obj-riscv64-linux-gnu && DEB_PYTHON_INSTALL_LAYOUT=deb PKG_CONFIG=riscv64-linux-gnu-pkg-config cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=None -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_EXPORT_NO_PACKAGE_REGISTRY=ON -DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DCMAKE_INSTALL_RUNSTATEDIR=/run -DCMAKE_SKIP_INSTALL_ALL_DEPENDENCY=ON "-GUnix Makefiles" -DCMAKE_VERBOSE_MAKEFILE=ON -DCMAKE_C_COMPILER=/usr/bin/riscv64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=/usr/bin/riscv64-linux-gnu-g\+\+ -DPKG_CONFIG_EXECUTABLE=/usr/bin/riscv64-linux-gnu-pkg-config -DPKGCONFIG_EXECUTABLE=/usr/bin/riscv64-linux-gnu-pkg-config -DCMAKE_INSTALL_LIBDIR=lib/riscv64-linux-gnu -DBUILD_TESTING:BOOL=OFF -DCMAKE_BUILD_TYPE=Debian -DKDE_INSTALL_USE_QT_SYS_PATHS=ON .. returned exit code 1
+make: *** [debian/rules:6: binary-arch] Error 2
+dpkg-buildpackage: error: debian/rules binary-arch subprocess failed with exit status 2
++------------------------------------------------------------------------------+
+| Cleanup                                      Thu, 12 Nov 2026 17:15:40 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

@@ -316,7 +316,7 @@ def test_the_body_says_what_launchpad_records_for_the_release_version_on_each_ar
     assert "Build logs:\n  amd64: " in body
 
 
-TESTSUITE = "make[1]: *** [debian/rules:12: override_dh_auto_test] Error 1"
+TESTSUITE = "FAILED tests/test_pens.py::test_draw - AssertionError: 2 != 3"
 KILLED = "E: Build killed with signal TERM after 150 minutes of inactivity"
 
 
@@ -354,6 +354,15 @@ def test_the_body_quotes_the_failure_and_its_label_under_each_log():
     assert result.detail.endswith("; amd64 testsuite-failure, arm64 log links only")
     answers = {e.input.architecture: e.answer.label for e in result.extractions}
     assert answers == {"amd64": "testsuite-failure", "arm64": None}
+
+
+def test_the_body_cuts_a_long_excerpt_line_the_answer_keeps_whole():
+    # Journal #24: autopkgtest's assertion carried 6 KB of captured output.
+    long = TESTSUITE + " " + "x" * 6000
+    result = evaluate(excuse(missing=("amd64", "arm64")), two_failing(amd64=[long], arm64=[]))
+    assert f"    > {long[:240]} [...]\n" in result.proposal.body
+    [amd64] = [e for e in result.extractions if e.input.architecture == "amd64"]
+    assert amd64.answer.excerpt == [long]
 
 
 def test_a_builder_failure_everywhere_files_nothing():

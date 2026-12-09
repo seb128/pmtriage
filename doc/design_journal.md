@@ -2010,3 +2010,39 @@ included, 4,540 Launchpad requests; 5 prompts, all yes: 3 filed
   on the 20 packages; the close check and the update comments looked
   at none, as a partial run should. The list is the same as a full
   run's, so it is noise in a quick run rather than wrong.
+
+## #38 — Failure extraction `alpha-2` on stored logs
+
+2026-12-09. Journal #22's probe again, read-only: each of the 1,498
+distinct failure-extraction inputs in the store, from runs 33 to 74,
+answered by `alpha-1` and by `alpha-2` from the same logs.
+
+- **Labels**: `testsuite-failure` 652 → 365, `compiler-error` 431 →
+  425, `other` 0 → 143, `configure-error` 117 → 113,
+  `dpkg-gensymbols-mismatch` 24 → 25, `dh-missing-files` 32 → 23,
+  `builder-failure` 17 → 17, declined 225 → 387.
+- **The declines are the echoes and wrappers.** Of the 214
+  `testsuite-failure` answers now declined, nearly all quoted
+  `   dh_auto_test …`, `   debian/rules override_dh_auto_test`, or
+  `dh_auto_test: error: … returned exit code`: the label was a guess
+  from the step, the excerpt said nothing. The rest found no signature
+  in the failing step (a pybuild run whose failing interpreter's output
+  sits more than 150 lines above, a test runner with no known summary
+  line). Declining shows them as log links only, as #22 wanted.
+- **`other` is the catch-all, as #32 asked**: 103 former
+  `compiler-error` answers, mostly cargo's `failed to select a version`,
+  pg_buildext's `debian/control needs updating`, and pyproject errors.
+- **`dh-missing-files` lost nine `dh_missing: warning:` lines** from
+  steps before the one that failed (theme-d, rdkit): they did not fail
+  the build.
+- **The reviewed logs**: autopkgtest quotes its `FAIL:` block,
+  rust-rust-apt its `---- records::fields stdout ----` block, libraw the
+  `dpkg-gensymbols: error:` line on both architectures, koko the missing
+  REQUIRED package and the `CMake Error`, apache-arrow its two lines,
+  geoalchemy2 the `OperationalError`, xilinx-runtime the compiler error
+  434 lines up. Their trimmed logs are test fixtures.
+- **Parallel make prints the error after make's own line too**:
+  bsdgames-nonfree's first `make[1]: *** … main.o` comes before any
+  `error:` (`-j8`); its compiler error comes 176 lines later. The
+  window runs from 150 lines above make's first failure down to the
+  conclusion.

@@ -1,0 +1,62 @@
++------------------------------------------------------------------------------+
+| Build                                        Sun, 15 Nov 2026 15:54:16 +0000 |
++------------------------------------------------------------------------------+
+   debian/rules override_dh_auto_test
+make[1]: Entering directory '/<<PKGBUILDDIR>>'
+for build_dir in /<<PKGBUILDDIR>>/.pybuild/cpython3_3.15_geoalchemy2/build /<<PKGBUILDDIR>>/.pybuild/cpython3_3.14_geoalchemy2/build; do cp -r tests $build_dir; done
+python3 /<<PKGBUILDDIR>>/debian/tests/setup-db-and-run-tests.py
+Installing MariaDB/MySQL system tables in '/tmp/tmpy7reqd6o' ...
+OK
+
+To start mariadbd at boot time you have to copy
+support-files/mariadb.service to the right place for your system
+
+
+PLEASE REMEMBER TO SET A PASSWORD FOR THE MariaDB root USER !
+To do so, start the server, then issue the following command:
+
+'/usr/bin/mariadb-secure-installation'
+
+which will also give you the option of removing the test
+databases and anonymous user created by default.  This is
+strongly recommended for production servers.
+
+See the MariaDB Documentation at https://mariadb.com/docs
+
+You can start the MariaDB daemon with:
+cd '/usr' ; /usr/bin/mariadbd-safe --datadir='/tmp/tmpy7reqd6o'
+
+You can test the MariaDB daemon with mariadb-test-run.pl
+cd '/usr/share/mariadb/mariadb-test' ; perl mariadb-test-run.pl
+
+Please report any problems at https://mariadb.org/jira
+
+The latest information about MariaDB is available at https://mariadb.org/.
+
+Consider joining MariaDB's strong and vibrant community:
+https://mariadb.org/get-involved/
+
+Traceback (most recent call last):
+  File "/<<PKGBUILDDIR>>/debian/tests/setup-db-and-run-tests.py", line 379, in <module>
+    ret = main()
+  File "/<<PKGBUILDDIR>>/debian/tests/setup-db-and-run-tests.py", line 337, in main
+    mysql.configure()
+    ~~~~~~~~~~~~~~~^^
+  File "/<<PKGBUILDDIR>>/debian/tests/setup-db-and-run-tests.py", line 259, in configure
+    conn = MySQLdb.connect(user=self.user, unix_socket=self.socket_path)  # type: ignore
+  File "/usr/lib/python3/dist-packages/MySQLdb/__init__.py", line 84, in Connect
+    return Connection(*args, **kwargs)
+  File "/usr/lib/python3/dist-packages/MySQLdb/connections.py", line 179, in __init__
+    super(Connection, self).__init__(*args, **kwargs2)
+    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+MySQLdb._exceptions.OperationalError: (2059, "Authentication plugin 'mysql_native_password' cannot be loaded: /usr/lib/mysql/plugin/mysql_native_password.so: cannot open shared object file: No such file or directory")
+make[1]: *** [debian/rules:15: override_dh_auto_test] Error 1
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+make: *** [debian/rules:5: binary] Error 2
+dpkg-buildpackage: error: debian/rules binary subprocess failed with exit status 2
+--------------------------------------------------------------------------------
++------------------------------------------------------------------------------+
+| Cleanup                                      Sun, 15 Nov 2026 15:54:31 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

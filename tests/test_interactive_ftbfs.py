@@ -11,7 +11,7 @@ from .fakes import FakeReader, FakeWriteLaunchpad, ScriptedPrompter, build, sbui
 from .test_pipeline import NOW, _writer
 from .test_pipeline_ftbfs import EXCUSES, MAPPING, NEW, OLD, UPLOADED
 
-TESTSUITE = "make[1]: *** [debian/rules:12: override_dh_auto_test] Error 1"
+TESTSUITE = "FAILED tests/test_pens.py::test_draw - AssertionError: 2 != 3"
 COMPILER = "src/a.c:1:1: error: boom"
 
 

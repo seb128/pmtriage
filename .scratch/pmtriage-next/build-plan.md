@@ -1843,49 +1843,6 @@ an item when it lands, naming the commit in its slice's Status line.
   type for the selection (full, by name, newest late) would make it
   explicit across `run`, `store`, `summary`, `closing` and
   `update_comments`.
-- **Failure-extraction heuristic `alpha-2`** (2026-11-21, design journal
-  #23 and #24). 147 of 285 `testsuite-failure` answers in run 37 quote
-  debhelper's command echo; run 38's annotations mark two of three
-  declined proposals wrong. Changes: never take a debhelper command echo
-  (`   dh_auto_test -a`) as evidence; prefer an `error:` line to a
-  `warning:` line within a signature; quote a block (a test's `FAIL:`
-  header and traceback) rather than one line; cap a quoted line's
-  length; end the window at the step that failed (`dh_makeshlibs:
-  error: failing due to earlier errors`). Bump `HEURISTIC_VERSION`.
-  Tests: the three cases of run 38 (autopkgtest 6.2 amd64, libraw
-  0.22.3-1exp1 armhf and i386) as trimmed log fixtures, with the lines
-  Sebastien named as right; rerun the probe of journal #22 to compare
-  label counts.
-  Added 2026-11-26 from the first `pmtriage review` (annotations 18 and
-  21 on run 58): the configure signature `configure:\s*error:` matches
-  the wrapper `dh_auto_configure: error: … returned exit code 1`;
-  exclude `dh_*: error:` lines there as the compiler signature does
-  (koko 26.08.3-0ubuntu1 riscv64: right lines 4344–4350, the missing
-  REQUIRED package and `CMake Error`). That cause sits about 3,000 lines
-  before the conclusion, behind CMake's `CMakeCache.txt` dump: skip the
-  dump, or end the window where `-- Configuring incomplete` is. A Rust
-  test failure quotes cargo's `error: test failed, to rerun pass …`
-  instead of the test's block (rust-rust-apt 0.11.3-2 arm64: right
-  lines 2668–2673, from `---- records::fields stdout ----` to the
-  assertion's `right:` line, without the backtrace).
-  Added 2026-11-27 (Sebastien, the review of run 63; design journal
-  #32), three more faults:
-  - *The `error:` catch-all labels everything `compiler-error`*: it
-    matches `error:` in any case, so apache-arrow's `ERROR: Unrecognized
-    options in pyproject.toml` and plpgsql-check's `Error: debian/control
-    needs updating` were compiler errors. Keep it for the excerpt, label
-    it `other`; `compiler-error` only for a compiler's diagnostic shape
-    (`file:line:col: error:`, `fatal error:`, `internal compiler error`).
-    apache-arrow's excerpt also stopped a line short: the option named
-    on the next line.
-  - *The command echo as excerpt*: geoalchemy2's `debian/rules
-    override_dh_auto_test` (as libraw's in run 38), not the
-    `OperationalError` that says why. Skip make's echo of a rules
-    target, as the dh/dpkg wrapper lines are.
-  - *Parallel make pushes the error out of the window*: xilinx-runtime's
-    `config_reader.cpp:136:51: error:` sits 434 lines before the
-    conclusion line, other jobs building on after it (`make -j8`), past
-    `trim`'s 150. Search above the first `make[N]: *** ... Error` too.
 - **Grill: a case for binaries taken over by another source**
   (2026-11-26, first `pmtriage review`, annotation 23). baloo-widgets5
   4:24.08.1-0ubuntu3 was "blocked, nothing matched" in run 58:

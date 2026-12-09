@@ -25,7 +25,7 @@ MAPPING = teams.TeamMapping(
 )
 
 
-TESTSUITE = "make[1]: *** [debian/rules:12: override_dh_auto_test] Error 1"
+TESTSUITE = "FAILED tests/test_pens.py::test_draw - AssertionError: 2 != 3"
 KILLED = "E: Build killed with signal TERM after 150 minutes of inactivity"
 
 
@@ -163,7 +163,7 @@ def test_each_extraction_answer_is_recorded_and_counted_in_the_summary(tmp_path)
         "young": (None, "declined"),
         "loner": (None, "declined"),
     }
-    assert {a.answerer_version for a in answers} == {"alpha-1"}
+    assert {a.answerer_version for a in answers} == {"alpha-2"}
     assert _outcomes(store, run_id)["othertool"] == ("report-only", "builder-failure")
     text = summary.render(summary.load(store, run_id))
     assert "failure extraction: 5 answers, 3 unsure (declined 3, check failed 0)" in text

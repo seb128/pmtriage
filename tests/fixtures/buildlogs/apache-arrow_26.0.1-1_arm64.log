@@ -1,0 +1,43 @@
++------------------------------------------------------------------------------+
+| Build                                        Thu, 26 Nov 2026 09:11:09 +0000 |
++------------------------------------------------------------------------------+
+   debian/rules override_dh_auto_install
+# must run here, not in override_dh_auto_build: pyarrow needs the C++ install in debian/tmp
+ *** BUILD PYTHON *** 2026-11-26T09:31:55
+env	Arrow_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr \
+	ArrowAcero_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu/cmake/ArrowAcero \
+	ArrowCompute_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu/cmake/ArrowCompute \
+	ArrowDataset_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu/cmake/ArrowDataset \
+	ArrowFlight_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu/cmake/ArrowFlight \
+	Gandiva_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu/cmake/Gandiva \
+	Parquet_DIR=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu/cmake/Parquet \
+	CMAKE_VERBOSE_MAKEFILE=ON	\
+	PKG_CONFIG_PATH=cpp_build/src/arrow/release/ \
+	CMAKE_BUILD_PARALLEL_LEVEL=8 \
+	LD_LIBRARY_PATH=/<<PKGBUILDDIR>>/debian/tmp/usr/lib/aarch64-linux-gnu \
+	VERBOSE=1			\
+dh_auto_build				\
+  --buildsystem=pybuild			\
+  --sourcedirectory=python		\
+  --builddirectory=python
+	pybuild --build -i python{version} -p 3.14 --dir python --parallel=8
+I: pybuild plugin_pyproject:142: Building wheel for python3.14 with "build" module
+I: pybuild base:383: python3.14 -m build --skip-dependency-check --no-isolation --wheel --outdir /<<PKGBUILDDIR>>/.pybuild/cpython3_3.14  --config-setting build-dir=/<<PKGBUILDDIR>>/python_build 
+* Building wheel...
+ERROR: Unrecognized options in pyproject.toml:
+  tool.scikit-build.sdist.force-include -> Did you mean: tool.scikit-build.sdist.include, tool.scikit-build.sdist.exclude, tool.scikit-build.sdist.inclusion-mode?
+
+TIP pass --env-dir and --sdist-extract-dir to keep the build environment and sources, then see https://build.pypa.io/en/stable/how-to/troubleshooting.html#debug-a-failed-build for help debugging a failed build
+ERROR Backend subprocess exited when trying to invoke build_wheel
+E: pybuild pybuild:485: build: plugin pyproject failed with: exit code=1: python3.14 -m build --skip-dependency-check --no-isolation --wheel --outdir /<<PKGBUILDDIR>>/.pybuild/cpython3_3.14  --config-setting build-dir=/<<PKGBUILDDIR>>/python_build 
+dh_auto_build: error: pybuild --build -i python{version} -p 3.14 --dir python --parallel=8 returned exit code 13
+make[1]: *** [debian/rules:131: override_dh_auto_install] Error 25
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+make: *** [debian/rules:54: binary-arch] Error 2
+dpkg-buildpackage: error: debian/rules binary-arch subprocess failed with exit status 2
+--------------------------------------------------------------------------------
++------------------------------------------------------------------------------+
+| Cleanup                                      Thu, 26 Nov 2026 09:31:56 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

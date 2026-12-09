@@ -1,0 +1,143 @@
++------------------------------------------------------------------------------+
+| Build                                        Thu, 26 Nov 2026 18:53:19 +0000 |
++------------------------------------------------------------------------------+
+
+
+Unpack source
+-------------
+
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Format: 3.0 (quilt)
+Source: plpgsql-check
+Binary: postgresql-19-plpgsql-check
+Architecture: any
+Version: 2.11.1-1
+Maintainer: Debian PostgreSQL Maintainers <team+postgresql@tracker.debian.org>
+Uploaders: Stefan Hühner <stefan.huehner@openbravo.com>, Christoph Berg <myon@debian.org>
+Homepage: https://github.com/okbob/plpgsql_check
+Standards-Version: 4.7.4
+Vcs-Browser: https://salsa.debian.org/postgresql/plpgsql-check
+Vcs-Git: https://salsa.debian.org/postgresql/plpgsql-check.git
+Testsuite: autopkgtest
+Testsuite-Triggers: make, postgresql-common-dev
+Build-Depends: debhelper-compat (= 13), architecture-is-64-bit <!pkg.postgresql.32-bit>, libicu-dev, postgresql-all <!nocheck>, postgresql-server-dev-all
+Package-List:
+ postgresql-19-plpgsql-check deb database optional arch=any
+Checksums-Sha1:
+ 94289d8594e5d859745189cf89b7d12510cd9103 439145 plpgsql-check_2.11.1.orig.tar.gz
+ f06036fc10fb278a191ef3f68583b553676626e9 4092 plpgsql-check_2.11.1-1.debian.tar.xz
+Checksums-Sha256:
+ 49eaf7c3d2459d2af99a48043d9900b5211c85a599b56a16faeffd43500f8fd7 439145 plpgsql-check_2.11.1.orig.tar.gz
+ 20f2d0e782a28abbb917927877cd6223bced3e5eb89a01994f50cb1d891da734 4092 plpgsql-check_2.11.1-1.debian.tar.xz
+Files:
+ f21048c98e97efd728e0d218a47bc241 439145 plpgsql-check_2.11.1.orig.tar.gz
+ 821ce17a9def5e202ced706033bb9507 4092 plpgsql-check_2.11.1-1.debian.tar.xz
+
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEEXEj+YVf0kXlZcIfGTFprqxLSp64FAmsFtXsACgkQTFprqxLS
+p65BjhAAnyJ4xO0QVJ7E+xYAQBrk1Sp6ge0K1o8cvyBqpz3o75FszvaEoViMsvOX
+A1Po0qRxvb+VF1sZ9jJIgwjMXH5+5tAjsnvLQb6/Ih6ehPyv/Fid/XH1E+W/iIiR
+MOvmsYbjNmIlxByKHWHmRyJuMxoodVsBhwJXn8M5TWhiThdWsiY5gwnp/urvrfBe
+BEkhQBPA8p16Qdokz6RtMuWyS5tO0dVL9P3labh6RsoaZqJYCzcihxOTPOk7Oje/
+RIn364aGLWTKopUpmjmOgVmyu8AakZSbwluqQOMzJ6EjwOwbbx1a/8i8Ly8hU9Pe
+lVkfBemO3UBJV2UCPumOoYZ4ouT8iN7cUU13QhPaIYm72jCMmcq8UoKeKyzR5AAM
+VG8ueibBq7saU8vofw6FhvWWFjjHuczVa6/UE0smAPUrRHGfCMQEs4hQKOnxnfaX
+EbxbgKOdA28fYCYkDmXTgbVTrTdci4FFlp2WlJeTxltJi/VqBsX3Tb9tvfCWYgyw
+8mEcD6kgYsj9/xnsaZTzGKTbh1pdQ9b2CT0mQ0QsOQmMOMMRTzRdCSurZTEPZMPg
+N4cfhlubSdHvxxgXd5icJf5MzB1Zlmu8FUJpL3epoRKvy0bgT4vuUPOBrMKL8JFS
+9RmGhdqw9uFHAEKuYAzdmPZw179r8fA43aOzLoD91LaXd98Dv+0=
+=S0Rz
+-----END PGP SIGNATURE-----
+
+dpkg-source: info: verifying ./plpgsql-check_2.11.1-1.dsc
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-keyring.pgp
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-tag2upload.pgp
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-nonupload.pgp
+dpkg-source: info: skipping absent keyring /usr/share/keyrings/debian-maintainers.pgp
+dpkg-source: info: using keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg
+Missing key 5C48FE6157F49179597087C64C5A6BAB12D2A7AE, which is needed to verify signature.
+dpkg-source: warning: cannot verify inline signature for ./plpgsql-check_2.11.1-1.dsc: no acceptable signature found
+dpkg-source: info: extracting plpgsql-check in /<<PKGBUILDDIR>>
+dpkg-source: info: unpacking plpgsql-check_2.11.1.orig.tar.gz
+dpkg-source: info: unpacking plpgsql-check_2.11.1-1.debian.tar.xz
+
+Check disk space
+----------------
+
+Sufficient free space for build
+
+User Environment
+----------------
+
+APT_CONFIG=/var/lib/sbuild/apt.conf
+DEB_BUILD_OPTIONS=parallel=8
+HOME=/sbuild-nonexistent
+LANG=C.UTF-8
+LC_ALL=C.UTF-8
+LOGNAME=buildd
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/games
+SCHROOT_ALIAS_NAME=build-PACKAGEBUILD-34024146
+SCHROOT_CHROOT_NAME=build-PACKAGEBUILD-34024146
+SCHROOT_COMMAND=env
+SCHROOT_GID=2501
+SCHROOT_GROUP=buildd
+SCHROOT_SESSION_ID=build-PACKAGEBUILD-34024146
+SCHROOT_UID=2001
+SCHROOT_USER=buildd
+SHELL=/bin/sh
+TERM=unknown
+USER=buildd
+V=1
+
+dpkg-buildpackage
+-----------------
+
+Command: dpkg-buildpackage --sanitize-env -Pnoudeb,derivative.ubuntu -us -uc -mLaunchpad Build Daemon <buildd@bos03-s390x-035.buildd> -B -rfakeroot
+dpkg-buildpackage: info: source package plpgsql-check
+dpkg-buildpackage: info: source version 2.11.1-1
+dpkg-buildpackage: info: source distribution unstable
+ dpkg-source --before-build .
+dpkg-buildpackage: info: host architecture s390x
+ debian/rules clean
+dh clean --with pgxs_loop
+   dh_auto_clean --buildsystem=pgxs_loop
+	pg_buildext clean build-%v postgresql-%v-plpgsql-check
+rm -rf build-*/
+rm -rf debian/postgresql-*-plpgsql-check/ debian/postgresql-*-plpgsql-check.substvars
+make[1]: Entering directory '/<<PKGBUILDDIR>>'
+rm -f plpgsql_check.so   libplpgsql_check.a  libplpgsql_check.pc
+rm -f src/assign.o src/catalog.o src/check_expr.o src/check_function.o src/cursors_leaks.o src/expr_walk.o src/fextra_cache.o src/format.o src/generic_stmt_walker.o src/parser.o src/pldbgapi3.o src/plpgsql_check.o src/pragma.o src/pragma_generator.o src/profiler.o src/report.o src/stmtwalk.o src/tablefunc.o src/tracer.o src/typdesc.o src/assign.bc src/catalog.bc src/check_expr.bc src/check_function.bc src/cursors_leaks.bc src/expr_walk.bc src/fextra_cache.bc src/format.bc src/generic_stmt_walker.bc src/parser.bc src/pldbgapi3.bc src/plpgsql_check.bc src/pragma.bc src/pragma_generator.bc src/profiler.bc src/report.bc src/stmtwalk.bc src/tablefunc.bc src/tracer.bc src/typdesc.bc
+rm -rf results/ regression.diffs regression.out tmp_check/ tmp_check_iso/ log/ output_iso/
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+   dh_clean
+   pg_buildext checkcontrol
+--- debian/control	2026-11-24 15:54:39.000000000 +0000
++++ debian/control.5XDMqe	2026-11-26 18:53:20.476692936 +0000
+@@ -16,7 +16,7 @@
+ Vcs-Browser: https://salsa.debian.org/postgresql/plpgsql-check
+ Vcs-Git: https://salsa.debian.org/postgresql/plpgsql-check.git
+ 
+-Package: postgresql-19-plpgsql-check
++Package: postgresql-18-plpgsql-check
+ Architecture: any
+ Depends:
+  ${misc:Depends},
+Error: debian/control needs updating from debian/control.in. Run 'pg_buildext updatecontrol'.
+If you are seeing this message in a buildd log, a sourceful upload is required.
+make: *** [debian/rules:7: clean] Error 1
+dpkg-buildpackage: error: debian/rules clean subprocess failed with exit status 2
+--------------------------------------------------------------------------------
+Build finished at 2026-11-26T18:53:20Z
+
+Finished
+--------
+
+
++------------------------------------------------------------------------------+
+| Cleanup                                      Thu, 26 Nov 2026 18:53:20 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

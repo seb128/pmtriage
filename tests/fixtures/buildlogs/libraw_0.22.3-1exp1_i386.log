@@ -1,0 +1,165 @@
++------------------------------------------------------------------------------+
+| Build                                        Fri, 06 Nov 2026 23:34:43 +0000 |
++------------------------------------------------------------------------------+
+/bin/bash ./libtool  --tag=CC   --mode=link i686-linux-gnu-gcc -pthread -w -g -O2 -Werror=implicit-function-declaration -ffile-prefix-map=/<<PKGBUILDDIR>>=. -flto=auto -ffat-lto-objects -fstack-protector-strong -Wformat -Werror=format-security -fno-stack-clash-protection -fdebug-prefix-map=/<<PKGBUILDDIR>>=/usr/src/libraw-0.22.3-1exp1 -fopenmp  -Wl,-Bsymbolic-functions -Wl,--package-metadata=%7B%22type%22:%22deb%22%2C%22os%22:%22ubuntu%22%2C%22name%22:%22libraw%22%2C%22version%22:%220.22.3-1exp1%22%2C%22architecture%22:%22i386%22%7D -flto=auto -ffat-lto-objects -Wl,-z,relro -Wl,-z,now -o bin/half_mt samples/bin_half_mt-half_mt.o lib/libraw_r.la -ljpeg -llcms2 -llcms2_fast_float -llcms2_threaded -lm -pthread -lm
+libtool: link: i686-linux-gnu-gcc -w -g -O2 -Werror=implicit-function-declaration -ffile-prefix-map=/<<PKGBUILDDIR>>=. -flto=auto -ffat-lto-objects -fstack-protector-strong -Wformat -Werror=format-security -fno-stack-clash-protection -fdebug-prefix-map=/<<PKGBUILDDIR>>=/usr/src/libraw-0.22.3-1exp1 -fopenmp -Wl,-Bsymbolic-functions -Wl,--package-metadata=%7B%22type%22:%22deb%22%2C%22os%22:%22ubuntu%22%2C%22name%22:%22libraw%22%2C%22version%22:%220.22.3-1exp1%22%2C%22architecture%22:%22i386%22%7D -flto=auto -ffat-lto-objects -Wl,-z -Wl,relro -Wl,-z -Wl,now -o bin/.libs/half_mt samples/bin_half_mt-half_mt.o  lib/.libs/libraw_r.so -ljpeg -llcms2 -llcms2_fast_float -llcms2_threaded -lm -fopenmp -pthread
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+   dh_auto_test -a
+   create-stamp debian/debhelper-build-stamp
+   dh_prep -a
+   dh_auto_install -a
+	make -j1 install DESTDIR=/<<PKGBUILDDIR>>/debian/tmp AM_UPDATE_INFO_DIR=no
+make[1]: Entering directory '/<<PKGBUILDDIR>>'
+make[2]: Entering directory '/<<PKGBUILDDIR>>'
+ /usr/bin/mkdir -p '/<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu'
+ /bin/bash ./libtool   --mode=install /usr/bin/install -c   lib/libraw.la lib/libraw_r.la '/<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c lib/.libs/libraw.so.25.0.0 /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw.so.25.0.0
+libtool: install: (cd /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu && { ln -s -f libraw.so.25.0.0 libraw.so.25 || { rm -f libraw.so.25 && ln -s libraw.so.25.0.0 libraw.so.25; }; })
+libtool: install: (cd /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu && { ln -s -f libraw.so.25.0.0 libraw.so || { rm -f libraw.so && ln -s libraw.so.25.0.0 libraw.so; }; })
+libtool: install: /usr/bin/install -c lib/.libs/libraw.lai /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw.la
+libtool: install: /usr/bin/install -c lib/.libs/libraw_r.so.25.0.0 /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw_r.so.25.0.0
+libtool: install: (cd /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu && { ln -s -f libraw_r.so.25.0.0 libraw_r.so.25 || { rm -f libraw_r.so.25 && ln -s libraw_r.so.25.0.0 libraw_r.so.25; }; })
+libtool: install: (cd /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu && { ln -s -f libraw_r.so.25.0.0 libraw_r.so || { rm -f libraw_r.so && ln -s libraw_r.so.25.0.0 libraw_r.so; }; })
+libtool: install: /usr/bin/install -c lib/.libs/libraw_r.lai /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw_r.la
+libtool: install: /usr/bin/install -c lib/.libs/libraw.a /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw.a
+libtool: install: chmod 644 /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw.a
+libtool: install: ranlib /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw.a
+libtool: install: /usr/bin/install -c lib/.libs/libraw_r.a /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw_r.a
+libtool: install: chmod 644 /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw_r.a
+libtool: install: ranlib /<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/libraw_r.a
+libtool: warning: remember to run 'libtool --finish /usr/lib/i386-linux-gnu'
+ /usr/bin/mkdir -p '/<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw'
+  /bin/bash ./libtool   --mode=install /usr/bin/install -c bin/raw-identify bin/unprocessed_raw bin/4channels bin/rawtextdump bin/simple_dcraw bin/mem_image bin/dcraw_half bin/half_mt bin/multirender_test bin/postprocessing_benchmark bin/dcraw_emu '/<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw'
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/raw-identify /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/raw-identify
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/unprocessed_raw /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/unprocessed_raw
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/4channels /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/4channels
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/rawtextdump /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/rawtextdump
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/simple_dcraw /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/simple_dcraw
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/mem_image /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/mem_image
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/dcraw_half /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/dcraw_half
+libtool: warning: 'lib/libraw_r.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/half_mt /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/half_mt
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/multirender_test /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/multirender_test
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/postprocessing_benchmark /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/postprocessing_benchmark
+libtool: warning: 'lib/libraw.la' has not been installed in '/usr/lib/i386-linux-gnu'
+libtool: install: /usr/bin/install -c bin/.libs/dcraw_emu /<<PKGBUILDDIR>>/debian/tmp/usr/lib/libraw/dcraw_emu
+ /usr/bin/mkdir -p '/<<PKGBUILDDIR>>/debian/tmp/usr/share/doc/libraw'
+ /usr/bin/install -c -m 644 COPYRIGHT LICENSE.CDDL LICENSE.LGPL Changelog.txt '/<<PKGBUILDDIR>>/debian/tmp/usr/share/doc/libraw'
+ /usr/bin/mkdir -p '/<<PKGBUILDDIR>>/debian/tmp/usr/include'
+ /usr/bin/mkdir -p '/<<PKGBUILDDIR>>/debian/tmp/usr/include/libraw'
+ /usr/bin/install -c -m 644  libraw/libraw.h libraw/libraw_alloc.h libraw/libraw_const.h libraw/libraw_datastream.h libraw/libraw_internal.h libraw/libraw_types.h libraw/libraw_version.h '/<<PKGBUILDDIR>>/debian/tmp/usr/include/libraw'
+ /usr/bin/mkdir -p '/<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/pkgconfig'
+ /usr/bin/install -c -m 644 libraw.pc libraw_r.pc '/<<PKGBUILDDIR>>/debian/tmp/usr/lib/i386-linux-gnu/pkgconfig'
+make[2]: Leaving directory '/<<PKGBUILDDIR>>'
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+	chmod -R u\+rwX /<<PKGBUILDDIR>>/debian/tmp
+   debian/rules override_dh_install
+make[1]: Entering directory '/<<PKGBUILDDIR>>'
+rm -f debian/tmp/usr/lib/i386-linux-gnu/*.la
+rm -f debian/tmp/usr/share/doc/libraw/LICENSE.*
+rm -f debian/tmp/usr/share/doc/libraw/Changelog.txt
+rm -f debian/tmp/usr/share/doc/libraw/COPYRIGHT
+dh_install
+make[1]: Leaving directory '/<<PKGBUILDDIR>>'
+   dh_installdocs -a
+   dh_installchangelogs -a
+   dh_lintian -a
+   dh_perl -a
+   dh_link -a
+   dh_missing -a
+   dh_strip -a
+ccbeda610f1dfa30529c0cd8a78cd6fadeef9fa8
+536e164a01816ab4a262214d3de5fd341ca0040b
+0738858b0acfe08485d29d0ae67f077abc44f2dd
+ba546b5b872c14eb63454e7acddb5b3b4202cb37
+eeecc197dda132e117f3d5572911d22d54002c14
+c383a0023256afd132274bca46871ab6e085d0f9
+fdfb93f0445f16ea9cfc4a2bc5107116fa820a5c
+8fbaa989e2939c6d92f3b2e925189dfd8dce42fc
+9ead75b09871f88f7942b20bc50a080033a8486e
+c4c80231290ff8a1b26e59a07a4498a0dfd30998
+2bb50ecbb64ed82e7c096a8935a12b2edf987b2c
+2decb7eb087ea19e0add24e5a39430b781c40728
+1b7c7805e2e4c06258b1b91f1b024c65a1adaef0
+   dh_makeshlibs -a
+dpkg-gensymbols: warning: some new symbols appeared in the symbols file: see diff output below
+dpkg-gensymbols: error: some symbols or patterns disappeared in the symbols file: see diff output below
+dpkg-gensymbols: warning: debian/libraw25/DEBIAN/symbols does not match completely debian/libraw25.symbols
+--- debian/libraw25.symbols (libraw25_0.22.3-1exp1_i386)
++++ dpkg-gensymbolsnhSDF2	2026-11-06 23:35:45.408656566 +0000
+@@ -11,7 +11,8 @@
+  _Z13crxDecodeLineP12CrxBandParam@Base 0.22.0
+  _Z13crxDecodeLineP12CrxBandParamPh@Base 0.22.0
+ #MISSING: 0.22.3# _Z13decode_S_typeiPjPt@Base 0.22.0
+- _Z13decode_S_typeiPjPtm@Base 0.22.3
++ _Z13decode_S_typeiPjPtj@Base 0.22.3-1exp1
++#MISSING: 0.22.3-1exp1# _Z13decode_S_typeiPjPtm@Base 0.22.3
+  _Z13sget_fixed32usPh@Base 0.22.0
+  _Z14ifd_size_t_cmpPKvS0_@Base 0.22.0
+  _Z15AngleConversionsPh@Base 0.22.0
+@@ -22,7 +23,8 @@
+  _Z16crxFreeImageDataP8CrxImage@Base 0.22.0
+  _Z16init_main_qtableP22fuji_compressed_paramsh@Base 0.22.0
+  _Z17AngleConversion_asPh@Base 0.22.0
+- _Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePsllPhij@Base 0.22.3
++#MISSING: 0.22.3-1exp1# _Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePsllPhij@Base 0.22.3
++ _Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePsxxPhij@Base 0.22.3-1exp1
+ #MISSING: 0.22.3# (subst)_Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePs{int64_t}{int64_t}Phi@Base 0.22.0
+  _Z18crxDecodeGolombTopP12CrxBitstreamiPiS1_@Base 0.22.0
+  _Z18crxFreeSubbandDataP8CrxImageP12CrxPlaneComp@Base 0.22.0
+@@ -575,7 +577,7 @@
+  _ZN9HuffTableC1Ev@Base 0.22.0
+  _ZN9HuffTableC2Ev@Base 0.22.0
+  _ZNK6LibRaw20get_mem_image_formatEPiS0_S0_S0_@Base 0.22.0
+- (optional=templinst|arch=hurd-i386 i386 m68k)_ZSt13__heap_selectIN9__gnu_cxx17__normal_iteratorIP13p1_row_info_tSt6vectorIS2_SaIS2_EEEENS0_5__ops15_Iter_less_iterEEvT_SA_SA_T0_@Base 0.22.1
++#MISSING: 0.22.3-1exp1# (optional=templinst|arch=hurd-i386 i386 m68k)_ZSt13__heap_selectIN9__gnu_cxx17__normal_iteratorIP13p1_row_info_tSt6vectorIS2_SaIS2_EEEENS0_5__ops15_Iter_less_iterEEvT_SA_SA_T0_@Base 0.22.1
+  _ZTI17LibRaw_exceptions@Base 0.22.0
+  _ZTI24LibRaw_buffer_datastream@Base 0.22.0
+  _ZTI25LibRaw_bigfile_datastream@Base 0.22.0
+@@ -668,7 +670,8 @@
+  _Z13crxDecodeLineP12CrxBandParam@Base 0.22.0
+  _Z13crxDecodeLineP12CrxBandParamPh@Base 0.22.0
+ #MISSING: 0.22.3# _Z13decode_S_typeiPjPt@Base 0.22.0
+- _Z13decode_S_typeiPjPtm@Base 0.22.3
++ _Z13decode_S_typeiPjPtj@Base 0.22.3-1exp1
++#MISSING: 0.22.3-1exp1# _Z13decode_S_typeiPjPtm@Base 0.22.3
+  _Z13sget_fixed32usPh@Base 0.22.0
+  _Z14ifd_size_t_cmpPKvS0_@Base 0.22.0
+  _Z15AngleConversionsPh@Base 0.22.0
+@@ -679,7 +682,8 @@
+  _Z16crxFreeImageDataP8CrxImage@Base 0.22.0
+  _Z16init_main_qtableP22fuji_compressed_paramsh@Base 0.22.0
+  _Z17AngleConversion_asPh@Base 0.22.0
+- _Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePsllPhij@Base 0.22.3
++#MISSING: 0.22.3-1exp1# _Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePsllPhij@Base 0.22.3
++ _Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePsxxPhij@Base 0.22.3-1exp1
+ #MISSING: 0.22.3# (subst)_Z17crxSetupImageDataP17crx_data_header_tP8CrxImagePs{int64_t}{int64_t}Phi@Base 0.22.0
+  _Z18crxDecodeGolombTopP12CrxBitstreamiPiS1_@Base 0.22.0
+  _Z18crxFreeSubbandDataP8CrxImageP12CrxPlaneComp@Base 0.22.0
+@@ -1232,7 +1236,7 @@
+  _ZN9HuffTableC1Ev@Base 0.22.0
+  _ZN9HuffTableC2Ev@Base 0.22.0
+  _ZNK6LibRaw20get_mem_image_formatEPiS0_S0_S0_@Base 0.22.0
+- (optional=templinst|arch=hurd-i386 i386 m68k)_ZSt13__heap_selectIN9__gnu_cxx17__normal_iteratorIP13p1_row_info_tSt6vectorIS2_SaIS2_EEEENS0_5__ops15_Iter_less_iterEEvT_SA_SA_T0_@Base 0.22.1
++#MISSING: 0.22.3-1exp1# (optional=templinst|arch=hurd-i386 i386 m68k)_ZSt13__heap_selectIN9__gnu_cxx17__normal_iteratorIP13p1_row_info_tSt6vectorIS2_SaIS2_EEEENS0_5__ops15_Iter_less_iterEEvT_SA_SA_T0_@Base 0.22.1
+  _ZTI17LibRaw_exceptions@Base 0.22.0
+  _ZTI24LibRaw_buffer_datastream@Base 0.22.0
+  _ZTI25LibRaw_bigfile_datastream@Base 0.22.0
+dh_makeshlibs: error: failing due to earlier errors
+make: *** [debian/rules:8: binary-arch] Error 25
+dpkg-buildpackage: error: debian/rules binary-arch subprocess failed with exit status 2
+--------------------------------------------------------------------------------
++------------------------------------------------------------------------------+
+| Cleanup                                      Fri, 06 Nov 2026 23:35:45 +0000 |
++------------------------------------------------------------------------------+
+
+Fail-Stage: build

@@ -1,7 +1,7 @@
 """Bug text for an FTBFS: the values for ``ftbfs.title.txt`` and
 ``ftbfs.body.txt``. Under each log link, a found failure-extraction answer
-gives its label and quotes its lines; an unsure one leaves the link only
-(ticket 02)."""
+gives its label and quotes its lines, each cut to a readable length; an
+unsure one leaves the link only (ticket 02)."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from ..builds import SUCCESS_STATE, BuildFacts, release_states
 from ..facts import PackageFacts
 from ..lp_read import Upload
+from ..points.failure_extraction import quoted
 from . import render
 
 if TYPE_CHECKING:
@@ -102,7 +103,7 @@ def _log(failed: FailedArchitecture, extraction: Extraction | None) -> str:
     answer = extraction.effective if extraction else None
     if answer is not None and answer.outcome == "found":
         lines.append(f"    {answer.label}:")
-        lines += [f"    > {line}" for line in answer.excerpt]
+        lines += [f"    > {quoted(line)}" for line in answer.excerpt]
     return "\n".join(lines)
 
 
