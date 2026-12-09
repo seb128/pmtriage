@@ -260,7 +260,8 @@ facts → 9 dropped architecture → 10 FTBFS → 11 failure extraction →
 report follow-ups.
 
 After slice 12, before slice 13: the backlog item **failure-extraction
-heuristic `alpha-2`** (Sebastien, 2026-11-21), in its own session.
+heuristic `alpha-2`** (Sebastien, 2026-11-21), in its own session
+(done: bbea105, under slice 11).
 Also before slice 13: slice 12's **narrowing** (ticket 13), listed under
 slice 12.
 
@@ -917,7 +918,7 @@ boundary with `current-age`.
 
 ### Slice 11: failure extraction
 
-Status: done, 8afe1ce..d273f10; review fixes: bff0c7e (design journal #22, the probe of stored logs). Live run 2026-11-21 (run 37): 288 ftbfs matches, 4 would-file with label and excerpt, 2 builder-failure; 650 extraction answers, 94 unsure (all declined); 5,249 Launchpad requests in 2,051 s (design journal #23)
+Status: done, 8afe1ce..d273f10; review fixes: bff0c7e (design journal #22, the probe of stored logs). Live run 2026-11-21 (run 37): 288 ftbfs matches, 4 would-file with label and excerpt, 2 builder-failure; 650 extraction answers, 94 unsure (all declined); 5,249 Launchpad requests in 2,051 s (design journal #23); heuristic `alpha-2` (backlog): bbea105 (design journal #38)
 
 **Risky**: no.
 
