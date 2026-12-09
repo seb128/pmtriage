@@ -2048,3 +2048,23 @@ step known from its failure line, PHP's `Fatal error:`).
   `error:` (`-j8`); its compiler error comes 176 lines later. The
   window runs from 150 lines above make's first failure down to the
   conclusion.
+
+## #39 — A run stopped by a slow Launchpad
+
+2026-12-09. Run 75, interactive at 462142b (alpha-2's first run), excuses
+of 2026-12-09: stopped by Ctrl-C after 231 of 4,012 packages, 6
+extraction answers stored (1 found, 5 declined): too few to judge
+alpha-2, which waits for the next full run.
+
+- **Silent for 28 minutes, then `about 1091 min left`.** Not setup: the
+  progress clock starts after it, and it was quick. Launchpad was slow:
+  build logs reached the store about one a minute, each download 1-2
+  minutes with retries, until 502s and read timeouts gave up after 3
+  attempts. The 124 packages after the 100th, needing no log, took 3.5
+  minutes. The estimate was right; nothing said why, so the run looked
+  hung, as in #35. Backlog "Say when Launchpad is slow" (7d31e3a).
+- The failed downloads were recorded as failed lookups and proposed
+  nothing, as designed.
+- To compare alpha-2 on the next full run: rerun journal #38's probe
+  (scripts in the git-ignored `scratch/alpha2/`, `probe.py` and
+  `diff.py`, run in Workshop) and review the run's extraction bucket.
