@@ -2068,3 +2068,28 @@ alpha-2, which waits for the next full run.
 - To compare alpha-2 on the next full run: rerun journal #38's probe
   (scripts in the git-ignored `scratch/alpha2/`, `probe.py` and
   `diff.py`, run in Workshop) and review the run's extraction bucket.
+
+## #40 — A build log of 2 GB, and the first slow notices
+
+2026-12-10. Run 76, interactive at 80765aa, excuses of 2026-12-10 07:35:
+killed by the kernel for memory after 57 of 3,917 packages, no prompt
+yet. The run row has neither `finished_at` nor `interrupted_at`: a
+SIGKILL leaves no time to write either.
+
+- **The slow notice works.** Launchpad was slow again: "Launchpad slow"
+  twice and "back to speed" twice in 18 minutes, the first before the
+  first progress line, which came at 7 minutes (21 packages) by time
+  rather than at package 100.
+- **One line of 2 GB.** The 58th package, qlogo 1.02-2, failed on
+  ppc64el with a 2 MB gzip log that uncompresses to 2,147,716,092 bytes:
+  3,630 lines, one of them 2,147,418,178 bytes (`> ?` and spaces, a test
+  waiting at a prompt until sbuild's limit). The rest is a normal log,
+  its footer intact (`Fail-Stage: build`). `buildlog.text` held the
+  whole log and its copies: 4.3 GB when the kernel killed it. Two `awk`
+  probes of the line were killed the same way.
+- **Fixed in** the commit after this entry: the log is uncompressed a
+  megabyte at a time and each line keeps its first 64 KB, with a note of
+  the bytes left out; a log over 256 MB once cut is refused as corrupt,
+  not retried. qlogo's log reads as 363 KB in 31 MB of memory, stage
+  `build`, extraction `found` `testsuite-failure` (`==== FAILED TESTS:`).
+  The stored log stays as downloaded.
