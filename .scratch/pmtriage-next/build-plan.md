@@ -1838,7 +1838,7 @@ an item when it lands, naming the commit in its slice's Status line.
 - **One selection type for partial runs** (2026-12-08, second review of
   `--newest`, Gemini). `packages: list[str] | None` means a full run as
   `None` and an empty partial selection as `[]` in the close check and the
-  update comments, but the run row stores the empty selection as `None`,
+  update comments, but the run row stores the empty selection as `None`
   (its CHECK constraint refuses an empty array). `run_pipeline` tested
   `if packages:`, so a direct caller's `[]` without `--newest` got a full
   run; fixed in 745fe89 (an empty selection is a partial run of nothing),
