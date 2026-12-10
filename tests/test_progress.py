@@ -3,6 +3,8 @@ with the time so far and an estimate of the time left (journal #35), which
 leaves out the time at prompts, and a line when the package loop ends
 (journal #36)."""
 
+import pytest
+
 from pmtriage import cli, interactive, run
 from pmtriage import writer as writer_module
 from pmtriage.progress import LaunchpadPace, Progress
@@ -404,3 +406,66 @@ def _slow(pace):
     pace.read(5.0, retried=True)
     pace.read(5.0, retried=True)
     raise run.RunError("pipeline faked")
+
+
+class _RecordingPace:
+    def __init__(self):
+        self.reads = []
+
+    def read(self, seconds, *, retried):
+        self.reads.append((seconds, retried))
+
+
+def _api_reader():
+    from pmtriage.lp_read import LaunchpadReader
+
+    clock = Clock()
+    pace = _RecordingPace()
+    reader = LaunchpadReader(
+        connect=lambda: object(),
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+        pace=pace,
+        clock=clock,
+    )
+    return reader, pace, clock
+
+
+def test_a_retried_api_read_is_told_as_retried():
+    reader, pace, _ = _api_reader()
+    attempts = []
+
+    def flaky():
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise TimeoutError("read timed out")
+        return "ok"
+
+    assert reader._read(flaky, "a flaky read") == "ok"
+    assert pace.reads == [(5.0, True)]
+
+
+def test_a_read_that_fails_for_good_still_counts():
+    from pmtriage.lp_read import LookupFailedError
+
+    reader, pace, _ = _api_reader()
+
+    def broken():
+        raise TimeoutError("read timed out")
+
+    with pytest.raises(LookupFailedError):
+        reader._read(broken, "a broken read")
+    assert pace.reads == [(15.0, True)]  # waits of 5 and 10 s between 3 attempts
+
+
+def test_a_read_cut_by_ctrl_c_is_not_counted():
+    reader, pace, clock = _api_reader()
+
+    def interrupted():
+        clock.now += 40.0
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        reader._read(interrupted, "a read cut short")
+    assert pace.reads == []
+    assert reader._read(lambda: "next", "the next read") == "next"  # watched again
+    assert pace.reads == [(0.0, False)]

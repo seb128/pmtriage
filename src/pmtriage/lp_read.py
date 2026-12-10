@@ -507,23 +507,30 @@ class LaunchpadReader:
         connection.request = counted
 
     def _counted_sleep(self, seconds: float) -> None:
-        """Every retry waits first: counting the waits counts the retries."""
+        """Every retry of a Launchpad read waits first: counting the waits
+        counts the retries. Archive indexes and Debian wait uncounted."""
         self._retries += 1
         self._wait(seconds)
 
     def _watched(self, call: Callable[[], T]) -> T:
         """``call``, one read with its retries, timed for ``pace``; a read
-        made inside another is part of it, not a read of its own."""
+        made inside another is part of it, not a read of its own. A read
+        that fails for good counts; one cut by Ctrl-C does not, so stopping
+        prints no notice about a read never finished."""
         if self._pace is None or self._watching:
             return call()
         self._watching = True
         retries = self._retries
         started = self._clock()
         try:
-            return call()
+            result = call()
+        except Exception:
+            self._pace.read(self._clock() - started, retried=self._retries > retries)
+            raise
         finally:
             self._watching = False
-            self._pace.read(self._clock() - started, retried=self._retries > retries)
+        self._pace.read(self._clock() - started, retried=self._retries > retries)
+        return result
 
     def _read(self, action: Callable[[], T], what: str) -> T:
         def read() -> T:
@@ -557,7 +564,7 @@ class LaunchpadReader:
         from .archive import Archive
 
         if self._indexes is None:
-            self._indexes = Archive(self.devel_series(), sleep=self._sleep)
+            self._indexes = Archive(self.devel_series(), sleep=self._wait)
         return self._indexes
 
     def archive_index(self, architecture: str) -> ArchiveIndex:
@@ -755,7 +762,7 @@ class LaunchpadReader:
     def debian_statuses(self, sources: list[str]) -> DebianRead:
         from . import debian
 
-        return debian.statuses(sources, sleep=self._sleep)
+        return debian.statuses(sources, sleep=self._wait)
 
     def series_release_dates(self) -> dict[str, datetime.datetime | None]:
         """Read once per reader: release dates do not change within a run."""
