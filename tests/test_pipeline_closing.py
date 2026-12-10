@@ -540,3 +540,26 @@ def test_a_newest_run_that_finds_nothing_late_checks_no_own_bug(tmp_path):
     assert result.launchpad_writes == 0
     assert "would close" not in summary.render(result)
     assert "still holds" not in summary.render(result)
+
+
+def test_an_empty_package_selection_is_a_partial_run_of_nothing(tmp_path):
+    # A direct caller's [] without --newest is the selection it says, not a
+    # full run (backlog "one selection type for partial runs").
+    lp, bugs = _filed(tmp_path)
+    writer = _closing(tmp_path, lp)
+    store = writer.store
+
+    run_id = run.run_pipeline(
+        store=store,
+        reader=_reader(bugs),
+        writer=writer,
+        excuses_path=EXCUSES,
+        packages=[],
+        now=lambda: NOW,
+    )
+
+    assert all(b.status == "New" for b in lp.bugs_created)
+    result = summary.load(store, run_id)
+    assert result.partial
+    assert result.packages_evaluated == 0
+    assert "would close" not in summary.render(result)

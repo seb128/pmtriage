@@ -492,7 +492,7 @@ def run_pipeline(
     except LookupFailedError as exc:
         raise RunError(f"cannot start the run: {exc}") from exc
     selected = parsed.packages
-    if packages:
+    if packages is not None:
         wanted = set(packages)
         selected = [f for f in selected if f.source in wanted]
     if newest is not None:
@@ -512,8 +512,9 @@ def run_pipeline(
         devel_series=series,
         pipeline_commit=pipeline_commit(),
         config_hash=writer.policy.config_hash,
-        partial=bool(packages) or newest is not None,
+        partial=packages is not None or newest is not None,
         failed_lookups=writer.failed_lookups + debian_read.failed_lookups,
+        # The row stores an empty selection as None; ``partial`` tells it apart.
         packages=packages or None,
     )
     # Counts so far, for the run row however the run ends.
