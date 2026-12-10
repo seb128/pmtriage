@@ -2087,7 +2087,7 @@ SIGKILL leaves no time to write either.
   its footer intact (`Fail-Stage: build`). `buildlog.text` held the
   whole log and its copies: 4.3 GB when the kernel killed it. Two `awk`
   probes of the line were killed the same way.
-- **Fixed in** the commit after this entry: the log is uncompressed a
+- **Fixed in 87eab4f**: the log is uncompressed a
   megabyte at a time and each line keeps its first 64 KB, with a note of
   the bytes left out; a log over 256 MB once cut is refused as corrupt,
   not retried. qlogo's log reads as 363 KB in 31 MB of memory, stage
