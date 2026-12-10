@@ -474,8 +474,10 @@ def run_pipeline(
     only ``packages`` (``--package``), or the ``newest`` youngest late
     entries (``--newest``, see ``newest_late``); return the run id.
 
-    A partial run checks only the own bugs of its selection, none at all
-    when ``--newest`` finds nothing late.
+    Every own bug is read back, partial run or not (journal #37: the
+    summary's list of bugs a person closed is run-wide). A partial run's
+    close check and update comments look only at its selection's own bugs,
+    none at all when ``--newest`` finds nothing late.
 
     ``progress`` (``--verbose``) is told the number of packages selected
     when the package loop starts, each package once its cases are decided,

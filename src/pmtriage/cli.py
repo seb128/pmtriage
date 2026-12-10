@@ -10,7 +10,7 @@ import time
 
 from . import excuses, fetch, interactive, policy, report, review, run, summary, teams
 from .lp_read import LaunchpadReader, LookupFailedError
-from .progress import Progress
+from .progress import LaunchpadPace, Progress
 from .store import LockHeldError, Store, StoreError, default_state_dir, run_lock
 from .writer import Writer, WriterError
 
@@ -52,7 +52,7 @@ def _parser() -> argparse.ArgumentParser:
     run_p.add_argument(
         "--verbose",
         action="store_true",
-        help="print a progress line on stderr every 100 packages evaluated",
+        help="print a progress line on stderr every 100 packages evaluated or 5 minutes",
     )
     run_p.add_argument(
         "--crash-after-create",
@@ -191,7 +191,8 @@ def _locked_run(args: argparse.Namespace, state_dir: str) -> int:
         except LookupFailedError as exc:
             # As a failed write connection (slice 18a): each write tries again.
             print(f"pmtriage: the Launchpad token is not checked: {exc}", file=sys.stderr)
-    reader = LaunchpadReader()
+    # Always on, --verbose or not: a run that looks hung says why (journal #39).
+    reader = LaunchpadReader(pace=LaunchpadPace(_stderr_line))
     started = time.monotonic()
     try:
         run_id = run.run_pipeline(

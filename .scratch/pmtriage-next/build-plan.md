@@ -1783,32 +1783,6 @@ Build work that belongs to no slice. Each item is small enough for one
 session, or to be folded into a slice that touches the same code. Remove
 an item when it lands, naming the commit in its slice's Status line.
 
-- **Say when Launchpad is slow, and say something before package 100**
-  (2026-12-09, run 75, interactive, stopped at 231 packages). Silent for
-  28 minutes after `writing as`, then `100/4012 packages, 28 min, about
-  1091 min left`. Not setup: the progress clock starts after the
-  excuses, Debian statuses and own-bug read-back, and those were quick.
-  Launchpad was slow: build logs reached the store about one a minute
-  (12:55 to 13:21), each download taking 1-2 minutes with its retries,
-  then 124 packages needing no log took 3.5 minutes; 502s and read
-  timeouts after 3 attempts followed. Nothing said so until a download
-  gave up, so the run looked hung, as in journal #35. Changes:
-  - a progress line by time as well as by count (every 100 packages or
-    5 minutes, whichever comes first), so a slow start shows within
-    minutes;
-  - a notice, once and again when it ends, when Launchpad reads are slow
-    or retried (`pmtriage: Launchpad slow: 6 of the last 10 reads over
-    30 s, 4 retried`), so the person can decide to stop; thresholds
-    from `fetch.retrying` and the reader's timing, not guessed per call;
-  - the progress line's estimate as it is (no change: it was right that
-    the run was slow), but the notice gives its reason.
-  Tests: a fake clock and reader, a slow read and a retried one give the
-  notice once, a quick run gives none; a time-based line before 100.
-  Also: `run_pipeline`'s docstring says a partial run reads no own bug
-  back; `own_bugs.observe` reads all of them (run.py:477, :536), as
-  journal #37 saw. Fix the docstring, or the code if partial runs should
-  skip it. Slice 1 (the progress counter's slice).
-
 - **One request for a dropped architecture and its leftover in -proposed**
   (2026-11-28, Sebastien, at slice 17's review). An old binary left in
   -proposed on an architecture the package dropped matches leftover

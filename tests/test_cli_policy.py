@@ -121,7 +121,7 @@ def test_a_dry_run_never_looks_for_the_write_credential(tmp_path, monkeypatch):
 
 def test_a_run_reports_its_launchpad_requests_and_duration(tmp_path, capsys, monkeypatch):
     # Slice 8's measurement: the cost of a full run, on stderr.
-    def reader():
+    def reader(**kwargs):
         r = live_like_reader()
         r.http_requests = 42
         return r

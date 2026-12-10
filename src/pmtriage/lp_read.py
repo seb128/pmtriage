@@ -31,6 +31,7 @@ from .model import Model
 if TYPE_CHECKING:
     from .archive import Archive, ArchiveIndex, SourceIndex
     from .debian import DebianRead
+    from .progress import LaunchpadPace
     from .revdeps import ReverseDependencies
 
 APP_NAME = "pmtriage"
@@ -454,13 +455,21 @@ class LaunchpadReader:
         connect: Callable[[], Any] | None = None,
         sleep: Callable[[float], object] = time.sleep,
         download: Callable[[str], bytes] | None = None,
+        pace: LaunchpadPace | None = None,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         cache = cache_dir or os.path.join(
             os.path.expanduser("~"), ".cache", "pmtriage", "launchpadlib"
         )
         self._connect = connect or (lambda: _anonymous_client(cache))
-        self._sleep = sleep
+        self._sleep = self._counted_sleep
+        self._wait = sleep
         self._download = download or _download
+        #: Told each read's time and whether it was retried (journal #39).
+        self._pace = pace
+        self._clock = clock
+        self._retries = 0
+        self._watching = False
         self._lp: Any = None
         #: HTTP requests the client made after connecting, counted at its
         #: transport. Connecting (the service root and WADL on a cold cache,
@@ -497,11 +506,33 @@ class LaunchpadReader:
 
         connection.request = counted
 
+    def _counted_sleep(self, seconds: float) -> None:
+        """Every retry waits first: counting the waits counts the retries."""
+        self._retries += 1
+        self._wait(seconds)
+
+    def _watched(self, call: Callable[[], T]) -> T:
+        """``call``, one read with its retries, timed for ``pace``; a read
+        made inside another is part of it, not a read of its own."""
+        if self._pace is None or self._watching:
+            return call()
+        self._watching = True
+        retries = self._retries
+        started = self._clock()
+        try:
+            return call()
+        finally:
+            self._watching = False
+            self._pace.read(self._clock() - started, retried=self._retries > retries)
+
     def _read(self, action: Callable[[], T], what: str) -> T:
-        # The client is created outside the read's own retries, so a failed
-        # connection is retried once, not once per attempt of the read.
-        self._client()
-        return retrying_read(action, what=what, sleep=self._sleep)
+        def read() -> T:
+            # The client is created outside the read's own retries, so a failed
+            # connection is retried once, not once per attempt of the read.
+            self._client()
+            return retrying_read(action, what=what, sleep=self._sleep)
+
+        return self._watched(read)
 
     def _ubuntu(self) -> Any:
         """The ``ubuntu`` distribution object, kept once fetched: each
@@ -693,7 +724,7 @@ class LaunchpadReader:
             return data
 
         try:
-            return fetch.retrying(download, what=url, sleep=self._sleep)
+            return self._watched(lambda: fetch.retrying(download, what=url, sleep=self._sleep))
         except fetch.FetchError as exc:
             raise LookupFailedError(str(exc)) from exc
 

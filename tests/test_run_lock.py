@@ -40,7 +40,7 @@ def test_different_state_dirs_do_not_contend(tmp_path):
 
 
 def test_run_command_skips_when_another_run_holds_the_lock(tmp_path, capsys, monkeypatch):
-    def no_launchpad():
+    def no_launchpad(**kwargs):
         raise AssertionError("a skipped run must not build a Launchpad reader")
 
     monkeypatch.setattr(cli, "LaunchpadReader", no_launchpad)

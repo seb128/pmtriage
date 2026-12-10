@@ -5,7 +5,7 @@ leaves out the time at prompts, and a line when the package loop ends
 
 from pmtriage import cli, interactive, run
 from pmtriage import writer as writer_module
-from pmtriage.progress import Progress
+from pmtriage.progress import LaunchpadPace, Progress
 
 from .fakes import FakeWriteLaunchpad, live_like_reader
 from .test_pipeline import EXCUSES, NOW, _writer
@@ -258,3 +258,149 @@ def test_an_interactive_run_says_its_time_at_prompts(tmp_path, monkeypatch, caps
     assert given["progress"]._waiting() == given["writer"].prompter.waited == 0.0
     err = capsys.readouterr().err.splitlines()
     assert "pmtriage: 100/200 packages, 0 min (0 at prompts), about 0 min left" in err
+
+
+def test_a_line_after_5_minutes_before_package_100():
+    # Run 75 (journal #39): silent for 28 minutes before its 100th package.
+    progress, lines, clock = _counter()
+    progress.start(4012)
+    for _ in range(9):
+        clock.now += 30.0
+        progress.package_done()
+    assert lines == []
+
+    clock.now += 30.0  # 5 min since the start, at the 10th package
+    progress.package_done()
+    assert lines == ["pmtriage: 10/4012 packages, 5 min, about 2001 min left"]
+
+    for _ in range(89):  # quick ones: the next line is the 100th
+        progress.package_done()
+    clock.now += 1.0
+    progress.package_done()
+    assert lines[-1] == "pmtriage: 100/4012 packages, 5 min, about 196 min left"
+    assert len(lines) == 2
+
+
+def test_the_5_minutes_count_from_the_last_line():
+    progress, lines, clock = _counter()
+    progress.start(1000)
+    for _ in range(100):
+        progress.package_done()
+    clock.now = 299.0
+    progress.package_done()
+    assert len(lines) == 1  # the 100th's line, at 0 s
+
+    clock.now = 300.0
+    progress.package_done()
+    assert [line.split()[1] for line in lines] == ["100/1000", "102/1000"]
+
+
+def _paced_reader(download):
+    from pmtriage.lp_read import LaunchpadReader
+
+    lines = []
+    clock = Clock()
+    reader = LaunchpadReader(
+        connect=lambda: None,
+        download=lambda url: download(clock, url),
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+        pace=LaunchpadPace(lines.append),
+        clock=clock,
+    )
+    return reader, lines, clock
+
+
+def test_slow_and_retried_reads_give_the_notice_once(monkeypatch):
+    monkeypatch.setattr("pmtriage.buildlog.text", lambda data: "")
+    calls = []
+
+    def download(clock, url):
+        calls.append(url)
+        if url == "retried" and calls.count(url) == 1:
+            raise TimeoutError("read timed out")
+        clock.now += 90.0 if url == "slow" else 1.0
+        return b"log"
+
+    reader, lines, _ = _paced_reader(download)
+    for url in ["quick", "slow", "quick", "retried", "slow", "slow", "slow", "retried"]:
+        reader.build_log(url)
+
+    assert lines == ["pmtriage: Launchpad slow: 2 of the last 5 reads over 30 s, 1 retried"]
+
+
+def test_the_notice_says_when_launchpad_is_back():
+    pace_lines = []
+    pace = LaunchpadPace(pace_lines.append)
+    for _ in range(3):
+        pace.read(45.0, retried=False)
+    for _ in range(9):
+        pace.read(1.0, retried=False)
+    assert len(pace_lines) == 1  # one slow read still in the last 10
+
+    pace.read(1.0, retried=False)
+    pace.read(1.0, retried=False)
+    assert pace_lines == [
+        "pmtriage: Launchpad slow: 3 of the last 3 reads over 30 s, 0 retried",
+        "pmtriage: Launchpad back to speed: the last 10 reads quick",
+    ]
+
+
+def test_a_quick_run_gives_no_notice(monkeypatch):
+    monkeypatch.setattr("pmtriage.buildlog.text", lambda data: "")
+
+    def download(clock, url):
+        clock.now += 29.0
+        return b"log"
+
+    reader, lines, _ = _paced_reader(download)
+    for _ in range(50):
+        reader.build_log("quick")
+
+    assert lines == []
+
+
+def test_a_read_inside_another_is_part_of_it():
+    pace_reads = []
+
+    class Pace:
+        def read(self, seconds, *, retried):
+            pace_reads.append((seconds, retried))
+
+    from pmtriage.lp_read import LaunchpadReader
+
+    clock = Clock()
+    reader = LaunchpadReader(connect=lambda: object(), pace=Pace(), clock=clock)
+
+    def outer():
+        clock.now += 10.0
+        return reader._read(lambda: "inner", "the inner read")
+
+    assert reader._read(outer, "the outer read") == "inner"
+    assert pace_reads == [(10.0, False)]
+
+
+def test_a_run_says_launchpad_is_slow_without_verbose(tmp_path, monkeypatch, capsys):
+    built = {}
+
+    def reader(pace=None):
+        built["pace"] = pace
+        return live_like_reader()
+
+    monkeypatch.setattr(cli, "LaunchpadReader", reader)
+    monkeypatch.setattr(run, "run_pipeline", lambda **kw: _slow(built["pace"]))
+    mapping = tmp_path / "mapping.json"
+    mapping.write_text('{"debcrafters-packages": ["eclib"]}')
+    argv = ["run", "--state-dir", str(tmp_path / "s"), "--excuses", EXCUSES]
+    cli.main([*argv, "--team-mapping", str(mapping)])
+
+    assert capsys.readouterr().err.splitlines() == [
+        "pmtriage: Launchpad slow: 1 of the last 3 reads over 30 s, 2 retried",
+        "pmtriage: pipeline faked",
+    ]
+
+
+def _slow(pace):
+    pace.read(31.0, retried=False)
+    pace.read(5.0, retried=True)
+    pace.read(5.0, retried=True)
+    raise run.RunError("pipeline faked")

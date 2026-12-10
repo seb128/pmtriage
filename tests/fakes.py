@@ -330,8 +330,9 @@ BRIAL_PUBS = [
 ]
 
 
-def live_like_reader(bugs=()):
-    """What Launchpad returned for the fixture's two cruft sources on 2026-11-17."""
+def live_like_reader(bugs=(), pace=None):
+    """What Launchpad returned for the fixture's two cruft sources on 2026-11-17.
+    ``pace`` is the real reader's, which a fake never reports to."""
     return FakeReader(
         {
             "python3-brial": [pub(a, "brial", "1.2.12-2") for a in ARCHES_BRIAL],
